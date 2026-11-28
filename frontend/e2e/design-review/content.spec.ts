@@ -190,12 +190,6 @@ for (const target of TARGETS) {
       const rows = rowsOf(output, target);
       save(target.name, output, rows);
       for (const row of rows) {
-        if (row.verdict === '보류') {
-          test.info().annotations.push({
-            type: 'deferred',
-            description: `보류 - ${row.area} ${row.item}: 원본 ${row.ref} / 구현 ${row.impl} / ${row.note ?? ''}`,
-          });
-        }
         expect
           .soft(
             row.verdict,

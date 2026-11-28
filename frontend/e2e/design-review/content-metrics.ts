@@ -1,7 +1,7 @@
 // M2-11: 카드·본문 비교 항목 표. measure-content.ts가 돌려주는 값의 키마다 이름과 판정 방식을 정한다.
 // override는 측정값과 상관없이 판정을 고정한다. 데이터 차이·의도된 차이·원본 확인 불가에만 쓰고, 이유를 note에 적는다(규약 3·4·9).
 
-export type Verdict = '데이터 차이' | '의도된 차이' | '원본 확인 불가' | '보류';
+export type Verdict = '데이터 차이' | '의도된 차이' | '원본 확인 불가';
 export type Theme = 'light' | 'dark';
 export type Kind = 'home' | 'listing' | 'post';
 
@@ -84,10 +84,7 @@ export const METRICS: Record<Kind, Metric[]> = {
     n('heroCard.badge.offsetY', 'FeaturedHero', '배지 위쪽 안쪽 여백'),
     n('heroCard.badge.h', 'FeaturedHero', '배지 높이'),
     n('heroCard.title.offsetX', 'FeaturedHero', '제목 왼쪽 위치(카드 기준)'),
-    withExtra(n('heroCard.title.gapFromBadge', 'FeaturedHero', '배지 아래 → 제목 첫 줄 위 간격'), {
-      override: '보류',
-      note: '기획 UI §5.5(gap 24)·DOM은 일치하나 원본 잉크 간격이 약 3px(축소) 작다. 같은 글꼴 규격의 Overlay 제목 간격은 통과해 글자 종류 차이만으로 설명되지 않는다. 오케스트레이터 판정 필요',
-    }),
+    n('heroCard.title.gapFromBadge', 'FeaturedHero', '배지 아래 → 제목 첫 줄 위 간격'),
     n('heroCard.meta.offsetX', 'FeaturedHero', '메타 줄 왼쪽 위치(카드 기준)'),
     withExtra(
       n('heroCard.meta.centerFromBottom', 'FeaturedHero', '메타 줄 가운데 → 카드 아래 끝'),

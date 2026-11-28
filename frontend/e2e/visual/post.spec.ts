@@ -2,9 +2,8 @@ import { expect, test } from '@playwright/test';
 import { THEMES } from '../helpers/theme';
 import type { Page } from '@playwright/test';
 import { captureOptions, openForCapture, VISUAL_WIDTHS } from '../helpers/visual';
-import { LONG_SLUG } from '../fixtures/server';
 
-// M2-11 규약 6: 상세(`fixture-long-article`: 헤딩 h2·h3로 TOC가 생기는 긴 글) 전체 페이지. 5폭 x Light/Dark. 기준 이미지는 Linux 컨테이너에서만 만든다(pnpm test:visual).
+// M2-11 규약 6: 상세(일반 글 `tailwind-design-tokens`: 코드 블록·콜아웃·TOC·이미지 캡션 포함) 전체 페이지. 5폭 x Light/Dark. 기준 이미지는 Linux 컨테이너에서만 만든다(pnpm test:visual).
 
 // 목차는 데스크톱 폭(globals.css --breakpoint-desktop)에서만 그린다 (UI §7.3).
 const DESKTOP_MIN_WIDTH = 1280;
@@ -25,11 +24,11 @@ async function settleTableOfContents(page: Page, width: number): Promise<void> {
   await expect(toc.locator('[aria-current="location"]')).toHaveCount(hasToc ? 1 : 0);
 }
 
-const ROUTE = `/blog/${LONG_SLUG}`;
+const ROUTE = '/blog/tailwind-design-tokens';
 
 for (const theme of THEMES) {
   for (const width of VISUAL_WIDTHS) {
-    test(`/blog/fixture-long-article ${width}px ${theme} 전체 페이지가 기준 이미지와 같다`, async ({
+    test(`/blog/tailwind-design-tokens ${width}px ${theme} 전체 페이지가 기준 이미지와 같다`, async ({
       page,
     }) => {
       await openForCapture(page, ROUTE, { width, theme });
