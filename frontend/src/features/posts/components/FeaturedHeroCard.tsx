@@ -35,10 +35,13 @@ export function FeaturedHeroCard({ post, headingLevel = 2 }: FeaturedHeroCardPro
           <CoverBackdrop src={post.coverImageUrl} />
         </div>
         <div className="border-border bg-surface relative mx-4 -mt-12 flex flex-col items-start gap-6 rounded-lg border p-6 [box-shadow:var(--shadow-md)] tablet:mt-[-240px] tablet:ml-16 tablet:w-[598px] tablet:p-10">
-          {post.category && <Badge variant="solid">{post.category.name}</Badge>}
-          <Heading id={titleId} className="text-h1 text-strong wrap-anywhere">
-            {post.title}
-          </Heading>
+          {/* 배지 ↔ 제목은 20, 제목 ↔ 메타는 24다 (UI §5.5). 배지가 없으면 제목만 남아 간격이 생기지 않는다 */}
+          <div className="flex flex-col items-start gap-5">
+            {post.category && <Badge variant="solid">{post.category.name}</Badge>}
+            <Heading id={titleId} className="text-h1 text-strong wrap-anywhere">
+              {post.title}
+            </Heading>
+          </div>
           <AuthorMeta publishedAt={post.publishedAt} readingMinutes={post.readingMinutes} />
         </div>
       </Link>
