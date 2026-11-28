@@ -334,6 +334,8 @@ export async function measureContentInBrowser(input: ContentInput): Promise<Cont
       first.y0 + Math.max(2, Math.round(4 * scale)),
     );
     colors[`${tag}.cardBg`] = cardBg;
+    // 테두리 1px는 축소하면 이웃 픽셀과 섞여 색이 옅어진다. 값은 참고용이며 판정은 content-metrics의 override와 DOM 단언이 맡는다.
+    colors[`${tag}.cardBorder`] = at(img, (first.x0 + first.x1) / 2, first.y0);
     const xc = Math.round((first.x0 + first.x1) / 2);
     let imageTop = -1;
     for (let y = first.y0 + 2; y < first.y1 && imageTop < 0; y += 1)
@@ -435,7 +437,7 @@ export async function measureContentInBrowser(input: ContentInput): Promise<Cont
   const pageBgOf = (img: Img) => at(img, 2, Math.round(img.h * 0.5));
 
   // ---------- Home: FeaturedHero + Latest ----------
-  const measureHome = (img: Img, scale: number) => {
+  const measureHome = (img: Img, scale: number, isReference: boolean) => {
     const bg = pageBgOf(img);
     colors['page.bg'] = bg;
     const scanFrom = Math.round(110 * scale);
@@ -453,11 +455,15 @@ export async function measureContentInBrowser(input: ContentInput): Promise<Cont
     );
     if (!heroRun) return;
     const hero: Box = { x0: heroRun[0], x1: heroRun[1], y0: heroTop, y1: heroBottom };
-    // Dark 원본은 이미지 왼쪽이 배경과 거의 같은 색이라 왼쪽 가장자리를 잡지 못한다. 그때만 오른쪽 가장자리에서 컨테이너 폭(1216)을 뺀 값을 쓴다.
+    // 보정은 원본 검출 한계에만 쓴다: Dark 참고 이미지는 이미지 왼쪽이 배경과 거의 같은 색이라 왼쪽 가장자리를 잡지 못한다.
+    // 그때만 오른쪽 가장자리에서 컨테이너 폭(1216)을 뺀 값을 쓴다. 구현 캡처와 Light 원본은 항상 실측값이며,
+    // 폭이 모자라도 되돌리지 않아 hero.w·hero.center 비교에서 그대로 드러난다.
     const expectedWidth = Math.round(1216 * scale);
     const edgeLost = hero.x1 - hero.x0 < expectedWidth - 3;
-    if (edgeLost) hero.x0 = hero.x1 - expectedWidth;
+    const mayCorrect = isReference && input.theme === 'dark';
+    if (edgeLost && mayCorrect) hero.x0 = hero.x1 - expectedWidth;
     put('hero.edgeLost', edgeLost ? 1 : 0);
+    put('hero.edgeCorrected', edgeLost && mayCorrect ? 1 : 0);
     putBox('hero', hero);
     put('hero.center', (hero.x0 + hero.x1) / 2 - img.w / 2);
     put('hero.radius', cornerRadius(img, bg, hero.x0, hero.y0, 1, 1, Math.round(24 * scale)));
@@ -748,6 +754,8 @@ export async function measureContentInBrowser(input: ContentInput): Promise<Cont
       put('body.paragraphPitch', wide.length ? wide[Math.floor(wide.length / 2)] : null);
     }
     put('body.x0', textLines[0] ? textLines[0].x0 - coverBox.x0 : null);
+    // 본문 첫 문단 글자색: 가는 글자는 축소하면 배경과 섞여 가장 진한 픽셀도 토큰 색보다 옅다. 참고용.
+    if (textLines[0]) colors['body.p.color'] = extremeInk(img, bg, textLines[0]);
     // 제목(h2): 잉크 밀도가 가장 높은 줄(굵고 진한 글자). 이전 줄과의 간격·다음 줄과의 간격
     const densities = textLines.map((box) => box.ink);
     const maxD = Math.max(...densities);
@@ -828,17 +836,17 @@ export async function measureContentInBrowser(input: ContentInput): Promise<Cont
   );
   const implImg = readImg(reduced.ctx, input.targetWidth, reducedHeight);
 
-  const run = (img: Img): ContentMetrics => {
+  const run = (img: Img, isReference: boolean): ContentMetrics => {
     for (const key of Object.keys(debug)) delete debug[key];
     for (const key of Object.keys(numbers)) delete numbers[key];
     for (const key of Object.keys(colors)) delete colors[key];
-    if (input.kind === 'home') measureHome(img, scale);
+    if (input.kind === 'home') measureHome(img, scale, isReference);
     else if (input.kind === 'listing') measureListing(img, scale);
     else measurePost(img, scale);
     return { debug: { ...debug }, numbers: { ...numbers }, colors: { ...colors } };
   };
-  const ref = run(refImg);
-  const impl = run(implImg);
+  const ref = run(refImg, true);
+  const impl = run(implImg, false);
   return {
     ref,
     impl,

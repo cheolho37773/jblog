@@ -200,3 +200,88 @@ for (const target of TARGETS) {
     });
   });
 }
+
+// 구현 DOM 토큰 확인: 축소 이미지로 잴 수 없는 색(카드 테두리·본문 글자)은 DOM 계산값이 의도한 토큰 값과 같은지 본다.
+// 토큰 값은 코드에 적지 않고, 토큰 CSS 변수를 꽂은 임시 요소의 계산값을 기대값으로 쓴다. 참고 이미지가 없어도 돈다.
+const BORDER_VAR = '--color-border'; // UI §3 카드 테두리
+const BODY_VAR = '--color-body'; // UI §3·§7.3 본문 글자
+
+/** 토큰 CSS 변수를 해당 속성에 꽂은 임시 요소의 계산값(rgb 문자열). 현재 테마의 값이다. */
+async function tokenValue(page: Page, variable: string, property: 'color' | 'borderTopColor') {
+  return page.evaluate(
+    ({ name, prop }) => {
+      const probe = document.createElement('div');
+      probe.style.cssText =
+        prop === 'color'
+          ? `color: var(${name})`
+          : `border: 1px solid var(${name}); position: absolute`;
+      document.body.appendChild(probe);
+      const value = getComputedStyle(probe)[prop];
+      probe.remove();
+      return value;
+    },
+    { name: variable, prop: property },
+  );
+}
+
+/** main 안 글 카드 링크 중 테두리가 있는 것(PostCardGrid)의 테두리색 목록 */
+const gridCardBorders = (page: Page) =>
+  page.locator('main article > a').evaluateAll((links) =>
+    links
+      .map((link) => getComputedStyle(link))
+      .filter((style) => style.borderTopWidth === '1px')
+      .map((style) => style.borderTopColor),
+  );
+
+/** FeaturedHero 카드: 링크의 직계 자식 중 테두리가 있는 상자의 테두리색 */
+const heroCardBorders = (page: Page) =>
+  page.locator('main article > a > div').evaluateAll((boxes) =>
+    boxes
+      .map((box) => getComputedStyle(box))
+      .filter((style) => style.borderTopWidth === '1px')
+      .map((style) => style.borderTopColor),
+  );
+
+for (const target of TARGETS) {
+  test.describe(`구현 DOM 토큰 ${target.name}`, () => {
+    test.beforeEach(async ({ page }) => {
+      await pinTheme(page, target.theme);
+      await page.setViewportSize(FRAME);
+      await page.goto(target.route);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', target.theme);
+      await waitForFonts(page);
+      await waitForTransitions(page);
+    });
+
+    if (target.kind !== 'post') {
+      test(`${target.name} 글 카드 테두리색은 --color-border 토큰이다`, async ({ page }) => {
+        const expected = await tokenValue(page, BORDER_VAR, 'borderTopColor');
+        const grid = await gridCardBorders(page);
+        expect(grid.length, 'PostCardGrid 카드를 찾지 못함').toBeGreaterThan(0);
+        for (const color of grid) expect(color).toBe(expected);
+      });
+    }
+
+    if (target.kind === 'home') {
+      test(`${target.name} FeaturedHero 카드 테두리색은 --color-border 토큰이다`, async ({
+        page,
+      }) => {
+        const expected = await tokenValue(page, BORDER_VAR, 'borderTopColor');
+        const hero = await heroCardBorders(page);
+        expect(hero.length, 'FeaturedHero 카드를 찾지 못함').toBe(1);
+        expect(hero[0]).toBe(expected);
+      });
+    }
+
+    if (target.kind === 'post') {
+      test(`${target.name} Article 본문 p 글자색은 --color-body 토큰이다`, async ({ page }) => {
+        const expected = await tokenValue(page, BODY_VAR, 'color');
+        const colors = await page
+          .locator('[data-testid="post-body"] > p')
+          .evaluateAll((items) => items.map((item) => getComputedStyle(item).color));
+        expect(colors.length, '본문 p를 찾지 못함').toBeGreaterThan(0);
+        for (const color of colors) expect(color).toBe(expected);
+      });
+    }
+  });
+}

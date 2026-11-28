@@ -20,6 +20,10 @@ const RADIUS_NOTE =
   '축소한 사진 모서리로는 반지름을 잴 수 없다(같은 방법으로도 원본이 ±4px 흔들림). 구현 값은 DOM으로 확인: UI §3 radius 12(카드·이미지)·6(썸네일)';
 const AVATAR_NOTE =
   '원본은 작성자 아바타가 있는 줄이라 줄 높이가 다르다. 아바타·이름 대신 날짜+읽는 시간(M2-06, UI §5.3)은 의도된 차이';
+const BORDER_NOTE =
+  '테두리는 1px라 축소 이미지에서 이웃 픽셀과 섞여 원래 색을 잴 수 없다. 구현 값은 DOM 계산값이 --color-border 토큰과 같은지 단언한다(content.spec.ts "구현 DOM 토큰")';
+const BODY_COLOR_NOTE =
+  '본문 글자는 획이 가늘어 축소하면 배경과 섞여 가장 진한 픽셀도 토큰 색과 어긋난다. 구현 값은 DOM 계산값이 --color-body 토큰과 같은지 단언한다(content.spec.ts "구현 DOM 토큰")';
 const ACCENT_NOTE = '강조색 채운 배경 #4B6BFB→#4361EE는 UI §11 의도된 차이 목록';
 
 const n = (key: string, area: string, item: string): Metric => ({
@@ -60,6 +64,10 @@ const gridMetrics = (tag: string, area: string): Metric[] => [
   n(`${tag}.meta.offsetX`, area, '메타 줄 왼쪽 위치(카드 기준)'),
   n(`${tag}.meta.centerFromBottom`, area, '메타 줄 가운데 → 카드 아래 끝'),
   c(`${tag}.cardBg`, area, '카드 배경색'),
+  withExtra(c(`${tag}.cardBorder`, area, '카드 테두리색'), {
+    override: '원본 확인 불가',
+    note: BORDER_NOTE,
+  }),
   c(`${tag}.badgeBg`, area, '배지(soft) 배경색'),
   c(`${tag}.titleColor`, area, '제목 글자색(가장 진한 픽셀)'),
 ];
@@ -94,6 +102,10 @@ export const METRICS: Record<Kind, Metric[]> = {
       },
     ),
     c('heroCard.bg', 'FeaturedHero', '카드 배경색'),
+    withExtra(c('heroCard.border', 'FeaturedHero', '카드 테두리색'), {
+      override: '원본 확인 불가',
+      note: `${BORDER_NOTE}. 카드는 이미지 위에 떠 있어 바깥 색이 사진·그림자와 섞인다(측정 안 함)`,
+    }),
     c('heroCard.titleColor', 'FeaturedHero', '제목 글자색(가장 진한 픽셀)'),
     withExtra(c('heroCard.badgeBg', 'FeaturedHero', '배지 배경색'), {
       override: '의도된 차이',
@@ -164,6 +176,10 @@ export const METRICS: Record<Kind, Metric[]> = {
     n('meta.centerToCover', 'Article', '메타 줄 가운데 → 커버 위'),
     n('body.firstLine.gapFromCover', 'Article', '커버 아래 → 본문 첫 줄 위'),
     n('body.x0', 'Article', '본문 왼쪽(열 기준)'),
+    withExtra(c('body.p.color', 'Article', '본문 p 글자색(가장 진한 픽셀)'), {
+      override: '원본 확인 불가',
+      note: BODY_COLOR_NOTE,
+    }),
     n('body.linePitch', 'Article', '본문 p 줄 간격(줄 위 → 다음 줄 위)'),
     n('body.paragraphPitch', 'Article', '본문 문단 간격(문단 첫 줄 사이)'),
     n('h2.x0', 'Article', 'h2 왼쪽(열 기준)'),
