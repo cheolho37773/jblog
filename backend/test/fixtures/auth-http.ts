@@ -111,6 +111,22 @@ export function signHs256(
   return `${unsigned}.${signature}`;
 }
 
+const HMAC_DIGESTS = { HS256: 'sha256', HS384: 'sha384', HS512: 'sha512' } as const;
+export type HmacAlgorithm = keyof typeof HMAC_DIGESTS;
+
+/** 지정한 HMAC 알고리즘으로 서명한다(알고리즘 고정 검사용: HS256 외에는 거부돼야 한다). */
+export function signHmac(
+  payload: Record<string, unknown>,
+  signingValue: string,
+  algorithm: HmacAlgorithm,
+): string {
+  const unsigned = `${encodeSegment({ alg: algorithm, typ: 'JWT' })}.${encodeSegment(payload)}`;
+  const signature = createHmac(HMAC_DIGESTS[algorithm], signingValue)
+    .update(unsigned)
+    .digest('base64url');
+  return `${unsigned}.${signature}`;
+}
+
 /** alg=none 서명 없는 토큰(서명 검증 우회 시도). */
 export function unsignedJwt(payload: Record<string, unknown>): string {
   return `${encodeSegment({ alg: 'none', typ: 'JWT' })}.${encodeSegment(payload)}.`;
