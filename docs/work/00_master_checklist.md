@@ -19,7 +19,7 @@
 | P1 협업 체계 준비 | ✅ 완료 | 2026-11-22 (GitHub Codex PR 리뷰 연결은 사용하지 않기로 해 보류) |
 | M0 셋업 | ✅ 완료 | 2026-11-22, `docs/work/M0/report.md` |
 | M1 디자인 시스템 | ✅ 완료 | 2026-11-24, `docs/work/M1/report.md` · 보류 1건: UI §10 확정(M1-01) → #27 |
-| M2 블로그 읽기 | 🔄 진행 중 | 2026-11-24 시작 (`docs/work/M2/plan.md`) |
+| M2 블로그 읽기 | ✅ 완료 | 2026-11-29, `docs/work/M2/report.md` · 보류 표기: BE-04a-2 → M4, #27 이월 |
 | M3 관리자 & 작성 | ⬜ | |
 | M4 포트폴리오 | ⬜ | |
 | M5 품질 & 릴리스 준비 (MVP 완료) | ⬜ | |
@@ -139,7 +139,7 @@
 
 **백엔드**
 - [x] BE-03 Posts/Categories/Tags 공개 조회 + 검색(`pg_trgm`) — 계약 #53, 구현 #59 (2026-11-25)
-- [ ] BE-04a / SEC-05 내부 API `/internal/posts/:slug`·`/internal/projects/:slug`(메타+원문 단일 응답, 스냅샷 조회) + `InternalKeyGuard`, 응답 유형별 `Cache-Control`
+- [ ] BE-04a / SEC-05 내부 API `/internal/posts/:slug`·`/internal/projects/:slug`(메타+원문 단일 응답, 스냅샷 조회) + `InternalKeyGuard`, 응답 유형별 `Cache-Control` ⏸ 일부 보류: BE-04a-2 → M4
   - [x] BE-04a-1 `/internal/posts/:slug` + `InternalKeyGuard`(상수 시간 비교) + 읽기 전용 REPEATABLE READ 스냅샷 + `private, no-store` + 키 로그 마스킹 — 계약 #53, 구현 #64 (2026-11-25)
   - [ ] BE-04a-2 `/internal/projects/:slug` ⏸ 보류: 프로젝트 공개 API와 함께 M4(BE-08)에서 (M2 계획 G1 결정 4)
 
@@ -147,13 +147,13 @@
 - [x] FE-04 `frontend/src/lib/markdown` 파이프라인 + `.prose-jblog` + 한글 본문 폰트(Noto Serif KR) — 토큰 #55, 구현 #66 (2026-11-26)
 - [x] FE-05 Blog 목록/상세/검색, 태그 필터, PostCard 3종, LoadMore, TOC, slug 301 처리, SEO(메타/OG/JSON-LD) — 카드 #69, 목록 #71, 상세 #73, 검색·Home #74 (OG 이미지 생성은 M5, JSON-LD 작성자는 M4 프로필 API 뒤)
 - [x] FE-05a / SEC-06 복사 방지(CopyGuard, 입력 요소·연락처 예외, 코드 복사 버튼, 인쇄 차단, 링크 복사) — #76 (iOS·Android 길게 누르기 복사 메뉴 미노출은 개발자 수동 확인, 연락처 실제 값은 M4 프로필 API 뒤)
-- [ ] Home의 블로그 섹션 (Featured 조건부, Latest Post)
+- [x] Home의 블로그 섹션 (Featured 조건부, Latest Post) — #74 (2026-11-28)
 
 **M2 완료 확인**
-- [ ] 시드 데이터로 공개 블로그 동작 (목록·상세·태그·검색)
-- [ ] 공개 API에 `contentMd` 없음, `/internal/*` 키 없으면 401
-- [ ] M3 착수 조건 확인: 작업본 필드·버전 규칙, outbox, 완료 기준, slug 정책 (개요 §8)
-- [ ] `docs/work/M2/report.md`, 개발자 보고
+- [x] 시드 데이터로 공개 블로그 동작 (목록·상세·태그·검색) — 실제 스택 확인, #82 (2026-11-29)
+- [x] 공개 API에 `contentMd` 없음, `/internal/*` 키 없으면 401 — 실제 스택 확인, #82 (2026-11-29)
+- [x] M3 착수 조건 확인: 작업본 필드·버전 규칙, outbox, 완료 기준, slug 정책 (개요 §8) — 4개 확정. unpublish 작업본 병합 방식은 M2-12에서 확정(백엔드 v0.3 §4.4·§5.1, G2 개발자 결정), #82 (2026-11-29)
+- [x] `docs/work/M2/report.md`, 개발자 보고 — #82 (2026-11-29)
 
 ---
 
