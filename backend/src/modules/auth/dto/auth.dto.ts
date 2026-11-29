@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import { IsBoolean, IsOptional, IsString } from 'class-validator';
 
 export const LOGIN_AUDIT_RESULTS = ['SUCCESS', 'DENIED', 'ERROR'] as const;
@@ -15,9 +16,21 @@ export class GithubCallbackQueryDto {
   state!: string;
 }
 
-export class LogoutDto {
-  @ApiPropertyOptional({ description: 'true면 모든 기기에서 로그아웃(tokenVersion 증가)' })
+// 쿼리스트링의 'true'/'false'만 boolean으로 바꾼다. 그 밖의 값은 그대로 두어 검증에서 거절된다.
+function toBoolean({ value }: { value: unknown }): unknown {
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  return value;
+}
+
+// POST /auth/logout?all=true (백엔드 §4.3)
+export class LogoutQueryDto {
+  @ApiPropertyOptional({
+    type: Boolean,
+    description: 'true면 모든 기기에서 로그아웃(tokenVersion 증가)',
+  })
   @IsOptional()
+  @Transform(toBoolean)
   @IsBoolean()
   all?: boolean;
 }

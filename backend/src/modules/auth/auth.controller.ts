@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unused-vars -- 계약 단계: 입력 DTO는 문서화·검증용으로만 선언하고 핸들러는 501을 던진다. 구현 작업(M3-02~)에서 쓴다 */
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query } from '@nestjs/common';
+import { Controller, Get, HttpCode, HttpStatus, Post, Query } from '@nestjs/common';
 import {
   ApiCookieAuth,
   ApiOkResponse,
@@ -13,7 +13,7 @@ import { ERROR_CODES } from '../../common/errors/error-codes';
 import { ErrorResponseDto } from '../../common/errors/error-response.dto';
 import { createNotImplementedException } from '../../common/errors/not-implemented';
 import { ACCESS_COOKIE_NAME } from '../../common/http/admin-api.decorators';
-import { GithubCallbackQueryDto, LogoutDto, MeDto } from './dto/auth.dto';
+import { GithubCallbackQueryDto, LogoutQueryDto, MeDto } from './dto/auth.dto';
 
 // 인증 API (백엔드 §4.3·§5.6). 동작은 M3-02·03에서 구현한다.
 @ApiTags('auth')
@@ -58,7 +58,7 @@ export class AuthController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: '로그아웃 (all=true면 모든 기기)' })
   @ApiResponse({ status: HttpStatus.NO_CONTENT })
-  logout(@Body() _body: LogoutDto): never {
+  logout(@Query() _query: LogoutQueryDto): never {
     throw createNotImplementedException();
   }
 

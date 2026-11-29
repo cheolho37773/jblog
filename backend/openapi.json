@@ -624,15 +624,6 @@
         ],
         "type": "object"
       },
-      "LogoutDto": {
-        "properties": {
-          "all": {
-            "description": "true면 모든 기기에서 로그아웃(tokenVersion 증가)",
-            "type": "boolean"
-          }
-        },
-        "type": "object"
-      },
       "MeDto": {
         "properties": {
           "avatarUrl": {
@@ -3626,17 +3617,17 @@
     "/api/auth/logout": {
       "post": {
         "operationId": "AuthController_logout",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LogoutDto"
-              }
+        "parameters": [
+          {
+            "description": "true면 모든 기기에서 로그아웃(tokenVersion 증가)",
+            "in": "query",
+            "name": "all",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
-          },
-          "required": true
-        },
+          }
+        ],
         "responses": {
           "204": {
             "description": ""

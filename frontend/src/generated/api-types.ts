@@ -715,10 +715,6 @@ export interface components {
             result: "SUCCESS" | "DENIED" | "ERROR";
             userAgent: string | null;
         };
-        LogoutDto: {
-            /** @description true면 모든 기기에서 로그아웃(tokenVersion 증가) */
-            all?: boolean;
-        };
         MeDto: {
             avatarUrl: string | null;
             githubLogin: string;
@@ -2311,16 +2307,15 @@ export interface operations {
     };
     AuthController_logout: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description true면 모든 기기에서 로그아웃(tokenVersion 증가) */
+                all?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LogoutDto"];
-            };
-        };
+        requestBody?: never;
         responses: {
             204: {
                 headers: {
