@@ -3,6 +3,7 @@ import { Writable } from 'node:stream';
 import request from 'supertest';
 import { createApp } from '../src/bootstrap';
 import { buildUnreachableDatabaseUrl, UNREACHABLE_DATABASE } from './fixtures/database-url';
+import { withAuthEnv } from './fixtures/auth-env';
 import { TEST_INTERNAL_KEY } from './fixtures/internal-key';
 import { expectErrorShape } from './fixtures/error-body';
 
@@ -11,12 +12,12 @@ const HEALTH_PATH = '/api/health';
 // 닫힌 포트라 연결 거부가 바로 오지만, 드라이버 재시도가 있어도 여유를 둔다.
 const HEALTH_TIMEOUT_MS = 20_000;
 
-const UNREACHABLE_DB_ENV = {
+const UNREACHABLE_DB_ENV = withAuthEnv({
   NODE_ENV: 'test',
   API_PORT: '4000',
   DATABASE_URL: buildUnreachableDatabaseUrl(),
   INTERNAL_API_KEY: TEST_INTERNAL_KEY,
-};
+});
 
 function createLogCollector(): { stream: Writable; output: () => string } {
   const chunks: string[] = [];

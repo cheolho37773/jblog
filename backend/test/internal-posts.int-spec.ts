@@ -11,9 +11,9 @@ import {
   createTag,
   MS_PER_DAY,
 } from './fixtures/public-read-data';
+import { createAuthIntegrationEnv } from './fixtures/auth-integration-env';
 import {
   closeIntegrationDatabase,
-  createIntegrationEnv,
   type IntegrationDatabase,
   prepareIntegrationDatabase,
   resetDatabase,
@@ -79,7 +79,7 @@ describe('내부 원문 API (실제 PostgreSQL)', () => {
   beforeAll(async () => {
     db = await prepareIntegrationDatabase();
     app = await createApp(
-      { ...createIntegrationEnv(db.databaseUrl), INTERNAL_API_KEY: TEST_INTERNAL_KEY },
+      { ...createAuthIntegrationEnv(db.databaseUrl), INTERNAL_API_KEY: TEST_INTERNAL_KEY },
       { logStream: logs.stream },
     );
     await app.init();

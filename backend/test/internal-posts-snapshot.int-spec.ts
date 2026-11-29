@@ -5,9 +5,9 @@ import { createApp } from '../src/bootstrap';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { INTERNAL_KEY_HEADER_NAME, TEST_INTERNAL_KEY } from './fixtures/internal-key';
 import { createCategory, createPost, MS_PER_DAY } from './fixtures/public-read-data';
+import { createAuthIntegrationEnv } from './fixtures/auth-integration-env';
 import {
   closeIntegrationDatabase,
-  createIntegrationEnv,
   type IntegrationDatabase,
   prepareIntegrationDatabase,
   resetDatabase,
@@ -95,7 +95,7 @@ describe('내부 원문 API 스냅샷: 조회 도중 다른 연결이 글을 바
   beforeAll(async () => {
     db = await prepareIntegrationDatabase();
     app = await createApp(
-      { ...createIntegrationEnv(db.databaseUrl), INTERNAL_API_KEY: TEST_INTERNAL_KEY },
+      { ...createAuthIntegrationEnv(db.databaseUrl), INTERNAL_API_KEY: TEST_INTERNAL_KEY },
       { logStream: discardLogs() },
     );
     await app.init();

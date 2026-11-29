@@ -11,9 +11,9 @@ import {
   findInternalOnlyKeys,
   MS_PER_DAY,
 } from './fixtures/public-read-data';
+import { createAuthIntegrationEnv } from './fixtures/auth-integration-env';
 import {
   closeIntegrationDatabase,
-  createIntegrationEnv,
   type IntegrationDatabase,
   prepareIntegrationDatabase,
   resetDatabase,
@@ -87,7 +87,7 @@ describe('공개 조회 API (실제 PostgreSQL)', () => {
 
   beforeAll(async () => {
     db = await prepareIntegrationDatabase();
-    app = await createApp(createIntegrationEnv(db.databaseUrl), { logStream: discardLogs() });
+    app = await createApp(createAuthIntegrationEnv(db.databaseUrl), { logStream: discardLogs() });
     await app.init();
     await resetDatabase(db.prisma);
     await seedDataset();

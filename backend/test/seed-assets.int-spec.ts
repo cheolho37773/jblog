@@ -2,9 +2,9 @@ import type { INestApplication } from '@nestjs/common';
 import { Writable } from 'node:stream';
 import request from 'supertest';
 import { createApp } from '../src/bootstrap';
+import { createAuthIntegrationEnv } from './fixtures/auth-integration-env';
 import {
   closeIntegrationDatabase,
-  createIntegrationEnv,
   type IntegrationDatabase,
   prepareIntegrationDatabase,
   resetDatabase,
@@ -41,7 +41,7 @@ describe('시드 커버 이미지 서빙 (실제 PostgreSQL)', () => {
     });
     coverPath = cover?.coverImageUrl ?? `${SEED_UPLOAD_PREFIX}missing-cover.png`;
 
-    const env = createIntegrationEnv(db.databaseUrl);
+    const env = createAuthIntegrationEnv(db.databaseUrl);
     developmentApp = await createApp(
       { ...env, NODE_ENV: 'development' },
       { logStream: discardLogs() },

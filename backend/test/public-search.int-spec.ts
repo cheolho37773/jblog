@@ -4,9 +4,9 @@ import request from 'supertest';
 import { createApp } from '../src/bootstrap';
 import { expectErrorShape } from './fixtures/error-body';
 import { createPost, MS_PER_DAY } from './fixtures/public-read-data';
+import { createAuthIntegrationEnv } from './fixtures/auth-integration-env';
 import {
   closeIntegrationDatabase,
-  createIntegrationEnv,
   type IntegrationDatabase,
   prepareIntegrationDatabase,
   resetDatabase,
@@ -51,7 +51,7 @@ describe('검색 API (실제 PostgreSQL)', () => {
 
   beforeAll(async () => {
     db = await prepareIntegrationDatabase();
-    app = await createApp(createIntegrationEnv(db.databaseUrl), { logStream: discardLogs() });
+    app = await createApp(createAuthIntegrationEnv(db.databaseUrl), { logStream: discardLogs() });
     await app.init();
     await resetDatabase(db.prisma);
     await seedDataset();
@@ -329,7 +329,7 @@ describe('목록 excerpt 자동 생성 (실제 PostgreSQL)', () => {
 
   beforeAll(async () => {
     db = await prepareIntegrationDatabase();
-    app = await createApp(createIntegrationEnv(db.databaseUrl), { logStream: discardLogs() });
+    app = await createApp(createAuthIntegrationEnv(db.databaseUrl), { logStream: discardLogs() });
     await app.init();
     await resetDatabase(db.prisma);
     const { prisma } = db;

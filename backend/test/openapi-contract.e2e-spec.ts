@@ -3,6 +3,7 @@ import { Writable } from 'node:stream';
 import request from 'supertest';
 import { createApiDocument, createApp } from '../src/bootstrap';
 import { buildUnreachableDatabaseUrl } from './fixtures/database-url';
+import { withAuthEnv } from './fixtures/auth-env';
 import { TEST_INTERNAL_KEY } from './fixtures/internal-key';
 import { ERROR_BODY_KEYS } from './fixtures/error-body';
 
@@ -15,12 +16,12 @@ const JSON_MEDIA_TYPE = 'application/json';
 // 닫힌 포트라 연결 거부가 바로 오지만, 드라이버 재시도가 있어도 여유를 둔다.
 const HEALTH_TIMEOUT_MS = 20_000;
 
-const UNREACHABLE_DB_ENV = {
+const UNREACHABLE_DB_ENV = withAuthEnv({
   NODE_ENV: 'test',
   API_PORT: '4000',
   DATABASE_URL: buildUnreachableDatabaseUrl(),
   INTERNAL_API_KEY: TEST_INTERNAL_KEY,
-};
+});
 
 // OpenAPI 스키마 중 이 테스트가 읽는 부분만. 참조($ref)와 합성(allOf)을 풀어 한 객체로 본다.
 interface SchemaNode {

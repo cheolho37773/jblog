@@ -13,6 +13,7 @@ import {
 import { IsString } from 'class-validator';
 import type { Response } from 'express';
 import { AppException } from '../../src/common/errors/app.exception';
+import { publicForProbe } from './auth-method';
 
 export const PROBE_APP_ERROR = {
   status: HttpStatus.CONFLICT,
@@ -30,7 +31,9 @@ class ProbeBodyDto {
   title!: string;
 }
 
+// 공통 기반(에러 형식·검증·로그) 검증용이라 인증 없이 부른다(M3-02 글로벌 가드 이후에도).
 @Controller('probe')
+@publicForProbe()
 class ProbeController {
   @Get('app-error')
   throwAppException(): never {

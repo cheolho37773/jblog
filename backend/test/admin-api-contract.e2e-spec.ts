@@ -3,11 +3,12 @@ import { Writable } from 'node:stream';
 import request from 'supertest';
 import { createApiDocument, createApp } from '../src/bootstrap';
 import { buildUnreachableDatabaseUrl } from './fixtures/database-url';
+import { withAuthEnv } from './fixtures/auth-env';
 import { TEST_INTERNAL_KEY } from './fixtures/internal-key';
 import { ERROR_BODY_KEYS, expectErrorShape } from './fixtures/error-body';
 
 // M3-01 계약: 인증·관리자 글·작업본·미디어·캐시 갱신 API (지시서 docs/work/M3/tasks/M3-01.md).
-// 이번 작업의 새 핸들러는 모두 501 이므로, 문서(OpenAPI)와 501 공통 에러 형식만 확인한다.
+// 새 핸들러는 501 이므로 문서(OpenAPI)와 공통 에러 형식을 확인한다. M3-02 부터 관리자 경로는 가드가 먼저 401 을 낸다.
 //
 // 해석 약속(구현이 지킬 것):
 //  - 필드 표의 "?"는 응답이면 nullable, 요청이면 선택(required 에서 빠짐). 그 밖의 필드는 모두 required.
@@ -23,14 +24,15 @@ const CSRF_HEADER = 'X-Requested-With';
 const ACCESS_COOKIE_NAME = 'jb_at';
 const SAMPLE_UUID = '3f2b8c1e-5a7d-4e29-9b1c-0d4e6f8a2b3c';
 const NOT_IMPLEMENTED_STATUS = 501;
+const UNAUTHORIZED_STATUS = 401;
 const FUTURE_ISO = '2999-01-01T00:00:00.000Z';
 
-const UNREACHABLE_DB_ENV = {
+const UNREACHABLE_DB_ENV = withAuthEnv({
   NODE_ENV: 'test',
   API_PORT: '4000',
   DATABASE_URL: buildUnreachableDatabaseUrl(),
   INTERNAL_API_KEY: TEST_INTERNAL_KEY,
-};
+});
 
 interface SchemaNode {
   $ref?: string;
@@ -895,7 +897,7 @@ describe('M3-01 계약: 인증·관리자 API (OpenAPI 문서)', () => {
   });
 });
 
-describe('M3-01 계약: 새 경로는 501 NOT_IMPLEMENTED 공통 에러 형식 (런타임)', () => {
+describe('M3-01 계약 런타임: 가드(M3-02) 뒤의 공통 에러 형식', () => {
   let app: INestApplication;
 
   beforeAll(async () => {
@@ -907,14 +909,11 @@ describe('M3-01 계약: 새 경로는 501 NOT_IMPLEMENTED 공통 에러 형식 (
     await app?.close();
   });
 
-  // 검증 파이프를 통과하는 유효한 입력을 보내 핸들러까지 닿게 한다(가드는 M3-02 에서 붙는다).
+  // M3-02 부터 관리자 경로는 글로벌 AuthGuard 가 막는다. 자격이 없으면 핸들러(501)까지 가지 않고 401 이다.
+  // 유효한 jb_at 으로 핸들러(501)까지 닿는지는 auth-guard.int-spec.ts 가 확인한다(DB 필요).
   const content = { title: '제목', contentMd: '본문', tags: [] };
   type Call = [string, string, Record<string, unknown> | undefined];
-  const CALLS: Call[] = [
-    ['get', '/api/auth/github', undefined],
-    ['get', '/api/auth/github/callback?code=abc&state=xyz', undefined],
-    ['post', '/api/auth/refresh', undefined],
-    ['post', '/api/auth/logout?all=true', undefined],
+  const ADMIN_CALLS: Call[] = [
     ['get', '/api/auth/me', undefined],
     ['get', '/api/admin/security', undefined],
     ['delete', `/api/admin/security/sessions/${SAMPLE_UUID}`, undefined],
@@ -938,25 +937,49 @@ describe('M3-01 계약: 새 경로는 501 NOT_IMPLEMENTED 공통 에러 형식 (
     ['post', '/api/admin/revalidate/events/1/retry', undefined],
     ['post', '/api/admin/revalidate/all', undefined],
   ];
+  // refresh·logout 은 이 작업에서 CSRF 만 검사하고 핸들러(M3-03 구현 전 501)로 넘긴다.
+  const REFRESH_CALLS: Call[] = [
+    ['post', '/api/auth/refresh', undefined],
+    ['post', '/api/auth/logout?all=true', undefined],
+  ];
 
-  it.each(CALLS)('%s %s 는 501 NOT_IMPLEMENTED 공통 에러 형식이다', async (method, url, body) => {
-    const call = request(app.getHttpServer())[method as 'get'](url);
-    const response = await (body ? call.send(body) : call);
-    expect(response.status).toBe(NOT_IMPLEMENTED_STATUS);
-    expectErrorShape(response.body, {
-      statusCode: NOT_IMPLEMENTED_STATUS,
-      code: 'NOT_IMPLEMENTED',
-      path: url.split('?')[0] ?? url,
-    });
-  });
+  it.each(ADMIN_CALLS)(
+    '%s %s 는 자격 없이 401 UNAUTHORIZED 공통 에러 형식이다',
+    async (method, url, body) => {
+      const call = request(app.getHttpServer())[method as 'get'](url).set(CSRF_HEADER, 'jblog');
+      const response = await (body ? call.send(body) : call);
+      expect(response.status).toBe(UNAUTHORIZED_STATUS);
+      expectErrorShape(response.body, {
+        statusCode: UNAUTHORIZED_STATUS,
+        code: 'UNAUTHORIZED',
+        path: url.split('?')[0] ?? url,
+      });
+    },
+  );
 
-  it('POST /api/admin/media (multipart) 도 501 NOT_IMPLEMENTED 다', async () => {
+  it.each(REFRESH_CALLS)(
+    '%s %s 는 CSRF 헤더가 있으면 501 NOT_IMPLEMENTED 공통 에러 형식이다',
+    async (method, url) => {
+      const response = await request(app.getHttpServer())
+        [method as 'post'](url)
+        .set(CSRF_HEADER, 'jblog');
+      expect(response.status).toBe(NOT_IMPLEMENTED_STATUS);
+      expectErrorShape(response.body, {
+        statusCode: NOT_IMPLEMENTED_STATUS,
+        code: 'NOT_IMPLEMENTED',
+        path: url.split('?')[0] ?? url,
+      });
+    },
+  );
+
+  it('POST /api/admin/media (multipart) 도 자격 없이 401 UNAUTHORIZED 다', async () => {
     const response = await request(app.getHttpServer())
       .post('/api/admin/media')
+      .set(CSRF_HEADER, 'jblog')
       .field('kind', 'image')
       .attach('file', Buffer.from('dummy'), { filename: 'a.png', contentType: 'image/png' });
-    expect(response.status).toBe(NOT_IMPLEMENTED_STATUS);
-    expect(response.body.code).toBe('NOT_IMPLEMENTED');
+    expect(response.status).toBe(UNAUTHORIZED_STATUS);
+    expect(response.body.code).toBe('UNAUTHORIZED');
   });
 
   it('기존 내부 경로는 불변: 키 없이 401 UNAUTHORIZED', async () => {

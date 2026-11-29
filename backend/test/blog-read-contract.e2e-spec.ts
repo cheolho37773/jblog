@@ -3,6 +3,7 @@ import { Writable } from 'node:stream';
 import request from 'supertest';
 import { createApiDocument, createApp } from '../src/bootstrap';
 import { buildUnreachableDatabaseUrl } from './fixtures/database-url';
+import { withAuthEnv } from './fixtures/auth-env';
 import { TEST_INTERNAL_KEY } from './fixtures/internal-key';
 import { expectErrorShape } from './fixtures/error-body';
 
@@ -21,12 +22,12 @@ const APP_TIMEOUT_MS = 20_000;
 // 공개 API 어디에도 나오면 안 되는 키(백엔드 §4.2).
 const INTERNAL_ONLY_KEYS = ['contentMd', 'version'];
 
-const UNREACHABLE_DB_ENV = {
+const UNREACHABLE_DB_ENV = withAuthEnv({
   NODE_ENV: 'test',
   API_PORT: '4000',
   DATABASE_URL: buildUnreachableDatabaseUrl(),
   INTERNAL_API_KEY: TEST_INTERNAL_KEY,
-};
+});
 
 interface SchemaNode {
   $ref?: string;

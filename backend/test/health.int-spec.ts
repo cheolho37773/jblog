@@ -2,9 +2,9 @@ import type { INestApplication } from '@nestjs/common';
 import { Writable } from 'node:stream';
 import request from 'supertest';
 import { createApp } from '../src/bootstrap';
+import { createAuthIntegrationEnv } from './fixtures/auth-integration-env';
 import {
   closeIntegrationDatabase,
-  createIntegrationEnv,
   type IntegrationDatabase,
   prepareIntegrationDatabase,
 } from './support/integration-db';
@@ -26,7 +26,7 @@ describe('GET /api/health (실제 PostgreSQL)', () => {
 
   beforeAll(async () => {
     db = await prepareIntegrationDatabase();
-    app = await createApp(createIntegrationEnv(db.databaseUrl), { logStream: discardLogs() });
+    app = await createApp(createAuthIntegrationEnv(db.databaseUrl), { logStream: discardLogs() });
     await app.init();
   });
 

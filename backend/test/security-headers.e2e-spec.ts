@@ -3,6 +3,7 @@ import { Writable } from 'node:stream';
 import request from 'supertest';
 import { createApp } from '../src/bootstrap';
 import { buildUnreachableDatabaseUrl } from './fixtures/database-url';
+import { withAuthEnv } from './fixtures/auth-env';
 import { TEST_INTERNAL_KEY } from './fixtures/internal-key';
 
 // 보안 헤더의 모드별 차이 (M1-09, Issue #37).
@@ -32,12 +33,12 @@ const OTHER_HELMET_HEADERS = [
 type NodeEnvironment = 'development' | 'test' | 'production';
 
 function envFor(nodeEnv: NodeEnvironment): Record<string, unknown> {
-  return {
+  return withAuthEnv({
     NODE_ENV: nodeEnv,
     API_PORT: '4000',
     DATABASE_URL: buildUnreachableDatabaseUrl(),
     INTERNAL_API_KEY: TEST_INTERNAL_KEY,
-  };
+  });
 }
 
 function discardLogs(): Writable {
