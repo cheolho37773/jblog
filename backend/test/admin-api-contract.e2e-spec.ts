@@ -187,12 +187,12 @@ const OPERATIONS: OperationRow[] = [
   ],
   ['PATCH', '/api/admin/posts/{id}', 'UpdateDraftPostDto', '200', ADMIN_POST_DETAIL, ['409']],
   ['DELETE', '/api/admin/posts/{id}', null, '204', null, ['409']],
-  ['POST', '/api/admin/posts/{id}/publish', 'PublishPostDto', '201', ADMIN_POST_DETAIL, ['409']],
+  ['POST', '/api/admin/posts/{id}/publish', 'PublishPostDto', '200', ADMIN_POST_DETAIL, ['409']],
   [
     'POST',
     '/api/admin/posts/{id}/unpublish',
     'UnpublishPostDto',
-    '201',
+    '200',
     ADMIN_POST_DETAIL,
     ['400', '409'],
   ],
@@ -201,18 +201,18 @@ const OPERATIONS: OperationRow[] = [
     'POST',
     '/api/admin/posts/{id}/draft/publish',
     'PublishDraftDto',
-    '201',
+    '200',
     ADMIN_POST_DETAIL,
     ['409'],
   ],
   ['DELETE', '/api/admin/posts/{id}/draft', null, '200', ADMIN_POST_DETAIL, ['409']],
   ['PATCH', '/api/admin/posts/{id}/featured', 'SetFeaturedDto', '200', ADMIN_POST_DETAIL, ['409']],
-  ['POST', '/api/admin/posts/{id}/slug', 'ChangeSlugDto', '201', ADMIN_POST_DETAIL, ['409']],
+  ['POST', '/api/admin/posts/{id}/slug', 'ChangeSlugDto', '200', ADMIN_POST_DETAIL, ['409']],
   [
     'POST',
     '/api/admin/posts/{id}/schedule',
     'ChangeScheduleDto',
-    '201',
+    '200',
     ADMIN_POST_DETAIL,
     ['409'],
   ],
@@ -685,8 +685,10 @@ describe('M3-01 계약: 인증·관리자 API (OpenAPI 문서)', () => {
       );
     });
 
-    it('/api/admin/* 모든 연산이 보안 스킴을 요구한다', () => {
-      const rows = OPERATIONS.filter(([, path]) => path.startsWith('/api/admin'));
+    it('/api/admin/* 와 /api/auth/me 모든 연산이 보안 스킴을 요구한다', () => {
+      const rows = OPERATIONS.filter(
+        ([, path]) => path.startsWith('/api/admin') || path === '/api/auth/me',
+      );
       for (const [method, path] of rows) {
         const security = operation(document, method, path).security ?? [];
         expect({ method, path, secured: security.length > 0 }).toEqual({
