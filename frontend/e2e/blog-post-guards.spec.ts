@@ -25,7 +25,7 @@ import {
   viewportBoxOf,
   viewportWidth,
 } from './helpers/post';
-import { THEMES, pinTheme, waitForFonts } from './helpers/theme';
+import { THEMES, freezeColorTransitions, pinTheme, waitForFonts } from './helpers/theme';
 
 // M2-08 ① 필수 검증(거부·회귀): 영구 이동 308, 404 화면, 5xx·401은 404가 아님, 내부 API 1회, /internal 비노출, 가로 스크롤, 접근성.
 
@@ -293,6 +293,7 @@ test.describe('접근성 axe (serious·critical 0)', () => {
       for (const size of [DESKTOP, MOBILE]) {
         test(`${label} ${size.width}px ${theme}`, async ({ page }) => {
           await pinTheme(page, theme);
+          await freezeColorTransitions(page);
           await page.setViewportSize(size);
           await page.goto(path);
           await waitForFonts(page);

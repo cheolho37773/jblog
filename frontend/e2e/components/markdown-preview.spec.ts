@@ -1,6 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { pinTheme, THEMES, waitForFonts, type Theme } from '../helpers/theme';
+import {
+  freezeColorTransitions,
+  pinTheme,
+  THEMES,
+  waitForFonts,
+  type Theme,
+} from '../helpers/theme';
 
 // M2-05 ① 필수 검증: /dev/markdown(본문 렌더 미리보기). 지시서 "동작 규약 4·6·7·8", UI 기획서 §7.3·§9.
 // 수치는 UI §7.3 표 그대로이며 원본 1440px 프레임에서 계산값(getComputedStyle)으로 비교한다.
@@ -56,6 +62,7 @@ const style = (target: Locator, property: string) =>
 
 async function open(page: Page, theme: Theme, size = FRAME) {
   await pinTheme(page, theme);
+  await freezeColorTransitions(page);
   await page.setViewportSize(size);
   await page.goto(PATH);
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
@@ -389,6 +396,7 @@ test.describe('Noto Serif KR는 글 상세 계열에서만 로드된다 (규약 
 
   test('/에서는 Noto Serif KR이 선언도 로드도 되지 않는다', async ({ page }) => {
     await pinTheme(page, 'light');
+    await freezeColorTransitions(page);
     await page.goto('/');
     await waitForFonts(page);
     expect(await notoFaces(page)).toEqual([]);

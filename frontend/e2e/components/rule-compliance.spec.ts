@@ -6,7 +6,13 @@ import {
   paletteOf,
   withoutShikiTokenColors,
 } from '../helpers/rules';
-import { pinTheme, THEMES, waitForFonts, type Theme } from '../helpers/theme';
+import {
+  freezeColorTransitions,
+  pinTheme,
+  THEMES,
+  waitForFonts,
+  type Theme,
+} from '../helpers/theme';
 
 // M1-05 규약 9 (UI §11 4번 B 기준): 렌더 결과의 색·폰트가 모두 §3 토큰에서 나왔는지 계산값으로 확인한다.
 // 검사 함수·허용 목록(globals.css에서 읽음)은 helpers/rules.ts에 있다(M2-11에서 실제 페이지 검사와 같이 쓰려고 옮김).
@@ -19,6 +25,7 @@ const MARKDOWN_ROUTE = '/dev/markdown';
 async function open(page: Page, route: string, view: { theme: Theme; size: typeof FRAME }) {
   const { theme, size } = view;
   await pinTheme(page, theme);
+  await freezeColorTransitions(page);
   await page.setViewportSize(size);
   await page.goto(route);
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);

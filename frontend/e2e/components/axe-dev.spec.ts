@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { pinTheme, THEMES, waitForFonts } from '../helpers/theme';
+import { freezeColorTransitions, pinTheme, THEMES, waitForFonts } from '../helpers/theme';
 
 // M1-05 규약 8: /dev/components(컴포넌트 전체 예시) 접근성(axe). serious·critical 위반 0.
 // 규칙을 끄거나 대상에서 빼지 않는다.
@@ -17,6 +17,7 @@ for (const theme of THEMES) {
       page,
     }) => {
       await pinTheme(page, theme);
+      await freezeColorTransitions(page);
       await page.setViewportSize({ width: size.width, height: size.height });
       await page.goto('/dev/components');
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);

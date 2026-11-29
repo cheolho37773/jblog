@@ -1,7 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { pinTheme, waitForFonts, waitForTransitions, type Theme } from '../helpers/theme';
+import {
+  freezeColorTransitions,
+  pinTheme,
+  waitForFonts,
+  waitForTransitions,
+  type Theme,
+} from '../helpers/theme';
 import { DESIGN_ARTICLE_SLUG } from '../fixtures/server';
 import {
   measureContentInBrowser,
@@ -134,6 +140,7 @@ function rowsOf(output: ContentOutput, target: Target): Row[] {
 
 async function capture(page: Page, target: Target): Promise<ContentOutput> {
   await pinTheme(page, target.theme);
+  await freezeColorTransitions(page);
   await page.setViewportSize(FRAME);
   await page.goto(target.route);
   await expect(page.locator('html')).toHaveAttribute('data-theme', target.theme);
@@ -246,6 +253,7 @@ for (const target of TARGETS) {
   test.describe(`구현 DOM 토큰 ${target.name}`, () => {
     test.beforeEach(async ({ page }) => {
       await pinTheme(page, target.theme);
+      await freezeColorTransitions(page);
       await page.setViewportSize(FRAME);
       await page.goto(target.route);
       await expect(page.locator('html')).toHaveAttribute('data-theme', target.theme);
