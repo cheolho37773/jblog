@@ -149,11 +149,8 @@ describe('M3-02 ③ 인증 경계 보강 (실제 PostgreSQL)', () => {
       expect(response.status).toBe(401);
     });
 
-    // ③ 발견(재현): 서명 값이 맞으면 exp 가 없는 jb_at 도 받아들인다(jsonwebtoken 은 exp 가 없으면 만료를 검사하지 않음).
-    // 서버는 항상 exp 를 넣어 발급하므로 서명 값이 새지 않는 한 악용할 수 없지만, 새면 영구 토큰이 된다.
-    // 규약 2의 "서명·만료"를 엄격히 읽으면 exp 필수가 맞다. 판정 전까지 it.failing 으로 현재 동작을 고정한다:
-    // 구현이 exp 를 요구하게 되면 이 테스트가 "예상과 달리 통과"로 실패하므로 그때 it 로 바꾼다.
-    it.failing('exp 가 없는 jb_at 은 401 이다 (③ 발견, 판정 대기)', async () => {
+    // ③ 발견 → 수정(e80ddcb): exp 가 없으면 만료 검사가 빠져 서명 값이 샐 때 영구 토큰이 되므로 exp 를 필수로 본다.
+    it('exp 가 없는 jb_at 은 401 이다', async () => {
       const { payload } = decodeJwt(await adminAccess());
       const withoutExp: Record<string, unknown> = { ...payload };
       delete withoutExp.exp;
