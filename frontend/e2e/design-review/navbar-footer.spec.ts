@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { pinTheme, waitForFonts, type Theme } from '../helpers/theme';
+import { freezeColorTransitions, pinTheme, waitForFonts, type Theme } from '../helpers/theme';
 import {
   measureInBrowser,
   type Box,
@@ -301,6 +301,7 @@ async function measure(
 ): Promise<MeasureOutput> {
   const route = kind === 'navbar' ? '/' : '/dev/components';
   await pinTheme(page, theme);
+  await freezeColorTransitions(page);
   await page.setViewportSize(FRAME);
   await page.goto(route);
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);

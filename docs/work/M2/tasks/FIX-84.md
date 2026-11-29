@@ -24,9 +24,29 @@
 
 ## 필수 검증
 
-- [ ] 원인 재현과 설명(인계 노트)
-- [ ] 수정 전 실패를 재현한 조건에서 수정 후 반복 통과(로컬 부하 반복 — 횟수 기록)
-- [ ] `pnpm test:e2e` 전체 통과, `pnpm verify` 통과, `pnpm test:visual` 통과(기준 이미지 변경 없음)
+- [x] 원인 재현과 설명(인계 노트)
+- [x] 수정 전 실패를 재현한 조건에서 수정 후 반복 통과(로컬 부하 반복 — 횟수 기록)
+- [x] `pnpm test:e2e` 전체 통과, `pnpm verify` 통과, `pnpm test:visual` 통과(기준 이미지 변경 없음)
 - [ ] CI e2e 통과(오케스트레이터 확인)
 
 ## 인계 노트
+
+### 원인 (재현으로 확정)
+
+- 값 `rgb(181, 181, 186)`·`rgb(129, 131, 139)`는 카드 `a`의 글자색이 **light 글자색 `#181a2a`(24,26,42)와 dark 글자색 `#ffffff` 사이를 이동하는 중간값**이다(진행률 약 0.68·0.46이 R·G·B 세 채널에서 같게 나온다). hover가 아니다(Playwright 포인터는 화면 밖, 카드 hover 스타일에 색 변화 없음). 늦게 나타나는 요소 자체의 문제도 아니고, 테마 색 전환(200ms)이 읽는 시점까지 끝나지 않은 것이다.
+- 왜 `waitForTransitions`가 못 막았나: 관련 글 카드는 스트리밍으로 늦게 붙는다. 붙은 시점에 부모 `body`가 색 전환 중이면 카드의 상속 색(`color: inherit`)이 프레임마다 바뀌고, `body *`의 `transition`이 그때마다 카드의 전환을 취소(`transitioncancel`)하고 새로 시작(`transitionrun`)한다. `waitForTransitions`는 `animation.finished`가 취소로 거부돼도 `catch`로 끝난 것으로 처리하므로, 취소된 전환을 기다리고 일찍 돌아와 새로 시작된 전환 도중에 색을 읽는다.
+- 재현: `Emulation.setCPUThrottlingRate`(CDP) 10배 + workers 6에서 `open` 직후 카드 색을 읽으면 30회 중 6회가 중간값(예 `rgb(219, 219, 222)`, `rgb(136, 137, 145)`, 남은 애니메이션 2~25개)이었다. 같은 조건에서 `transitionrun`/`transitioncancel`이 프레임마다 번갈아 찍히는 것을 확인했다. CPU 부하 없이(workers 16만)는 138회 모두 통과해 재현되지 않았다. 느린 CI(2 workers, 느린 CPU)에서만 드러나는 경합이다.
+
+### 수정
+
+- `frontend/e2e/helpers/theme.ts`에 `freezeColorTransitions(page)` 추가: `emulateMedia({ reducedMotion: 'reduce' })`로 사이트 CSS의 색 전환을 끈다(전환이 없으면 기다릴 것도 없다). 이유 주석 포함. `colorScheme`은 유지된다.
+- `pinTheme`에 넣지 않고 따로 둔 이유: `pinTheme`을 쓰는 hover·모션 검사(post-cards 등)는 움직임 줄이기가 켜지면 검증 대상이 사라진다.
+- 색·대비를 읽는 검사의 열기 경로에서 호출: `rule-compliance-pages`, `components/rule-compliance`, `axe`, `axe-pages`, `components/axe-dev`, `blog-post-guards`(axe 구간), `components/protection-dev`(테마 지정 시, axe), `components/markdown-preview`(색 단언), `design-review/content`·`navbar-footer`(DOM 토큰). `components/token-contrast`는 `emulateMedia`에 `reducedMotion`을 같이 지정.
+- 규칙·대상 페이지·허용 색·기준 이미지는 바꾸지 않았다. `frontend/src/**`·CSS 변경 없음.
+
+### 검증 결과
+
+- 재현 조건(CPU 10배, workers 6, 카드 색이 `rgb(255, 255, 255)`인지 확인하는 임시 프로브, 저장소에 넣지 않음): 수정 전 경로 30회 중 6회 실패, `freezeColorTransitions` 적용 경로 30회 중 0회 실패.
+- 실제 spec 반복: `rule-compliance-pages`·`components/rule-compliance`·`axe-pages`를 `--repeat-each=5 --workers=10`로 실행 74건 통과(CPU 부하 상태). 별도로 dark `rule-compliance-pages` 수정 전 코드로 `--repeat-each=6 --workers=16` 138건 통과(부하 없는 재현 시도, 실패 재현은 안 됨).
+- `pnpm test:e2e` 825건 통과, `pnpm verify` 통과, `pnpm test:visual` 통과(기준 이미지 변경 없음: `git status`에 `frontend/e2e/visual/__screenshots__` 변경 없음). 대조 테스트(토큰 밖 색 검출)는 그대로 통과.
+- 개발자 서버: 4000·3001 포트에 개발자 프로세스가 떠 있었고 건드리지 않았다(e2e는 3100·3101·3200·3201·4100 사용).

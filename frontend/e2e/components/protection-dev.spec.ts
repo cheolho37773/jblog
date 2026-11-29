@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { pinTheme, THEMES, waitForFonts } from '../helpers/theme';
+import { freezeColorTransitions, pinTheme, THEMES, waitForFonts } from '../helpers/theme';
 import {
   MOD,
   SENTINEL,
@@ -28,7 +28,10 @@ const t = (page: Page, id: string) => page.getByTestId(id);
 
 async function open(page: Page, theme?: 'light' | 'dark') {
   await grantClipboard(page);
-  if (theme) await pinTheme(page, theme);
+  if (theme) {
+    await pinTheme(page, theme);
+    await freezeColorTransitions(page);
+  }
   await page.setViewportSize({ width: 1440, height: 900 });
   const response = await page.goto('/dev/protection');
   expect(response?.status()).toBe(200);

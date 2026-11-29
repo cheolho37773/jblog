@@ -1,7 +1,14 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { REVIEW_PAGES } from './helpers/review-pages';
-import { pinTheme, THEMES, waitForFonts, waitForTransitions, type Theme } from './helpers/theme';
+import {
+  freezeColorTransitions,
+  pinTheme,
+  THEMES,
+  waitForFonts,
+  waitForTransitions,
+  type Theme,
+} from './helpers/theme';
 
 // M2-11 규약 8: 블로그 화면 접근성(axe). 규약 5의 페이지 전부 × 1440·375 × Light/Dark에서 serious·critical 위반은 0이다.
 // 규칙을 끄거나 대상에서 빼지 않는다(위반이 나오면 구현을 고친다).
@@ -34,6 +41,7 @@ async function open(
   view: { theme: Theme; size: { width: number; height: number } },
 ) {
   await pinTheme(page, view.theme);
+  await freezeColorTransitions(page);
   await page.setViewportSize(view.size);
   const response = await page.goto(path);
   expect(response, `${path} 응답`).not.toBeNull();
