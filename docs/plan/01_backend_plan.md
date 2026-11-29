@@ -1,6 +1,6 @@
 # jblog 백엔드 기획서
 
-> 버전 v0.3 · 작성일 2026-11-20 · 개정 2026-11-29: §4.4·§5.1 unpublish 요청 항목 `mergeDraft`(기본 false)와 작업본 처리 규칙 확정 — M3 착수 조건(M2-12 G2, 개발자 결정) · 개정 2026-11-22: §8 Dockerfile·로컬 DB 예시를 실제 파일(M0-03·M0-08) 기준으로 교체 — 하드코딩 비밀번호 예시 제거 (개발자 승인)
+> 버전 v0.3 · 작성일 2026-11-20 · 개정 2026-11-29: §4.4·§5.1 unpublish 때 작업본이 있으면 합침(`mergeDraft=true`)·폐기(`false`) 중 필수 선택 — 작업본이 남은 DRAFT 글 없음 — M3 착수 조건(M2-12 G2, 개발자 결정) · 개정 2026-11-22: §8 Dockerfile·로컬 DB 예시를 실제 파일(M0-03·M0-08) 기준으로 교체 — 하드코딩 비밀번호 예시 제거 (개발자 승인)
 > 스택: **NestJS + Prisma + PostgreSQL 17** (Node.js 24 LTS, TypeScript)
 > 공통 결정사항은 [00_overview.md](./00_overview.md)를 따른다.
 
@@ -418,7 +418,7 @@ model MediaUsage {                             // 삭제 보호용 참조 추적
 
 | 리소스 | Endpoints |
 |---|---|
-| Posts | `GET /admin/posts?status&q&page` · `GET /admin/posts/:id` (작업본이 있으면 함께 반환) · `POST /admin/posts` · `PATCH /admin/posts/:id` (**DRAFT 글만**, `expectedVersion` 필수) · `DELETE /admin/posts/:id` · `POST /admin/posts/:id/publish` · `POST /admin/posts/:id/unpublish` (`expectedVersion`, 선택 `mergeDraft` 기본 false — §5.1) |
+| Posts | `GET /admin/posts?status&q&page` · `GET /admin/posts/:id` (작업본이 있으면 함께 반환) · `POST /admin/posts` · `PATCH /admin/posts/:id` (**DRAFT 글만**, `expectedVersion` 필수) · `DELETE /admin/posts/:id` · `POST /admin/posts/:id/publish` · `POST /admin/posts/:id/unpublish` (`expectedVersion`, 작업본이 있으면 `mergeDraft`·`draftId`·`expectedDraftVersion` 필수 — §5.1) |
 | Post 작업본 (발행 글 편집) | `PUT /admin/posts/:id/draft` (작업본 생성·저장, 버전 규칙 §5.1) · `POST /admin/posts/:id/draft/publish` (**수정사항 발행**: 작업본 → 공개본 교체) · `DELETE /admin/posts/:id/draft` (작업본 폐기) |
 | Post 즉시 반영 동작 | `PATCH /admin/posts/:id/featured` (Featured 토글) · `POST /admin/posts/:id/slug` (주소 변경, 확인 후 즉시 반영) · `POST /admin/posts/:id/schedule` (예약 시각 변경, 예약 글만) — 모두 `expectedVersion` 필수 |
 | Cache | `GET /admin/revalidate/events?status=FAILED` · `POST /admin/revalidate/events/:id/retry` · `POST /admin/revalidate/all` (전체 캐시 갱신 이벤트 생성) |
@@ -528,9 +528,11 @@ class CreatePostDto {
 
 **발행 / 비공개 / 삭제 / slug 변경**
 - `publish`: `status=PUBLISHED`, `publishedAt`이 비어 있으면 `now()`, 미래면 예약
-- `unpublish`: `status=DRAFT`, `Post.version+1`. 요청: `expectedVersion=Post.version` + 선택 항목 `mergeDraft`(기본 `false`) (2026-11-29 M2-12 G2, 개발자 결정)
-  - `mergeDraft=false`(기본): 본문은 마지막 공개본 그대로 두고, 작업본은 따로 남긴다. 작업본이 남은 DRAFT 글에 `PATCH /admin/posts/:id`를 보내면 `409 DRAFT_EXISTS` + 작업본을 반환한다(두 편집 경로가 섞이지 않게). 남은 작업본은 폐기(`DELETE .../draft`)하거나, 다시 발행한 뒤 수정사항 발행으로 반영한다
-  - `mergeDraft=true`: `draftId`·`expectedDraftVersion`이 함께 와야 한다(불일치 시 `409 DRAFT_REPLACED` / `VERSION_CONFLICT`). 작업본 내용을 본문에 반영하고 작업본을 삭제한다. 작업본이 없는데 `true`면 `409 DRAFT_NOT_FOUND`
+- `unpublish`: `status=DRAFT`, `Post.version+1`. 요청: `expectedVersion=Post.version`. **작업본이 남은 DRAFT 글은 만들지 않는다**(작업본은 발행·예약 글에만 있다) (2026-11-29 M2-12 G2, 개발자 결정)
+  - 작업본이 없으면 `mergeDraft`를 보내지 않는다(보내면 `400`)
+  - 작업본이 있으면 `mergeDraft`(boolean)와 `draftId`·`expectedDraftVersion`이 **필수**다. 빠지면 `409 DRAFT_EXISTS` + 작업본을 반환해 관리자 화면이 선택을 받게 한다. `draftId`·버전 불일치는 `409 DRAFT_REPLACED` / `VERSION_CONFLICT`
+  - `mergeDraft=true`: 수정사항 발행과 같은 검사(`baseVersion == Post.version`, 아니면 `409 DRAFT_BASE_OUTDATED` → `force=true` + `confirmedPostVersion`으로 재확인)를 거쳐 작업본 내용을 본문에 반영하고 작업본을 삭제한 뒤 DRAFT로 바꾼다
+  - `mergeDraft=false`: 작업본을 폐기하고 본문은 마지막 공개본 그대로 DRAFT로 바꾼다
 - 모든 상태 변경은 같은 트랜잭션에서 `RevalidateEvent`를 생성한다. 이벤트별 태그는 §5.7 표를 따른다.
 
 **slug 정책 (영구 예약)**
