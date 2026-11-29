@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client';
 import { AccessTokenService } from './access-token.service';
@@ -17,21 +17,34 @@ export interface SessionOwner {
   tokenVersion: number;
 }
 
-// 로그인 성공·테스트 세션이 같은 방식으로 세션(jb_at + jb_rt)을 만든다.
+// 로그인 성공·테스트 세션·refresh 회전이 같은 방식으로 세션(jb_at + jb_rt)을 만든다.
 // 호출 측 트랜잭션 안에서 RefreshToken 행을 만들 수 있도록 DB 클라이언트를 받는다.
 @Injectable()
 export class SessionService {
   constructor(private readonly accessTokens: AccessTokenService) {}
 
-  async issue(db: Prisma.TransactionClient, owner: SessionOwner): Promise<SessionTokens> {
+  issue(db: Prisma.TransactionClient, owner: SessionOwner): Promise<SessionTokens> {
+    return this.issueWithId(db, owner, randomUUID());
+  }
+
+  /**
+   * 정해 둔 ID로 RefreshToken 행을 만든다. 회전은 이전 행의 replacedById에 새 ID를 먼저 적어야 해서
+   * ID를 미리 만든다(M3-03 규약 2). jb_at의 sid도 같은 ID다(규약 1).
+   */
+  async issueWithId(
+    db: Prisma.TransactionClient,
+    owner: SessionOwner,
+    sessionId: string,
+  ): Promise<SessionTokens> {
     const refresh = randomBytes(REFRESH_TOKEN_BYTES).toString('base64url');
     await db.refreshToken.create({
       data: {
+        id: sessionId,
         userId: owner.id,
         tokenHash: hashRefreshToken(refresh),
         expiresAt: new Date(Date.now() + REFRESH_LIFETIME_MS),
       },
     });
-    return { access: await this.accessTokens.sign(owner), refresh };
+    return { access: await this.accessTokens.sign(owner, sessionId), refresh };
   }
 }

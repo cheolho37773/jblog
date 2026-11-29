@@ -19,17 +19,16 @@ const AUTH_COOKIE_PATH = `/${GLOBAL_PREFIX}/auth`;
 const BASE_COOKIE_OPTIONS: CookieOptions = { httpOnly: true, secure: true };
 
 // access는 페이지 이동에도 실려야 하므로 Lax, refresh는 다른 사이트에서 시작한 요청에 절대 실리지 않게 Strict다.
+// 수명(maxAge)은 발급할 때만 붙인다. 삭제(clearCookie)도 같은 속성을 써야 브라우저가 같은 쿠키로 보고 지운다.
 const ACCESS_COOKIE_OPTIONS: CookieOptions = {
   ...BASE_COOKIE_OPTIONS,
   sameSite: 'lax',
   path: '/',
-  maxAge: ACCESS_LIFETIME_MS,
 };
 const REFRESH_COOKIE_OPTIONS: CookieOptions = {
   ...BASE_COOKIE_OPTIONS,
   sameSite: 'strict',
   path: AUTH_COOKIE_PATH,
-  maxAge: REFRESH_LIFETIME_MS,
 };
 // GitHub에서 돌아오는 콜백은 다른 사이트에서 시작한 최상위 이동이라 Strict면 쿠키가 실리지 않는다. 그래서 Lax다.
 const OAUTH_STATE_COOKIE_OPTIONS: CookieOptions = {
@@ -44,8 +43,23 @@ export interface SessionTokens {
 }
 
 export function setSessionCookies(response: Response, tokens: SessionTokens): void {
-  response.cookie(ACCESS_COOKIE_NAME, tokens.access, ACCESS_COOKIE_OPTIONS);
-  response.cookie(REFRESH_COOKIE_NAME, tokens.refresh, REFRESH_COOKIE_OPTIONS);
+  response.cookie(ACCESS_COOKIE_NAME, tokens.access, {
+    ...ACCESS_COOKIE_OPTIONS,
+    maxAge: ACCESS_LIFETIME_MS,
+  });
+  response.cookie(REFRESH_COOKIE_NAME, tokens.refresh, {
+    ...REFRESH_COOKIE_OPTIONS,
+    maxAge: REFRESH_LIFETIME_MS,
+  });
+}
+
+/**
+ * 로그아웃·refresh 401: jb_at·jb_rt를 모두 지운다(M3-03 규약 3·4).
+ * 브라우저는 발급 때와 같은 Path·속성이어야 쿠키를 지우므로 발급 속성(수명 제외)을 그대로 쓴다.
+ */
+export function clearSessionCookies(response: Response): void {
+  response.clearCookie(ACCESS_COOKIE_NAME, ACCESS_COOKIE_OPTIONS);
+  response.clearCookie(REFRESH_COOKIE_NAME, REFRESH_COOKIE_OPTIONS);
 }
 
 export function setOAuthStateCookie(response: Response, state: string): void {

@@ -10,7 +10,9 @@ import { FetchGithubOAuthClient, GithubOAuthClient } from './github-oauth.client
 import { GithubLoginService } from './github-login.service';
 import { LoginRecorder } from './login-audit';
 import { LOGIN_THROTTLE } from './login-throttler.guard';
+import { RefreshSessionService } from './refresh-session.service';
 import { SecurityController } from './security.controller';
+import { SecurityService } from './security.service';
 import { SessionModule } from './session.module';
 
 export interface AuthModuleOptions {
@@ -33,6 +35,8 @@ export class AuthModule {
         githubClientProvider,
         GithubLoginService,
         LoginRecorder,
+        RefreshSessionService,
+        SecurityService,
         AdminAuthenticator,
         InternalKeyVerifier,
         AuthMetadataValidator,
