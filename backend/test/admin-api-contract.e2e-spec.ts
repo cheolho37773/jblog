@@ -511,11 +511,13 @@ describe('M3-01 계약: 인증·관리자 API (OpenAPI 문서)', () => {
       }
     });
 
-    it('POST /api/auth/logout 의 all 은 선택 boolean 이다', () => {
-      const schema = requestSchema(operation(document, 'POST', '/api/auth/logout'));
-      const all = flatten(document, schema as SchemaNode);
-      expect(all.fields.all?.type).toBe('boolean');
-      expect(all.required.has('all')).toBe(false);
+    it('POST /api/auth/logout 의 all 은 선택 boolean 쿼리 파라미터이고 요청 본문은 없다', () => {
+      const logout = operation(document, 'POST', '/api/auth/logout');
+      const all = parameter(logout, 'all');
+      expect(all.in).toBe('query');
+      expect(all.required).toBeFalsy();
+      expect(all.schema?.type).toBe('boolean');
+      expect(logout.requestBody).toBeUndefined();
     });
   });
 
@@ -761,7 +763,7 @@ describe('M3-01 계약: 새 경로는 501 NOT_IMPLEMENTED 공통 에러 형식 (
     ['get', '/api/auth/github', undefined],
     ['get', '/api/auth/github/callback?code=abc&state=xyz', undefined],
     ['post', '/api/auth/refresh', undefined],
-    ['post', '/api/auth/logout', {}],
+    ['post', '/api/auth/logout?all=true', undefined],
     ['get', '/api/auth/me', undefined],
     ['get', '/api/admin/security', undefined],
     ['delete', `/api/admin/security/sessions/${SAMPLE_UUID}`, undefined],
