@@ -5,6 +5,7 @@ import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swag
 import helmet, { type HelmetOptions } from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { AppModule, type AppModuleOptions } from './app.module';
+import { ACCESS_COOKIE_NAME } from './common/http/admin-api.decorators';
 import { GLOBAL_PREFIX } from './common/http/global-prefix';
 import { requestIdMiddleware } from './common/logging/logger.options';
 import { createValidationFailedException } from './common/errors/validation-failed';
@@ -23,7 +24,17 @@ const API_VERSION = '1.0.0';
 
 // /api/docs와 backend/openapi.json(openapi:generate)이 같은 문서 정보를 쓰도록 한 곳에서 만든다.
 export function createApiDocument(app: INestApplication): OpenAPIObject {
-  const config = new DocumentBuilder().setTitle(API_TITLE).setVersion(API_VERSION).build();
+  const config = new DocumentBuilder()
+    .setTitle(API_TITLE)
+    .setVersion(API_VERSION)
+    // 관리자 API가 요구하는 액세스 토큰 쿠키. 실제 검증은 인증 가드가 한다(M3-02).
+    // 세 번째 인자(스킴 등록명)를 ApiCookieAuth가 참조하는 이름과 같게 해야 문서 참조가 끊기지 않는다.
+    .addCookieAuth(
+      ACCESS_COOKIE_NAME,
+      { type: 'apiKey', in: 'cookie', name: ACCESS_COOKIE_NAME },
+      ACCESS_COOKIE_NAME,
+    )
+    .build();
   return SwaggerModule.createDocument(app, config);
 }
 

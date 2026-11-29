@@ -1,6 +1,244 @@
 {
   "components": {
     "schemas": {
+      "AdminCategoryDto": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "example": "백엔드",
+            "type": "string"
+          },
+          "slug": {
+            "example": "backend",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug"
+        ],
+        "type": "object"
+      },
+      "AdminPostDetailDto": {
+        "properties": {
+          "draft": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PostDraftDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "post": {
+            "$ref": "#/components/schemas/AdminPostDto"
+          }
+        },
+        "required": [
+          "post",
+          "draft"
+        ],
+        "type": "object"
+      },
+      "AdminPostDto": {
+        "properties": {
+          "categoryId": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "contentMd": {
+            "type": "string"
+          },
+          "coverImageUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "excerpt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "isFeatured": {
+            "type": "boolean"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "readingMinutes": {
+            "type": "integer"
+          },
+          "seoDescription": {
+            "nullable": true,
+            "type": "string"
+          },
+          "seoTitle": {
+            "nullable": true,
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminPostState"
+              }
+            ]
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/TagRefDto"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "낙관적 잠금 버전",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "excerpt",
+          "contentMd",
+          "coverImageUrl",
+          "categoryId",
+          "tags",
+          "isFeatured",
+          "seoTitle",
+          "seoDescription",
+          "state",
+          "publishedAt",
+          "readingMinutes",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "AdminPostListResponseDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminPostSummaryDto"
+            },
+            "type": "array"
+          },
+          "page": {
+            "example": 1,
+            "type": "integer"
+          },
+          "size": {
+            "example": 20,
+            "type": "integer"
+          },
+          "totalItems": {
+            "example": 0,
+            "type": "integer"
+          },
+          "totalPages": {
+            "example": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalItems",
+          "totalPages"
+        ],
+        "type": "object"
+      },
+      "AdminPostState": {
+        "enum": [
+          "DRAFT",
+          "PUBLISHED",
+          "SCHEDULED"
+        ],
+        "type": "string"
+      },
+      "AdminPostSummaryDto": {
+        "properties": {
+          "category": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CategoryRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "hasDraft": {
+            "description": "작업본이 있는지",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "isFeatured": {
+            "type": "boolean"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminPostState"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "낙관적 잠금 버전",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "state",
+          "hasDraft",
+          "isFeatured",
+          "publishedAt",
+          "updatedAt",
+          "version",
+          "category"
+        ],
+        "type": "object"
+      },
       "CategoryRefDto": {
         "properties": {
           "name": {
@@ -38,6 +276,91 @@
           "name",
           "slug",
           "postCount"
+        ],
+        "type": "object"
+      },
+      "ChangeScheduleDto": {
+        "properties": {
+          "expectedVersion": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "publishedAt": {
+            "description": "미래 시각 (서비스에서 검사)",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "publishedAt"
+        ],
+        "type": "object"
+      },
+      "ChangeSlugDto": {
+        "properties": {
+          "expectedVersion": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "slug": {
+            "pattern": "^[a-z0-9-]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "slug"
+        ],
+        "type": "object"
+      },
+      "CreatePostDto": {
+        "properties": {
+          "categoryId": {
+            "type": "integer"
+          },
+          "contentMd": {
+            "description": "Markdown 원문",
+            "type": "string"
+          },
+          "coverImageUrl": {
+            "type": "string"
+          },
+          "excerpt": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "isFeatured": {
+            "type": "boolean"
+          },
+          "seoDescription": {
+            "type": "string"
+          },
+          "seoTitle": {
+            "type": "string"
+          },
+          "slug": {
+            "description": "없으면 title로 만들고, 충돌하면 -2, -3을 붙인다",
+            "pattern": "^[a-z0-9-]+$",
+            "type": "string"
+          },
+          "tags": {
+            "description": "태그 이름 배열 (없으면 새로 만든다)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "contentMd",
+          "tags"
         ],
         "type": "object"
       },
@@ -264,6 +587,309 @@
         ],
         "type": "object"
       },
+      "LoginAuditDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "githubLogin": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "description": "BigInt ID는 문자열",
+            "example": "1",
+            "type": "string"
+          },
+          "result": {
+            "enum": [
+              "SUCCESS",
+              "DENIED",
+              "ERROR"
+            ],
+            "type": "string"
+          },
+          "userAgent": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "result",
+          "githubLogin",
+          "userAgent",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "MeDto": {
+        "properties": {
+          "avatarUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "githubLogin": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "githubLogin",
+          "avatarUrl"
+        ],
+        "type": "object"
+      },
+      "MediaDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "height": {
+            "description": "이미지만",
+            "nullable": true,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "IMAGE",
+              "DOCUMENT"
+            ],
+            "type": "string"
+          },
+          "mimeType": {
+            "example": "image/webp",
+            "type": "string"
+          },
+          "originalName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "url": {
+            "example": "/uploads/2026/11/0b3f.webp",
+            "type": "string"
+          },
+          "width": {
+            "description": "이미지만",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "url",
+          "originalName",
+          "mimeType",
+          "sizeBytes",
+          "width",
+          "height",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "MediaInUseErrorDto": {
+        "properties": {
+          "code": {
+            "example": "SERVICE_UNAVAILABLE",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "example": "/api/health",
+            "type": "string"
+          },
+          "statusCode": {
+            "example": 503,
+            "type": "number"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "usages": {
+            "items": {
+              "$ref": "#/components/schemas/MediaUsageDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message",
+          "path",
+          "timestamp",
+          "usages"
+        ],
+        "type": "object"
+      },
+      "MediaListItemDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "height": {
+            "description": "이미지만",
+            "nullable": true,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "IMAGE",
+              "DOCUMENT"
+            ],
+            "type": "string"
+          },
+          "mimeType": {
+            "example": "image/webp",
+            "type": "string"
+          },
+          "originalName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "url": {
+            "example": "/uploads/2026/11/0b3f.webp",
+            "type": "string"
+          },
+          "usageCount": {
+            "description": "사용처 수",
+            "type": "integer"
+          },
+          "width": {
+            "description": "이미지만",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "url",
+          "originalName",
+          "mimeType",
+          "sizeBytes",
+          "width",
+          "height",
+          "createdAt",
+          "usageCount"
+        ],
+        "type": "object"
+      },
+      "MediaListResponseDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MediaListItemDto"
+            },
+            "type": "array"
+          },
+          "page": {
+            "example": 1,
+            "type": "integer"
+          },
+          "size": {
+            "example": 20,
+            "type": "integer"
+          },
+          "totalItems": {
+            "example": 0,
+            "type": "integer"
+          },
+          "totalPages": {
+            "example": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalItems",
+          "totalPages"
+        ],
+        "type": "object"
+      },
+      "MediaUsageDto": {
+        "properties": {
+          "ownerId": {
+            "description": "소유 대상 ID (글 ID, 작업본 ID 등)",
+            "type": "string"
+          },
+          "ownerType": {
+            "enum": [
+              "post",
+              "post_draft",
+              "project",
+              "experience",
+              "profile"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "ownerType",
+          "ownerId"
+        ],
+        "type": "object"
+      },
+      "PostConflictErrorDto": {
+        "properties": {
+          "code": {
+            "example": "SERVICE_UNAVAILABLE",
+            "type": "string"
+          },
+          "latest": {
+            "$ref": "#/components/schemas/AdminPostDetailDto"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "example": "/api/health",
+            "type": "string"
+          },
+          "statusCode": {
+            "example": 503,
+            "type": "number"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message",
+          "path",
+          "timestamp",
+          "latest"
+        ],
+        "type": "object"
+      },
       "PostDetailDto": {
         "properties": {
           "category": {
@@ -386,6 +1012,74 @@
         ],
         "type": "object"
       },
+      "PostDraftDto": {
+        "properties": {
+          "baseVersion": {
+            "description": "작업본을 만든 시점의 공개본 version",
+            "type": "integer"
+          },
+          "categoryId": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "contentMd": {
+            "type": "string"
+          },
+          "coverImageUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "draftId": {
+            "description": "작업본 ID. 폐기 후 재생성하면 달라진다",
+            "format": "uuid",
+            "type": "string"
+          },
+          "excerpt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "seoDescription": {
+            "nullable": true,
+            "type": "string"
+          },
+          "seoTitle": {
+            "nullable": true,
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "작업본 자체의 낙관적 잠금 버전",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "draftId",
+          "baseVersion",
+          "version",
+          "title",
+          "excerpt",
+          "contentMd",
+          "coverImageUrl",
+          "categoryId",
+          "tags",
+          "seoTitle",
+          "seoDescription",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "PostLinkDto": {
         "properties": {
           "slug": {
@@ -494,6 +1188,309 @@
         ],
         "type": "object"
       },
+      "PublishDraftDto": {
+        "properties": {
+          "confirmedPostVersion": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "draftId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "expectedVersion": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "force": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "draftId",
+          "expectedVersion"
+        ],
+        "type": "object"
+      },
+      "PublishPostDto": {
+        "properties": {
+          "expectedVersion": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "publishedAt": {
+            "description": "미래면 예약 발행, 없으면 지금",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ],
+        "type": "object"
+      },
+      "RevalidateEventDto": {
+        "properties": {
+          "attempts": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "BigInt ID는 문자열",
+            "example": "1",
+            "type": "string"
+          },
+          "lastError": {
+            "nullable": true,
+            "type": "string"
+          },
+          "nextAttemptAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "processedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "reason": {
+            "example": "post.publish",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "DONE",
+              "FAILED"
+            ],
+            "type": "string"
+          },
+          "tags": {
+            "example": [
+              "posts",
+              "post:my-slug"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "tags",
+          "reason",
+          "status",
+          "attempts",
+          "lastError",
+          "nextAttemptAt",
+          "createdAt",
+          "processedAt"
+        ],
+        "type": "object"
+      },
+      "RevalidateEventListResponseDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RevalidateEventDto"
+            },
+            "type": "array"
+          },
+          "page": {
+            "example": 1,
+            "type": "integer"
+          },
+          "size": {
+            "example": 20,
+            "type": "integer"
+          },
+          "totalItems": {
+            "example": 0,
+            "type": "integer"
+          },
+          "totalPages": {
+            "example": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalItems",
+          "totalPages"
+        ],
+        "type": "object"
+      },
+      "SaveDraftDto": {
+        "properties": {
+          "categoryId": {
+            "type": "integer"
+          },
+          "contentMd": {
+            "description": "Markdown 원문",
+            "type": "string"
+          },
+          "coverImageUrl": {
+            "type": "string"
+          },
+          "draftId": {
+            "description": "재저장: 작업본 ID",
+            "format": "uuid",
+            "type": "string"
+          },
+          "excerpt": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "expectedPostVersion": {
+            "description": "최초 생성: 공개본 version",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "expectedVersion": {
+            "description": "재저장: 작업본 version",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "seoDescription": {
+            "type": "string"
+          },
+          "seoTitle": {
+            "type": "string"
+          },
+          "tags": {
+            "description": "태그 이름 배열 (없으면 새로 만든다)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "contentMd",
+          "tags"
+        ],
+        "type": "object"
+      },
+      "SecurityOverviewDto": {
+        "properties": {
+          "loginAudits": {
+            "description": "최근 20건",
+            "items": {
+              "$ref": "#/components/schemas/LoginAuditDto"
+            },
+            "type": "array"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/SessionDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "loginAudits",
+          "sessions"
+        ],
+        "type": "object"
+      },
+      "SessionDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "current": {
+            "description": "지금 요청에 쓰인 세션인지",
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "refresh 토큰 ID",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "expiresAt",
+          "current"
+        ],
+        "type": "object"
+      },
+      "SetFeaturedDto": {
+        "properties": {
+          "expectedVersion": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "isFeatured": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "isFeatured"
+        ],
+        "type": "object"
+      },
+      "SlugReservedErrorDto": {
+        "properties": {
+          "code": {
+            "example": "SERVICE_UNAVAILABLE",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "example": "/api/health",
+            "type": "string"
+          },
+          "statusCode": {
+            "example": 503,
+            "type": "number"
+          },
+          "suggestions": {
+            "example": [
+              "my-post-2",
+              "my-post-3"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message",
+          "path",
+          "timestamp",
+          "suggestions"
+        ],
+        "type": "object"
+      },
       "TagRefDto": {
         "properties": {
           "name": {
@@ -533,6 +1530,117 @@
           "postCount"
         ],
         "type": "object"
+      },
+      "UnpublishPostDto": {
+        "properties": {
+          "confirmedPostVersion": {
+            "description": "force 확인 시점에 본 공개본 version",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "draftId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "expectedDraftVersion": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "expectedVersion": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "force": {
+            "description": "작업본의 기준이 오래돼도 덮어쓴다는 확인",
+            "type": "boolean"
+          },
+          "mergeDraft": {
+            "description": "작업본을 공개본에 합친 뒤 비공개할지",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ],
+        "type": "object"
+      },
+      "UpdateDraftPostDto": {
+        "properties": {
+          "categoryId": {
+            "type": "integer"
+          },
+          "contentMd": {
+            "description": "Markdown 원문",
+            "type": "string"
+          },
+          "coverImageUrl": {
+            "type": "string"
+          },
+          "excerpt": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "expectedVersion": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "isFeatured": {
+            "type": "boolean"
+          },
+          "seoDescription": {
+            "type": "string"
+          },
+          "seoTitle": {
+            "type": "string"
+          },
+          "slug": {
+            "pattern": "^[a-z0-9-]+$",
+            "type": "string"
+          },
+          "tags": {
+            "description": "태그 이름 배열 (없으면 새로 만든다)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ],
+        "type": "object"
+      },
+      "UploadMediaDto": {
+        "properties": {
+          "file": {
+            "format": "binary",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "image",
+              "document"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "kind"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "jb_at": {
+        "in": "cookie",
+        "name": "jb_at",
+        "type": "apiKey"
       }
     }
   },
@@ -544,6 +1652,2160 @@
   },
   "openapi": "3.0.0",
   "paths": {
+    "/api/admin/categories": {
+      "get": {
+        "operationId": "AdminCategoriesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdminCategoryDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "카테고리 목록 (sortOrder 순)",
+        "tags": [
+          "admin-posts"
+        ]
+      }
+    },
+    "/api/admin/media": {
+      "get": {
+        "operationId": "MediaController_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "image",
+                "document"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "미디어 목록 (사용처 수 포함)",
+        "tags": [
+          "admin-media"
+        ]
+      },
+      "post": {
+        "operationId": "MediaController_upload",
+        "parameters": [
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadMediaDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "MEDIA_INVALID"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "MEDIA_TOO_LARGE"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "파일 업로드 (MIME·매직바이트 검증, 10MB 이하)",
+        "tags": [
+          "admin-media"
+        ]
+      }
+    },
+    "/api/admin/media/{id}": {
+      "delete": {
+        "operationId": "MediaController_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "MEDIA_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MediaInUseErrorDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "MEDIA_IN_USE"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "미디어 삭제 (사용 중이면 409)",
+        "tags": [
+          "admin-media"
+        ]
+      }
+    },
+    "/api/admin/posts": {
+      "get": {
+        "operationId": "AdminPostsController_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "published",
+                "draft",
+                "scheduled",
+                "editing"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "제목 검색어",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "글 목록 (상태 필터·제목 검색)",
+        "tags": [
+          "admin-posts"
+        ]
+      },
+      "post": {
+        "operationId": "AdminPostsController_create",
+        "parameters": [
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePostDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostDetailDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SlugReservedErrorDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "SLUG_RESERVED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "글 생성 (발행되지 않은 상태로 저장)",
+        "tags": [
+          "admin-posts"
+        ]
+      }
+    },
+    "/api/admin/posts/{id}": {
+      "delete": {
+        "operationId": "AdminPostsController_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expectedVersion",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PostConflictErrorDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "VERSION_CONFLICT"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "글 삭제",
+        "tags": [
+          "admin-posts"
+        ]
+      },
+      "get": {
+        "operationId": "AdminPostsController_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostDetailDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "POST_NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "글 상세 (공개본 + 작업본)",
+        "tags": [
+          "admin-posts"
+        ]
+      },
+      "patch": {
+        "operationId": "AdminPostsController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDraftPostDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostDetailDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PostConflictErrorDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SlugReservedErrorDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "VERSION_CONFLICT · POST_PUBLISHED_USE_DRAFT · SLUG_RESERVED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "발행한 적 없는 글 직접 수정 (발행된 글은 작업본을 쓴다)",
+        "tags": [
+          "admin-posts"
+        ]
+      }
+    },
+    "/api/admin/posts/{id}/draft": {
+      "delete": {
+        "operationId": "AdminPostsController_discardDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "draftId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expectedVersion",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostDetailDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PostConflictErrorDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "DRAFT_REPLACED · VERSION_CONFLICT"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "작업본 폐기",
+        "tags": [
+          "admin-posts"
+        ]
+      },
+      "put": {
+        "operationId": "AdminPostsController_saveDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveDraftDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostDetailDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PostConflictErrorDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "DRAFT_EXISTS · POST_CHANGED · DRAFT_REPLACED · VERSION_CONFLICT · POST_NOT_PUBLISHED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "발행된 글의 작업본 저장 (최초 생성 또는 재저장)",
+        "tags": [
+          "admin-posts"
+        ]
+      }
+    },
+    "/api/admin/posts/{id}/draft/publish": {
+      "post": {
+        "operationId": "AdminPostsController_publishDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishDraftDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostDetailDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PostConflictErrorDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "DRAFT_REPLACED · VERSION_CONFLICT · DRAFT_BASE_OUTDATED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "작업본을 공개본에 반영",
+        "tags": [
+          "admin-posts"
+        ]
+      }
+    },
+    "/api/admin/posts/{id}/featured": {
+      "patch": {
+        "operationId": "AdminPostsController_setFeatured",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetFeaturedDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostDetailDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PostConflictErrorDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "VERSION_CONFLICT"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "추천 글 설정·해제 (작업본과 무관하게 공개본에 바로 반영)",
+        "tags": [
+          "admin-posts"
+        ]
+      }
+    },
+    "/api/admin/posts/{id}/publish": {
+      "post": {
+        "operationId": "AdminPostsController_publish",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishPostDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostDetailDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PostConflictErrorDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "VERSION_CONFLICT"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "발행 (publishedAt이 미래면 예약)",
+        "tags": [
+          "admin-posts"
+        ]
+      }
+    },
+    "/api/admin/posts/{id}/schedule": {
+      "post": {
+        "operationId": "AdminPostsController_changeSchedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeScheduleDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostDetailDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PostConflictErrorDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "VERSION_CONFLICT · POST_NOT_SCHEDULED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "예약 시각 변경 (예약 상태인 글만)",
+        "tags": [
+          "admin-posts"
+        ]
+      }
+    },
+    "/api/admin/posts/{id}/slug": {
+      "post": {
+        "operationId": "AdminPostsController_changeSlug",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeSlugDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostDetailDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PostConflictErrorDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SlugReservedErrorDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "VERSION_CONFLICT · SLUG_RESERVED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "slug 변경 (이전 slug는 redirect용으로 보존)",
+        "tags": [
+          "admin-posts"
+        ]
+      }
+    },
+    "/api/admin/posts/{id}/unpublish": {
+      "post": {
+        "operationId": "AdminPostsController_unpublish",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnpublishPostDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostDetailDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PostConflictErrorDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "VERSION_CONFLICT · DRAFT_EXISTS · DRAFT_REPLACED · DRAFT_BASE_OUTDATED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "비공개 전환 (작업본이 있으면 합칠지 버릴지 선택)",
+        "tags": [
+          "admin-posts"
+        ]
+      }
+    },
+    "/api/admin/revalidate/all": {
+      "post": {
+        "operationId": "RevalidateController_revalidateAll",
+        "parameters": [
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "전체 캐시 갱신 요청 (비동기)",
+        "tags": [
+          "admin-revalidate"
+        ]
+      }
+    },
+    "/api/admin/revalidate/events": {
+      "get": {
+        "operationId": "RevalidateController_listEvents",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "PENDING",
+                "DONE",
+                "FAILED"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevalidateEventListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "캐시 갱신 이벤트 목록",
+        "tags": [
+          "admin-revalidate"
+        ]
+      }
+    },
+    "/api/admin/revalidate/events/{id}/retry": {
+      "post": {
+        "operationId": "RevalidateController_retry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "example": "1",
+              "pattern": "^[0-9]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "EVENT_NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "실패한 이벤트 재시도",
+        "tags": [
+          "admin-revalidate"
+        ]
+      }
+    },
+    "/api/admin/security": {
+      "get": {
+        "operationId": "SecurityController_overview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityOverviewDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "최근 로그인 기록 20건과 활성 세션 목록",
+        "tags": [
+          "admin-security"
+        ]
+      }
+    },
+    "/api/admin/security/sessions/{id}": {
+      "delete": {
+        "operationId": "SecurityController_revokeSession",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "SESSION_NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "세션 하나 폐기 (refresh 토큰 ID)",
+        "tags": [
+          "admin-security"
+        ]
+      }
+    },
+    "/api/auth/github": {
+      "get": {
+        "operationId": "AuthController_startGithubLogin",
+        "parameters": [],
+        "responses": {
+          "302": {
+            "description": "GitHub authorize로 redirect"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "TOO_MANY_REQUESTS"
+          }
+        },
+        "summary": "GitHub 로그인 시작 (state 발급 후 GitHub authorize로 이동)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/github/callback": {
+      "get": {
+        "operationId": "AuthController_handleGithubCallback",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "/admin 으로 redirect. 실패하면 /admin/login?error=not_allowed 또는 ?error=failed"
+          }
+        },
+        "summary": "GitHub OAuth 콜백 (허용 목록 확인 후 쿠키 발급)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "operationId": "AuthController_logout",
+        "parameters": [
+          {
+            "description": "true면 모든 기기에서 로그아웃(tokenVersion 증가)",
+            "in": "query",
+            "name": "all",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          }
+        },
+        "summary": "로그아웃 (all=true면 모든 기기)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "operationId": "AuthController_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "현재 로그인한 관리자",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/refresh": {
+      "post": {
+        "operationId": "AuthController_refresh",
+        "parameters": [
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "새 쿠키 발급"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "REFRESH_IN_PROGRESS"
+          }
+        },
+        "summary": "토큰 갱신 (refresh 쿠키 jb_rt, 원자적 회전)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/categories": {
       "get": {
         "operationId": "CategoriesController_list",
