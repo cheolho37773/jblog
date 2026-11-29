@@ -23,7 +23,7 @@ const APP_TIMEOUT_MS = 20_000;
 const CSRF_HEADER = 'X-Requested-With';
 const ACCESS_COOKIE_NAME = 'jb_at';
 const SAMPLE_UUID = '3f2b8c1e-5a7d-4e29-9b1c-0d4e6f8a2b3c';
-const NOT_IMPLEMENTED_STATUS = 501;
+const NO_CONTENT_STATUS = 204;
 const UNAUTHORIZED_STATUS = 401;
 const FUTURE_ISO = '2999-01-01T00:00:00.000Z';
 
@@ -937,11 +937,6 @@ describe('M3-01 계약 런타임: 가드(M3-02) 뒤의 공통 에러 형식', ()
     ['post', '/api/admin/revalidate/events/1/retry', undefined],
     ['post', '/api/admin/revalidate/all', undefined],
   ];
-  // refresh·logout 은 이 작업에서 CSRF 만 검사하고 핸들러(M3-03 구현 전 501)로 넘긴다.
-  const REFRESH_CALLS: Call[] = [
-    ['post', '/api/auth/refresh', undefined],
-    ['post', '/api/auth/logout?all=true', undefined],
-  ];
 
   it.each(ADMIN_CALLS)(
     '%s %s 는 자격 없이 401 UNAUTHORIZED 공통 에러 형식이다',
@@ -957,20 +952,26 @@ describe('M3-01 계약 런타임: 가드(M3-02) 뒤의 공통 에러 형식', ()
     },
   );
 
-  it.each(REFRESH_CALLS)(
-    '%s %s 는 CSRF 헤더가 있으면 501 NOT_IMPLEMENTED 공통 에러 형식이다',
-    async (method, url) => {
-      const response = await request(app.getHttpServer())
-        [method as 'post'](url)
-        .set(CSRF_HEADER, 'jblog');
-      expect(response.status).toBe(NOT_IMPLEMENTED_STATUS);
-      expectErrorShape(response.body, {
-        statusCode: NOT_IMPLEMENTED_STATUS,
-        code: 'NOT_IMPLEMENTED',
-        path: url.split('?')[0] ?? url,
-      });
-    },
-  );
+  // refresh·logout 은 CSRF 만 가드가 보고 쿠키 판정은 핸들러(M3-03)가 한다. jb_rt 가 없으면 DB 없이 끝난다.
+  it('POST /api/auth/refresh 는 CSRF 헤더가 있고 jb_rt 가 없으면 401 UNAUTHORIZED 공통 에러 형식이다', async () => {
+    const response = await request(app.getHttpServer())
+      .post('/api/auth/refresh')
+      .set(CSRF_HEADER, 'jblog');
+    expect(response.status).toBe(UNAUTHORIZED_STATUS);
+    expectErrorShape(response.body, {
+      statusCode: UNAUTHORIZED_STATUS,
+      code: 'UNAUTHORIZED',
+      path: '/api/auth/refresh',
+    });
+  });
+
+  it('POST /api/auth/logout?all=true 는 CSRF 헤더가 있고 jb_rt 가 없으면 본문 없는 204 다', async () => {
+    const response = await request(app.getHttpServer())
+      .post('/api/auth/logout?all=true')
+      .set(CSRF_HEADER, 'jblog');
+    expect(response.status).toBe(NO_CONTENT_STATUS);
+    expect(response.text).toBe('');
+  });
 
   it('POST /api/admin/media (multipart) 도 자격 없이 401 UNAUTHORIZED 다', async () => {
     const response = await request(app.getHttpServer())

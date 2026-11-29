@@ -1,5 +1,5 @@
 // 관리자 JWT(기본 방식)로 보호되는 경로 목록 (백엔드 §5.6 표의 "GET /api/auth/me, /api/admin/**" 행).
-// 계약(M3-01)의 모든 관리자 연산을 담는다. 핸들러는 아직 501 이므로, 가드를 통과하면 501 이 온다.
+// 계약(M3-01)의 모든 관리자 연산을 담는다. 가드를 통과한 뒤의 응답은 statusAfterGuard 를 본다.
 // 본문은 검증 파이프를 통과하는 유효한 값이라 가드를 통과한 요청이 핸들러까지 닿는다.
 
 const SAMPLE_UUID = '3f2b8c1e-5a7d-4e29-9b1c-0d4e6f8a2b3c';
@@ -48,7 +48,21 @@ export const READ_ONLY_ADMIN_ROUTES = ADMIN_JWT_ROUTES.filter(
   ([method]) => !STATE_CHANGING_METHODS.has(method),
 );
 
-// @RefreshAuth 경로. 이 작업에서는 CSRF 만 검사하고 핸들러(501, M3-03)로 넘긴다.
+const NOT_IMPLEMENTED_STATUS = 501;
+// M3-03 에서 핸들러가 구현된 관리자 경로가 가드를 통과했을 때의 응답. 나머지는 아직 501 이다.
+// 세션 삭제의 SAMPLE_UUID 는 없는 세션이라 404 SESSION_NOT_FOUND 다(M3-03 규약 6).
+const IMPLEMENTED_STATUS_AFTER_GUARD: Record<string, number> = {
+  'get /api/auth/me': 200,
+  'get /api/admin/security': 200,
+  [`delete /api/admin/security/sessions/${SAMPLE_UUID}`]: 404,
+};
+
+/** 유효한 자격으로 가드를 통과한 요청이 받을 상태 코드(구현된 경로는 실제 응답, 아니면 501). */
+export function statusAfterGuard([method, url]: RouteCall): number {
+  return IMPLEMENTED_STATUS_AFTER_GUARD[`${method} ${url}`] ?? NOT_IMPLEMENTED_STATUS;
+}
+
+// @RefreshAuth 경로. 가드는 CSRF 만 검사하고, 쿠키 판정은 핸들러(M3-03 규약 2·4)가 한다.
 export const REFRESH_AUTH_ROUTES: RouteCall[] = [
   ['post', '/api/auth/refresh', undefined],
   ['post', '/api/auth/logout', undefined],
