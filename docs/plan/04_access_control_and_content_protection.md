@@ -1,6 +1,6 @@
 # jblog 접근 통제 & 콘텐츠 복사 방지 기획서
 
-> 버전 v0.1 · 작성일 2026-11-20
+> 버전 v0.1.1 · 작성일 2026-11-20 · 개정 2026-11-29: §1.3 GitHub OAuth 라이브러리 대신 직접 요청(M3-02 G2, 개발자 결정)
 > 관련: [개요](./00_overview.md) · [백엔드](./01_backend_plan.md) · [프론트엔드](./02_frontend_plan.md) · [AI 자동 작성(MCP)](./03_ai_authoring_mcp_plan.md)
 
 ---
@@ -57,7 +57,7 @@
 
 | 항목 | 값 |
 |---|---|
-| 라이브러리 | `@nestjs/passport` + `passport-github2` |
+| 라이브러리 | 쓰지 않는다. code 교환·사용자 조회 2회를 `GithubOAuthClient` 인터페이스 뒤에서 직접 요청한다(passport의 state 처리는 서버 세션 저장소를 전제로 해 state 쿠키 방식과 겹친다, 2026-11-29 M3-02 G2). 테스트는 이 인터페이스를 가짜로 바꾼다 |
 | GitHub OAuth App | 운영용과 로컬용(`http://localhost:3000/api/auth/github/callback`)을 **분리** 등록 |
 | 세션 쿠키 | 기존 설계 유지: `jb_at` JWT 15분(Path=/), `jb_rt` 랜덤 7일(Path=/api/auth, SameSite=Strict), Refresh 회전 + 재사용 감지 |
 | 로그인 시도 제한 | `/api/auth/github*` 10회/분/IP |
@@ -246,7 +246,7 @@ function isAllowedTextSelection(): boolean {
 
 | ID | 작업 | 영역 | 마일스톤 |
 |---|---|---|---|
-| SEC-01 | GitHub OAuth(passport-github2), 허용 목록 검사, state 검증, User 모델 변경 | BE | M3 |
+| SEC-01 | GitHub OAuth(직접 요청, `GithubOAuthClient`), 허용 목록 검사, state 검증, User 모델 변경 | BE | M3 |
 | SEC-02 | 글로벌 `AuthGuard` + 인증 방식 데코레이터 + 부팅 시 검사, 경로별 CSRF 적용, refresh/MCP 검증 시 허용 목록 재확인 | BE | M3 |
 | SEC-03 | LoginAudit, 활성 세션 목록/폐기, "모든 기기 로그아웃"(tokenVersion 즉시 차단) | BE/FE | M3 |
 | SEC-04 | Next.js middleware(JWT 검증), 로그인 페이지(조용한 refresh → GitHub 버튼), noindex/no-store 헤더 | FE | M3 |

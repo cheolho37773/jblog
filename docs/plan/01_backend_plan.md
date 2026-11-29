@@ -1,6 +1,6 @@
 # jblog 백엔드 기획서
 
-> 버전 v0.3 · 작성일 2026-11-20 · 개정 2026-11-29: §4.4·§5.1 unpublish 때 작업본이 있으면 합침(`mergeDraft=true`)·폐기(`false`) 중 필수 선택 — 작업본이 남은 DRAFT 글 없음 — M3 착수 조건(M2-12 G2, 개발자 결정) · 개정 2026-11-22: §8 Dockerfile·로컬 DB 예시를 실제 파일(M0-03·M0-08) 기준으로 교체 — 하드코딩 비밀번호 예시 제거 (개발자 승인)
+> 버전 v0.3.1 · 작성일 2026-11-20 · 개정 2026-11-29: §5.6 GitHub OAuth 라이브러리(`passport-github2`) 대신 직접 요청(M3-02 G2, 개발자 결정) · 개정 2026-11-29: §4.4·§5.1 unpublish 때 작업본이 있으면 합침(`mergeDraft=true`)·폐기(`false`) 중 필수 선택 — 작업본이 남은 DRAFT 글 없음 — M3 착수 조건(M2-12 G2, 개발자 결정) · 개정 2026-11-22: §8 Dockerfile·로컬 DB 예시를 실제 파일(M0-03·M0-08) 기준으로 교체 — 하드코딩 비밀번호 예시 제거 (개발자 승인)
 > 스택: **NestJS + Prisma + PostgreSQL 17** (Node.js 24 LTS, TypeScript)
 > 공통 결정사항은 [00_overview.md](./00_overview.md)를 따른다.
 
@@ -611,7 +611,7 @@ POST /admin/media (multipart)
 
 | 항목 | 값 |
 |---|---|
-| 로그인 | GitHub OAuth (`passport-github2`, scope `read:user`) + 허용 목록 `ADMIN_GITHUB_ID`. GitHub access_token은 저장하지 않음. 흐름 상세: [04 §1.3](./04_access_control_and_content_protection.md) |
+| 로그인 | GitHub OAuth (scope `read:user`, 라이브러리 없이 code 교환·사용자 조회 2회를 `GithubOAuthClient` 인터페이스 뒤에서 직접 요청 — state는 쿠키로 대조, 2026-11-29 M3-02 G2) + 허용 목록 `ADMIN_GITHUB_ID`. GitHub access_token은 저장하지 않음. 흐름 상세: [04 §1.3](./04_access_control_and_content_protection.md) |
 | 가드 | 글로벌 `AuthGuard`(기본 차단)가 라우트의 **인증 방식 메타데이터**를 읽어 해당 검증만 수행한다. 메타데이터가 없는 라우트는 관리자 JWT를 요구한다. 경로별 적용은 아래 "경로별 인증·CSRF 표" |
 | Access 토큰 | JWT 15분, 쿠키 `jb_at` (httpOnly, Secure, SameSite=Lax, Path=/). 페이로드에 `tv`(User.tokenVersion) 포함 |
 | 즉시 차단 | 관리자 JWT 검증(글로벌 `AuthGuard`의 기본 방식)이 매 관리자 요청마다 `jwt.tv === User.tokenVersion`을 확인한다 (관리자 요청량이 적어 DB 조회 비용은 무시 가능). "모든 기기 로그아웃"과 refresh 재사용 감지 시 `tokenVersion+1` → **이미 발급된 access 토큰도 즉시 무효** |
