@@ -1,6 +1,6 @@
 # M3 관리자 & 작성 — 작업 계획서
 
-> 작성 2026-11-29 · 상태: **G1 승인 대기** · Issue #86
+> 작성 2026-11-29 · 상태: **G1 승인 대기** · Codex 기획 검수 r1 반영 · Issue #86
 >
 > **기준 문서**
 > - [전체 체크리스트 M3](../00_master_checklist.md#m3-관리자--작성)
@@ -19,7 +19,7 @@
 1. 발행 글을 편집해도 **수정사항 발행 전에는** 공개 페이지가 바뀌지 않는다
 2. 발행·비공개·삭제·slug 변경 시 캐시 갱신 이벤트가 **같은 트랜잭션**에 기록되고, 서버를 재시작해도 처리된다
 3. 이벤트 처리 완료 **이후의 새 요청**은 목록·상세·RSS·사이트맵 모두 최신이다
-4. 백엔드 §5.8 동시 실행 필수 시나리오를 통과한다(M3 범위: 버전 저장, 작업본 생성, 수정사항 발행, refresh 회전, slug 예약, outbox 처리)
+4. 백엔드 §5.8 동시 실행 필수 시나리오를 통과한다(M3 범위: 버전 저장, 작업본 생성, 수정사항 발행, refresh 회전, **상세 응답 일관성**, slug 예약, outbox 처리. 미디어 공개 여부는 M7)
 
 **M3에서 하지 않는 것:**
 
@@ -30,6 +30,7 @@
 | 비공개 미디어(`Media.isPublic`) | M7 전(AI-00) |
 | Markdown 내보내기(P1) | 이후 |
 | 배포(Nginx `/api`·`/uploads` 전달) | M-Deploy |
+| 사이트맵의 프로젝트 항목과 프로젝트 변경 후 사이트맵 갱신 검증 | M4 (M3-09는 `projects` 태그만 미리 붙인다) |
 
 ## 2. 작업 목록
 
@@ -42,11 +43,11 @@
 | **M3-03** | **BE-04·SEC-03 세션**<br>• refresh(`jb_rt`, 해시 저장) **원자적 회전**·10초 유예(`409 REFRESH_IN_PROGRESS`)·재사용 감지 시 전체 폐기 + `tokenVersion+1`<br>• logout(`?all=true`), me, 매 요청 `tv` 확인(즉시 차단)<br>• `/admin/security`: 최근 로그인, 활성 세션 목록·폐기 | 서브에이전트 조합 · test-engineer(§5.8 refresh 동시 시나리오 3종, tokenVersion 즉시 차단) → backend-dev → test-engineer | 높음 · Opus | M3-02 |
 | **M3-04** | **BE-07 outbox**<br>• `RevalidateEvent` 기록 서비스(호출자 트랜잭션 안에서), 작업자(5초 주기 + 신호, `FOR UPDATE SKIP LOCKED`, 백오프 5s·30s·2m·10m, 5회 후 `FAILED`), `DONE` 7일 정리<br>• 예약 발행 1분 cron(`JobState`)<br>• `/admin/revalidate/events?status=FAILED`·재시도·`/all`<br>• `WEB_REVALIDATE_URL`·`REVALIDATE_SECRET` | 서브에이전트 조합 · test-engineer(작업자 2개 동시 중복 없음, 재시작 후 PENDING 처리, 백오프·FAILED, 예약 경계) → backend-dev → test-engineer | 보통 · Sonnet | M3-02 |
 | **M3-05** | **BE-05-1 초안 글·발행**<br>• `POST/GET/PATCH(DRAFT만, expectedVersion)/DELETE /admin/posts`, 목록(`status`·`q`·편집 중 표시)<br>• `publish`(즉시·예약), `unpublish`(작업본 없을 때), 삭제 → outbox 이벤트(§5.7-③)<br>• 저장 공통 처리: readingMinutes, excerpt(#60 — Markdown 파서로 코드 펜스 처리), 태그 upsert, Featured 1개 유지<br>• slug 생성·`SLUG_RESERVED`(`-2`·`-3` 제안) | 서브에이전트 조합 · test-engineer → backend-dev → test-engineer | 보통 · Sonnet | M3-04 |
-| **M3-06** | **BE-05-2 작업본**<br>• `PUT .../draft`(최초 생성 `expectedPostVersion`·재저장 `draftId`+`expectedVersion`), `draft/publish`(강제 포함), `DELETE .../draft`<br>• 발행 글 `PATCH` → `POST_PUBLISHED_USE_DRAFT`<br>• unpublish의 작업본 처리(`mergeDraft` 필수 선택, 백엔드 v0.3 §5.1)<br>• §5.8 동시 시나리오: 버전 저장, 작업본 생성, 수정사항 발행 | 서브에이전트 조합 · test-engineer → backend-dev → test-engineer | 높음 · Opus | M3-05 |
+| **M3-06** | **BE-05-2 작업본**<br>• `PUT .../draft`(최초 생성 `expectedPostVersion`·재저장 `draftId`+`expectedVersion`), `draft/publish`(강제 포함), `DELETE .../draft`<br>• 발행 글 `PATCH` → `POST_PUBLISHED_USE_DRAFT`<br>• unpublish의 작업본 처리(`mergeDraft` 필수 선택, 백엔드 v0.3 §5.1)<br>• §5.8 동시 시나리오: 버전 저장, 작업본 생성, 수정사항 발행, **상세 조회 중 수정사항 발행 → `/internal/posts/:slug` 응답의 메타·원문·version이 한 시점으로 일치**(실제 Postgres 통합 테스트) | 서브에이전트 조합 · test-engineer → backend-dev → test-engineer | 높음 · Opus | M3-05 |
 | **M3-07** | **BE-05-3 즉시 반영**<br>• `featured`·`slug`(영구 예약, 이전 slug 복귀 금지, 301은 현재 slug로 직접)·`schedule`(예약 글만), 모두 `expectedVersion`·`Post.version+1`·outbox 태그(§5.7-③)<br>• 같은 slug 동시 변경 → 1개 `SLUG_RESERVED` | 서브에이전트 조합 · test-engineer → backend-dev → test-engineer | 보통 · Sonnet | M3-06 |
 | **M3-08** | **BE-06 미디어**<br>• `POST /admin/media`(이미지 ≤10MB, MIME+매직바이트, sharp EXIF 제거·긴 변 2000·WebP q82, GIF 원본 / PDF), `StorageService`·`LocalStorageService`<br>• `GET`(사용처 수), `DELETE`(사용 중 `409 MEDIA_IN_USE`)<br>• 글·작업본 저장 때 `/uploads/...` 파싱 → `MediaUsage` 갱신(M3-05·06 저장 경로에 연결)<br>• 백엔드 Docker 이미지에서 sharp 동작 확인 | 서브에이전트 조합 · test-engineer → backend-dev → test-engineer | 보통 · Sonnet | M3-06 |
 | **M3-E** | **풀스택 E2E 실행 환경**(§6 결정 3)<br>• Playwright 새 프로젝트 `fullstack`: Postgres + 백엔드(`NODE_ENV=test`, `TestAuthModule`) + 프론트 standalone, 시드·초기화 스크립트<br>• CI `e2e` 잡에 서비스 컨테이너 연결(필수 검사 8개 이름 유지)<br>• 기존 픽스처 E2E·시각 회귀는 그대로 | 서브에이전트 조합 · devops-engineer → test-engineer | 보통 · Sonnet | M3-02 |
-| **M3-09** | **FE-08 캐시 갱신 수신·RSS·사이트맵**<br>• `/internal/revalidate`(POST, `x-revalidate-secret` 상수 시간 비교, `revalidateTag(tag, { expire: 0 })`), 외부 노출 금지 규칙<br>• `/rss.xml`·`sitemap.xml`(`posts` 태그) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M3-04 |
+| **M3-09** | **FE-08 캐시 갱신 수신·RSS·사이트맵**<br>• `/internal/revalidate`(POST, `x-revalidate-secret` 상수 시간 비교, `revalidateTag(tag, { expire: 0 })`), 외부 노출 금지 규칙<br>• RSS `/feed.xml`(프론트 §3·§4·§9, `posts` 태그)·`sitemap.xml`(**`posts`·`projects` 태그 둘 다**, 백엔드 §5.7-②. 프로젝트 항목은 M4에서 채우고, 프로젝트 변경 후 사이트맵 갱신 검증은 M4 작업에 연결) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M3-04 |
 | **M3-10** | **SEC-04 / FE-06 관리자 인증 화면**<br>• `middleware.ts`(`/admin/**`, `jb_at` 검증, `/admin/login` 제외), 로그인 페이지(조용한 refresh → GitHub 버튼, `not_allowed` 안내)<br>• `AdminShell`, API 클라이언트(`credentials`, `X-Requested-With`, 401 → refresh 1회, 같은 탭 Promise 공유, Web Locks + BroadcastChannel, `409 REFRESH_IN_PROGRESS` 1초 대기)<br>• 보안 설정 화면(로그인 기록·세션 폐기·모든 기기 로그아웃), `noindex`·`no-store` | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 높음 · Opus | M3-03, M3-E |
 | **M3-11** | **FE-07a 글 목록·에디터·자동저장**<br>• 글 목록(상태 탭 전체/발행/초안/예약/편집 중, 검색, 행 액션)<br>• `MarkdownEditor`(CodeMirror 6, Edit·Split·Preview, 툴바), PublishPanel<br>• 자동저장 규칙(초안 `PATCH` / 발행·예약 글 작업본 `PUT`, 30초·변경 시, `localStorage` 2초 debounce, `beforeunload`), 상태 바, 발행·수정사항 발행·작업본 폐기<br>• 미리보기(§6 결정 2), `/admin/preview/[id]` | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 높음 · Opus | M3-10, M3-07 |
 | **M3-12** | **FE-07b 충돌·즉시 반영·이미지·배너**<br>• 충돌 다이얼로그(`VERSION_CONFLICT`·`DRAFT_REPLACED`·`DRAFT_EXISTS`·`POST_CHANGED`·`DRAFT_BASE_OUTDATED` 강제 확인창, diff)<br>• 즉시 반영 필드(Featured 토글, 주소 변경 다이얼로그, 예약 변경), 비공개 확인창(작업본 합침·폐기 선택, 프론트 v0.6 §7.3)<br>• 이미지 붙여넣기·드롭 업로드(placeholder → URL 치환), 커버 업로드<br>• 캐시 갱신 실패 배너(재시도) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M3-11, M3-08 |
@@ -81,11 +82,11 @@ M3-01 (계약) → M3-02 (인증 기반) → M3-03 (세션) → M3-04 (outbox) �
 | M3-03 | 회전·유예·로그아웃·세션 폐기 동작 | 동시 refresh 회전 1회, 10초 후 재사용 → 전체 폐기, `tokenVersion` 변경 즉시 access 무효 |
 | M3-04 | 이벤트 같은 트랜잭션 기록, 작업자 처리·재시도·FAILED, 예약 cron | 작업자 2개 동시 중복 처리 없음, 재시작 후 PENDING 처리 |
 | M3-05 | 초안 CRUD·발행·예약·비공개·삭제, 저장 공통 처리, 이벤트 | 발행 글 PATCH 거부, slug 중복 `SLUG_RESERVED`, 초안 저장은 이벤트 없음 |
-| M3-06 | 작업본 생성·재저장·발행·강제 발행·폐기, unpublish 작업본 선택 | §5.8 버전·작업본·발행 동시 시나리오, 수정사항 발행 전 공개본 불변 |
+| M3-06 | 작업본 생성·재저장·발행·강제 발행·폐기, unpublish 작업본 선택 | §5.8 버전·작업본·발행·**상세 응답 일관성** 동시 시나리오, 수정사항 발행 전 공개본 불변 |
 | M3-07 | Featured·slug·예약 변경 즉시 반영·이벤트 | 이전 slug 복귀 거부, 301 체인 없음, slug 동시 변경 1개만 성공 |
 | M3-08 | 이미지 WebP 변환·PDF 저장·사용처 추적 | MIME 위장 거부, 10MB 초과 거부, 사용 중 삭제 409, Docker에서 sharp 동작 |
 | M3-E | 풀스택 Playwright 프로젝트가 로컬·CI에서 돈다 | 기존 E2E·시각 회귀 불변, CI 필수 검사 8개 이름 유지 |
-| M3-09 | 비밀 맞으면 태그 무효화, RSS·사이트맵 최신 | 비밀 없음·불일치 401, 외부에서 `/internal/*` 접근 불가 |
+| M3-09 | 비밀 맞으면 태그 무효화, `/feed.xml`·`sitemap.xml` 최신 | 비밀 없음·불일치 401, 외부에서 `/internal/*` 접근 불가, 사이트맵 fetch에 `posts`·`projects` 태그 |
 | M3-10 | 로그인·세션 유지·로그아웃·보안 화면 | 미인증 `/admin/**` → 로그인, 탭 2개 동시 401에도 회전 1회, `noindex`·`no-store` |
 | M3-11 | 초안 작성·발행, 발행 글 작업본 자동저장·수정사항 발행, 미리보기 | 수정사항 발행 전 공개 페이지 불변, 이탈 경고 |
 | M3-12 | 충돌 다이얼로그 5종, 즉시 반영 필드, 이미지 업로드, 실패 배너 | 충돌 시 자동 재시도로 덮어쓰지 않음 |
