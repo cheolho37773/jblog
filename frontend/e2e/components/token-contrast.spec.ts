@@ -65,7 +65,8 @@ const section = (page: Page, id: string) => page.getByTestId(id);
 for (const theme of THEMES) {
   test.describe(`${theme} 테마 대비`, () => {
     test.beforeEach(async ({ page }) => {
-      await page.emulateMedia({ colorScheme: theme });
+      // 색 전환(200ms) 중간값을 읽지 않게 전환을 끈다 (helpers/theme.ts freezeColorTransitions 참고, FIX-84)
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
       await page.goto(PAGE_PATH);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     });

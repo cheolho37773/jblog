@@ -7,7 +7,14 @@ import {
   withoutShikiTokenColors,
 } from './helpers/rules';
 import { REVIEW_PAGES } from './helpers/review-pages';
-import { pinTheme, THEMES, waitForFonts, waitForTransitions, type Theme } from './helpers/theme';
+import {
+  freezeColorTransitions,
+  pinTheme,
+  THEMES,
+  waitForFonts,
+  waitForTransitions,
+  type Theme,
+} from './helpers/theme';
 
 // M2-11 규약 5 (UI §11 4번 B 기준): 실제 블로그 화면(운영 빌드 + 픽스처 서버)의 렌더 결과가
 // 색·폰트가 모두 §3 토큰·투명·폰트 토큰뿐인지 계산값으로 확인한다. 검사 함수는 components/rule-compliance.spec.ts와 같다(helpers/rules.ts).
@@ -25,6 +32,7 @@ async function open(
   view: { theme: Theme; size: { width: number; height: number } },
 ) {
   await pinTheme(page, view.theme);
+  await freezeColorTransitions(page);
   await page.setViewportSize(view.size);
   const response = await page.goto(route);
   expect(response, `${route} 응답`).not.toBeNull();
