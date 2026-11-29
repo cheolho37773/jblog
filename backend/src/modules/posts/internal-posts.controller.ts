@@ -1,4 +1,4 @@
-import { Controller, Get, HttpStatus, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, HttpStatus, Param } from '@nestjs/common';
 import {
   ApiExtraModels,
   ApiHeader,
@@ -11,17 +11,18 @@ import {
   getSchemaPath,
 } from '@nestjs/swagger';
 import { AppException } from '../../common/errors/app.exception';
-import { INTERNAL_KEY_HEADER, InternalKeyGuard } from '../../common/guards/internal-key.guard';
+import { InternalOnly } from '../../common/auth/auth-method.decorators';
+import { INTERNAL_KEY_HEADER } from '../../common/auth/internal-key.verifier';
 import { ErrorResponseDto } from '../../common/errors/error-response.dto';
 import { InternalPostRedirectDto, InternalPostResponseDto } from './dto/internal-post-response.dto';
 import { InternalPostsService } from './internal-posts.service';
 import { POST_NOT_FOUND_CODE } from './posts.controller';
 
 // 프론트 서버 전용 원문 조회(백엔드 §4.5). 전역 prefix 밖(/internal/*)에 둔다(bootstrap.ts 참고).
-// 가드가 먼저 돌아 키가 틀리면 slug 존재 여부와 관계없이 401이다.
+// 글로벌 AuthGuard가 먼저 돌아 키가 틀리면 slug 존재 여부와 관계없이 401이다(@InternalOnly, JWT는 보지 않는다).
 @ApiTags('internal')
 @Controller('internal/posts')
-@UseGuards(InternalKeyGuard)
+@InternalOnly()
 export class InternalPostsController {
   constructor(private readonly posts: InternalPostsService) {}
 

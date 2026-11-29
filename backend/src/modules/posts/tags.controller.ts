@@ -3,9 +3,11 @@ import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CACHE_CONTROL_PUBLIC } from '../../common/http/cache-control';
 import { TagWithCountDto } from './dto/count.dto';
 import { TaxonomyService } from './taxonomy.service';
+import { Public } from '../../common/auth/auth-method.decorators';
 
 @ApiTags('tags')
 @Controller('tags')
+@Public()
 export class TagsController {
   constructor(private readonly taxonomy: TaxonomyService) {}
 

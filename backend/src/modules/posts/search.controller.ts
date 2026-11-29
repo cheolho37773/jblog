@@ -5,9 +5,11 @@ import { ErrorResponseDto } from '../../common/errors/error-response.dto';
 import { PostListResponseDto } from './dto/post-list-response.dto';
 import { SearchQueryDto } from './dto/post-queries.dto';
 import { SearchService } from './search.service';
+import { Public } from '../../common/auth/auth-method.decorators';
 
 @ApiTags('search')
 @Controller('search')
+@Public()
 export class SearchController {
   constructor(private readonly searchService: SearchService) {}
 

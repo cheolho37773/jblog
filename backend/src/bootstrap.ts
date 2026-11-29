@@ -2,6 +2,7 @@ import { type INestApplication, RequestMethod, ValidationPipe } from '@nestjs/co
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
+import cookieParser from 'cookie-parser';
 import helmet, { type HelmetOptions } from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { AppModule, type AppModuleOptions } from './app.module';
@@ -18,6 +19,10 @@ export type CreateAppOptions = AppModuleOptions;
 // 그래야 /api/internal/*가 404가 되고, 문서 경로도 /internal/posts/{slug}로 나온다(백엔드 §4.5).
 const INTERNAL_ROUTES = [{ path: 'internal/posts/:slug', method: RequestMethod.GET }];
 const SWAGGER_PATH = `${GLOBAL_PREFIX}/docs`;
+
+// 앞단 프록시(Nginx) 한 단계만 믿는다. req.ip가 X-Forwarded-For의 클라이언트 IP가 된다(백엔드 §5.2).
+// 로그인 시도 제한·LoginAudit의 IP 해시가 이 값을 쓴다.
+const TRUSTED_PROXY_HOPS = 1;
 
 const API_TITLE = 'jblog API';
 const API_VERSION = '1.0.0';
@@ -53,8 +58,11 @@ export function createHelmetOptions(env: AppEnv): HelmetOptions {
 }
 
 function applyHttpSettings(app: NestExpressApplication, env: AppEnv): void {
+  app.set('trust proxy', TRUSTED_PROXY_HOPS);
   app.use(requestIdMiddleware);
   app.use(helmet(createHelmetOptions(env)));
+  // 인증 쿠키(jb_at·jb_rt·jb_oauth_state)를 읽는다. 서명 쿠키는 쓰지 않아 서명 값을 넘기지 않는다.
+  app.use(cookieParser());
   app.setGlobalPrefix(GLOBAL_PREFIX, { exclude: INTERNAL_ROUTES });
   app.useGlobalPipes(
     new ValidationPipe({

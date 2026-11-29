@@ -17,6 +17,7 @@ import { PostDetailResponseDto } from './dto/post-detail-response.dto';
 import { PostListResponseDto } from './dto/post-list-response.dto';
 import { PostListQueryDto } from './dto/post-queries.dto';
 import { PostsService } from './posts.service';
+import { Public } from '../../common/auth/auth-method.decorators';
 
 export const POST_NOT_FOUND_CODE = 'POST_NOT_FOUND';
 const PUBLIC_POSTS_PATH = `/${GLOBAL_PREFIX}/posts`;
@@ -24,6 +25,7 @@ const PUBLIC_POSTS_PATH = `/${GLOBAL_PREFIX}/posts`;
 // 공개 글 조회 API (백엔드 §4.2). 조회 로직은 PostsService에 있고 여기서는 HTTP 형태만 정한다.
 @ApiTags('posts')
 @Controller('posts')
+@Public()
 export class PostsController {
   constructor(private readonly posts: PostsService) {}
 

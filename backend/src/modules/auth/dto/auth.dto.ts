@@ -1,20 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsOptional } from 'class-validator';
 
 export const LOGIN_AUDIT_RESULTS = ['SUCCESS', 'DENIED', 'ERROR'] as const;
 export type LoginAuditResult = (typeof LOGIN_AUDIT_RESULTS)[number];
-
-// GitHub가 콜백에 붙여 보내는 값. state는 로그인 시작 때 발급한 값과 대조한다(M3-02).
-export class GithubCallbackQueryDto {
-  @ApiProperty()
-  @IsString()
-  code!: string;
-
-  @ApiProperty()
-  @IsString()
-  state!: string;
-}
 
 // 쿼리스트링의 'true'/'false'만 boolean으로 바꾼다. 그 밖의 값은 그대로 두어 검증에서 거절된다.
 function toBoolean({ value }: { value: unknown }): unknown {
