@@ -4,14 +4,16 @@ import { HealthCheck, HealthCheckService, PrismaHealthIndicator } from '@nestjs/
 import { ErrorResponseDto } from '../../common/errors/error-response.dto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { HealthResponseDto } from './health-response.dto';
+import { Public } from '../../common/auth/auth-method.decorators';
 
 // 응답의 검사 이름. 접속 정보(호스트·DB 이름)가 아니라 역할 이름만 쓴다.
 const DATABASE_CHECK_KEY = 'database';
 
 // GET /api/health (백엔드 §6). DB에 SELECT 1을 보내 정상이면 200, 아니면 Terminus가 503을 던지고
 // 전역 에러 필터가 SERVICE_UNAVAILABLE 형식으로 바꾼다. 실패 원인은 응답에 싣지 않고 로그에만 남는다.
-// 인증 없이 호출한다 (M2에서 @Public() 표시).
+// 인증 없이 호출한다(@Public, 백엔드 §5.6).
 @Controller('health')
+@Public()
 export class HealthController {
   constructor(
     private readonly health: HealthCheckService,

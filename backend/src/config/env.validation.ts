@@ -2,7 +2,9 @@ import { plainToInstance, Transform } from 'class-transformer';
 import {
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsString,
+  Matches,
   Max,
   MinLength,
   Min,
@@ -19,6 +21,12 @@ const MAX_PORT = 65535;
 // 내부 API 키의 최소 길이. 추측하기 쉬운 짧은 값을 막는다.
 const MIN_INTERNAL_API_KEY_LENGTH = 16;
 const DIGITS_ONLY = /^\d+$/;
+// JWT 서명 값의 최소 길이. HS256(SHA-256) 출력 길이인 256bit보다 짧은 값을 막는다(M3-02 규약 11).
+const MIN_JWT_SIGNING_LENGTH = 32;
+// GitHub 숫자 사용자 ID. 0으로 시작하거나 부호·소수점·공백이 있는 값은 받지 않는다.
+const POSITIVE_INTEGER_STRING = /^[1-9]\d*$/;
+// GitHub OAuth 콜백 주소로 받는 스킴. 로컬 개발은 http://localhost를 쓴다(접근 통제 04 §1.3).
+const CALLBACK_URL_PROTOCOLS = ['http:', 'https:'];
 
 // node-postgres(Prisma 드라이버 어댑터)가 받는 스킴. Testcontainers는 postgres://를 쓴다.
 const DATABASE_URL_PROTOCOLS = ['postgres:', 'postgresql:'];
@@ -54,6 +62,24 @@ function IsDatabaseUrl(options?: ValidationOptions): PropertyDecorator {
   };
 }
 
+function isCallbackUrl(value: unknown): boolean {
+  if (typeof value !== 'string' || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return CALLBACK_URL_PROTOCOLS.includes(url.protocol) && url.hostname !== '';
+}
+
+function IsCallbackUrl(options?: ValidationOptions): PropertyDecorator {
+  return (target: object, propertyName: string | symbol) => {
+    registerDecorator({
+      name: 'isCallbackUrl',
+      target: target.constructor,
+      propertyName: String(propertyName),
+      options: { message: '$property must be an http:// or https:// URL with a host', ...options },
+      validator: { validate: isCallbackUrl },
+    });
+  };
+}
+
 export class AppEnv {
   @IsIn(NODE_ENVIRONMENTS)
   NODE_ENV!: NodeEnvironment;
@@ -72,6 +98,33 @@ export class AppEnv {
   @IsString()
   @MinLength(MIN_INTERNAL_API_KEY_LENGTH)
   INTERNAL_API_KEY!: string;
+
+  // 아래 인증 값은 모두 필수이고 기본값이 없다(M3-02 규약 11, 개요 §6-b).
+  // access JWT(jb_at) 서명 값. 프론트 middleware도 같은 값으로 검증한다(접근 통제 04 §1.4).
+  @IsString()
+  @MinLength(MIN_JWT_SIGNING_LENGTH)
+  JWT_ACCESS_SECRET!: string;
+
+  // refresh 쪽 서명 값. 개요 §6의 필수 비밀값이라 지금 검증하고, 쓰임은 refresh 회전(M3-03)에서 정한다.
+  @IsString()
+  @MinLength(MIN_JWT_SIGNING_LENGTH)
+  JWT_REFRESH_SECRET!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  GITHUB_CLIENT_ID!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  GITHUB_CLIENT_SECRET!: string;
+
+  @IsCallbackUrl()
+  GITHUB_CALLBACK_URL!: string;
+
+  // 허용 목록: 관리자 GitHub 숫자 ID. login(사용자명)은 바뀔 수 있어 쓰지 않는다(접근 통제 04 §1.2).
+  @IsString()
+  @Matches(POSITIVE_INTEGER_STRING, { message: '$property must be a positive integer string' })
+  ADMIN_GITHUB_ID!: string;
 }
 
 // 기본값을 채우지 않는다: 없거나 틀리면 부팅을 실패시킨다.

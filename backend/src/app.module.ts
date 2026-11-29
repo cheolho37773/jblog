@@ -7,6 +7,7 @@ import { createLoggerParams } from './common/logging/logger.options';
 import type { AppEnv } from './config/env.validation';
 import { AdminPostsModule } from './modules/admin-posts/admin-posts.module';
 import { AuthModule } from './modules/auth/auth.module';
+import type { GithubOAuthClient } from './modules/auth/github-oauth.client';
 import { HealthModule } from './modules/health/health.module';
 import { MediaModule } from './modules/media/media.module';
 import { PostsModule } from './modules/posts/posts.module';
@@ -18,6 +19,19 @@ export type ModuleImports = NonNullable<ModuleMetadata['imports']>;
 export interface AppModuleOptions {
   imports?: ModuleImports;
   logStream?: NodeJS.WritableStream;
+  /** GitHub 통신 구현을 바꾼다(테스트용 가짜, M3-02 규약 8). */
+  githubOAuthClient?: GithubOAuthClient;
+}
+
+// 테스트 세션 발급 모듈은 NODE_ENV=test에서만 불러온다(접근 통제 04 §1.6, M3-02 규약 12).
+// 정적 import면 운영 앱에도 모듈이 실리므로, 조건을 확인한 뒤에만 require한다.
+function testOnlyImports(env: AppEnv): ModuleImports {
+  if (env.NODE_ENV !== 'test') return [];
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- 운영·개발에서 불러오지 않으려는 조건부 로드
+  const { TestAuthModule } = require('./modules/test-auth/test-auth.module') as {
+    TestAuthModule: NonNullable<ModuleImports[number]>;
+  };
+  return [TestAuthModule];
 }
 
 @Module({})
@@ -38,10 +52,11 @@ export class AppModule {
         PrismaModule,
         HealthModule,
         PostsModule,
-        AuthModule,
+        AuthModule.register({ githubOAuthClient: options.githubOAuthClient }),
         AdminPostsModule,
         MediaModule,
         RevalidateModule,
+        ...testOnlyImports(env),
         ...(options.imports ?? []),
       ],
       providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],

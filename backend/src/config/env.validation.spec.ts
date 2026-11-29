@@ -5,11 +5,28 @@ const DUMMY_DATABASE_URL = 'postgresql://127.0.0.1:1/jblog_dummy_db';
 // 비밀이 아닌 더미 키. INTERNAL_API_KEY는 16자 이상이어야 한다(M2-04 규약 1).
 const DUMMY_INTERNAL_KEY = 'test-internal-key-not-secret';
 const MIN_INTERNAL_KEY_LENGTH = 16;
+// 인증 환경변수(M3-02 규약 11)의 더미 값. 비밀이 아니다. 이름에 SECRET·KEY 를 쓰지 않는다(커밋 훅 오탐).
+const MIN_JWT_SIGNING_LENGTH = 32;
+const DUMMY_JWT_ACCESS = 'unit-dummy-jwt-access-signing-value-0001';
+const DUMMY_JWT_REFRESH = 'unit-dummy-jwt-refresh-signing-value-0002';
+const DUMMY_GITHUB_CLIENT_PASS = 'unit-dummy-github-client-pass';
+const DUMMY_CALLBACK_URL = 'http://localhost:3000/api/auth/github/callback';
+const DUMMY_ADMIN_GITHUB_ID = '12345678';
+const AUTH_ENV = {
+  JWT_ACCESS_SECRET: DUMMY_JWT_ACCESS,
+  JWT_REFRESH_SECRET: DUMMY_JWT_REFRESH,
+  GITHUB_CLIENT_ID: 'unit-dummy-client-id',
+  GITHUB_CLIENT_SECRET: DUMMY_GITHUB_CLIENT_PASS,
+  GITHUB_CALLBACK_URL: DUMMY_CALLBACK_URL,
+  ADMIN_GITHUB_ID: DUMMY_ADMIN_GITHUB_ID,
+};
+const AUTH_ENV_NAMES = Object.keys(AUTH_ENV);
 const VALID_ENV = {
   NODE_ENV: 'development',
   API_PORT: '4000',
   DATABASE_URL: DUMMY_DATABASE_URL,
   INTERNAL_API_KEY: DUMMY_INTERNAL_KEY,
+  ...AUTH_ENV,
 };
 
 // 값이 에러 메시지로 새지 않는지 확인하기 위해 눈에 띄는 더미 값을 쓴다.
@@ -67,6 +84,7 @@ describe('validateEnv (환경변수 검증)', () => {
       expect(message).toContain('API_PORT');
       expect(message).toContain('DATABASE_URL');
       expect(message).toContain('INTERNAL_API_KEY');
+      for (const name of AUTH_ENV_NAMES) expect(message).toContain(name);
     });
 
     it.each(['abc', '0', '65536', '-1', '40.5', ''])('API_PORT=%j 는 거부한다', (port) => {
@@ -181,6 +199,80 @@ describe('validateEnv (환경변수 검증)', () => {
       const message = errorMessageOf({ ...VALID_ENV, NODE_ENV: 'staging' });
 
       expect(message.includes(DUMMY_INTERNAL_KEY)).toBe(false);
+    });
+  });
+  describe('인증 환경변수 (M3-02 규약 11)', () => {
+    const ofLength = (length: number): string => 'j'.repeat(length);
+
+    it.each(AUTH_ENV_NAMES)('%s 가 없으면 거부하고 메시지에 이름이 있다 (기본값 없음)', (name) => {
+      expect(errorMessageOf(envWithout(name))).toContain(name);
+    });
+
+    it.each(AUTH_ENV_NAMES)('%s 가 빈 문자열이면 거부한다', (name) => {
+      expect(errorMessageOf({ ...VALID_ENV, [name]: '' })).toContain(name);
+    });
+
+    it('검증 결과에 인증 값을 그대로 싣는다', () => {
+      expect(validateEnv(VALID_ENV)).toMatchObject(AUTH_ENV);
+    });
+
+    it.each(['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'])(
+      `%s 는 ${MIN_JWT_SIGNING_LENGTH}자부터 통과하고 ${MIN_JWT_SIGNING_LENGTH - 1}자는 거부한다`,
+      (name) => {
+        expect(() =>
+          validateEnv({ ...VALID_ENV, [name]: ofLength(MIN_JWT_SIGNING_LENGTH) }),
+        ).not.toThrow();
+        expect(
+          errorMessageOf({ ...VALID_ENV, [name]: ofLength(MIN_JWT_SIGNING_LENGTH - 1) }),
+        ).toContain(name);
+      },
+    );
+
+    it.each([
+      ['http localhost', 'http://localhost:3000/api/auth/github/callback'],
+      ['https 운영 도메인', 'https://blog.example.com/api/auth/github/callback'],
+    ])('GITHUB_CALLBACK_URL 이 %s URL 이면 통과한다', (_label, url) => {
+      expect(() => validateEnv({ ...VALID_ENV, GITHUB_CALLBACK_URL: url })).not.toThrow();
+    });
+
+    it.each(['not-a-url', '/api/auth/github/callback'])(
+      'GITHUB_CALLBACK_URL=%j 는 거부한다',
+      (url) => {
+        expect(errorMessageOf({ ...VALID_ENV, GITHUB_CALLBACK_URL: url })).toContain(
+          'GITHUB_CALLBACK_URL',
+        );
+      },
+    );
+
+    it.each(['1', '12345678', '987654321012'])(
+      'ADMIN_GITHUB_ID=%j (양의 정수 문자열)는 통과한다',
+      (id) => {
+        expect(() => validateEnv({ ...VALID_ENV, ADMIN_GITHUB_ID: id })).not.toThrow();
+      },
+    );
+
+    it.each(['0', '-1', '12.5', 'abc', 'octocat', '1e3', ' 123'])(
+      'ADMIN_GITHUB_ID=%j 는 거부한다',
+      (id) => {
+        expect(errorMessageOf({ ...VALID_ENV, ADMIN_GITHUB_ID: id })).toContain('ADMIN_GITHUB_ID');
+      },
+    );
+
+    it('JWT 서명 값이 짧아 거부돼도 메시지에 그 값을 담지 않는다', () => {
+      const shortValue = `${LEAK_CHECK_VALUE}-jwt`.padEnd(MIN_JWT_SIGNING_LENGTH - 1, 'x');
+
+      const message = errorMessageOf({ ...VALID_ENV, JWT_ACCESS_SECRET: shortValue });
+
+      expect(message).toContain('JWT_ACCESS_SECRET');
+      expect(message.includes(shortValue)).toBe(false);
+    });
+
+    it('다른 변수가 틀려 실패해도 올바른 인증 비밀값을 메시지에 넣지 않는다', () => {
+      const message = errorMessageOf({ ...VALID_ENV, NODE_ENV: 'staging' });
+
+      for (const value of [DUMMY_JWT_ACCESS, DUMMY_JWT_REFRESH, DUMMY_GITHUB_CLIENT_PASS]) {
+        expect(message.includes(value)).toBe(false);
+      }
     });
   });
 });
