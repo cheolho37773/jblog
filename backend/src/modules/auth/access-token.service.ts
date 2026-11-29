@@ -22,8 +22,9 @@ interface TokenOwner {
 
 function isAccessTokenClaims(payload: unknown): payload is AccessTokenClaims {
   if (typeof payload !== 'object' || payload === null) return false;
-  const { sub, tv } = payload as Record<string, unknown>;
-  return typeof sub === 'string' && Number.isInteger(tv);
+  // jsonwebtoken은 exp가 없으면 만료를 검사하지 않는다. 우리가 발급한 토큰에는 항상 있으므로 없으면 거부한다.
+  const { sub, tv, exp } = payload as Record<string, unknown>;
+  return typeof sub === 'string' && Number.isInteger(tv) && Number.isFinite(exp);
 }
 
 // 관리자 access JWT(jb_at) 발급·검증. 서명 값은 ConfigService에서만 읽는다(개요 §6-b).
