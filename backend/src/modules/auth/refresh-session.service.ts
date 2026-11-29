@@ -6,6 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { isAllowlistedGithubId } from './admin-allowlist';
 import type { SessionTokens } from './auth-cookies';
 import { hashRefreshToken, type SessionOwner, SessionService } from './session.service';
+import { lockUserSessions } from './user-session-lock';
 
 // 회전된 토큰이 이 시간 안에 다시 오면 동시 갱신(다른 탭·응답 유실)으로 보고 409를 준다(백엔드 §5.6 동시 갱신 유예).
 // 넘으면 이미 쓰인 토큰을 누군가 다시 쓰는 것이므로 탈취로 본다.
@@ -104,8 +105,8 @@ export class RefreshSessionService {
   }
 
   /**
-   * 조건부 UPDATE 한 문장으로 회전 승자를 정한다(§5.8). 같은 토큰으로 동시에 온 요청은 행 잠금에서 기다렸다가
-   * 조건(revokedAt IS NULL)을 다시 평가하므로 영향 행이 1인 요청은 하나뿐이다.
+   * 조건부 UPDATE 한 문장으로 회전 승자를 정한다(§5.8). 같은 사용자의 세션 변경은 User 잠금으로 줄을 서므로,
+   * 뒤에 온 요청은 앞 요청의 커밋 결과(revokedAt)를 보고 영향 행 0이 된다. 영향 행이 1인 요청은 하나뿐이다.
    * 새 ID를 이전 행에 먼저 적고, 같은 트랜잭션에서 그 ID로 새 행을 만든다. 진 요청은 null.
    */
   private tryRotate(
@@ -115,6 +116,7 @@ export class RefreshSessionService {
   ): Promise<SessionTokens | null> {
     const nextSessionId = randomUUID();
     return this.prisma.$transaction(async (tx) => {
+      await lockUserSessions(tx, owner.id);
       const { count } = await tx.refreshToken.updateMany({
         where: { tokenHash, revokedAt: null, expiresAt: { gt: now } },
         data: { revokedAt: now, replacedById: nextSessionId },
@@ -148,16 +150,17 @@ export class RefreshSessionService {
    * tv가 바뀌면 이미 발급된 jb_at도 다음 요청부터 401이다. 폐기되는 행에는 replacedById를 두지 않는다(규약 3).
    */
   private async revokeAllSessions(userId: string): Promise<void> {
-    const now = new Date();
-    await this.prisma.$transaction([
-      this.prisma.refreshToken.updateMany({
+    await this.prisma.$transaction(async (tx) => {
+      // 잠금을 기다리는 동안 다른 기기의 회전이 커밋되면, 그 새 행까지 아래 UPDATE가 보고 폐기한다.
+      await lockUserSessions(tx, userId);
+      await tx.refreshToken.updateMany({
         where: { userId, revokedAt: null },
-        data: { revokedAt: now },
-      }),
-      this.prisma.user.update({
+        data: { revokedAt: new Date() },
+      });
+      await tx.user.update({
         where: { id: userId },
         data: { tokenVersion: { increment: 1 } },
-      }),
-    ]);
+      });
+    });
   }
 }

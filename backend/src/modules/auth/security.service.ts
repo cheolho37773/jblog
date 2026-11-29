@@ -4,6 +4,7 @@ import { ERROR_CODES } from '../../common/errors/error-codes';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AuthenticatedAdmin } from './authenticated-admin';
 import type { LoginAuditResult, SecurityOverviewDto } from './dto/auth.dto';
+import { lockUserSessions } from './user-session-lock';
 
 // 보안 화면에 보여 줄 최근 로그인 기록 수(접근 통제 04 §1.5).
 const RECENT_LOGIN_LIMIT = 20;
@@ -59,9 +60,14 @@ export class SecurityService {
    * 회전이 아닌 폐기라 replacedById를 비운다. 그 세션의 jb_rt가 다시 오면 그 요청만 401이다(규약 3·6).
    */
   async revokeSession(userId: string, sessionId: string): Promise<void> {
-    const { count } = await this.prisma.refreshToken.updateMany({
-      where: { id: sessionId, ...activeSessionWhere(userId) },
-      data: { revokedAt: new Date() },
+    const count = await this.prisma.$transaction(async (tx) => {
+      // 같은 세션의 회전과 줄을 세운다: 회전이 먼저 커밋되면 이 행은 이미 폐기돼 404다(user-session-lock).
+      await lockUserSessions(tx, userId);
+      const revoked = await tx.refreshToken.updateMany({
+        where: { id: sessionId, ...activeSessionWhere(userId) },
+        data: { revokedAt: new Date() },
+      });
+      return revoked.count;
     });
     if (count === 0) throw createSessionNotFoundException();
   }
