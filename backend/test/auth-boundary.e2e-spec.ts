@@ -315,10 +315,14 @@ const VIOLATION = {
   classPublicMethodRefresh: '컨트롤러 @Public 과 메서드 @RefreshAuth 가 다름',
   classInternalMethodOAuth: '컨트롤러 @InternalOnly 와 메서드 @OAuthFlow 가 다름',
   sameTwice: '한 핸들러에 같은 방식 두 번(@Public @Public)',
+  classSameTwice: '한 컨트롤러에 같은 방식 두 번(@Public @Public)',
+  classTwoDifferent: '한 컨트롤러에 서로 다른 방식 둘(@Public + @InternalOnly)',
 } as const;
 const VALID = {
   publicClass: '컨트롤러에만 @Public',
   oneEach: '핸들러마다 방식 하나 또는 기본(관리자 JWT)',
+  // 판정 3(① 뒤): 컨트롤러와 메서드에 같은 방식이면 결과가 한 방식이므로 허용한다.
+  sameOnClassAndMethod: '컨트롤러 @Public + 메서드 @Public (같은 방식)',
 } as const;
 
 function violatingModules(d: AuthMethodDecorators): Record<string, ModuleClass> {
@@ -370,7 +374,33 @@ function violatingModules(d: AuthMethodDecorators): Record<string, ModuleClass> 
   @Module({ controllers: [SameMethodTwice] })
   class SameMethodTwiceModule {}
 
+  @Controller('boot-check/class-same-twice')
+  @d.Public()
+  @d.Public()
+  class ClassSameTwice {
+    @Get()
+    read(): string {
+      return 'x';
+    }
+  }
+  @Module({ controllers: [ClassSameTwice] })
+  class ClassSameTwiceModule {}
+
+  @Controller('boot-check/class-two-different')
+  @d.Public()
+  @d.InternalOnly()
+  class ClassTwoDifferent {
+    @Get()
+    read(): string {
+      return 'x';
+    }
+  }
+  @Module({ controllers: [ClassTwoDifferent] })
+  class ClassTwoDifferentModule {}
+
   return {
+    [VIOLATION.classSameTwice]: ClassSameTwiceModule,
+    [VIOLATION.classTwoDifferent]: ClassTwoDifferentModule,
     [VIOLATION.twoOnHandler]: TwoMethodsOnHandlerModule,
     [VIOLATION.classPublicMethodRefresh]: ClassAndMethodDifferModule,
     [VIOLATION.classInternalMethodOAuth]: InternalClassOAuthMethodModule,
@@ -413,7 +443,23 @@ function validModules(d: AuthMethodDecorators): Record<string, ModuleClass> {
   @Module({ controllers: [OneMethodEach] })
   class OneMethodEachModule {}
 
-  return { [VALID.publicClass]: PublicClassModule, [VALID.oneEach]: OneMethodEachModule };
+  @Controller('boot-check/ok-same-both')
+  @d.Public()
+  class PublicClassPublicMethod {
+    @Get()
+    @d.Public()
+    read(): string {
+      return 'x';
+    }
+  }
+  @Module({ controllers: [PublicClassPublicMethod] })
+  class PublicClassPublicMethodModule {}
+
+  return {
+    [VALID.publicClass]: PublicClassModule,
+    [VALID.oneEach]: OneMethodEachModule,
+    [VALID.sameOnClassAndMethod]: PublicClassPublicMethodModule,
+  };
 }
 
 async function bootWith(module: ModuleClass | undefined): Promise<void> {

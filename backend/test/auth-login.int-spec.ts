@@ -367,6 +367,53 @@ describe('GitHub 로그인 콜백 (실제 PostgreSQL)', () => {
 
       await expectFailedWithoutExchange(response, ip);
     });
+    // 판정 1(① 뒤): code·state 가 없거나 GitHub 가 error 쿼리로 돌려보내도 400 이 아니라 규약 6의 실패와 같다.
+    function rawCallback(ip: string, query: Record<string, string>, stateCookie: string | null) {
+      const call = request(app.getHttpServer())
+        .get('/api/auth/github/callback')
+        .query(query)
+        .set(FORWARDED_FOR_HEADER, ip)
+        .set('User-Agent', USER_AGENT);
+      return stateCookie === null
+        ? call
+        : call.set('Cookie', cookieHeader({ [STATE_COOKIE]: stateCookie }));
+    }
+
+    it('code 쿼리가 없으면 400 이 아니라 ?error=failed 이고 LoginAudit(ERROR) 를 남긴다', async () => {
+      const ip = nextClientIp();
+      const state = await startLogin(ip);
+
+      const response = await rawCallback(ip, { state }, state);
+
+      await expectFailedWithoutExchange(response, ip);
+    });
+
+    it('state 쿼리가 없으면(쿠키는 있음) 400 이 아니라 ?error=failed 이고 LoginAudit(ERROR) 를 남긴다', async () => {
+      const ip = nextClientIp();
+      const state = await startLogin(ip);
+
+      const response = await rawCallback(ip, { code: 'code-f' }, state);
+
+      await expectFailedWithoutExchange(response, ip);
+    });
+
+    it('code·state 쿼리가 모두 없으면 400 이 아니라 ?error=failed 이고 LoginAudit(ERROR) 를 남긴다', async () => {
+      const ip = nextClientIp();
+      const state = await startLogin(ip);
+
+      const response = await rawCallback(ip, {}, state);
+
+      await expectFailedWithoutExchange(response, ip);
+    });
+
+    it('사용자 취소 ?error=access_denied&state=…(code 없음) 는 ?error=failed 이고 LoginAudit(ERROR) 를 남긴다', async () => {
+      const ip = nextClientIp();
+      const state = await startLogin(ip);
+
+      const response = await rawCallback(ip, { error: 'access_denied', state }, state);
+
+      await expectFailedWithoutExchange(response, ip);
+    });
   });
 
   describe('GitHub 통신 실패 (규약 6)', () => {
@@ -420,22 +467,21 @@ describe('GitHub 로그인 콜백 (실제 PostgreSQL)', () => {
   });
 
   describe('로그 (규약 10)', () => {
-    it('콜백 요청 로그에 code·state 쿼리 값이 없고, 전체 로그에 jb_at·jb_rt·GitHub access token 값이 없다', async () => {
+    it('시작·콜백 어느 로그에도 code·state 값이 없고, jb_at·jb_rt·GitHub access token 값도 없다', async () => {
       const { response, state, code } = await loginAs(ADMIN_USER);
       const access = requireCookie(response, ACCESS_COOKIE).value;
       const refresh = requireCookie(response, REFRESH_COOKIE).value;
 
       // 요청 로그가 실제로 기록됐는지 먼저 확인한다(로그가 비어 우연히 통과하는 것 방지).
       const output = await waitForLog(logs.output, '/api/auth/github/callback');
-      const callbackLines = output
-        .split('\n')
-        .filter((line) => line.includes('/api/auth/github/callback'));
-      expect(callbackLines.length).toBeGreaterThan(0);
-      // 로그인 시작 응답의 Location(GitHub authorize URL)에도 state 가 있지만, 규약 10은 콜백 쿼리만 정한다.
-      const callbackLog = callbackLines.join('\n');
+      const lines = output.split('\n');
+      expect(lines.some((line) => line.includes('/api/auth/github/callback'))).toBe(true);
+      // 시작 요청(/api/auth/github, 쿼리 없음) 로그 줄도 있어야 한다. 그 응답 Location 에 state 가 있다.
+      expect(lines.some((line) => /\/api\/auth\/github(?!\/)/.test(line))).toBe(true);
+      // 판정 2(① 뒤): state 는 시작 응답 Location 을 포함해 어느 로그에도 남지 않는다.
       const leaks = [
-        { name: 'code', found: callbackLog.includes(code) },
-        { name: 'state', found: callbackLog.includes(state) },
+        { name: 'code', found: output.includes(code) },
+        { name: 'state', found: output.includes(state) },
         { name: 'jb_at', found: output.includes(access) },
         { name: 'jb_rt', found: output.includes(refresh) },
         {
@@ -444,6 +490,17 @@ describe('GitHub 로그인 콜백 (실제 PostgreSQL)', () => {
         },
       ];
       expect(leaks.filter((leak) => leak.found).map((leak) => leak.name)).toEqual([]);
+    });
+
+    it('로그인 시작만 해도 발급한 state 값이 로그에 남지 않는다 (응답 Location 포함)', async () => {
+      const ip = nextClientIp();
+      const before = logs.output().length;
+
+      const state = await startLogin(ip);
+
+      const output = await waitForLog(() => logs.output().slice(before), '/api/auth/github');
+      expect(output).toContain('/api/auth/github');
+      expect(output.includes(state)).toBe(false);
     });
   });
 });
