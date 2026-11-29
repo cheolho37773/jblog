@@ -135,11 +135,14 @@ const VISUAL_EXPECT = {
 //   추정: 러너의 GPU·드라이버 유무에 따른 래스터화 차이를 막는다.
 // - --force-color-profile=srgb: ui/display/display_switches.cc의 kForceDisplayColorProfile. 확인된 동작: 허용 값에 srgb가 있고
 //   디스플레이 색 프로필을 지정한 값으로 강제한다. 추정: 러너별 색 변환 차이를 막는다.
+// - --disable-lcd-text: LCD 서브픽셀 글자 대신 흑백 안티에일리어싱을 쓴다. CPU가 모자란 실행에서
+//   굵은 글자 가장자리의 LCD 서브픽셀 채널 값이 실행마다 달라져 기준 이미지가 한꺼번에 깨졌다(#87, UI §11-6).
 // --font-render-hinting은 소스에서 정의 위치를 찾지 못해 넣지 않는다.
 const VISUAL_CHROMIUM_ARGS = [
   '--disable-skia-runtime-opts',
   '--disable-gpu',
   '--force-color-profile=srgb',
+  '--disable-lcd-text',
 ];
 
 const visualProjects = [

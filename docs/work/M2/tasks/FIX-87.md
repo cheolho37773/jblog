@@ -31,3 +31,9 @@
 - [ ] CI e2e(시각 회귀 포함) 통과(오케스트레이터 확인)
 
 ## 인계 노트
+
+### ① devops-engineer
+
+- 바꾼 것: `frontend/playwright.config.ts`의 `VISUAL_CHROMIUM_ARGS`(visual 프로젝트 전용)에 `--disable-lcd-text` 추가, 이유 주석(#87, UI §11-6) 추가. prod·components·design-review에는 넣지 않았다. 허용 오차·다른 설정은 그대로다
+- 검사: `pnpm --filter @jblog/frontend typecheck`, `pnpm lint`, `pnpm format:check` 통과
+- 하지 않은 것: 기준 이미지 재생성·부하 반복 검증(test-engineer 단계)
