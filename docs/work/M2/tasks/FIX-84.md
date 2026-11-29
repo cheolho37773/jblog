@@ -50,3 +50,8 @@
 - 실제 spec 반복: `rule-compliance-pages`·`components/rule-compliance`·`axe-pages`를 `--repeat-each=5 --workers=10`로 실행 74건 통과(CPU 부하 상태). 별도로 dark `rule-compliance-pages` 수정 전 코드로 `--repeat-each=6 --workers=16` 138건 통과(부하 없는 재현 시도, 실패 재현은 안 됨).
 - `pnpm test:e2e` 825건 통과, `pnpm verify` 통과, `pnpm test:visual` 통과(기준 이미지 변경 없음: `git status`에 `frontend/e2e/visual/__screenshots__` 변경 없음). 대조 테스트(토큰 밖 색 검출)는 그대로 통과.
 - 개발자 서버: 4000·3001 포트에 개발자 프로세스가 떠 있었고 건드리지 않았다(e2e는 3100·3101·3200·3201·4100 사용).
+
+### 오케스트레이터 확인
+
+- 깨끗한 클론 `16475e9`(Node 24): `pnpm verify` 0 · `pnpm test:e2e` 0(825건 통과) · 백엔드 없는 `docker build -f frontend/Dockerfile .` 0
+- `pnpm test:visual`: 1회차 74건 통과, 2회차 60건 실패(14건 통과) — 모든 페이지 기준 이미지가 같은 크기(Light 43·Dark 51픽셀, 컴포넌트 79·89)로 달랐다. 같은 클론에서 다시 4회 연속 74건 통과로 재현되지 않았고, 실패 산출물은 남기지 못했다(검사 뒤 클론을 지움). 서버 로그에 오류 없음. M2-11 ①에서 본 `/blog` 43픽셀 간헐 실패와 같은 종류로 보이며, 이번 수정(색을 읽는 E2E)과는 다른 문제다. CI 시각 회귀는 지금까지 통과해 왔다. 후속: 다음에 재현되면 `test-results`를 보존해 원인을 확인한다(오케스트레이터 검증 절차에 실패 시 산출물 보존 추가)
