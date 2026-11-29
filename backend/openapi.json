@@ -1637,7 +1637,7 @@
       }
     },
     "securitySchemes": {
-      "cookie": {
+      "jb_at": {
         "in": "cookie",
         "name": "jb_at",
         "type": "apiKey"

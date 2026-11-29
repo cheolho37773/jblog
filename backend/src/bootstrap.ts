@@ -28,7 +28,12 @@ export function createApiDocument(app: INestApplication): OpenAPIObject {
     .setTitle(API_TITLE)
     .setVersion(API_VERSION)
     // 관리자 API가 요구하는 액세스 토큰 쿠키. 실제 검증은 인증 가드가 한다(M3-02).
-    .addCookieAuth(ACCESS_COOKIE_NAME, { type: 'apiKey', in: 'cookie', name: ACCESS_COOKIE_NAME })
+    // 세 번째 인자(스킴 등록명)를 ApiCookieAuth가 참조하는 이름과 같게 해야 문서 참조가 끊기지 않는다.
+    .addCookieAuth(
+      ACCESS_COOKIE_NAME,
+      { type: 'apiKey', in: 'cookie', name: ACCESS_COOKIE_NAME },
+      ACCESS_COOKIE_NAME,
+    )
     .build();
   return SwaggerModule.createDocument(app, config);
 }
