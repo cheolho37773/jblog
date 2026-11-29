@@ -717,6 +717,104 @@ describe('M3-01 계약: 인증·관리자 API (OpenAPI 문서)', () => {
     });
   });
 
+  describe('경로별 공통 응답·CSRF 헤더 (백엔드 §5.6 경로별 인증·CSRF 표, Codex r1)', () => {
+    const adminRows = OPERATIONS.filter(([, path]) => path.startsWith('/api/admin'));
+    const stateChangingAdminRows = adminRows.filter(([method]) => method !== 'GET');
+    const refreshAuthRows: Array<[string, string]> = [
+      ['POST', '/api/auth/refresh'],
+      ['POST', '/api/auth/logout'],
+    ];
+
+    function hasHeader(method: string, path: string): boolean {
+      const params = operation(document, method, path).parameters ?? [];
+      return params.some((p) => p.in === 'header' && p.name === CSRF_HEADER);
+    }
+
+    it.each(adminRows.map(([method, path]) => [method, path]))(
+      '관리자 연산 %s %s 는 400 VALIDATION_FAILED(ErrorResponseDto)를 선언한다 (조회 포함)',
+      (method, path) => {
+        const schema = responseSchema(operation(document, method, path), '400');
+        expect({ method, path, refs: [...referencedNames(schema)] }).toEqual({
+          method,
+          path,
+          refs: ['ErrorResponseDto'],
+        });
+      },
+    );
+
+    it.each(adminRows.map(([method, path]) => [method, path]))(
+      '관리자 연산 %s %s 는 401 UNAUTHORIZED(ErrorResponseDto)를 선언한다',
+      (method, path) => {
+        const schema = responseSchema(operation(document, method, path), '401');
+        expect(referencedNames(schema)).toContain('ErrorResponseDto');
+      },
+    );
+
+    it.each(stateChangingAdminRows.map(([method, path]) => [method, path]))(
+      '상태 변경 관리자 연산 %s %s 는 403 CSRF_REQUIRED(ErrorResponseDto)를 선언한다',
+      (method, path) => {
+        const schema = responseSchema(operation(document, method, path), '403');
+        expect(referencedNames(schema)).toContain('ErrorResponseDto');
+      },
+    );
+
+    it.each(refreshAuthRows)(
+      '%s %s 는 X-Requested-With 필수 header 파라미터와 403 응답을 선언한다 (refresh·logout 적용)',
+      (method, path) => {
+        const op = operation(document, method, path);
+        const header = parameter(op, CSRF_HEADER);
+        expect({ in: header.in, required: header.required }).toEqual({
+          in: 'header',
+          required: true,
+        });
+        expect(referencedNames(responseSchema(op, '403'))).toContain('ErrorResponseDto');
+      },
+    );
+
+    it('POST /api/auth/refresh 는 401 UNAUTHORIZED 도 선언한다', () => {
+      const schema = responseSchema(operation(document, 'POST', '/api/auth/refresh'), '401');
+      expect(referencedNames(schema)).toContain('ErrorResponseDto');
+    });
+
+    it.each([
+      ['GET', '/api/auth/github'],
+      ['GET', '/api/auth/github/callback'],
+      ['GET', '/api/auth/me'],
+      ['GET', '/api/health'],
+      ['GET', '/internal/posts/{slug}'],
+      ['GET', '/api/posts'],
+      ['GET', '/api/posts/{slug}'],
+      ['GET', '/api/categories'],
+      ['GET', '/api/tags'],
+      ['GET', '/api/search'],
+      ['GET', '/api/admin/posts'],
+      ['GET', '/api/admin/media'],
+    ])(
+      '%s %s 에는 X-Requested-With 헤더가 없다 (GET·OAuth·internal·공개: 해당 없음)',
+      (method, path) => {
+        expect({ method, path, hasHeader: hasHeader(method, path) }).toEqual({
+          method,
+          path,
+          hasHeader: false,
+        });
+      },
+    );
+
+    it('/internal/** 는 X-Internal-Key 만 요구하고 jb_at 보안 스킴을 요구하지 않는다', () => {
+      const op = operation(document, 'GET', '/internal/posts/{slug}');
+      expect(op.security ?? []).toEqual([]);
+    });
+
+    it('OAuth 시작·콜백은 관리자 쿠키 보안 스킴을 요구하지 않는다', () => {
+      for (const path of ['/api/auth/github', '/api/auth/github/callback']) {
+        expect({ path, security: operation(document, 'GET', path).security ?? [] }).toEqual({
+          path,
+          security: [],
+        });
+      }
+    });
+  });
+
   describe('회귀: 기존 공개·내부 경로 불변', () => {
     it.each([
       '/api/posts',
