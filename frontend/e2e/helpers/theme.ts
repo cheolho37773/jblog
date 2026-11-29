@@ -19,3 +19,18 @@ export async function pinTheme(page: Page, theme: Theme): Promise<void> {
 export async function waitForFonts(page: Page): Promise<void> {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
+
+/**
+ * 테마가 적용된 뒤에도 body 배경·글자색은 200ms 전환(transition) 중이라 바로 읽으면 이전 색이 섞여 나온다.
+ * 끝나지 않는 반복 애니메이션(스켈레톤 pulse)은 기다리지 않는다.
+ */
+export async function waitForTransitions(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
+}

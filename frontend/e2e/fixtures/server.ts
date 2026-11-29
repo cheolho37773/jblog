@@ -274,6 +274,8 @@ export const NO_HEADINGS_SLUG = 'fixture-no-headings'; // 헤딩 없음(TOC 없�
 export const LONG_SLUG = 'fixture-long-article'; // 헤딩 h2 5개·h3 1개, 긴 본문(스크롤로 TOC 현재 항목이 바뀐다)
 export const LONG_SEO_TITLE = '긴 글 SEO 제목';
 export const LONG_SEO_DESCRIPTION = '긴 글 SEO 설명입니다.';
+/** M2-11 디자인 검수 전용: 원본 상세 화면(문단·h2·인용문·본문 이미지)과 같은 순서로 쌓은 글. 목록·검색에 나오지 않는다. */
+export const DESIGN_ARTICLE_SLUG = 'fixture-design-article';
 export const SCRIPT_TITLE_SLUG = 'fixture-script-title'; // 제목에 `</script>`가 들어 있다(JSON-LD 탈출 방지)
 export const SCRIPT_TITLE = '</script><script>window.__pwned = 1</script> 위험한 제목';
 /** 이 접두사로 시작하는 slug는 어떤 값이든 같은 글(첫 글 복제)로 열린다. 호출 수를 세는 테스트가 재시도마다 새 slug를 쓰려는 용도다. */
@@ -302,6 +304,32 @@ const longSection = (n: number) =>
   '\n\n';
 
 const LONG_MD = [1, 2, 3, 4, 5].map(longSection).join('');
+
+const designParagraph = (seed: string) =>
+  `${seed} 여행은 새로운 시야를 열어 주고 지역 문화와 사람을 만나게 하며 오래 남는 기억을 만든다. 하지만 계획과 준비가 부족하면 스트레스가 되기도 한다. 이 글에서는 기억에 남는 여행을 위한 요령과 가장 알차게 보내는 방법을 정리한다. 현지 음식을 맛보고 문화 행사에 참여하며 현지인과 이야기하는 일도 포함된다.`;
+
+const designArticleMd = (imageUrl: string) => `${designParagraph('첫 문단입니다.')}
+
+${designParagraph('둘째 문단입니다.')}
+
+## 목적지를 조사하세요
+
+${designParagraph('조사 단계의 문단입니다.')}
+
+${designParagraph('이어지는 문단입니다.')}
+
+## 일정을 계획하세요
+
+${designParagraph('일정 단계의 문단입니다.')}
+
+> 여행은 새로운 환경과 건강 위험에 노출될 수 있으므로, 안전하고 건강하게 지내기 위한 예방책이 중요하다.
+
+![디자인 검수용 본문 이미지](${imageUrl})
+
+## 가볍고 똑똑하게 짐 싸기
+
+${designParagraph('마지막 문단입니다.')}
+`;
 
 const detailOnlyRows: Array<{ row: PostRow; patch: Partial<InternalPost> }> = [
   {
@@ -344,12 +372,25 @@ const detailOnlyRows: Array<{ row: PostRow; patch: Partial<InternalPost> }> = [
     },
     patch: { seoTitle: null, seoDescription: null },
   },
+  {
+    row: {
+      slug: DESIGN_ARTICLE_SLUG,
+      title: '여행 준비 요령과 현지 문화 즐기기',
+      category: CATEGORIES.frontend,
+      tags: [],
+      publishedAt: '2026-06-10T09:00:00.000Z',
+    },
+    patch: { seoTitle: null, seoDescription: null },
+  },
 ];
 
-export const DETAIL_ONLY_POSTS: InternalPost[] = detailOnlyRows.map(({ row, patch }, index) => ({
-  ...toInternalPost(row, index),
-  ...patch,
-}));
+export const DETAIL_ONLY_POSTS: InternalPost[] = detailOnlyRows.map(({ row, patch }, index) => {
+  const post = { ...toInternalPost(row, index), ...patch };
+  // 본문에 쓸 이미지 주소는 글마다 정해지므로 만든 뒤에 채운다.
+  return row.slug === DESIGN_ARTICLE_SLUG
+    ? { ...post, contentMd: designArticleMd(post.coverImageUrl ?? '') }
+    : post;
+});
 
 function toSummary(post: InternalPost): PostSummary {
   return {

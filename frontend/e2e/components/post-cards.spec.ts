@@ -113,6 +113,32 @@ function measureCard(root: Locator) {
   });
 }
 
+/** FeaturedHero 패널 안 세로 간격(배지→제목, 제목→메타)과 패널 위쪽 → 제목 거리를 박스로 잰다. */
+function measureHeroSpacing(root: Locator) {
+  return root.evaluate((rootEl) => {
+    const px = (v: string) => parseFloat(v);
+    const heading = rootEl.querySelector('h1, h2')!;
+    let panel: Element | null = heading;
+    while (panel && px(getComputedStyle(panel).borderTopWidth) !== 1) panel = panel.parentElement;
+    const panelStyle = getComputedStyle(panel!);
+    const badge = [...rootEl.querySelectorAll('span, div')].find((e) =>
+      /bg-primary-(soft|strong)/.test(e.className.toString()),
+    );
+    const meta = rootEl.querySelector('time')!;
+    // 메타 줄 전체(아바타 줄)의 위쪽 = 패널의 직접 자식 중 제목 묶음 다음 요소
+    let metaRow: Element = meta;
+    while (metaRow.parentElement !== panel) metaRow = metaRow.parentElement!;
+    const h = heading.getBoundingClientRect();
+    return {
+      badgeToTitle: badge ? h.top - badge.getBoundingClientRect().bottom : null,
+      titleToMeta: metaRow.getBoundingClientRect().top - h.bottom,
+      panelTopToTitle: h.top - panel!.getBoundingClientRect().top,
+      panelPadding: px(panelStyle.paddingTop),
+      panelBorder: px(panelStyle.borderTopWidth),
+    };
+  });
+}
+
 test.describe('섹션 존재와 구성', () => {
   test('dev-posts-cards 섹션에 카드 3장·오버레이·히어로·칩·스켈레톤 3장이 있다', async ({
     page,
@@ -403,6 +429,38 @@ for (const theme of THEMES) {
       expect(card.heading.lineHeight).toBe(40);
       expect(card.heading.color).toBe(COLORS[theme].strong);
       expect(card.time?.color).toBe(COLORS[theme].muted);
+    });
+
+    test('간격: 배지↔제목 20, 제목↔메타 24 (UI §5.5, 모든 폭)', async ({ page }) => {
+      for (const size of [DESKTOP, { width: 375, height: 812 }]) {
+        await open(page, theme, size);
+        const spacing = await measureHeroSpacing(root(page));
+        near(spacing.badgeToTitle!, 20, `${size.width}px 배지→제목`);
+        near(spacing.titleToMeta, 24, `${size.width}px 제목→메타`);
+      }
+    });
+
+    test('카테고리가 없으면 배지가 없고 제목이 패널 padding 바로 아래에 온다 (여분 간격 없음)', async ({
+      page,
+    }) => {
+      for (const size of [DESKTOP, { width: 375, height: 812 }]) {
+        await open(page, theme, size);
+        // 예시 데이터에 카테고리 없는 Hero가 없어, 배지 노드를 지운 같은 구조로 검사한다(배지 자리의 gap·margin이 남는지가 관건)
+        await root(page).evaluate((el) => {
+          const badge = [...el.querySelectorAll('span, div')].find((e) =>
+            /bg-primary-(soft|strong)/.test(e.className.toString()),
+          );
+          badge?.remove();
+        });
+        const spacing = await measureHeroSpacing(root(page));
+        expect(spacing.badgeToTitle).toBeNull();
+        near(
+          spacing.panelTopToTitle,
+          spacing.panelPadding + spacing.panelBorder,
+          `${size.width}px 패널 위쪽 → 제목(padding+테두리뿐)`,
+        );
+        near(spacing.titleToMeta, 24, `${size.width}px 제목→메타`);
+      }
     });
 
     test('카드는 이미지 하단 아래로 돌출하고 블록 밖(다음 요소)과 겹치지 않는다', async ({
