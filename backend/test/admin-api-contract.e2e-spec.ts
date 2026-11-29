@@ -815,6 +815,59 @@ describe('M3-01 계약: 인증·관리자 API (OpenAPI 문서)', () => {
     });
   });
 
+  describe('문서 내부 참조 정합성 (Codex r2)', () => {
+    type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+
+    function collectRefs(node: Json, found: string[] = []): string[] {
+      if (Array.isArray(node)) node.forEach((child) => collectRefs(child, found));
+      else if (node && typeof node === 'object') {
+        for (const [key, value] of Object.entries(node)) {
+          if (key === '$ref' && typeof value === 'string') found.push(value);
+          else collectRefs(value, found);
+        }
+      }
+      return found;
+    }
+
+    // "#/components/schemas/X" 형태의 JSON 포인터를 문서에서 따라가 실제로 있는지 본다.
+    function resolves(reference: string): boolean {
+      if (!reference.startsWith('#/')) return false;
+      let current: unknown = document;
+      for (const part of reference.slice(2).split('/')) {
+        if (!current || typeof current !== 'object' || !(part in current)) return false;
+        current = (current as Record<string, unknown>)[part];
+      }
+      return current !== undefined;
+    }
+
+    it('등록된 쿠키 보안 스킴의 이름은 jb_at 이고 in 은 cookie 이며 type 은 apiKey 다', () => {
+      const registered = document.components?.securitySchemes ?? {};
+      expect(registered[ACCESS_COOKIE_NAME]).toEqual(
+        expect.objectContaining({ type: 'apiKey', in: 'cookie', name: ACCESS_COOKIE_NAME }),
+      );
+    });
+
+    it('모든 연산의 security 키는 components.securitySchemes 에 등록된 이름이다', () => {
+      const registered = Object.keys(document.components?.securitySchemes ?? {});
+      const used = new Set<string>();
+      for (const item of Object.values(document.paths)) {
+        for (const op of Object.values(item as Record<string, OperationNode>)) {
+          (op.security ?? []).forEach((requirement) =>
+            Object.keys(requirement).forEach((name) => used.add(name)),
+          );
+        }
+      }
+      expect(used.size).toBeGreaterThan(0);
+      expect([...used].filter((name) => !registered.includes(name))).toEqual([]);
+    });
+
+    it('문서 전체의 $ref 는 모두 존재하는 컴포넌트를 가리킨다 (미해결 참조 0)', () => {
+      const refs = collectRefs(document as unknown as Json);
+      expect(refs.length).toBeGreaterThan(0);
+      expect(refs.filter((reference) => !resolves(reference))).toEqual([]);
+    });
+  });
+
   describe('회귀: 기존 공개·내부 경로 불변', () => {
     it.each([
       '/api/posts',
