@@ -475,7 +475,7 @@ describe('M3-01 계약: 인증·관리자 API (OpenAPI 문서)', () => {
     it.each(OPERATIONS.filter((row) => typeof row[4] === 'string'))(
       '%s %s 의 성공 응답은 %s 단일 객체다',
       (...row) => {
-        const [method, path, , success, , responseDto] = row;
+        const [method, path, , success, responseDto] = row;
         expect(refName(responseSchema(operation(document, method, path), success))).toBe(
           responseDto,
         );
@@ -793,7 +793,7 @@ describe('M3-01 계약: 새 경로는 501 NOT_IMPLEMENTED 공통 에러 형식 (
     expectErrorShape(response.body, {
       statusCode: NOT_IMPLEMENTED_STATUS,
       code: 'NOT_IMPLEMENTED',
-      path: url,
+      path: url.split('?')[0] ?? url,
     });
   });
 
