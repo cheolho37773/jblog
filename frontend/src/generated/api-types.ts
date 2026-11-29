@@ -1079,6 +1079,15 @@ export interface operations {
                     "application/json": components["schemas"]["AdminCategoryDto"][];
                 };
             };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
             /** @description UNAUTHORIZED */
             401: {
                 headers: {
@@ -1109,6 +1118,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MediaListResponseDto"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
                 };
             };
             /** @description UNAUTHORIZED */
@@ -1146,11 +1164,7 @@ export interface operations {
                     "application/json": components["schemas"]["MediaDto"];
                 };
             };
-            /**
-             * @description MEDIA_INVALID
-             *
-             *     VALIDATION_FAILED
-             */
+            /** @description MEDIA_INVALID */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1377,6 +1391,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminPostDetailDto"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
                 };
             };
             /** @description UNAUTHORIZED */
@@ -2102,6 +2125,15 @@ export interface operations {
                     "application/json": components["schemas"]["RevalidateEventListResponseDto"];
                 };
             };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
             /** @description UNAUTHORIZED */
             401: {
                 headers: {
@@ -2186,6 +2218,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SecurityOverviewDto"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
                 };
             };
             /** @description UNAUTHORIZED */
@@ -2311,7 +2352,10 @@ export interface operations {
                 /** @description true면 모든 기기에서 로그아웃(tokenVersion 증가) */
                 all?: boolean;
             };
-            header?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
             path?: never;
             cookie?: never;
         };
@@ -2322,6 +2366,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
             };
         };
     };
@@ -2356,7 +2409,10 @@ export interface operations {
     AuthController_refresh: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
             path?: never;
             cookie?: never;
         };
@@ -2371,6 +2427,15 @@ export interface operations {
             };
             /** @description UNAUTHORIZED */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

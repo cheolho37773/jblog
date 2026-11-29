@@ -12,7 +12,7 @@ import {
 import { ERROR_CODES } from '../../common/errors/error-codes';
 import { ErrorResponseDto } from '../../common/errors/error-response.dto';
 import { createNotImplementedException } from '../../common/errors/not-implemented';
-import { ACCESS_COOKIE_NAME } from '../../common/http/admin-api.decorators';
+import { ACCESS_COOKIE_NAME, CsrfProtectedApi } from '../../common/http/admin-api.decorators';
 import { GithubCallbackQueryDto, LogoutQueryDto, MeDto } from './dto/auth.dto';
 
 // 인증 API (백엔드 §4.3·§5.6). 동작은 M3-02·03에서 구현한다.
@@ -42,6 +42,7 @@ export class AuthController {
 
   @Post('refresh')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @CsrfProtectedApi()
   @ApiOperation({ summary: '토큰 갱신 (refresh 쿠키 jb_rt, 원자적 회전)' })
   @ApiResponse({ status: HttpStatus.NO_CONTENT, description: '새 쿠키 발급' })
   @ApiUnauthorizedResponse({ description: ERROR_CODES.UNAUTHORIZED, type: ErrorResponseDto })
@@ -56,6 +57,7 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @CsrfProtectedApi()
   @ApiOperation({ summary: '로그아웃 (all=true면 모든 기기)' })
   @ApiResponse({ status: HttpStatus.NO_CONTENT })
   logout(@Query() _query: LogoutQueryDto): never {

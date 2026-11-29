@@ -13,7 +13,6 @@ import {
   Query,
 } from '@nestjs/common';
 import {
-  ApiBadRequestResponse,
   ApiCreatedResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
@@ -56,7 +55,6 @@ export class AdminPostsController {
   @Get()
   @ApiOperation({ summary: '글 목록 (상태 필터·제목 검색)' })
   @ApiOkResponse({ type: AdminPostListResponseDto })
-  @ApiBadRequestResponse({ description: 'VALIDATION_FAILED', type: ErrorResponseDto })
   list(@Query() _query: AdminPostListQueryDto): never {
     throw createNotImplementedException();
   }

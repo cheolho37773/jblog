@@ -21,12 +21,13 @@ export const CSRF_HEADER_VALUE = 'jblog';
 export function AdminApi(): ClassDecorator & MethodDecorator {
   return applyDecorators(
     ApiCookieAuth(ACCESS_COOKIE_NAME),
+    ApiBadRequestResponse({ description: 'VALIDATION_FAILED', type: ErrorResponseDto }),
     ApiUnauthorizedResponse({ description: ERROR_CODES.UNAUTHORIZED, type: ErrorResponseDto }),
   );
 }
 
-// 상태를 바꾸는 관리자 핸들러에 붙인다. CSRF 헤더 요구와 400·403을 표시한다.
-export function AdminMutationApi(): MethodDecorator {
+// 쿠키로 인증하는 상태 변경 요청(관리자 변경, refresh, logout)에 붙인다. CSRF 헤더 요구와 403을 표시한다.
+export function CsrfProtectedApi(): MethodDecorator {
   return applyDecorators(
     ApiHeader({
       name: CSRF_HEADER_NAME,
@@ -34,9 +35,13 @@ export function AdminMutationApi(): MethodDecorator {
       description: `CSRF 방어용 고정 헤더. 값은 ${CSRF_HEADER_VALUE}. 없으면 403 ${ERROR_CODES.CSRF_REQUIRED}`,
       schema: { type: 'string', enum: [CSRF_HEADER_VALUE] },
     }),
-    ApiBadRequestResponse({ description: 'VALIDATION_FAILED', type: ErrorResponseDto }),
     ApiForbiddenResponse({ description: ERROR_CODES.CSRF_REQUIRED, type: ErrorResponseDto }),
   );
+}
+
+// 상태를 바꾸는 관리자 핸들러에 붙인다. 400은 AdminApi가 이미 선언한다.
+export function AdminMutationApi(): MethodDecorator {
+  return CsrfProtectedApi();
 }
 
 // 같은 상태 코드(409)에 에러 DTO가 둘 이상일 때 oneOf로 모두 선언한다.
