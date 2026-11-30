@@ -62,6 +62,7 @@
 - `JBLOG_FULLSTACK_DATABASE_URL`이 없으면 설정 단계에서 명확한 오류. 스크립트는 값이 없을 때만 컨테이너를 띄우고(`--rm`, `--tmpfs /var/lib/postgresql/data`, 볼륨 없음) trap으로 이름 지정 `docker rm -f`만 수행. 항상 백엔드 빌드·`prisma migrate deploy` 후 `playwright test --project=fullstack`(추가 인자 전달)
 - 실행 시간: 임시 스펙 1건 기준 약 12초(캐시된 빌드). CI 소요 시간은 첫 실행 후 기록 필요
 - 확인: 임시 스펙(reset 204·jobs/run `{0,0}`·/blog 200)으로 로컬 통과(삭제함), 실패 종료·SIGINT 중단 후에도 `docker ps -a`·`docker volume ls` 전후 동일, 포트 잔류 프로세스 없음. `pnpm test:e2e` 825건 통과, `pnpm verify` 통과. `frontend/e2e/fullstack/`는 비어 있음(test-engineer가 스모크 작성). 테스트가 0건이면 `--pass-with-no-tests`로 서버를 띄우지 않고 통과한다
+- 직렬 실행: fullstack은 DB 하나를 공유하므로 프로젝트 `fullyParallel: false` + 실행 시 `workers: 1`(다른 프로젝트 병렬성 불변)
 
 ### ③ 스모크·독립 검증 (test-engineer)
 

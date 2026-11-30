@@ -198,6 +198,8 @@ const fullstackProjects = [
   {
     name: 'fullstack',
     testDir: FULLSTACK_TEST_DIR,
+    // 직렬 실행: 테스트가 DB 하나를 공유해, 병렬이면 한 테스트의 reset이 다른 테스트의 세션·데이터를 지운다.
+    fullyParallel: false,
     use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${FULLSTACK_PROXY_PORT}` },
   },
 ];
@@ -289,6 +291,8 @@ function selectWebServers() {
 
 export default defineConfig({
   fullyParallel: true,
+  // fullstack 실행(JBLOG_FULLSTACK=1)에서는 이 프로젝트만 돌므로 worker 1개로 파일 간에도 직렬로 한다. 다른 모드는 기본 병렬 유지.
+  ...(FULLSTACK_MODE && { workers: 1 }),
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
