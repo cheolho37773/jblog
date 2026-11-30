@@ -22,6 +22,7 @@ import type {
   UpdateDraftPostDto,
 } from './dto/admin-post-requests.dto';
 import type { PostContentFieldsDto } from './dto/post-content-fields.dto';
+import { lockFeaturedSlot } from './featured-lock';
 import { pickFreeSlug, isSlugReserved, replaceCurrentSlug, suggestSlugs } from './post-slugs';
 import { replacePostTags } from './post-tags';
 import { computeReadingMinutes } from './reading-time';
@@ -264,6 +265,7 @@ export class AdminPostsService {
 
   private async createInTransaction(scope: Scope, dto: CreatePostDto): Promise<AdminPostDetailDto> {
     const { tx } = scope;
+    if (dto.isFeatured === true) await lockFeaturedSlot(tx); // 다른 잠금보다 먼저
     await this.assertCategoryExists(tx, dto.categoryId);
     // 한글 제목처럼 slug 재료가 없으면 `post-<id>`를 써야 하므로 id를 먼저 받는다.
     const id = await allocatePostId(tx);
@@ -297,6 +299,7 @@ export class AdminPostsService {
     dto: UpdateDraftPostDto,
   ): Promise<AdminPostDetailDto> {
     const { tx } = scope;
+    if (dto.isFeatured === true) await lockFeaturedSlot(tx); // 글 행 잠금(아래 UPDATE)보다 먼저
     const current = await this.findOrThrow(tx, id);
     if (current.status === 'PUBLISHED') {
       throw await this.conflictWithLatest(tx, id, ERROR_CODES.POST_PUBLISHED_USE_DRAFT);
