@@ -59,11 +59,6 @@ function draftContentOf(dto: SaveDraftDto) {
 }
 type DraftContent = ReturnType<typeof draftContentOf>;
 
-// 예약 글은 공개 전이라 캐시가 없다. 시각이 지나면 주기 작업이 이벤트를 만든다(M3-04, M3-05 발행과 같은 이유).
-function isLive(post: LockedPost, now: Date): boolean {
-  return post.publishedAt !== null && post.publishedAt <= now;
-}
-
 // 발행·예약 글의 작업본(PostDraft) 저장·수정사항 발행·폐기(백엔드 §5.1 버전 규칙 표, §5.8).
 // 모든 동작은 글 행을 먼저 잠가(post-row-lock.ts) 같은 글의 작업본 동작끼리 직렬화한다.
 @Injectable()
@@ -95,7 +90,6 @@ export class PostDraftsService {
     assertNoNullFields(dto);
     assertForceCombination(dto);
     const selector = { draftId: dto.draftId, expectedVersion: dto.expectedVersion };
-    const now = new Date();
     return this.transact(async ({ tx, record }) => {
       // 작업본 태그로 새 Tag를 만들 수 있어 태그 잠금을 첫 잠금으로 잡는다(잠금 순서: advisory → 글 행).
       await lockTagCreation(tx);
@@ -103,7 +97,9 @@ export class PostDraftsService {
       const target = { post, draft: await loadMatchedDraft(tx, id, selector) };
       await assertDraftBaseCurrent(tx, target, dto);
       await applyDraftToPost(tx, target);
-      if (isLive(post, now)) await record(publicListAndPost(post.slug, REASON_DRAFT_PUBLISHED));
+      // 공개·예약 글 모두 이벤트를 남긴다(규약 4, Codex r1). 공개 여부를 시각으로 판단하면 잠금 대기·커밋 지연 중
+      // 예약 시각이 지나 이미 공개된 글의 내용을 바꾸고도 무효화가 빠질 수 있다. 예약 글이면 불필요한 무효화 한 번뿐이다.
+      await record(publicListAndPost(post.slug, REASON_DRAFT_PUBLISHED));
       return loadDetailOrThrow(tx, id);
     });
   }
