@@ -40,3 +40,16 @@
 - [ ] CI `e2e` 잡에서 fullstack 단계 통과, 필수 검사 8개 이름 그대로(오케스트레이터 확인)
 
 ## 인계 노트
+
+### ① 테스트 전용 지원 API (backend-dev)
+
+- 변경 요약
+  - `backend/src/modules/test-support/` 신규: `test-support.module.ts`, `.controller.ts`(`@ApiExcludeController`, `@Public`), `.service.ts`, `.seed.ts`(시드 상수 한 파일)
+  - `app.module.ts`: `testOnlyImports`가 NODE_ENV=test일 때만 `TestSupportModule`을 `TestAuthModule`과 같은 조건부 require로 불러온다(운영·개발은 라우트 404)
+  - `revalidate.module.ts`: `RevalidateJobs`를 export하고 동적 모듈을 `global: true`로 둠(옵션이 다른 두 번째 인스턴스를 만들지 않고 앱의 작업자·예약 발행 작업을 그대로 주입받기 위함)
+- 라우트
+  - `POST /api/test-support/reset` → 204. `pg_tables`에서 `_prisma_migrations`를 뺀 모든 테이블을 `TRUNCATE ... RESTART IDENTITY CASCADE` 한 문장으로 비우고 같은 트랜잭션에서 시드 투입
+  - `POST /api/test-support/jobs/run` → 200 `{ scheduled, processed }` (`ScheduledPublishJob.runOnce()` → `RevalidateWorker.runOnce()`)
+- 시드: 카테고리 `fs-dev`(FS 개발)·`fs-life`(FS 일상), 발행 글 `fs-published-first`(2일 전, fs-dev)·`fs-published-second`(1일 전, fs-life), 초안 `fs-draft`(DRAFT, publishedAt 없음, fs-dev). 모든 글에 `isCurrent=true` PostSlug 행. reset은 User·세션 테이블도 비우므로 reset 후 `test-auth/session`으로 세션을 다시 받아야 한다
+- 검사: backend test 96, test:e2e 486, test:integration 456 통과, `contract:check` diff 없음, `pnpm verify` 통과. 새 동작 테스트는 test-engineer 몫(임시 통합 스펙으로 reset 2회 연속 204·`/api/posts`에 시드 글 노출·jobs/run 200 `{0,0}`·PostSlug 3행을 확인한 뒤 삭제)
+- 필수 검증 상태: 통합 테스트(production·development 404 포함)는 보류(test-engineer), 나머지 항목은 이 단계 범위 밖

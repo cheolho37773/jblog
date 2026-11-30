@@ -23,6 +23,7 @@ export class RevalidateModule {
       : { provide: RevalidateTransport, useClass: FetchRevalidateTransport };
     return {
       module: RevalidateModule,
+      global: true, // 테스트 지원 모듈이 같은 인스턴스의 작업을 주입받도록 한다(M3-E)
       controllers: [RevalidateController],
       providers: [
         transportProvider,
@@ -34,7 +35,7 @@ export class RevalidateModule {
         RevalidateJobs,
         RevalidateScheduler,
       ],
-      exports: [RevalidateOutbox],
+      exports: [RevalidateOutbox, RevalidateJobs],
     };
   }
 }
