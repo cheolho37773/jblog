@@ -111,3 +111,9 @@
 - 반복 자동화 제안: 위 절차를 `scripts/`의 검증 스크립트(복사 → 가짜 .env → 실행 → 표식 grep)로 만들면 회귀 방지가 된다. 필요하면 DevOps가 만들고 CI 대상에 넣을지 오케스트레이터가 판단한다(지금은 만들지 않음)
 - 최종 검사(head 기준): `pnpm test:e2e:fullstack` 5건, `pnpm test:e2e` 825건, `pnpm verify` 통과, `pnpm test:integration` 472건 통과. 컨테이너·볼륨 전후 동일
 - 사고 기록(주의): 검증 중 임시 복사본의 `node_modules`를 실제 저장소 `node_modules`에 심볼릭 링크로 걸고 `pnpm`을 돌리자, pnpm이 링크를 따라가 실제 저장소의 `node_modules` 링크(워크스페이스 링크와 `.pnpm/node_modules` 숨김 링크)를 임시 폴더 쪽으로 다시 썼다. 임시 폴더를 지운 뒤 타입 검사가 깨졌다(ThemeProvider). `pnpm install --frozen-lockfile --offline --force`와 임시 폴더를 가리키는 `.pnpm/node_modules` 링크 삭제로 복구했고 위 최종 검사로 확인했다. 소스·락 파일은 변경 없음. 교훈: 격리 검증은 `node_modules`를 링크하지 말고 임시 폴더에서 `--offline` 설치한다(devops 노트의 같은 주의와 일치)
+
+### Codex r3 대응 (devops-engineer)
+
+- 지적 1(수정): `fullstack.sh`가 시작 때 배타 잠금 `.fullstack-lock/`(원자적 `mkdir`, `.gitignore`)을 먼저 얻고, 얻은 실행만 trap을 등록해 `.fullstack-frontend/`·컨테이너를 만들고 정리한다(정리 마지막에 잠금 해제). 잠금에는 소유 PID를 적으며, 이미 있으면 PID가 죽었을 때만 회수하고 살아 있으면(또는 PID 파일이 아직 없으면) 오류로 종료한다. 거부된 실행은 trap이 없어 기존 폴더·컨테이너·잠금을 건드리지 않는다. 컨테이너 이름 충돌도 잠금 뒤 단계라 같은 규칙이다
+- 확인: 첫 실행 빌드 중 두 번째 실행 → 두 번째 exit 1(오류 메시지), 그동안 `.fullstack-frontend`·잠금 유지, 첫 실행 5건 통과. 죽은 PID 잠금은 회수되어 통과. 정상·테스트 실패·SIGINT 후 잠금·폴더·컨테이너·볼륨 전후 동일
+- 지적 2(`backend/.env.example`)는 이 역할의 쓰기 범위에서 막혀 개발자 반영 대상(오케스트레이터 응답대로)
