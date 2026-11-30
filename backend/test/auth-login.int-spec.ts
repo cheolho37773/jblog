@@ -151,16 +151,19 @@ describe('GitHub 로그인 콜백 (실제 PostgreSQL)', () => {
       ).toBeLessThanOrEqual(LIFETIME_TOLERANCE_SECONDS);
     });
 
-    it('jb_at 은 HS256 JWT 이고 sub=User.id, tv=User.tokenVersion, 수명 15분이다', async () => {
+    it('jb_at 은 HS256 JWT 이고 sub=User.id, tv=User.tokenVersion, sid=RefreshToken.id, 수명 15분이다', async () => {
       const { response } = await loginAs(ADMIN_USER);
 
       const { header, payload } = decodeJwt(requireCookie(response, ACCESS_COOKIE).value);
       const user = await db.prisma.user.findUniqueOrThrow({
         where: { githubId: BigInt(TEST_ADMIN_GITHUB_ID) },
       });
+      // M3-03 규약 1: 로그인 때 발급하는 jb_at 에도 현재 세션(RefreshToken.id)을 sid 로 싣는다.
+      const session = await db.prisma.refreshToken.findFirstOrThrow({ where: { userId: user.id } });
       expect(header.alg).toBe('HS256');
       expect(payload.sub).toBe(user.id);
       expect(payload.tv).toBe(user.tokenVersion);
+      expect(payload.sid).toBe(session.id);
       const issuedAt =
         typeof payload.iat === 'number' ? payload.iat : Math.floor(Date.now() / MS_PER_SECOND);
       expect(

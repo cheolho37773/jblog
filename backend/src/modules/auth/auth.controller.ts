@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- 계약 단계: refresh·logout 입력 DTO는 문서화·검증용으로만 선언하고 핸들러는 501을 던진다. M3-03에서 쓴다 */
 import {
   Controller,
   createParamDecorator,
@@ -24,22 +23,27 @@ import {
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
+import { createUnauthorizedException } from '../../common/auth/auth-errors';
 import { OAuthFlow, RefreshAuth } from '../../common/auth/auth-method.decorators';
 import { readCookie } from '../../common/auth/read-cookie';
+import { AppException } from '../../common/errors/app.exception';
 import { ERROR_CODES } from '../../common/errors/error-codes';
 import { ErrorResponseDto } from '../../common/errors/error-response.dto';
-import { createNotImplementedException } from '../../common/errors/not-implemented';
 import { ACCESS_COOKIE_NAME, CsrfProtectedApi } from '../../common/http/admin-api.decorators';
 import {
   clearOAuthStateCookie,
+  clearSessionCookies,
   OAUTH_STATE_COOKIE_NAME,
+  REFRESH_COOKIE_NAME,
   setOAuthStateCookie,
   setSessionCookies,
 } from './auth-cookies';
+import { type AuthenticatedAdmin, CurrentAdmin } from './authenticated-admin';
 import { LogoutQueryDto, MeDto } from './dto/auth.dto';
 import { GithubLoginService } from './github-login.service';
 import type { LoginClient } from './login-audit';
 import { LOGIN_THROTTLE, LoginThrottlerGuard } from './login-throttler.guard';
+import { type RefreshOutcome, RefreshSessionService } from './refresh-session.service';
 
 // 콜백 쿼리를 검증 파이프 없이 그대로 받는다. GitHub는 취소 시 code 없이 error를 보내는데,
 // 그것도 400이 아니라 로그인 실패(302 ?error=failed)로 돌려보내야 한다(M3-02 판정 1).
@@ -56,11 +60,40 @@ function loginClientOf(request: Request): LoginClient {
   return { ip: request.ip ?? '', userAgent: request.header('user-agent') ?? null };
 }
 
-// 인증 API (백엔드 §4.3·§5.6). refresh·logout·me는 M3-03에서 구현한다.
+function createRefreshInProgressException(): AppException {
+  return new AppException(
+    HttpStatus.CONFLICT,
+    ERROR_CODES.REFRESH_IN_PROGRESS,
+    'Refresh in progress',
+  );
+}
+
+/**
+ * refresh 결과를 응답 쿠키로 옮긴다(M3-03 규약 2·3, 가정 2).
+ * 409는 쿠키를 건드리지 않는다: 먼저 회전한 다른 탭·요청이 받은 새 쿠키를 지우면 안 되기 때문이다.
+ * 401은 남은 jb_at·jb_rt를 지워 브라우저가 죽은 세션을 계속 보내지 않게 한다.
+ */
+function applyRefreshOutcome(outcome: RefreshOutcome, response: Response): void {
+  switch (outcome.kind) {
+    case 'rotated':
+      setSessionCookies(response, outcome.tokens);
+      return;
+    case 'inProgress':
+      throw createRefreshInProgressException();
+    case 'rejected':
+      clearSessionCookies(response);
+      throw createUnauthorizedException();
+  }
+}
+
+// 인증 API (백엔드 §4.3·§5.6).
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly logins: GithubLoginService) {}
+  constructor(
+    private readonly logins: GithubLoginService,
+    private readonly refreshSessions: RefreshSessionService,
+  ) {}
 
   @Get('github')
   @OAuthFlow()
@@ -118,8 +151,12 @@ export class AuthController {
     description: ERROR_CODES.REFRESH_IN_PROGRESS,
     type: ErrorResponseDto,
   })
-  refresh(): never {
-    throw createNotImplementedException();
+  async refresh(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    const outcome = await this.refreshSessions.rotate(readCookie(request, REFRESH_COOKIE_NAME));
+    applyRefreshOutcome(outcome, response);
   }
 
   @Post('logout')
@@ -128,8 +165,16 @@ export class AuthController {
   @CsrfProtectedApi()
   @ApiOperation({ summary: '로그아웃 (all=true면 모든 기기)' })
   @ApiResponse({ status: HttpStatus.NO_CONTENT })
-  logout(@Query() _query: LogoutQueryDto): never {
-    throw createNotImplementedException();
+  async logout(
+    @Query() query: LogoutQueryDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    await this.refreshSessions.logout(readCookie(request, REFRESH_COOKIE_NAME), {
+      all: query.all === true,
+    });
+    // 토큰을 찾지 못했어도 이 브라우저의 쿠키는 지운다(규약 4).
+    clearSessionCookies(response);
   }
 
   @Get('me')
@@ -137,7 +182,7 @@ export class AuthController {
   @ApiCookieAuth(ACCESS_COOKIE_NAME)
   @ApiOkResponse({ type: MeDto })
   @ApiUnauthorizedResponse({ description: ERROR_CODES.UNAUTHORIZED, type: ErrorResponseDto })
-  me(): never {
-    throw createNotImplementedException();
+  me(@CurrentAdmin() admin: AuthenticatedAdmin): MeDto {
+    return { id: admin.id, githubLogin: admin.githubLogin, avatarUrl: admin.avatarUrl };
   }
 }

@@ -38,6 +38,7 @@ import {
   STATE_LIFETIME_SECONDS,
 } from './fixtures/auth-http';
 import { type AuthMethodDecorators, loadAuthMethodDecorators } from './fixtures/auth-method';
+import { expectAuthCookiesCleared } from './fixtures/auth-session';
 import { buildUnreachableDatabaseUrl } from './fixtures/database-url';
 import { expectErrorShape } from './fixtures/error-body';
 import { INTERNAL_KEY_HEADER_NAME, TEST_INTERNAL_KEY } from './fixtures/internal-key';
@@ -56,7 +57,7 @@ const GITHUB_AUTHORIZE_URL = 'https://github.com/login/oauth/authorize';
 const GITHUB_SCOPE = 'read:user';
 const LOGIN_LIMIT_PER_MINUTE = 10;
 const TOO_MANY_REQUESTS = 429;
-const NOT_IMPLEMENTED = 501;
+const NO_CONTENT = 204;
 const TEST_AUTH_SESSION_PATH = '/api/test-auth/session';
 // 형식은 JWT 지만 서명이 엉터리인 쿠키 값. DB 조회 전에 거부돼야 한다.
 const GARBAGE_ACCESS = 'not-a-jwt-value';
@@ -254,13 +255,26 @@ describe('M3-02 인증 경계 (DB 없음, NODE_ENV=test)', () => {
       },
     );
 
-    it.each(REFRESH_AUTH_ROUTES)(
-      '%s %s 에 올바른 CSRF 헤더가 있으면 가드를 통과해 501(M3-03 구현 전)이다',
+    // M3-03 규약 3·4: 가드를 통과한 뒤 핸들러가 jb_rt 쿠키를 판정한다. 쿠키가 없으면 DB 에 묻지 않고 끝난다
+    // (이 파일의 앱은 DB 에 닿지 않는다): refresh 는 401, logout 은 쿠키만 지우고 204.
+    it('POST /api/auth/refresh 에 올바른 CSRF 헤더가 있고 jb_rt 가 없으면 401 이고 인증 쿠키를 지운다', async () => {
+      const response = await send(app, ['post', '/api/auth/refresh', undefined]).set(
+        CSRF_HEADER,
+        CSRF_VALUE,
+      );
+
+      expectUnauthorized(response, '/api/auth/refresh');
+      expectAuthCookiesCleared(response);
+    });
+
+    it.each(REFRESH_AUTH_ROUTES.filter(([, url]) => url.startsWith('/api/auth/logout')))(
+      '%s %s 에 올바른 CSRF 헤더가 있고 jb_rt 가 없으면 204 이고 인증 쿠키를 지운다',
       async (...call) => {
         const response = await send(app, call).set(CSRF_HEADER, CSRF_VALUE);
 
-        expect(response.status).toBe(NOT_IMPLEMENTED);
+        expect(response.status).toBe(NO_CONTENT);
         expect(response.headers['cache-control']).toBe(CACHE_CONTROL_PRIVATE_NO_STORE);
+        expectAuthCookiesCleared(response);
       },
     );
   });

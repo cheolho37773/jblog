@@ -162,8 +162,8 @@
 **인증·접근 통제**
 - [x] SEC-01 GitHub OAuth + 허용 목록, state 검증, User 모델 — #94 (2026-11-29)
 - [x] SEC-02 글로벌 `AuthGuard` + 인증 방식 데코레이터 + 부팅 시 검사, 경로별 CSRF — #94 (2026-11-29)
-- [ ] BE-04 refresh 원자적 회전·10초 유예, logout, me, tokenVersion 즉시 차단
-- [ ] SEC-03 LoginAudit, 활성 세션 목록/폐기, 모든 기기 로그아웃
+- [x] BE-04 refresh 원자적 회전·10초 유예, logout, me, tokenVersion 즉시 차단 — #96 (2026-11-30)
+- [x] SEC-03 LoginAudit, 활성 세션 목록/폐기, 모든 기기 로그아웃 — #96 (2026-11-30)
 - [ ] SEC-04 / FE-06 middleware JWT 검증, 로그인 페이지, AdminShell, API 클라이언트(탭 간 refresh 조정), 보안 설정 화면
 
 **글 작성**

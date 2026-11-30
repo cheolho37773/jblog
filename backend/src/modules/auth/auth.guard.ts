@@ -9,6 +9,7 @@ import { INTERNAL_KEY_HEADER, InternalKeyVerifier } from '../../common/auth/inte
 import { ACCESS_COOKIE_NAME } from '../../common/http/admin-api.decorators';
 import { CACHE_CONTROL_PRIVATE_NO_STORE } from '../../common/http/cache-control';
 import { AdminAuthenticator } from './admin-authenticator.service';
+import { attachAuthenticatedAdmin } from './authenticated-admin';
 
 // 글로벌 가드: 라우트에 지정된 인증 방식 하나만 검사한다(백엔드 §5.6, M3-02 규약 2~4).
 // 방식이 없는 라우트는 관리자 JWT를 요구한다(기본 차단). 새 엔드포인트가 실수로 열리지 않게 하기 위해서다.
@@ -50,6 +51,7 @@ export class AuthGuard implements CanActivate {
         return;
       case AUTH_METHODS.REFRESH_AUTH:
         // refresh 쿠키 검증은 refresh·logout 핸들러가 한다(M3-03). 만료된 access JWT는 보지 않는다.
+        // 결과(204·401·409)마다 쿠키 처리가 달라 가드가 아니라 핸들러가 판정한다.
         assertCsrfHeader(request);
         return;
       case AUTH_METHODS.ADMIN_JWT:
@@ -65,5 +67,6 @@ export class AuthGuard implements CanActivate {
     const admin = await this.admins.authenticate(readCookie(request, ACCESS_COOKIE_NAME));
     if (!admin) throw createUnauthorizedException();
     assertCsrfHeader(request);
+    attachAuthenticatedAdmin(request, admin);
   }
 }

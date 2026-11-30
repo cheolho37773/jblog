@@ -8,6 +8,7 @@ import {
   REFRESH_AUTH_ROUTES,
   type RouteCall,
   STATE_CHANGING_ADMIN_ROUTES,
+  statusAfterGuard,
 } from './fixtures/admin-routes';
 import { DUMMY_JWT_ACCESS, OTHER_GITHUB_ID, TEST_ADMIN_GITHUB_ID } from './fixtures/auth-env';
 import {
@@ -57,6 +58,7 @@ import {
 //    "허용 목록 밖 User 의 토큰" 을 만들 수 있다.
 
 const NOT_IMPLEMENTED = 501;
+const OK = 200;
 const NO_CONTENT = 204;
 const TEST_AUTH_SESSION_PATH = '/api/test-auth/session';
 const ONE_HOUR_SECONDS = 3600;
@@ -188,7 +190,7 @@ describe('글로벌 AuthGuard·CSRF (실제 PostgreSQL)', () => {
 
   describe('유효한 jb_at → 관리자 JWT 경로 통과 (규약 2)', () => {
     it.each(READ_ONLY_ADMIN_ROUTES)(
-      '%s %s 는 가드를 통과해 핸들러(501)에 닿는다 (CSRF 헤더 불필요)',
+      '%s %s 는 가드를 통과해 핸들러(구현 전 501)에 닿는다 (CSRF 헤더 불필요)',
       async (...call) => {
         const { access } = await createSession();
 
@@ -196,14 +198,14 @@ describe('글로벌 AuthGuard·CSRF (실제 PostgreSQL)', () => {
 
         expect({ url: call[1], status: response.status }).toEqual({
           url: call[1],
-          status: NOT_IMPLEMENTED,
+          status: statusAfterGuard(call),
         });
         expect(response.headers['cache-control']).toBe(CACHE_CONTROL_PRIVATE_NO_STORE);
       },
     );
 
     it.each(STATE_CHANGING_ADMIN_ROUTES)(
-      '%s %s 는 CSRF 헤더가 있으면 가드를 통과해 핸들러(501)에 닿는다',
+      '%s %s 는 CSRF 헤더가 있으면 가드를 통과해 핸들러(구현 전 501)에 닿는다',
       async (...call) => {
         const { access } = await createSession();
 
@@ -211,7 +213,7 @@ describe('글로벌 AuthGuard·CSRF (실제 PostgreSQL)', () => {
 
         expect({ url: call[1], status: response.status }).toEqual({
           url: call[1],
-          status: NOT_IMPLEMENTED,
+          status: statusAfterGuard(call),
         });
         expect(response.headers['cache-control']).toBe(CACHE_CONTROL_PRIVATE_NO_STORE);
       },
@@ -236,7 +238,7 @@ describe('글로벌 AuthGuard·CSRF (실제 PostgreSQL)', () => {
 
       const response = await getMe(signHs256(payload, DUMMY_JWT_ACCESS, header));
 
-      expect(response.status).toBe(NOT_IMPLEMENTED);
+      expect(response.status).toBe(OK);
     });
   });
 
@@ -347,7 +349,7 @@ describe('글로벌 AuthGuard·CSRF (실제 PostgreSQL)', () => {
 
     it('tokenVersion 이 올라가면(모든 기기 로그아웃) 기존 jb_at 은 즉시 401 이다', async () => {
       const { access } = await createSession();
-      expect((await getMe(access)).status).toBe(NOT_IMPLEMENTED);
+      expect((await getMe(access)).status).toBe(OK);
 
       await db.prisma.user.updateMany({ data: { tokenVersion: { increment: 1 } } });
 
@@ -362,7 +364,7 @@ describe('글로벌 AuthGuard·CSRF (실제 PostgreSQL)', () => {
 
     it('ADMIN_GITHUB_ID 를 바꿔 재시작하면 기존 관리자의 jb_at 은 401 이다 (매 요청 허용 목록 재확인)', async () => {
       const { access } = await createSession();
-      expect((await getMe(access)).status).toBe(NOT_IMPLEMENTED);
+      expect((await getMe(access)).status).toBe(OK);
 
       expectUnauthorized(await getMe(access, allowlistChangedApp), '/api/auth/me');
     });
@@ -419,7 +421,7 @@ describe('글로벌 AuthGuard·CSRF (실제 PostgreSQL)', () => {
     });
 
     it.each(REFRESH_AUTH_ROUTES)(
-      '@RefreshAuth %s %s: jb_rt + CSRF 헤더 → 가드 통과(501, M3-03 구현 전)',
+      '@RefreshAuth %s %s: jb_rt + CSRF 헤더 → 가드 통과(204, M3-03 규약 2·4)',
       async (...call) => {
         const { refresh } = await createSession();
 
@@ -427,7 +429,7 @@ describe('글로벌 AuthGuard·CSRF (실제 PostgreSQL)', () => {
           .set('Cookie', cookieHeader({ [REFRESH_COOKIE]: refresh }))
           .set(CSRF_HEADER, CSRF_VALUE);
 
-        expect(response.status).toBe(NOT_IMPLEMENTED);
+        expect(response.status).toBe(NO_CONTENT);
       },
     );
 
@@ -445,13 +447,13 @@ describe('글로벌 AuthGuard·CSRF (실제 PostgreSQL)', () => {
         .set('Cookie', cookieHeader({ [ACCESS_COOKIE]: expired, [REFRESH_COOKIE]: refresh }))
         .set(CSRF_HEADER, CSRF_VALUE);
 
-      expect(response.status).toBe(NOT_IMPLEMENTED);
+      expect(response.status).toBe(NO_CONTENT);
     });
 
-    it('관리자 JWT GET /api/auth/me: 유효 jb_at → 통과(501)', async () => {
+    it('관리자 JWT GET /api/auth/me: 유효 jb_at → 통과(200)', async () => {
       const { access } = await createSession();
 
-      expect((await getMe(access)).status).toBe(NOT_IMPLEMENTED);
+      expect((await getMe(access)).status).toBe(OK);
     });
 
     it('@InternalOnly /internal/posts/{slug}: 올바른 키 → 가드 통과(없는 글이라 404)', async () => {

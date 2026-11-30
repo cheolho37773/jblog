@@ -29,7 +29,7 @@ import {
 //  - 페이로드 모양: tv 가 정수가 아니면 거부
 //  - CSRF 우회 시도: 헤더 이름 대소문자는 HTTP 규칙대로 무관, 값 중복·메서드 덮어쓰기 헤더로는 통과 못 함
 
-const NOT_IMPLEMENTED = 501;
+const OK = 200;
 const TEST_AUTH_SESSION_PATH = '/api/test-auth/session';
 const LOWERCASE_CSRF_HEADER = 'x-requested-with';
 const ONE_HOUR_SECONDS = 3600;
@@ -121,9 +121,7 @@ describe('M3-02 ③ 인증 경계 보강 (실제 PostgreSQL)', () => {
     it('대조군: 발급 토큰 payload 를 HS256 으로 다시 서명하면 통과한다', async () => {
       const { payload } = decodeJwt(await adminAccess());
 
-      expect((await getMe(signHmac(payload, DUMMY_JWT_ACCESS, 'HS256'))).status).toBe(
-        NOT_IMPLEMENTED,
-      );
+      expect((await getMe(signHmac(payload, DUMMY_JWT_ACCESS, 'HS256'))).status).toBe(OK);
     });
 
     it.each(['HS384', 'HS512'] as HmacAlgorithm[])(
