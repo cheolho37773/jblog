@@ -62,3 +62,17 @@
 - `JBLOG_FULLSTACK_DATABASE_URL`이 없으면 설정 단계에서 명확한 오류. 스크립트는 값이 없을 때만 컨테이너를 띄우고(`--rm`, `--tmpfs /var/lib/postgresql/data`, 볼륨 없음) trap으로 이름 지정 `docker rm -f`만 수행. 항상 백엔드 빌드·`prisma migrate deploy` 후 `playwright test --project=fullstack`(추가 인자 전달)
 - 실행 시간: 임시 스펙 1건 기준 약 12초(캐시된 빌드). CI 소요 시간은 첫 실행 후 기록 필요
 - 확인: 임시 스펙(reset 204·jobs/run `{0,0}`·/blog 200)으로 로컬 통과(삭제함), 실패 종료·SIGINT 중단 후에도 `docker ps -a`·`docker volume ls` 전후 동일, 포트 잔류 프로세스 없음. `pnpm test:e2e` 825건 통과, `pnpm verify` 통과. `frontend/e2e/fullstack/`는 비어 있음(test-engineer가 스모크 작성). 테스트가 0건이면 `--pass-with-no-tests`로 서버를 띄우지 않고 통과한다
+
+### ③ 스모크·독립 검증 (test-engineer)
+
+- 추가 파일
+  - `backend/test/test-support.int-spec.ts`(16건, 통합): reset 204·`/api/posts`에 `fs-` 발행 글만(초안 제외)·카테고리 2·글 3·현재 PostSlug 3행·reset 2회 연속·기존 데이터 제거·세션(RefreshToken·User) 제거 후 me 401·outbox(RevalidateEvent)·JobState 제거·`_prisma_migrations` 보존·jobs/run 응답 형태·이벤트 1건 → 가짜 전송으로 processed 1(재호출 0)·OpenAPI에 경로 없음·production·development에서 두 라우트 404·`test-support.module` 정적 import 없음(소스 스캔)
+  - `frontend/e2e/fullstack/helpers.ts`(M3-13 재사용: `resetFullstackData`·`runBackendJobs`·`loginAsTestAdmin`·`SEED`·`CSRF_HEADERS`), `environment.spec.ts`(5건): reset 후 `/blog`에 시드 글 2개 보임·초안 안 보임, test-auth 쿠키로 프록시 경유 `/api/auth/me` 200, 세션 없으면 401, reset 후 이전 세션 401, jobs/run 응답 형태
+- 필수 검증 상태
+  - 지원 API 통합 테스트(production·development 404 포함): 완료
+  - `pnpm test:e2e:fullstack`: 완료 (2회 연속 5건 통과, 약 4초). 전후 `docker ps -a`·`docker volume ls` 동일
+  - 기존 불변: `pnpm test:e2e` 825건 통과, `pnpm test:integration` 472건(기존 456 + 신규 16) 통과, `pnpm verify` 통과(오류 출력 없음)
+  - CI e2e 잡 fullstack 단계·필수 검사 8개 이름: 보류(오케스트레이터 확인)
+- 발견한 문제
+  - 환경 문제(DevOps): 프로젝트가 `fullyParallel: true`라 모든 테스트가 DB 하나를 공유하면서 병렬로 돈다. reset이 다른 테스트의 세션·데이터를 지워 처음엔 `/api/auth/me` 401로 간헐 실패했다. 지금은 스펙 파일 안에서 `test.describe.configure({ mode: 'serial' })`로 피했지만, M3-13에서 파일이 여럿이 되면 fullstack 프로젝트에 `workers: 1`(또는 `fullyParallel: false`)이 필요하다. 설정은 DevOps 소유라 바꾸지 않았다
+  - 참고: 인증 쿠키가 `Secure`라 Playwright `page.context().request`로는 http에서 쿠키가 전달되지 않았다(독립 `request` 픽스처는 정상). M3-13에서 브라우저 페이지에 세션이 필요하면 쿠키를 `context.addCookies`로 직접 넣는 방식이 필요할 수 있다
