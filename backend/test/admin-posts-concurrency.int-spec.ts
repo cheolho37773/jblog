@@ -177,4 +177,59 @@ describe('동시 실행 (실제 PostgreSQL)', () => {
       }
     });
   });
+
+  describe('자동 slug 생성이 많이 몰려도 오류 없이 서로 다른 slug 를 받는다 (Codex r2)', () => {
+    const REPEAT = 5;
+    const MANY = 8;
+    const BASE = 'burst-title';
+    const slugsOf = (responses: { body: unknown }[]): string[] =>
+      responses.map((response) => (response.body as AdminDetail).post.slug);
+
+    it(`같은 제목 ${MANY}개 동시 생성 ${REPEAT}회: 모두 201 이고 slug 는 ${BASE}, -2 … -${MANY} 로 모두 다르다`, async () => {
+      for (let round = 0; round < REPEAT; round += 1) {
+        await h.reset();
+
+        const responses = await parallel(MANY, () =>
+          h.post(POSTS_PATH, { title: 'Burst Title', contentMd: '', tags: [] }),
+        );
+
+        expect(responses.map((response) => response.status)).toEqual(
+          Array.from({ length: MANY }, () => CREATED),
+        );
+        const expected = [BASE, ...Array.from({ length: MANY - 1 }, (_, i) => `${BASE}-${i + 2}`)];
+        expect(slugsOf(responses).sort()).toEqual(expected.sort());
+        expect(await h.prisma.postSlug.count()).toBe(MANY);
+      }
+    });
+
+    it(`자동 slug 생성 ${MANY}개와 그 후보(-2~-4)를 직접 적은 생성 3개가 섞여도 자동 요청은 모두 201 이고 500 은 없다`, async () => {
+      for (let round = 0; round < REPEAT; round += 1) {
+        await h.reset();
+
+        const automatic = parallel(MANY, () =>
+          h.post(POSTS_PATH, { title: 'Burst Title', contentMd: '', tags: [] }),
+        );
+        const explicit = parallel(3, (index) =>
+          h.post(POSTS_PATH, {
+            title: `explicit ${index}`,
+            contentMd: '',
+            tags: [],
+            slug: `${BASE}-${index + 2}`,
+          }),
+        );
+        const [autoResponses, explicitResponses] = await Promise.all([automatic, explicit]);
+
+        expect(autoResponses.every((response) => response.status === CREATED)).toBe(true);
+        for (const response of explicitResponses) {
+          expect([CREATED, CONFLICT]).toContain(response.status);
+          if (response.status === CONFLICT) expect(response.body.code).toBe('SLUG_RESERVED');
+        }
+        const slugs = await h.prisma.postSlug.findMany();
+        expect(new Set(slugs.map((row) => row.slug)).size).toBe(slugs.length);
+        const created =
+          MANY + explicitResponses.filter((response) => response.status === CREATED).length;
+        expect(await h.prisma.post.count()).toBe(created);
+      }
+    });
+  });
 });
