@@ -82,3 +82,10 @@
 
 - ③ 발견 1(공유 DB 병렬 실행): devops가 fullstack 프로젝트만 직렬(`fullyParallel: false`, fullstack 모드 workers 1)로 바꿨다(`5aaa419`)
 - ③ 발견 2(인증 쿠키 `Secure` — http 환경의 `page.context().request`에는 쿠키가 전달되지 않음): M3-10·M3-13 지시서에 넣는다(브라우저 세션이 필요하면 `context.addCookies` 등)
+
+### Codex r1 대응 (devops-engineer)
+
+- 지적 1(반박 + 보강): 백엔드 `env.validation.ts`의 13개 변수 전부와 프론트 `API_INTERNAL_URL`·`INTERNAL_API_KEY`·`NEXT_PUBLIC_SITE_URL`을 `playwright.config.ts`가 셸 값으로 명시한다. 백엔드 빌드·`prisma migrate deploy`에는 스크립트가 `DATABASE_URL`을 export해 `backend/.env`의 개발 DB 값이 쓰이지 않게 했다. 실행 로그에 접속 주소·더미 값이 없음을 확인했다(grep 0건). 새 변수가 생기면 config 목록도 함께 늘려야 한다(주석으로 명시)
+- 지적 2(수정): 같은 이름 컨테이너가 있으면 지우지 않고 오류로 종료, `docker run -d`가 돌려준 컨테이너 ID를 저장해 trap은 그 ID만 `docker rm -f`(생성 전엔 정리 없음)
+- 확인: 정상·테스트 실패·SIGINT 세 경우 컨테이너·볼륨 전후 동일. 이름 충돌 시 기존 더미 컨테이너가 남고 exit 1(이후 이름으로 제거). `pnpm test:e2e:fullstack` 5건, `pnpm test:e2e` 825건, `pnpm verify` 종료 코드 0
+

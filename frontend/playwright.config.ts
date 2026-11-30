@@ -213,7 +213,8 @@ function requireFullstackDatabaseUrl(): string {
   );
 }
 
-// 백엔드 필수 env(backend/src/config/env.validation.ts)를 모두 채운다. 셸 값이 .env보다 우선하므로 개발자 .env가 섞이지 않는다.
+// 백엔드 env(backend/src/config/env.validation.ts)의 모든 변수를 셸 값으로 명시한다. 셸 값이 .env보다 우선하므로 개발자 .env의 실제 값이 실행에 쓰이지 않는다.
+// 변수가 추가되면 이 목록도 함께 늘린다(없으면 .env 값이 새어 들어온다).
 function fullstackBackendEnv(): Record<string, string> {
   return {
     NODE_ENV: 'test',
@@ -245,6 +246,7 @@ function fullstackWebServers() {
   const web = {
     command: standaloneServerCommand(PROD_SERVER),
     url: `http://localhost:${FULLSTACK_WEB_PORT}`,
+    // 프론트 env(env.schema.ts·env.public-schema.ts)의 모든 변수(API_INTERNAL_URL·INTERNAL_API_KEY·NEXT_PUBLIC_SITE_URL)를 envOf와 아래에서 명시한다.
     env: {
       ...envOf({ ...PROD_SERVER, port: FULLSTACK_WEB_PORT, proxyPort: FULLSTACK_PROXY_PORT }),
       API_INTERNAL_URL: `http://127.0.0.1:${FULLSTACK_API_PORT}`,
