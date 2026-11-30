@@ -218,6 +218,8 @@ function requireFullstackDatabaseUrl(): string {
 function fullstackBackendEnv(): Record<string, string> {
   return {
     NODE_ENV: 'test',
+    // backend/.env를 열지 않고 셸 값만 쓴다(개요 §6, env.source.ts).
+    JBLOG_SKIP_ENV_FILE: '1',
     API_PORT: String(FULLSTACK_API_PORT),
     DATABASE_URL: requireFullstackDatabaseUrl(),
     INTERNAL_API_KEY: FULLSTACK_INTERNAL_KEY,
@@ -233,6 +235,21 @@ function fullstackBackendEnv(): Record<string, string> {
   };
 }
 
+// 프론트는 개발자의 frontend/.env*를 읽지 않게 .env* 없는 복사본(.fullstack-frontend/)에서 빌드·실행한다.
+// 이유와 방법은 scripts/e2e/isolated-frontend.sh 주석. 복사본은 frontend/와 같은 깊이라 추적 루트가 같고,
+// server.js는 추적 루트 기준 상대 위치인 standalone/.fullstack-frontend/ 아래에 생긴다.
+function isolatedStandaloneServerCommand(): string {
+  const appDir = '.next/standalone/.fullstack-frontend';
+  return [
+    'bash ../scripts/e2e/isolated-frontend.sh prepare',
+    'cd ../.fullstack-frontend',
+    'node node_modules/next/dist/bin/next build',
+    `cp -R .next/static ${appDir}/.next/`,
+    `{ [ ! -d public ] || cp -R public ${appDir}/; }`,
+    `node ${appDir}/server.js`,
+  ].join(' && ');
+}
+
 // 서버 순서: 백엔드 → 프론트(빌드 중에도 API가 응답) → 프록시. 백엔드는 미리 빌드된 dist를 쓴다(scripts/e2e/fullstack.sh).
 function fullstackWebServers() {
   const backend = {
@@ -244,7 +261,7 @@ function fullstackWebServers() {
     timeout: 60_000,
   };
   const web = {
-    command: standaloneServerCommand(PROD_SERVER),
+    command: isolatedStandaloneServerCommand(),
     url: `http://localhost:${FULLSTACK_WEB_PORT}`,
     // 프론트 env(env.schema.ts·env.public-schema.ts)의 모든 변수(API_INTERNAL_URL·INTERNAL_API_KEY·NEXT_PUBLIC_SITE_URL)를 envOf와 아래에서 명시한다.
     env: {

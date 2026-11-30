@@ -95,3 +95,11 @@
 - 변경: `backend/src/config/env.source.ts`의 `readProcessEnv()`가 셸에 `JBLOG_SKIP_ENV_FILE=1`이면 `backend/.env`를 열지 않고 셸 값만 쓴다(값이 정확히 `1`일 때만). `backend/prisma.config.ts`가 같은 `readProcessEnv()`를 호출하므로 빌드·마이그레이션에도 함께 적용된다(코드 확인).
 - 남은 일: 스위치 단위 테스트(파일 열기 0건)는 test-engineer가 `env.source.spec.ts` 방식으로 추가.
 - 검사: backend test·test:e2e·test:integration·verify 결과는 커밋 메시지 기준 통과(아래 보고 참조).
+
+### Codex r2 대응 ② (devops-engineer)
+
+- 백엔드: 풀스택 경로에 `JBLOG_SKIP_ENV_FILE=1` 적용 - `fullstack.sh`가 export(백엔드 빌드·`prisma migrate deploy`), `playwright.config.ts`의 백엔드 webServer env에 `JBLOG_SKIP_ENV_FILE: '1'`
+- 프론트: Next에는 `.env*` 로딩을 끄는 공식 스위치가 없어, `scripts/e2e/isolated-frontend.sh prepare`가 `.env`·`.env.*`를 뺀 복사본 `.fullstack-frontend/`(저장소 루트 바로 아래, frontend/와 같은 깊이, `.gitignore`)를 만들고 거기서 빌드·실행한다. 개발자 파일은 건드리지 않는다(tar `--exclude`는 이름으로 거르며 파일을 열지 않음). 같은 깊이라 추적 루트(`..`)·`../tsconfig.base.json`·루트 node_modules가 그대로 맞고, `node_modules`는 frontend/의 심볼릭 링크를 링크한다. 복사본은 `fullstack.sh` 종료 trap이 지운다. 빌드는 `node node_modules/next/dist/bin/next build`로 직접 실행한다(주의: 워크스페이스 밖 폴더에서 `pnpm exec`을 쓰면 pnpm이 설치를 시도해 링크된 node_modules를 건드린다 - 한 번 겪어 `pnpm install --frozen-lockfile`로 복구했고 변경 없음)
+- 검증 제안(test-engineer): 저장소를 임시 폴더로 복사(`node_modules`는 링크, `.git` 제외)하고 가짜 `backend/.env`·`frontend/.env`에 일부러 틀린 값(예: `DATABASE_URL`을 닫힌 포트, `API_INTERNAL_URL`·`NEXT_PUBLIC_SITE_URL`을 잘못된 값, 빌드 결과에 찍힐 표식 문자열)을 넣은 뒤 `pnpm test:e2e:fullstack`가 통과하고 빌드 산출물(`.fullstack-frontend/.next`)에 표식 문자열이 없는지 확인. 복사본에 `.env*`가 없음은 `ls -a .fullstack-frontend`로 직접 확인 가능(0건 확인함). 실제 개발자 `.env`는 열지 않는다
+- 확인: `pnpm test:e2e:fullstack` 5건 통과·컨테이너/볼륨 전후 동일·`.fullstack-frontend` 정리됨
+

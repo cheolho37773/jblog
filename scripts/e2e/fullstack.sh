@@ -28,6 +28,7 @@ cleanup() {
   if [ -n "$container_id" ]; then
     docker rm -f "$container_id" >/dev/null 2>&1 || true
   fi
+  "$REPO_ROOT/scripts/e2e/isolated-frontend.sh" clean || true
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -74,6 +75,8 @@ fi
 # 백엔드는 빌드된 dist를 실행한다(Playwright webServer). 마이그레이션은 이 DB에만 적용한다.
 # Prisma 설정은 backend/.env도 읽되 셸 값이 우선하므로, DATABASE_URL을 빌드·마이그레이션 모두에 명시해 개발 DB 값이 쓰이지 않게 한다.
 # 서버 실행 시 나머지 필수 변수는 frontend/playwright.config.ts가 전부 명시한다.
+# JBLOG_SKIP_ENV_FILE=1: 백엔드·Prisma 설정이 backend/.env를 열지 않고 셸 값만 쓴다.
+export JBLOG_SKIP_ENV_FILE=1
 export DATABASE_URL="$JBLOG_FULLSTACK_DATABASE_URL"
 pnpm --filter @jblog/backend build
 (cd backend && pnpm exec prisma migrate deploy)
