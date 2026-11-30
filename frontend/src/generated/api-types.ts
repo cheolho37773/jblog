@@ -1471,6 +1471,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponseDto"];
                 };
             };
+            /** @description POST_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
             /** @description VERSION_CONFLICT */
             409: {
                 headers: {
@@ -1528,6 +1537,15 @@ export interface operations {
             };
             /** @description CSRF_REQUIRED */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description POST_NOT_FOUND */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1599,6 +1617,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponseDto"];
                 };
             };
+            /** @description POST_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
             /** @description DRAFT_EXISTS · POST_CHANGED · DRAFT_REPLACED · VERSION_CONFLICT · POST_NOT_PUBLISHED */
             409: {
                 headers: {
@@ -1655,6 +1682,15 @@ export interface operations {
             };
             /** @description CSRF_REQUIRED */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description POST_NOT_FOUND */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1726,6 +1762,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponseDto"];
                 };
             };
+            /** @description POST_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
             /** @description DRAFT_REPLACED · VERSION_CONFLICT · DRAFT_BASE_OUTDATED */
             409: {
                 headers: {
@@ -1790,7 +1835,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponseDto"];
                 };
             };
-            /** @description VERSION_CONFLICT */
+            /** @description POST_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description VERSION_CONFLICT · POST_NOT_PUBLISHED */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1854,7 +1908,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponseDto"];
                 };
             };
-            /** @description VERSION_CONFLICT */
+            /** @description POST_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description VERSION_CONFLICT · POST_ALREADY_PUBLISHED */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1911,6 +1974,15 @@ export interface operations {
             };
             /** @description CSRF_REQUIRED */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description POST_NOT_FOUND */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1982,7 +2054,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponseDto"];
                 };
             };
-            /** @description VERSION_CONFLICT · SLUG_RESERVED */
+            /** @description POST_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description VERSION_CONFLICT · SLUG_RESERVED · POST_NOT_PUBLISHED */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2046,7 +2127,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponseDto"];
                 };
             };
-            /** @description VERSION_CONFLICT · DRAFT_EXISTS · DRAFT_REPLACED · DRAFT_BASE_OUTDATED */
+            /** @description POST_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description VERSION_CONFLICT · DRAFT_EXISTS · DRAFT_REPLACED · DRAFT_BASE_OUTDATED · POST_NOT_PUBLISHED */
             409: {
                 headers: {
                     [name: string]: unknown;
