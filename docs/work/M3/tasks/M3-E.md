@@ -89,3 +89,9 @@
 - 지적 2(수정): 같은 이름 컨테이너가 있으면 지우지 않고 오류로 종료, `docker run -d`가 돌려준 컨테이너 ID를 저장해 trap은 그 ID만 `docker rm -f`(생성 전엔 정리 없음)
 - 확인: 정상·테스트 실패·SIGINT 세 경우 컨테이너·볼륨 전후 동일. 이름 충돌 시 기존 더미 컨테이너가 남고 exit 1(이후 이름으로 제거). `pnpm test:e2e:fullstack` 5건, `pnpm test:e2e` 825건, `pnpm verify` 종료 코드 0
 
+
+### Codex r2 대응 ① (backend-dev)
+
+- 변경: `backend/src/config/env.source.ts`의 `readProcessEnv()`가 셸에 `JBLOG_SKIP_ENV_FILE=1`이면 `backend/.env`를 열지 않고 셸 값만 쓴다(값이 정확히 `1`일 때만). `backend/prisma.config.ts`가 같은 `readProcessEnv()`를 호출하므로 빌드·마이그레이션에도 함께 적용된다(코드 확인).
+- 남은 일: 스위치 단위 테스트(파일 열기 0건)는 test-engineer가 `env.source.spec.ts` 방식으로 추가.
+- 검사: backend test·test:e2e·test:integration·verify 결과는 커밋 메시지 기준 통과(아래 보고 참조).
