@@ -77,3 +77,8 @@
 - 발견한 문제
   - 환경 문제(DevOps): 프로젝트가 `fullyParallel: true`라 모든 테스트가 DB 하나를 공유하면서 병렬로 돈다. reset이 다른 테스트의 세션·데이터를 지워 처음엔 `/api/auth/me` 401로 간헐 실패했다. 지금은 스펙 파일 안에서 `test.describe.configure({ mode: 'serial' })`로 피했지만, M3-13에서 파일이 여럿이 되면 fullstack 프로젝트에 `workers: 1`(또는 `fullyParallel: false`)이 필요하다. 설정은 DevOps 소유라 바꾸지 않았다
   - 참고: 인증 쿠키가 `Secure`라 Playwright `page.context().request`로는 http에서 쿠키가 전달되지 않았다(독립 `request` 픽스처는 정상). M3-13에서 브라우저 페이지에 세션이 필요하면 쿠키를 `context.addCookies`로 직접 넣는 방식이 필요할 수 있다
+
+### 오케스트레이터 메모 (③ 뒤)
+
+- ③ 발견 1(공유 DB 병렬 실행): devops가 fullstack 프로젝트만 직렬(`fullyParallel: false`, fullstack 모드 workers 1)로 바꿨다(`5aaa419`)
+- ③ 발견 2(인증 쿠키 `Secure` — http 환경의 `page.context().request`에는 쿠키가 전달되지 않음): M3-10·M3-13 지시서에 넣는다(브라우저 세션이 필요하면 `context.addCookies` 등)
