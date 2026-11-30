@@ -23,6 +23,8 @@ const MIN_INTERNAL_API_KEY_LENGTH = 16;
 const DIGITS_ONLY = /^\d+$/;
 // JWT 서명 값의 최소 길이. HS256(SHA-256) 출력 길이인 256bit보다 짧은 값을 막는다(M3-02 규약 11).
 const MIN_JWT_SIGNING_LENGTH = 32;
+// 캐시 갱신 공유 비밀값의 최소 길이(M3-04 규약 8).
+const MIN_REVALIDATE_SECRET_LENGTH = 32;
 // GitHub 숫자 사용자 ID. 0으로 시작하거나 부호·소수점·공백이 있는 값은 받지 않는다.
 const POSITIVE_INTEGER_STRING = /^[1-9]\d*$/;
 // GitHub OAuth 콜백 주소로 받는 스킴. 로컬 개발은 http://localhost를 쓴다(접근 통제 04 §1.3).
@@ -125,6 +127,15 @@ export class AppEnv {
   @IsString()
   @Matches(POSITIVE_INTEGER_STRING, { message: '$property must be a positive integer string' })
   ADMIN_GITHUB_ID!: string;
+
+  // 캐시 갱신(M3-04 규약 8). 둘 다 필수이고 기본값이 없다. 프론트 /internal/revalidate가 같은 비밀값을 검증한다.
+  @IsCallbackUrl()
+  WEB_REVALIDATE_URL!: string;
+
+  // 요청 헤더로 보내는 공유 비밀값. 메시지에는 이름만 담는다(개요 §6-b).
+  @IsString()
+  @MinLength(MIN_REVALIDATE_SECRET_LENGTH)
+  REVALIDATE_SECRET!: string;
 }
 
 // 기본값을 채우지 않는다: 없거나 틀리면 부팅을 실패시킨다.
