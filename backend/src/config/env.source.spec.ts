@@ -1,8 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { mergeEnvSources, readEnvFile } from './env.source';
+import { mergeEnvSources, readEnvFile, readProcessEnv } from './env.source';
 
 describe('env.source (.env 파일 읽기와 병합)', () => {
   let tempDir: string;
@@ -77,6 +77,47 @@ describe('env.source (.env 파일 읽기와 병합)', () => {
 
       expect(fileEnv).toEqual({ API_PORT: '4123' });
       expect(processEnv).toEqual({ API_PORT: '5000' });
+    });
+  });
+
+  describe('readProcessEnv의 JBLOG_SKIP_ENV_FILE 스위치', () => {
+    const SWITCH = 'JBLOG_SKIP_ENV_FILE';
+    const original = process.env[SWITCH];
+    let readSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      // 파일 내용은 쓰지 않는다. 열려고 했는지만 센다(실제 backend/.env를 읽지 않도록 빈 파일처럼 응답).
+      readSpy = jest.spyOn(fs, 'readFileSync').mockImplementation(() => '');
+    });
+
+    afterEach(() => {
+      readSpy.mockRestore();
+      if (original === undefined) delete process.env[SWITCH];
+      else process.env[SWITCH] = original;
+    });
+
+    it('값이 정확히 1이면 .env 파일을 열지 않는다', () => {
+      process.env[SWITCH] = '1';
+
+      readProcessEnv();
+
+      expect(readSpy).not.toHaveBeenCalled();
+    });
+
+    it.each(['0', 'true', '', ' 1', '11'])('값이 %j 이면 기존처럼 .env 파일을 연다', (value) => {
+      process.env[SWITCH] = value;
+
+      readProcessEnv();
+
+      expect(readSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('스위치가 없으면 기존처럼 .env 파일을 연다', () => {
+      delete process.env[SWITCH];
+
+      readProcessEnv();
+
+      expect(readSpy).toHaveBeenCalledTimes(1);
     });
   });
 });

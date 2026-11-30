@@ -21,6 +21,21 @@ const FIXTURE_API_PORT = 4100;
 // 테스트용 더미 키다. 비밀이 아니다(실제 키는 .env로만 주입한다). 픽스처 서버의 기본 키와 같은 값이어야 한다.
 const E2E_INTERNAL_KEY = 'e2e-internal-key-not-secret';
 
+// 풀스택 E2E(M3-E). 픽스처 대신 진짜 백엔드(NODE_ENV=test, dist)와 PostgreSQL을 쓴다.
+// JBLOG_FULLSTACK=1일 때만 이 프로젝트와 서버 3종을 켠다(DB가 필요해 기본 pnpm test:e2e에 넣지 않는다).
+// 실행은 pnpm test:e2e:fullstack(scripts/e2e/fullstack.sh)이 맡는다. 포트는 위 서버들과 겹치지 않는다.
+const FULLSTACK_MODE = process.env.JBLOG_FULLSTACK === '1';
+const FULLSTACK_WEB_PORT = 3300;
+const FULLSTACK_PROXY_PORT = 3400;
+const FULLSTACK_API_PORT = 4200;
+const FULLSTACK_TEST_DIR = './e2e/fullstack';
+// 프론트·백엔드가 같아야 하는 테스트용 더미 값이다. 비밀이 아니다(32자 이상 규칙만 맞춘다).
+const FULLSTACK_REVALIDATE_SHARED = 'fullstack-dummy-revalidate-0123456789';
+const FULLSTACK_DUMMY_JWT_ACCESS = 'fullstack-dummy-jwt-access-0123456789';
+const FULLSTACK_DUMMY_JWT_REFRESH = 'fullstack-dummy-jwt-refresh-0123456789';
+const FULLSTACK_GITHUB_DUMMY = 'fullstack-dummy-github';
+const FULLSTACK_INTERNAL_KEY = 'fullstack-internal-api-key';
+
 const COMPONENTS_TEST_DIR = './e2e/components';
 const VISUAL_TEST_DIR = './e2e/visual';
 const DESIGN_REVIEW_TEST_DIR = './e2e/design-review';
@@ -169,7 +184,7 @@ const defaultProjects = [
   {
     name: 'prod',
     testDir: './e2e',
-    testIgnore: ['components/**', 'visual/**', 'design-review/**'],
+    testIgnore: ['components/**', 'visual/**', 'design-review/**', 'fullstack/**'],
     use: { ...devices['Desktop Chrome'], baseURL: originOf(PROD_SERVER) },
   },
   {
@@ -179,13 +194,109 @@ const defaultProjects = [
   },
 ];
 
+const fullstackProjects = [
+  {
+    name: 'fullstack',
+    testDir: FULLSTACK_TEST_DIR,
+    // 직렬 실행: 테스트가 DB 하나를 공유해, 병렬이면 한 테스트의 reset이 다른 테스트의 세션·데이터를 지운다.
+    fullyParallel: false,
+    use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${FULLSTACK_PROXY_PORT}` },
+  },
+];
+
+// DB 접속 주소는 환경변수로만 받는다. 없으면 서버를 띄우다 엉뚱하게 실패하지 않게 바로 멈춘다.
+function requireFullstackDatabaseUrl(): string {
+  const value = process.env.JBLOG_FULLSTACK_DATABASE_URL;
+  if (value) return value;
+  throw new Error(
+    'JBLOG_FULLSTACK_DATABASE_URL이 필요하다. pnpm test:e2e:fullstack(scripts/e2e/fullstack.sh)으로 실행하거나, 마이그레이션이 적용된 일회용 DB 주소를 넣는다',
+  );
+}
+
+// 백엔드 env(backend/src/config/env.validation.ts)의 모든 변수를 셸 값으로 명시한다. 셸 값이 .env보다 우선하므로 개발자 .env의 실제 값이 실행에 쓰이지 않는다.
+// 변수가 추가되면 이 목록도 함께 늘린다(없으면 .env 값이 새어 들어온다).
+function fullstackBackendEnv(): Record<string, string> {
+  return {
+    NODE_ENV: 'test',
+    // backend/.env를 열지 않고 셸 값만 쓴다(개요 §6, env.source.ts).
+    JBLOG_SKIP_ENV_FILE: '1',
+    API_PORT: String(FULLSTACK_API_PORT),
+    DATABASE_URL: requireFullstackDatabaseUrl(),
+    INTERNAL_API_KEY: FULLSTACK_INTERNAL_KEY,
+    JWT_ACCESS_SECRET: FULLSTACK_DUMMY_JWT_ACCESS,
+    JWT_REFRESH_SECRET: FULLSTACK_DUMMY_JWT_REFRESH,
+    GITHUB_CLIENT_ID: FULLSTACK_GITHUB_DUMMY,
+    GITHUB_CLIENT_SECRET: FULLSTACK_GITHUB_DUMMY,
+    GITHUB_CALLBACK_URL: `http://localhost:${FULLSTACK_PROXY_PORT}/api/auth/github/callback`,
+    ADMIN_GITHUB_ID: '1',
+    // 캐시 갱신 요청은 프론트 서버로 곧바로 보낸다(프록시는 /internal/*을 막는다).
+    WEB_REVALIDATE_URL: `http://127.0.0.1:${FULLSTACK_WEB_PORT}/internal/revalidate`,
+    REVALIDATE_SECRET: FULLSTACK_REVALIDATE_SHARED,
+  };
+}
+
+// 프론트는 개발자의 frontend/.env*를 읽지 않게 .env* 없는 복사본(.fullstack-frontend/)에서 빌드·실행한다.
+// 이유와 방법은 scripts/e2e/isolated-frontend.sh 주석. 복사본은 frontend/와 같은 깊이라 추적 루트가 같고,
+// server.js는 추적 루트 기준 상대 위치인 standalone/.fullstack-frontend/ 아래에 생긴다.
+function isolatedStandaloneServerCommand(): string {
+  const appDir = '.next/standalone/.fullstack-frontend';
+  return [
+    'bash ../scripts/e2e/isolated-frontend.sh prepare',
+    'cd ../.fullstack-frontend',
+    'node node_modules/next/dist/bin/next build',
+    `cp -R .next/static ${appDir}/.next/`,
+    `{ [ ! -d public ] || cp -R public ${appDir}/; }`,
+    `node ${appDir}/server.js`,
+  ].join(' && ');
+}
+
+// 서버 순서: 백엔드 → 프론트(빌드 중에도 API가 응답) → 프록시. 백엔드는 미리 빌드된 dist를 쓴다(scripts/e2e/fullstack.sh).
+function fullstackWebServers() {
+  const backend = {
+    command: 'node ../backend/dist/main.js',
+    // 헬스 엔드포인트가 아니라 404여도 "응답한다"만 확인하면 되므로 상태 코드를 가리지 않는 포트 확인을 쓴다.
+    port: FULLSTACK_API_PORT,
+    env: fullstackBackendEnv(),
+    reuseExistingServer: false,
+    timeout: 60_000,
+  };
+  const web = {
+    command: isolatedStandaloneServerCommand(),
+    url: `http://localhost:${FULLSTACK_WEB_PORT}`,
+    // 프론트 env(env.schema.ts·env.public-schema.ts)의 모든 변수(API_INTERNAL_URL·INTERNAL_API_KEY·NEXT_PUBLIC_SITE_URL)를 envOf와 아래에서 명시한다.
+    env: {
+      ...envOf({ ...PROD_SERVER, port: FULLSTACK_WEB_PORT, proxyPort: FULLSTACK_PROXY_PORT }),
+      API_INTERNAL_URL: `http://127.0.0.1:${FULLSTACK_API_PORT}`,
+      INTERNAL_API_KEY: FULLSTACK_INTERNAL_KEY,
+      REVALIDATE_SECRET: FULLSTACK_REVALIDATE_SHARED,
+      JWT_ACCESS_SECRET: FULLSTACK_DUMMY_JWT_ACCESS,
+    },
+    reuseExistingServer: false,
+    timeout: 180_000,
+  };
+  const proxy = {
+    command: 'node ../scripts/e2e/proxy.mjs',
+    url: `http://localhost:${FULLSTACK_PROXY_PORT}/__proxy/health`,
+    env: {
+      E2E_PROXY_PORT: String(FULLSTACK_PROXY_PORT),
+      E2E_PROXY_WEB_PORT: String(FULLSTACK_WEB_PORT),
+      E2E_PROXY_API_PORT: String(FULLSTACK_API_PORT),
+    },
+    reuseExistingServer: false,
+    timeout: 30_000,
+  };
+  return [backend, web, proxy];
+}
+
 function selectProjects() {
+  if (FULLSTACK_MODE) return fullstackProjects;
   if (VISUAL_MODE) return visualProjects;
   if (DESIGN_REVIEW_MODE) return designReviewProjects;
   return defaultProjects;
 }
 
 function selectWebServers() {
+  if (FULLSTACK_MODE) return fullstackWebServers();
   if (VISUAL_MODE || DESIGN_REVIEW_MODE) {
     return [fixtureApiServer, webServerOf(COMPONENTS_SERVER), proxyOf(COMPONENTS_SERVER)];
   }
@@ -199,6 +310,8 @@ function selectWebServers() {
 
 export default defineConfig({
   fullyParallel: true,
+  // fullstack 실행(JBLOG_FULLSTACK=1)에서는 이 프로젝트만 돌므로 worker 1개로 파일 간에도 직렬로 한다. 다른 모드는 기본 병렬 유지.
+  ...(FULLSTACK_MODE && { workers: 1 }),
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',

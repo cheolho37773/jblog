@@ -39,7 +39,15 @@ export function mergeEnvSources(
   return { ...fileEnv, ...Object.fromEntries(definedProcessEnv) };
 }
 
+// 테스트 실행 전용 스위치(개요 §6, M3-E). 풀스택 E2E는 개발자의 backend/.env를 열지 않고
+// 셸이 주입한 더미 값만 써야 하므로, 이 값이 "1"이면 파일을 아예 열지 않는다.
+// prisma.config.ts도 readProcessEnv()를 쓰므로 빌드·마이그레이션에도 같이 적용된다.
+const SKIP_ENV_FILE_SWITCH = 'JBLOG_SKIP_ENV_FILE';
+const SKIP_ENV_FILE_ON = '1';
+
 // process.env를 읽는 유일한 곳. 나머지 코드는 검증된 AppEnv만 받는다.
 export function readProcessEnv(): Record<string, unknown> {
-  return mergeEnvSources(readEnvFile(ENV_FILE_PATH), process.env);
+  const skipEnvFile = process.env[SKIP_ENV_FILE_SWITCH] === SKIP_ENV_FILE_ON;
+  const fileEnv = skipEnvFile ? {} : readEnvFile(ENV_FILE_PATH);
+  return mergeEnvSources(fileEnv, process.env);
 }

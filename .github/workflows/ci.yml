@@ -104,6 +104,21 @@ jobs:
     name: e2e
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # M3-E: 풀스택 E2E용 PostgreSQL. 일회용 CI 값이며 비밀이 아니다.
+    services:
+      postgres:
+        image: postgres:17.12
+        env:
+          POSTGRES_USER: jblog_e2e
+          POSTGRES_PASSWORD: jblog_e2e_ci
+          POSTGRES_DB: jblog_e2e
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U jblog_e2e -d jblog_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -123,6 +138,26 @@ jobs:
         with:
           name: playwright-report
           path: frontend/playwright-report/
+          retention-days: 7
+
+      # M3-E: 풀스택 E2E(백엔드 NODE_ENV=test + PostgreSQL + 프론트). 주소가 있으면 스크립트가 컨테이너를 따로 띄우지 않는다.
+      # 앞 단계의 보고서를 덮지 않도록 단계 앞에서 보고서 폴더를 비운다.
+      - name: 풀스택 E2E
+        env:
+          JBLOG_FULLSTACK_DB_PASS: jblog_e2e_ci
+        run: |
+          export JBLOG_FULLSTACK_DATABASE_URL="postgresql://jblog_e2e:${JBLOG_FULLSTACK_DB_PASS}@127.0.0.1:55432/jblog_e2e"
+          rm -rf frontend/playwright-report frontend/test-results
+          pnpm test:e2e:fullstack
+
+      - name: 풀스택 E2E 실패 시 보고서 보관
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fullstack-e2e-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
           retention-days: 7
 
       # M1-05: 시각 회귀. 기준 이미지를 만든 것과 같은 컨테이너 이미지(scripts/visual/Dockerfile, 태그+digest 고정)에서 비교한다.

@@ -26,7 +26,7 @@ export interface AppModuleOptions {
   revalidateTransport?: RevalidateTransport;
 }
 
-// 테스트 세션 발급 모듈은 NODE_ENV=test에서만 불러온다(접근 통제 04 §1.6, M3-02 규약 12).
+// 테스트 세션 발급·데이터 초기화 모듈은 NODE_ENV=test에서만 불러온다(접근 통제 04 §1.6, M3-02 규약 12).
 // 정적 import면 운영 앱에도 모듈이 실리므로, 조건을 확인한 뒤에만 require한다.
 function testOnlyImports(env: AppEnv): ModuleImports {
   if (env.NODE_ENV !== 'test') return [];
@@ -34,7 +34,11 @@ function testOnlyImports(env: AppEnv): ModuleImports {
   const { TestAuthModule } = require('./modules/test-auth/test-auth.module') as {
     TestAuthModule: NonNullable<ModuleImports[number]>;
   };
-  return [TestAuthModule];
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- 위와 같은 이유
+  const { TestSupportModule } = require('./modules/test-support/test-support.module') as {
+    TestSupportModule: NonNullable<ModuleImports[number]>;
+  };
+  return [TestAuthModule, TestSupportModule];
 }
 
 @Module({})
