@@ -292,32 +292,29 @@ describe('M3-03 ③ 세션 경계 보강 (실제 PostgreSQL)', () => {
 
     afterEach(dropSlowInsertTrigger);
 
-    // ③ 발견 1 재현: 전체 폐기의 UPDATE 는 시작 시점 스냅샷이라 아직 커밋되지 않은 회전의 새 행을 보지 못한다.
-    // 새 jb_rt 가 살아남아 다음 refresh 로 새 tv 의 jb_at 을 받는다(모든 기기 로그아웃이 뚫림). 탈취 감지도 같은
-    // revokeAllSessions 를 쓴다. 판정 전까지 지금 동작을 it.failing 으로 고정한다 — 고치면 it 로 바꾼다.
-    it.failing(
-      '다른 기기의 회전이 커밋되기 전에 logout?all 이 오면, 끝난 뒤에도 활성 세션이 남지 않아야 한다',
-      async () => {
-        const current = await createTestSession(app);
-        const otherDevice = await createTestSession(app);
-        const admin = await userByGithubId(TEST_ADMIN_GITHUB_ID);
-        await installSlowInsertTrigger();
+    // ③ 발견 1 → 수정(755b2f7): 전체 폐기의 UPDATE 가 시작 시점 스냅샷이라 커밋 전 회전의 새 행을 놓쳐, 새 jb_rt 가
+    // 살아남았다(모든 기기 로그아웃이 뚫림, 탈취 감지도 같은 경로). 같은 사용자의 세션 변경을 User 행 잠금으로
+    // 직렬화해 고쳤고, 이 테스트가 회귀를 막는다.
+    it('다른 기기의 회전이 커밋되기 전에 logout?all 이 오면, 끝난 뒤에도 활성 세션이 남지 않아야 한다', async () => {
+      const current = await createTestSession(app);
+      const otherDevice = await createTestSession(app);
+      const admin = await userByGithubId(TEST_ADMIN_GITHUB_ID);
+      await installSlowInsertTrigger();
 
-        const refreshing = refreshCall(app, otherDevice.refresh).then((response) => response);
-        await new Promise((resolve) => setTimeout(resolve, LOGOUT_DELAY_MS));
-        const logout = await logoutCall(app, current.refresh, { all: true });
-        const rotated = await refreshing;
+      const refreshing = refreshCall(app, otherDevice.refresh).then((response) => response);
+      await new Promise((resolve) => setTimeout(resolve, LOGOUT_DELAY_MS));
+      const logout = await logoutCall(app, current.refresh, { all: true });
+      const rotated = await refreshing;
 
-        expect(logout.status).toBe(NO_CONTENT);
-        expect((await userByGithubId(TEST_ADMIN_GITHUB_ID)).tokenVersion).toBe(
-          admin.tokenVersion + 1,
-        );
-        // 회전이 먼저(204)였다면 그 새 토큰도 "활성 refresh 전부"에 들어가 폐기돼야 한다.
-        expect(await activeTokenIds(admin.id)).toEqual([]);
-        if (rotated.status === NO_CONTENT) {
-          expect((await refreshCall(app, sessionFrom(rotated).refresh)).status).toBe(UNAUTHORIZED);
-        }
-      },
-    );
+      expect(logout.status).toBe(NO_CONTENT);
+      expect((await userByGithubId(TEST_ADMIN_GITHUB_ID)).tokenVersion).toBe(
+        admin.tokenVersion + 1,
+      );
+      // 회전이 먼저(204)였다면 그 새 토큰도 "활성 refresh 전부"에 들어가 폐기돼야 한다.
+      expect(await activeTokenIds(admin.id)).toEqual([]);
+      if (rotated.status === NO_CONTENT) {
+        expect((await refreshCall(app, sessionFrom(rotated).refresh)).status).toBe(UNAUTHORIZED);
+      }
+    });
   });
 });
