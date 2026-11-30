@@ -22,25 +22,18 @@ fail() {
 
 # 같은 작업 폴더의 실행 하나만 허용하는 배타 잠금(Codex r3). 컨테이너 이름·포트·.fullstack-frontend/가 모두 공용이라
 # 두 번째 실행이 첫 실행의 자원을 지우지 않게, 잠금을 얻은 실행만 자원을 만들고 정리한다. git이 무시하는 경로다.
-# mkdir은 원자적이라 동시에 시작해도 한 쪽만 성공한다. 소유 PID를 적어 두어, 강제 종료로 남은 잠금은 PID가 죽었을 때 회수한다.
+# mkdir은 원자적이라 동시에 시작해도 한 쪽만 성공한다. 잠금이 이미 있으면 어떤 경우에도 지우지 않고 종료한다(Codex r4):
+# "PID 확인 -> 삭제"는 원자적이지 않아, 자동 회수는 동시 시작 때 둘 다 진입할 수 있다. 강제 종료로 남은 잠금은 사람이 지운다.
 LOCK_DIR="$REPO_ROOT/.fullstack-lock"
 LOCK_PID_FILE="$LOCK_DIR/pid"
 
 acquire_lock() {
   if ! mkdir "$LOCK_DIR" 2>/dev/null; then
-    reclaim_stale_lock
-    mkdir "$LOCK_DIR" 2>/dev/null || fail "다른 풀스택 E2E 실행이 진행 중이다 ($LOCK_DIR). 끝난 뒤 다시 실행한다"
+    local owner
+    owner="$(cat "$LOCK_PID_FILE" 2>/dev/null || true)"
+    fail "다른 풀스택 E2E 실행이 진행 중이거나 잠금이 남아 있다 ($LOCK_DIR, 소유 PID: ${owner:-없음}). 그 PID가 실행 중이 아니면 이전 실행이 강제 종료된 것이니 'rm -rf .fullstack-lock' 후 다시 실행한다"
   fi
   echo "$$" >"$LOCK_PID_FILE"
-}
-
-# 잠금 소유 PID가 이미 없을 때만 지운다. PID 파일이 아직 없으면(방금 만든 잠금) 진행 중으로 본다.
-reclaim_stale_lock() {
-  local owner
-  owner="$(cat "$LOCK_PID_FILE" 2>/dev/null || true)"
-  [ -n "$owner" ] || return 0
-  kill -0 "$owner" 2>/dev/null && return 0
-  rm -rf "$LOCK_DIR"
 }
 
 # 이 스크립트가 만든 컨테이너의 ID. 생성에 성공하기 전에는 비어 있어 정리할 것이 없다.

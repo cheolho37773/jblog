@@ -65,3 +65,5 @@ docker compose -f infra/docker-compose.yml --env-file infra/.env down -v
 ## 7. 풀스택 E2E 로컬 실행 (M3-E)
 
 Docker가 필요하다. `pnpm test:e2e:fullstack`은 일회용 PostgreSQL(`postgres:17.12`, 컨테이너 `jblog-fullstack-e2e-db`, 호스트 포트 55432)을 띄워 마이그레이션을 적용하고, 백엔드(`NODE_ENV=test`, 4200)·프론트(3300)·프록시(3400)로 `frontend/e2e/fullstack/` 테스트를 실행한 뒤 컨테이너를 지운다(성공·실패·중단 모두). 데이터는 tmpfs에만 있어 **볼륨이 만들어지지 않으며**, 개발 DB(5432)와 개발 서버(3000·4000)는 쓰지 않는다. 이미 마이그레이션된 DB가 있으면 `JBLOG_FULLSTACK_DATABASE_URL`을 지정해 컨테이너 기동을 건너뛸 수 있다(CI 방식). 이 DB는 테스트가 비우므로 개발 DB를 가리키면 안 된다.
+
+같은 작업 폴더에서는 한 번에 한 실행만 허용한다(저장소 루트의 `.fullstack-lock/`). 잠금이 있다는 오류가 나는데 안내된 PID가 실행 중이 아니면 이전 실행이 강제 종료된 것이니, `rm -rf .fullstack-lock` 후 다시 실행한다(자동으로 지우지 않는다).

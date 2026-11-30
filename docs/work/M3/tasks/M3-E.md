@@ -117,3 +117,8 @@
 - 지적 1(수정): `fullstack.sh`가 시작 때 배타 잠금 `.fullstack-lock/`(원자적 `mkdir`, `.gitignore`)을 먼저 얻고, 얻은 실행만 trap을 등록해 `.fullstack-frontend/`·컨테이너를 만들고 정리한다(정리 마지막에 잠금 해제). 잠금에는 소유 PID를 적으며, 이미 있으면 PID가 죽었을 때만 회수하고 살아 있으면(또는 PID 파일이 아직 없으면) 오류로 종료한다. 거부된 실행은 trap이 없어 기존 폴더·컨테이너·잠금을 건드리지 않는다. 컨테이너 이름 충돌도 잠금 뒤 단계라 같은 규칙이다
 - 확인: 첫 실행 빌드 중 두 번째 실행 → 두 번째 exit 1(오류 메시지), 그동안 `.fullstack-frontend`·잠금 유지, 첫 실행 5건 통과. 죽은 PID 잠금은 회수되어 통과. 정상·테스트 실패·SIGINT 후 잠금·폴더·컨테이너·볼륨 전후 동일
 - 지적 2(`backend/.env.example`)는 이 역할의 쓰기 범위에서 막혀 개발자 반영 대상(오케스트레이터 응답대로)
+
+### Codex r4 대응 (devops-engineer)
+
+- 지적(수정): `reclaim_stale_lock`은 PID 확인과 삭제가 분리돼, 죽은 PID 잠금이 남은 채 두 실행이 동시에 시작하면 둘 다 잠금을 지우고 진입할 수 있었다. 개발자 승인(4회째)으로 자동 회수를 없앴다
+- 변경: `scripts/e2e/fullstack.sh`의 `reclaim_stale_lock` 삭제. `mkdir` 실패 시 잠금을 지우지 않고 바로 `fail`(잠금 경로, 소유 PID는 읽기만, "PID가 실행 중이 아니면 `rm -rf .fullstack-lock` 후 다시 실행" 안내). 잠금 주석 갱신. `infra/README.md` §7에 잠금 처리 방법 한 문장 추가. (r3 절의 "죽은 PID는 회수"는 당시 기록이며 r4에서 제거됨)
