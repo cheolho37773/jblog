@@ -1,0 +1,121 @@
+import {
+  type AdminDetail,
+  createHarness,
+  createViaApi,
+  eventsOf,
+  type Harness,
+  POSTS_PATH,
+  postPath,
+} from './fixtures/admin-posts-app';
+
+// M3-05 필수 검증 §5.8: 실제 병렬 요청으로 버전 저장·slug 예약의 동시 실행을 확인한다. 실제 PostgreSQL.
+
+const OK = 200;
+const CREATED = 201;
+const CONFLICT = 409;
+const PARALLEL = 4;
+
+describe('동시 실행 (실제 PostgreSQL)', () => {
+  let h: Harness;
+
+  beforeAll(async () => {
+    h = await createHarness();
+  });
+  afterAll(async () => {
+    await h?.close();
+  });
+  beforeEach(async () => {
+    await h.reset();
+  });
+
+  const parallel = <T>(count: number, run: (index: number) => PromiseLike<T>): Promise<T[]> =>
+    Promise.all(Array.from({ length: count }, (_, index) => run(index)));
+
+  it('같은 expectedVersion 으로 저장 2개를 동시에 보내면 1개만 성공하고 1개는 409 VERSION_CONFLICT 다', async () => {
+    const created = await createViaApi(h, { title: 'race' });
+
+    const responses = await parallel(2, (index) =>
+      h.patch(postPath(created.post.id), { expectedVersion: 1, title: `writer ${index}` }),
+    );
+
+    expect(responses.map((response) => response.status).sort()).toEqual([OK, CONFLICT]);
+    const loser = responses.find((response) => response.status === CONFLICT);
+    expect(loser?.body.code).toBe('VERSION_CONFLICT');
+    expect((loser?.body.latest as AdminDetail).post.version).toBe(2);
+    const stored = await h.prisma.post.findUniqueOrThrow({ where: { id: created.post.id } });
+    expect(stored.version).toBe(2);
+    const winner = responses.find((response) => response.status === OK);
+    expect(stored.title).toBe((winner?.body as AdminDetail).post.title);
+  });
+
+  it(`같은 expectedVersion 저장 ${PARALLEL}개를 동시에 보내도 성공은 정확히 1개다`, async () => {
+    const created = await createViaApi(h, { title: 'race many' });
+
+    const responses = await parallel(PARALLEL, (index) =>
+      h.patch(postPath(created.post.id), { expectedVersion: 1, title: `writer ${index}` }),
+    );
+
+    expect(responses.filter((response) => response.status === OK)).toHaveLength(1);
+    expect(responses.filter((response) => response.status === CONFLICT)).toHaveLength(PARALLEL - 1);
+    expect(
+      (await h.prisma.post.findUniqueOrThrow({ where: { id: created.post.id } })).version,
+    ).toBe(2);
+  });
+
+  it('같은 expectedVersion 으로 발행 2개를 동시에 보내면 1개만 성공하고 이벤트는 1개다', async () => {
+    const created = await createViaApi(h, { title: 'publish race' });
+
+    const responses = await parallel(2, () =>
+      h.post(`${postPath(created.post.id)}/publish`, { expectedVersion: 1 }),
+    );
+
+    expect(responses.map((response) => response.status).sort()).toEqual([OK, CONFLICT]);
+    expect(await eventsOf(h.prisma)).toHaveLength(1);
+  });
+
+  it('같은 slug 로 글 생성 2개를 동시에 보내면 1개는 성공하고 1개는 409 SLUG_RESERVED 다', async () => {
+    const responses = await parallel(2, (index) =>
+      h.post(POSTS_PATH, { title: `same ${index}`, contentMd: '', tags: [], slug: 'contested' }),
+    );
+
+    expect(responses.map((response) => response.status).sort()).toEqual([CREATED, CONFLICT]);
+    const loser = responses.find((response) => response.status === CONFLICT);
+    expect(loser?.body.code).toBe('SLUG_RESERVED');
+    expect(loser?.body.suggestions).toEqual(['contested-2', 'contested-3', 'contested-4']);
+    expect(await h.prisma.post.count()).toBe(1);
+    expect(await h.prisma.postSlug.count({ where: { slug: 'contested' } })).toBe(1);
+  });
+
+  it('같은 제목으로 자동 slug 글 생성 2개를 동시에 보내면 둘 다 성공하고 slug 는 서로 다르다', async () => {
+    const responses = await parallel(2, () =>
+      h.post(POSTS_PATH, { title: 'Twin Title', contentMd: '', tags: [] }),
+    );
+
+    expect(responses.map((response) => response.status)).toEqual([CREATED, CREATED]);
+    const slugs = responses.map((response) => (response.body as AdminDetail).post.slug);
+    expect(new Set(slugs).size).toBe(2);
+    for (const slug of slugs) expect(slug).toMatch(/^twin-title(-\d+)?$/);
+    expect(await h.prisma.postSlug.count()).toBe(2);
+  });
+
+  it(`같은 제목 ${PARALLEL}개를 동시에 만들어도 모두 성공하고 slug 가 모두 다르다`, async () => {
+    const responses = await parallel(PARALLEL, () =>
+      h.post(POSTS_PATH, { title: 'Quad', contentMd: '', tags: [] }),
+    );
+
+    expect(responses.every((response) => response.status === CREATED)).toBe(true);
+    const slugs = responses.map((response) => (response.body as AdminDetail).post.slug);
+    expect(new Set(slugs).size).toBe(PARALLEL);
+    expect(await h.prisma.post.count()).toBe(PARALLEL);
+  });
+
+  it('같은 새 태그를 쓰는 글 2개를 동시에 만들어도 둘 다 성공하고 태그는 1개다', async () => {
+    const responses = await parallel(2, (index) =>
+      h.post(POSTS_PATH, { title: `tag race ${index}`, contentMd: '', tags: ['shared-tag'] }),
+    );
+
+    expect(responses.map((response) => response.status)).toEqual([CREATED, CREATED]);
+    expect(await h.prisma.tag.count({ where: { name: 'shared-tag' } })).toBe(1);
+    expect(await h.prisma.postTag.count()).toBe(2);
+  });
+});
