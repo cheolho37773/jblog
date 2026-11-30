@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- 계약 단계: 입력 DTO는 문서화·검증용으로만 선언하고 핸들러는 501을 던진다. 구현 작업(M3-02~)에서 쓴다 */
+/* eslint-disable @typescript-eslint/no-unused-vars -- 아직 501인 핸들러(작업본·즉시 반영, M3-06·07)의 입력 DTO는 문서화·검증용으로만 선언한다 */
 import {
   Body,
   Controller,
@@ -45,6 +45,7 @@ import {
   UpdateDraftPostDto,
 } from './dto/admin-post-requests.dto';
 import { PostConflictErrorDto, SlugReservedErrorDto } from './dto/post-conflict-error.dto';
+import { AdminPostsService } from './admin-posts.service';
 
 // 대상 글이 없을 때의 404 (변경 요청 공통, GET /{id}와 같은 형식)
 const ApiPostNotFound = (): MethodDecorator =>
@@ -56,19 +57,21 @@ const ApiPostNotFound = (): MethodDecorator =>
 @AdminApi()
 @Controller('admin/posts')
 export class AdminPostsController {
+  constructor(private readonly posts: AdminPostsService) {}
+
   @Get()
   @ApiOperation({ summary: '글 목록 (상태 필터·제목 검색)' })
   @ApiOkResponse({ type: AdminPostListResponseDto })
-  list(@Query() _query: AdminPostListQueryDto): never {
-    throw createNotImplementedException();
+  list(@Query() query: AdminPostListQueryDto): Promise<AdminPostListResponseDto> {
+    return this.posts.list(query);
   }
 
   @Get(':id')
   @ApiOperation({ summary: '글 상세 (공개본 + 작업본)' })
   @ApiOkResponse({ type: AdminPostDetailDto })
   @ApiPostNotFound()
-  detail(@Param() _params: IntIdParamDto): never {
-    throw createNotImplementedException();
+  detail(@Param() params: IntIdParamDto): Promise<AdminPostDetailDto> {
+    return this.posts.detail(params.id);
   }
 
   @Post()
@@ -76,8 +79,8 @@ export class AdminPostsController {
   @ApiOperation({ summary: '글 생성 (발행되지 않은 상태로 저장)' })
   @ApiCreatedResponse({ type: AdminPostDetailDto })
   @ApiConflictOneOf(ERROR_CODES.SLUG_RESERVED, SlugReservedErrorDto)
-  create(@Body() _body: CreatePostDto): never {
-    throw createNotImplementedException();
+  create(@Body() body: CreatePostDto): Promise<AdminPostDetailDto> {
+    return this.posts.create(body);
   }
 
   @Patch(':id')
@@ -90,8 +93,11 @@ export class AdminPostsController {
     SlugReservedErrorDto,
   )
   @ApiPostNotFound()
-  update(@Param() _params: IntIdParamDto, @Body() _body: UpdateDraftPostDto): never {
-    throw createNotImplementedException();
+  update(
+    @Param() params: IntIdParamDto,
+    @Body() body: UpdateDraftPostDto,
+  ): Promise<AdminPostDetailDto> {
+    return this.posts.update(params.id, body);
   }
 
   @Delete(':id')
@@ -101,8 +107,8 @@ export class AdminPostsController {
   @ApiNoContentResponse()
   @ApiConflictOneOf(ERROR_CODES.VERSION_CONFLICT, PostConflictErrorDto)
   @ApiPostNotFound()
-  remove(@Param() _params: IntIdParamDto, @Query() _query: DeletePostQueryDto): never {
-    throw createNotImplementedException();
+  remove(@Param() params: IntIdParamDto, @Query() query: DeletePostQueryDto): Promise<void> {
+    return this.posts.remove(params.id, query.expectedVersion);
   }
 
   @Post(':id/publish')
@@ -115,8 +121,11 @@ export class AdminPostsController {
     PostConflictErrorDto,
   )
   @ApiPostNotFound()
-  publish(@Param() _params: IntIdParamDto, @Body() _body: PublishPostDto): never {
-    throw createNotImplementedException();
+  publish(
+    @Param() params: IntIdParamDto,
+    @Body() body: PublishPostDto,
+  ): Promise<AdminPostDetailDto> {
+    return this.posts.publish(params.id, body);
   }
 
   @Post(':id/unpublish')
@@ -129,8 +138,11 @@ export class AdminPostsController {
     PostConflictErrorDto,
   )
   @ApiPostNotFound()
-  unpublish(@Param() _params: IntIdParamDto, @Body() _body: UnpublishPostDto): never {
-    throw createNotImplementedException();
+  unpublish(
+    @Param() params: IntIdParamDto,
+    @Body() body: UnpublishPostDto,
+  ): Promise<AdminPostDetailDto> {
+    return this.posts.unpublish(params.id, body);
   }
 
   @Put(':id/draft')
