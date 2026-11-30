@@ -2222,6 +2222,16 @@
             },
             "description": "CSRF_REQUIRED"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "POST_NOT_FOUND"
+          },
           "409": {
             "content": {
               "application/json": {
@@ -2388,6 +2398,16 @@
             },
             "description": "CSRF_REQUIRED"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "POST_NOT_FOUND"
+          },
           "409": {
             "content": {
               "application/json": {
@@ -2502,6 +2522,16 @@
             },
             "description": "CSRF_REQUIRED"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "POST_NOT_FOUND"
+          },
           "409": {
             "content": {
               "application/json": {
@@ -2602,6 +2632,16 @@
               }
             },
             "description": "CSRF_REQUIRED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "POST_NOT_FOUND"
           },
           "409": {
             "content": {
@@ -2706,6 +2746,16 @@
             },
             "description": "CSRF_REQUIRED"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "POST_NOT_FOUND"
+          },
           "409": {
             "content": {
               "application/json": {
@@ -2809,6 +2859,16 @@
             },
             "description": "CSRF_REQUIRED"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "POST_NOT_FOUND"
+          },
           "409": {
             "content": {
               "application/json": {
@@ -2821,7 +2881,7 @@
                 }
               }
             },
-            "description": "VERSION_CONFLICT"
+            "description": "VERSION_CONFLICT · POST_NOT_PUBLISHED"
           }
         },
         "security": [
@@ -2912,6 +2972,16 @@
             },
             "description": "CSRF_REQUIRED"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "POST_NOT_FOUND"
+          },
           "409": {
             "content": {
               "application/json": {
@@ -2924,7 +2994,7 @@
                 }
               }
             },
-            "description": "VERSION_CONFLICT"
+            "description": "VERSION_CONFLICT · POST_ALREADY_PUBLISHED"
           }
         },
         "security": [
@@ -3014,6 +3084,16 @@
               }
             },
             "description": "CSRF_REQUIRED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "POST_NOT_FOUND"
           },
           "409": {
             "content": {
@@ -3118,6 +3198,16 @@
             },
             "description": "CSRF_REQUIRED"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "POST_NOT_FOUND"
+          },
           "409": {
             "content": {
               "application/json": {
@@ -3133,7 +3223,7 @@
                 }
               }
             },
-            "description": "VERSION_CONFLICT · SLUG_RESERVED"
+            "description": "VERSION_CONFLICT · SLUG_RESERVED · POST_NOT_PUBLISHED"
           }
         },
         "security": [
@@ -3224,6 +3314,16 @@
             },
             "description": "CSRF_REQUIRED"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "POST_NOT_FOUND"
+          },
           "409": {
             "content": {
               "application/json": {
@@ -3236,7 +3336,7 @@
                 }
               }
             },
-            "description": "VERSION_CONFLICT · DRAFT_EXISTS · DRAFT_REPLACED · DRAFT_BASE_OUTDATED"
+            "description": "VERSION_CONFLICT · DRAFT_EXISTS · DRAFT_REPLACED · DRAFT_BASE_OUTDATED · POST_NOT_PUBLISHED"
           }
         },
         "security": [

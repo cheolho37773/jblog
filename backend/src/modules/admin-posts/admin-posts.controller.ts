@@ -46,6 +46,10 @@ import {
 } from './dto/admin-post-requests.dto';
 import { PostConflictErrorDto, SlugReservedErrorDto } from './dto/post-conflict-error.dto';
 
+// 대상 글이 없을 때의 404 (변경 요청 공통, GET /{id}와 같은 형식)
+const ApiPostNotFound = (): MethodDecorator =>
+  ApiNotFoundResponse({ description: ERROR_CODES.POST_NOT_FOUND, type: ErrorResponseDto });
+
 // 관리자 글 API (백엔드 §4.4·§5.1). 동작은 M3-04~07에서 구현한다.
 // 상태·필드별 반영 규칙과 버전 검사는 모두 Service에서 한다(M7 MCP가 재사용).
 @ApiTags('admin-posts')
@@ -62,7 +66,7 @@ export class AdminPostsController {
   @Get(':id')
   @ApiOperation({ summary: '글 상세 (공개본 + 작업본)' })
   @ApiOkResponse({ type: AdminPostDetailDto })
-  @ApiNotFoundResponse({ description: ERROR_CODES.POST_NOT_FOUND, type: ErrorResponseDto })
+  @ApiPostNotFound()
   detail(@Param() _params: IntIdParamDto): never {
     throw createNotImplementedException();
   }
@@ -85,6 +89,7 @@ export class AdminPostsController {
     PostConflictErrorDto,
     SlugReservedErrorDto,
   )
+  @ApiPostNotFound()
   update(@Param() _params: IntIdParamDto, @Body() _body: UpdateDraftPostDto): never {
     throw createNotImplementedException();
   }
@@ -95,6 +100,7 @@ export class AdminPostsController {
   @ApiOperation({ summary: '글 삭제' })
   @ApiNoContentResponse()
   @ApiConflictOneOf(ERROR_CODES.VERSION_CONFLICT, PostConflictErrorDto)
+  @ApiPostNotFound()
   remove(@Param() _params: IntIdParamDto, @Query() _query: DeletePostQueryDto): never {
     throw createNotImplementedException();
   }
@@ -104,7 +110,11 @@ export class AdminPostsController {
   @AdminMutationApi()
   @ApiOperation({ summary: '발행 (publishedAt이 미래면 예약)' })
   @ApiOkResponse({ type: AdminPostDetailDto })
-  @ApiConflictOneOf(ERROR_CODES.VERSION_CONFLICT, PostConflictErrorDto)
+  @ApiConflictOneOf(
+    `${ERROR_CODES.VERSION_CONFLICT} · ${ERROR_CODES.POST_ALREADY_PUBLISHED}`,
+    PostConflictErrorDto,
+  )
+  @ApiPostNotFound()
   publish(@Param() _params: IntIdParamDto, @Body() _body: PublishPostDto): never {
     throw createNotImplementedException();
   }
@@ -115,9 +125,10 @@ export class AdminPostsController {
   @ApiOperation({ summary: '비공개 전환 (작업본이 있으면 합칠지 버릴지 선택)' })
   @ApiOkResponse({ type: AdminPostDetailDto })
   @ApiConflictOneOf(
-    `${ERROR_CODES.VERSION_CONFLICT} · ${ERROR_CODES.DRAFT_EXISTS} · ${ERROR_CODES.DRAFT_REPLACED} · ${ERROR_CODES.DRAFT_BASE_OUTDATED}`,
+    `${ERROR_CODES.VERSION_CONFLICT} · ${ERROR_CODES.DRAFT_EXISTS} · ${ERROR_CODES.DRAFT_REPLACED} · ${ERROR_CODES.DRAFT_BASE_OUTDATED} · ${ERROR_CODES.POST_NOT_PUBLISHED}`,
     PostConflictErrorDto,
   )
+  @ApiPostNotFound()
   unpublish(@Param() _params: IntIdParamDto, @Body() _body: UnpublishPostDto): never {
     throw createNotImplementedException();
   }
@@ -130,6 +141,7 @@ export class AdminPostsController {
     `${ERROR_CODES.DRAFT_EXISTS} · ${ERROR_CODES.POST_CHANGED} · ${ERROR_CODES.DRAFT_REPLACED} · ${ERROR_CODES.VERSION_CONFLICT} · ${ERROR_CODES.POST_NOT_PUBLISHED}`,
     PostConflictErrorDto,
   )
+  @ApiPostNotFound()
   saveDraft(@Param() _params: IntIdParamDto, @Body() _body: SaveDraftDto): never {
     throw createNotImplementedException();
   }
@@ -143,6 +155,7 @@ export class AdminPostsController {
     `${ERROR_CODES.DRAFT_REPLACED} · ${ERROR_CODES.VERSION_CONFLICT} · ${ERROR_CODES.DRAFT_BASE_OUTDATED}`,
     PostConflictErrorDto,
   )
+  @ApiPostNotFound()
   publishDraft(@Param() _params: IntIdParamDto, @Body() _body: PublishDraftDto): never {
     throw createNotImplementedException();
   }
@@ -155,6 +168,7 @@ export class AdminPostsController {
     `${ERROR_CODES.DRAFT_REPLACED} · ${ERROR_CODES.VERSION_CONFLICT}`,
     PostConflictErrorDto,
   )
+  @ApiPostNotFound()
   discardDraft(@Param() _params: IntIdParamDto, @Query() _query: DiscardDraftQueryDto): never {
     throw createNotImplementedException();
   }
@@ -163,7 +177,11 @@ export class AdminPostsController {
   @AdminMutationApi()
   @ApiOperation({ summary: '추천 글 설정·해제 (작업본과 무관하게 공개본에 바로 반영)' })
   @ApiOkResponse({ type: AdminPostDetailDto })
-  @ApiConflictOneOf(ERROR_CODES.VERSION_CONFLICT, PostConflictErrorDto)
+  @ApiConflictOneOf(
+    `${ERROR_CODES.VERSION_CONFLICT} · ${ERROR_CODES.POST_NOT_PUBLISHED}`,
+    PostConflictErrorDto,
+  )
+  @ApiPostNotFound()
   setFeatured(@Param() _params: IntIdParamDto, @Body() _body: SetFeaturedDto): never {
     throw createNotImplementedException();
   }
@@ -174,10 +192,11 @@ export class AdminPostsController {
   @ApiOperation({ summary: 'slug 변경 (이전 slug는 redirect용으로 보존)' })
   @ApiOkResponse({ type: AdminPostDetailDto })
   @ApiConflictOneOf(
-    `${ERROR_CODES.VERSION_CONFLICT} · ${ERROR_CODES.SLUG_RESERVED}`,
+    `${ERROR_CODES.VERSION_CONFLICT} · ${ERROR_CODES.SLUG_RESERVED} · ${ERROR_CODES.POST_NOT_PUBLISHED}`,
     PostConflictErrorDto,
     SlugReservedErrorDto,
   )
+  @ApiPostNotFound()
   changeSlug(@Param() _params: IntIdParamDto, @Body() _body: ChangeSlugDto): never {
     throw createNotImplementedException();
   }
@@ -191,6 +210,7 @@ export class AdminPostsController {
     `${ERROR_CODES.VERSION_CONFLICT} · ${ERROR_CODES.POST_NOT_SCHEDULED}`,
     PostConflictErrorDto,
   )
+  @ApiPostNotFound()
   changeSchedule(@Param() _params: IntIdParamDto, @Body() _body: ChangeScheduleDto): never {
     throw createNotImplementedException();
   }
