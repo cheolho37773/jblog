@@ -103,3 +103,11 @@
 - 검증 제안(test-engineer): 저장소를 임시 폴더로 복사(`node_modules`는 링크, `.git` 제외)하고 가짜 `backend/.env`·`frontend/.env`에 일부러 틀린 값(예: `DATABASE_URL`을 닫힌 포트, `API_INTERNAL_URL`·`NEXT_PUBLIC_SITE_URL`을 잘못된 값, 빌드 결과에 찍힐 표식 문자열)을 넣은 뒤 `pnpm test:e2e:fullstack`가 통과하고 빌드 산출물(`.fullstack-frontend/.next`)에 표식 문자열이 없는지 확인. 복사본에 `.env*`가 없음은 `ls -a .fullstack-frontend`로 직접 확인 가능(0건 확인함). 실제 개발자 `.env`는 열지 않는다
 - 확인: `pnpm test:e2e:fullstack` 5건 통과·컨테이너/볼륨 전후 동일·`.fullstack-frontend` 정리됨
 
+
+### Codex r2 대응 ③ (test-engineer)
+
+- 스위치 단위 테스트: `backend/src/config/env.source.spec.ts`에 `readProcessEnv` 4묶음 추가(파일 읽기 함수 `readFileSync`를 spy로 세어 `.env`를 여는지 확인). `JBLOG_SKIP_ENV_FILE=1`이면 열기 0건, `0`·`true`·빈 값·` 1`·`11`·스위치 없음이면 기존대로 1건. backend 단위 103건 통과
+- 격리 검증(일회성 스크립트, 임시 폴더는 끝나고 삭제): 저장소를 `.git`·`.env*`·`node_modules`·빌드 산출물 없이 임시 폴더로 복사(실제 개발자 `.env`는 복사·열기 안 함), 임시 폴더에서 자체 `pnpm install --frozen-lockfile --offline`, 가짜 `backend/.env`·`frontend/.env`에 표식 `ZZ_LEAK_MARKER_9431`을 DATABASE_URL(닫힌 포트)·INTERNAL_API_KEY·API_INTERNAL_URL·NEXT_PUBLIC_SITE_URL에 넣고 `pnpm test:e2e:fullstack` 실행 → 5건 통과. 로그에 표식 0건, `.fullstack-frontend/`에 `.env*` 0건, `.fullstack-frontend/.next`(정리 단계를 임시 복사본에서만 끄고 확인)에 표식 0건. 컨테이너·볼륨 전후 동일
+- 반복 자동화 제안: 위 절차를 `scripts/`의 검증 스크립트(복사 → 가짜 .env → 실행 → 표식 grep)로 만들면 회귀 방지가 된다. 필요하면 DevOps가 만들고 CI 대상에 넣을지 오케스트레이터가 판단한다(지금은 만들지 않음)
+- 최종 검사(head 기준): `pnpm test:e2e:fullstack` 5건, `pnpm test:e2e` 825건, `pnpm verify` 통과, `pnpm test:integration` 472건 통과. 컨테이너·볼륨 전후 동일
+- 사고 기록(주의): 검증 중 임시 복사본의 `node_modules`를 실제 저장소 `node_modules`에 심볼릭 링크로 걸고 `pnpm`을 돌리자, pnpm이 링크를 따라가 실제 저장소의 `node_modules` 링크(워크스페이스 링크와 `.pnpm/node_modules` 숨김 링크)를 임시 폴더 쪽으로 다시 썼다. 임시 폴더를 지운 뒤 타입 검사가 깨졌다(ThemeProvider). `pnpm install --frozen-lockfile --offline --force`와 임시 폴더를 가리키는 `.pnpm/node_modules` 링크 삭제로 복구했고 위 최종 검사로 확인했다. 소스·락 파일은 변경 없음. 교훈: 격리 검증은 `node_modules`를 링크하지 말고 임시 폴더에서 `--offline` 설치한다(devops 노트의 같은 주의와 일치)
