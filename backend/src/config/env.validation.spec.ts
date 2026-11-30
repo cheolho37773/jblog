@@ -21,12 +21,21 @@ const AUTH_ENV = {
   ADMIN_GITHUB_ID: DUMMY_ADMIN_GITHUB_ID,
 };
 const AUTH_ENV_NAMES = Object.keys(AUTH_ENV);
+// 캐시 갱신 환경변수(M3-04 규약 8). 비밀이 아닌 더미 값이다.
+const MIN_REVALIDATE_VALUE_LENGTH = 32;
+const DUMMY_REVALIDATE_VALUE = 'unit-dummy-revalidate-shared-value-0003';
+const REVALIDATE_ENV = {
+  WEB_REVALIDATE_URL: 'http://localhost:3000/internal/revalidate',
+  REVALIDATE_SECRET: DUMMY_REVALIDATE_VALUE,
+};
+const REVALIDATE_ENV_NAMES = Object.keys(REVALIDATE_ENV);
 const VALID_ENV = {
   NODE_ENV: 'development',
   API_PORT: '4000',
   DATABASE_URL: DUMMY_DATABASE_URL,
   INTERNAL_API_KEY: DUMMY_INTERNAL_KEY,
   ...AUTH_ENV,
+  ...REVALIDATE_ENV,
 };
 
 // 값이 에러 메시지로 새지 않는지 확인하기 위해 눈에 띄는 더미 값을 쓴다.
@@ -273,6 +282,35 @@ describe('validateEnv (환경변수 검증)', () => {
       for (const value of [DUMMY_JWT_ACCESS, DUMMY_JWT_REFRESH, DUMMY_GITHUB_CLIENT_PASS]) {
         expect(message.includes(value)).toBe(false);
       }
+    });
+  });
+
+  describe('캐시 갱신 변수 (M3-04 규약 8)', () => {
+    it.each(REVALIDATE_ENV_NAMES)(
+      '%s 가 없으면 거부하고 메시지에 이름이 있다 (기본값 없음)',
+      (name) => {
+        expect(errorMessageOf(envWithout(name))).toContain(name);
+      },
+    );
+
+    it.each(REVALIDATE_ENV_NAMES)('%s 가 빈 문자열이면 거부한다', (name) => {
+      expect(errorMessageOf({ ...VALID_ENV, [name]: '' })).toContain(name);
+    });
+
+    it('WEB_REVALIDATE_URL 이 URL 형식이 아니면 거부한다', () => {
+      expect(errorMessageOf({ ...VALID_ENV, WEB_REVALIDATE_URL: 'not a url' })).toContain(
+        'WEB_REVALIDATE_URL',
+      );
+    });
+
+    it(`REVALIDATE_SECRET 은 ${MIN_REVALIDATE_VALUE_LENGTH}자는 통과하고 ${MIN_REVALIDATE_VALUE_LENGTH - 1}자는 거부한다`, () => {
+      const exact = 'a'.repeat(MIN_REVALIDATE_VALUE_LENGTH);
+      const short = 'leak-check-rv-'.padEnd(MIN_REVALIDATE_VALUE_LENGTH - 1, 'x');
+
+      expect(() => validateEnv({ ...VALID_ENV, REVALIDATE_SECRET: exact })).not.toThrow();
+      const message = errorMessageOf({ ...VALID_ENV, REVALIDATE_SECRET: short });
+      expect(message).toContain('REVALIDATE_SECRET');
+      expect(message).not.toContain(short);
     });
   });
 });

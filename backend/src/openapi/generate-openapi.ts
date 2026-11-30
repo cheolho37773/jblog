@@ -20,6 +20,8 @@ const OPENAPI_ENV = {
   GITHUB_CLIENT_SECRET: DUMMY_GITHUB_CLIENT_VALUE,
   GITHUB_CALLBACK_URL: 'http://localhost:3000/api/auth/github/callback',
   ADMIN_GITHUB_ID: '1',
+  WEB_REVALIDATE_URL: 'http://localhost:3000/internal/revalidate',
+  REVALIDATE_SECRET: DUMMY_JWT_SIGNING_VALUE,
 };
 
 const JSON_INDENT = 2;

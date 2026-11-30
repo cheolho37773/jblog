@@ -12,6 +12,7 @@ import { HealthModule } from './modules/health/health.module';
 import { MediaModule } from './modules/media/media.module';
 import { PostsModule } from './modules/posts/posts.module';
 import { RevalidateModule } from './modules/revalidate/revalidate.module';
+import type { RevalidateTransport } from './modules/revalidate/revalidate-transport';
 import { PrismaModule } from './prisma/prisma.module';
 
 export type ModuleImports = NonNullable<ModuleMetadata['imports']>;
@@ -21,6 +22,8 @@ export interface AppModuleOptions {
   logStream?: NodeJS.WritableStream;
   /** GitHub 통신 구현을 바꾼다(테스트용 가짜, M3-02 규약 8). */
   githubOAuthClient?: GithubOAuthClient;
+  /** 캐시 갱신 web 전송 구현을 바꾼다(테스트용 가짜, M3-04 규약 3). */
+  revalidateTransport?: RevalidateTransport;
 }
 
 // 테스트 세션 발급 모듈은 NODE_ENV=test에서만 불러온다(접근 통제 04 §1.6, M3-02 규약 12).
@@ -55,7 +58,7 @@ export class AppModule {
         AuthModule.register({ githubOAuthClient: options.githubOAuthClient }),
         AdminPostsModule,
         MediaModule,
-        RevalidateModule,
+        RevalidateModule.register({ revalidateTransport: options.revalidateTransport }),
         ...testOnlyImports(env),
         ...(options.imports ?? []),
       ],

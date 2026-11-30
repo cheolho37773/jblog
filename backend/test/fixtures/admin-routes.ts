@@ -55,6 +55,10 @@ const IMPLEMENTED_STATUS_AFTER_GUARD: Record<string, number> = {
   'get /api/auth/me': 200,
   'get /api/admin/security': 200,
   [`delete /api/admin/security/sessions/${SAMPLE_UUID}`]: 404,
+  // M3-04: 캐시 갱신 관리. 없는 이벤트 1번의 재시도는 404 EVENT_NOT_FOUND, 전체 갱신은 202 다.
+  'get /api/admin/revalidate/events': 200,
+  'post /api/admin/revalidate/events/1/retry': 404,
+  'post /api/admin/revalidate/all': 202,
 };
 
 /** 유효한 자격으로 가드를 통과한 요청이 받을 상태 코드(구현된 경로는 실제 응답, 아니면 501). */
