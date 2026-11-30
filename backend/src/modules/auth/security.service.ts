@@ -4,7 +4,7 @@ import { ERROR_CODES } from '../../common/errors/error-codes';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AuthenticatedAdmin } from './authenticated-admin';
 import type { LoginAuditResult, SecurityOverviewDto } from './dto/auth.dto';
-import { lockUserSessions } from './user-session-lock';
+import { lockUserSessions, SESSION_CHANGE_TRANSACTION_OPTIONS } from './user-session-lock';
 
 // 보안 화면에 보여 줄 최근 로그인 기록 수(접근 통제 04 §1.5).
 const RECENT_LOGIN_LIMIT = 20;
@@ -63,12 +63,13 @@ export class SecurityService {
     const count = await this.prisma.$transaction(async (tx) => {
       // 같은 세션의 회전과 줄을 세운다: 회전이 먼저 커밋되면 이 행은 이미 폐기돼 404다(user-session-lock).
       await lockUserSessions(tx, userId);
+      // activeSessionWhere·revokedAt의 현재 시각은 잠금을 얻은 뒤 여기서 구해진다(대기 중 만료된 세션은 404).
       const revoked = await tx.refreshToken.updateMany({
         where: { id: sessionId, ...activeSessionWhere(userId) },
         data: { revokedAt: new Date() },
       });
       return revoked.count;
-    });
+    }, SESSION_CHANGE_TRANSACTION_OPTIONS);
     if (count === 0) throw createSessionNotFoundException();
   }
 }

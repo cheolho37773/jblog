@@ -6,7 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { isAllowlistedGithubId } from './admin-allowlist';
 import type { SessionTokens } from './auth-cookies';
 import { hashRefreshToken, type SessionOwner, SessionService } from './session.service';
-import { lockUserSessions } from './user-session-lock';
+import { lockUserSessions, SESSION_CHANGE_TRANSACTION_OPTIONS } from './user-session-lock';
 
 // 회전된 토큰이 이 시간 안에 다시 오면 동시 갱신(다른 탭·응답 유실)으로 보고 409를 준다(백엔드 §5.6 동시 갱신 유예).
 // 넘으면 이미 쓰인 토큰을 누군가 다시 쓰는 것이므로 탈취로 본다.
@@ -65,12 +65,13 @@ export class RefreshSessionService {
       return REJECTED;
     }
 
+    // 잠금 전 사전 판정이다. 회전에 쓰는 시각은 잠금을 얻은 뒤 tryRotate가 새로 구한다.
     const now = new Date();
     // 만료된 토큰은 폐기 여부와 관계없이 그 요청만 401이다(탈취 판정·tv 증가 없음).
     if (stored.expiresAt <= now) return REJECTED;
     if (stored.revokedAt !== null) return this.judgeRevokedToken(stored, now);
 
-    const tokens = await this.tryRotate(tokenHash, stored.user, now);
+    const tokens = await this.tryRotate(tokenHash, stored.user);
     if (tokens) return { kind: 'rotated', tokens };
 
     // 동시에 온 다른 요청이 먼저 회전했다. 이긴 쪽이 남긴 폐기 정보를 다시 읽어 판정한다(§5.8: 진 쪽은 409).
@@ -109,21 +110,20 @@ export class RefreshSessionService {
    * 뒤에 온 요청은 앞 요청의 커밋 결과(revokedAt)를 보고 영향 행 0이 된다. 영향 행이 1인 요청은 하나뿐이다.
    * 새 ID를 이전 행에 먼저 적고, 같은 트랜잭션에서 그 ID로 새 행을 만든다. 진 요청은 null.
    */
-  private tryRotate(
-    tokenHash: string,
-    owner: SessionOwner,
-    now: Date,
-  ): Promise<SessionTokens | null> {
+  private tryRotate(tokenHash: string, owner: SessionOwner): Promise<SessionTokens | null> {
     const nextSessionId = randomUUID();
     return this.prisma.$transaction(async (tx) => {
       await lockUserSessions(tx, owner.id);
+      // 회전 시각(revokedAt)과 만료 조건은 잠금을 얻은 뒤에 구한다. 잠금 전 시각을 쓰면 대기한 만큼
+      // 10초 유예가 줄어 정상 재시도를 탈취로 보고, 대기 중 만료된 토큰도 회전해 버린다(Codex r1 지적 1).
+      const now = new Date();
       const { count } = await tx.refreshToken.updateMany({
         where: { tokenHash, revokedAt: null, expiresAt: { gt: now } },
         data: { revokedAt: now, replacedById: nextSessionId },
       });
       if (count !== 1) return null;
       return this.sessions.issueWithId(tx, owner, nextSessionId);
-    });
+    }, SESSION_CHANGE_TRANSACTION_OPTIONS);
   }
 
   // 이미 폐기된 토큰이 다시 왔을 때(규약 3 정리 상자).
@@ -152,6 +152,7 @@ export class RefreshSessionService {
   private async revokeAllSessions(userId: string): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       // 잠금을 기다리는 동안 다른 기기의 회전이 커밋되면, 그 새 행까지 아래 UPDATE가 보고 폐기한다.
+      // 폐기 시각도 잠금을 얻은 뒤에 구한다.
       await lockUserSessions(tx, userId);
       await tx.refreshToken.updateMany({
         where: { userId, revokedAt: null },
@@ -161,6 +162,6 @@ export class RefreshSessionService {
         where: { id: userId },
         data: { tokenVersion: { increment: 1 } },
       });
-    });
+    }, SESSION_CHANGE_TRANSACTION_OPTIONS);
   }
 }
