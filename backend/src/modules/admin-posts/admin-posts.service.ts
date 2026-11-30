@@ -23,7 +23,13 @@ import type {
 } from './dto/admin-post-requests.dto';
 import type { PostContentFieldsDto } from './dto/post-content-fields.dto';
 import { lockFeaturedSlot } from './featured-lock';
-import { pickFreeSlug, isSlugReserved, replaceCurrentSlug, suggestSlugs } from './post-slugs';
+import {
+  isSlugReserved,
+  lockSlugAllocation,
+  pickFreeSlug,
+  replaceCurrentSlug,
+  suggestSlugs,
+} from './post-slugs';
 import { lockTagCreation, replacePostTags } from './post-tags';
 import { computeReadingMinutes } from './reading-time';
 import { slugify } from './slug';
@@ -56,8 +62,9 @@ const REASON_POST_UNPUBLISHED = 'post_unpublished';
 const REASON_POST_DELETED = 'post_deleted';
 const REASON_FEATURED_CHANGED = 'featured_changed';
 
-// 동시에 같은 제목으로 만들 때 다른 요청이 먼저 커밋하면 다음 접미사로 다시 시도한다. 그 횟수의 상한이다.
-const MAX_AUTO_SLUG_ATTEMPTS = 5;
+// 자동 slug 요청끼리는 slug 잠금으로 직렬화돼 충돌하지 않는다. 잠금 밖의 직접 slug 요청이 같은 후보를 먼저
+// 커밋한 드문 경우에만 다음 접미사로 다시 시도하며, 상한은 그런 동시 직접 요청 수에만 걸린다.
+const MAX_AUTO_SLUG_ATTEMPTS = 10;
 
 function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
@@ -279,7 +286,11 @@ export class AdminPostsService {
 
   private async createInTransaction(scope: Scope, dto: CreatePostDto): Promise<AdminPostDetailDto> {
     const { tx } = scope;
-    await this.lockForSave(tx, { featured: dto.isFeatured === true, tags: dto.tags.length > 0 });
+    await this.lockForSave(tx, {
+      featured: dto.isFeatured === true,
+      tags: dto.tags.length > 0,
+      autoSlug: dto.slug === undefined,
+    });
     await this.assertCategoryExists(tx, dto.categoryId);
     // 한글 제목처럼 slug 재료가 없으면 `post-<id>`를 써야 하므로 id를 먼저 받는다.
     const id = await allocatePostId(tx);
@@ -378,10 +389,14 @@ export class AdminPostsService {
     }
   }
 
-  // 저장 전에 잠금을 잡는 순서는 Featured → 태그 → 글 행으로 고정한다(교착 방지, featured-lock.ts 참고).
-  private async lockForSave(tx: Tx, locks: { featured: boolean; tags: boolean }): Promise<void> {
+  // 저장 전에 잠금을 잡는 순서는 Featured → 태그 → slug → 글 행으로 고정한다(교착 방지, featured-lock.ts 참고).
+  private async lockForSave(
+    tx: Tx,
+    locks: { featured: boolean; tags: boolean; autoSlug?: boolean },
+  ): Promise<void> {
     if (locks.featured) await lockFeaturedSlot(tx);
     if (locks.tags) await lockTagCreation(tx);
+    if (locks.autoSlug) await lockSlugAllocation(tx);
   }
 
   private async assertCategoryExists(tx: Tx, categoryId: number | undefined | null): Promise<void> {

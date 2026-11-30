@@ -5,6 +5,16 @@ type Db = Prisma.TransactionClient;
 
 const SUGGESTION_COUNT = 3;
 
+// 자동 slug 할당 전용 advisory lock 키. Featured·태그 키(featured-lock.ts, post-tags.ts)와 값이 달라야 한다.
+const SLUG_ALLOCATION_LOCK_KEY = 5_730_003n;
+
+// 자동 slug를 고르는 생성끼리 줄 세운다(트랜잭션이 끝나면 자동 해제). 후보 선택과 삽입이 한 덩어리로 직렬화돼
+// 자동 요청끼리는 같은 후보를 고르지 않으므로 충돌·재시도가 생기지 않는다.
+// 잠금 순서는 Featured → 태그 → slug → 글 행이다. 글 행을 잡은 뒤에는 부르지 않는다.
+export async function lockSlugAllocation(db: Db): Promise<void> {
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(${SLUG_ALLOCATION_LOCK_KEY}::bigint)`;
+}
+
 // base와 base-N 꼴로 이미 예약된 slug. 현재 slug·이전 slug·삭제된 글의 slug를 모두 포함한다(PostSlug가 영구 예약).
 async function reservedSlugsLike(db: Db, base: string): Promise<Set<string>> {
   const rows = await db.postSlug.findMany({
