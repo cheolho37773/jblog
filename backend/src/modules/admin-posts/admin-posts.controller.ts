@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- 아직 501인 핸들러(작업본·즉시 반영, M3-06·07)의 입력 DTO는 문서화·검증용으로만 선언한다 */
+/* eslint-disable @typescript-eslint/no-unused-vars -- 아직 501인 핸들러(즉시 반영, M3-07)의 입력 DTO는 문서화·검증용으로만 선언한다 */
 import {
   Body,
   Controller,
@@ -46,18 +46,22 @@ import {
 } from './dto/admin-post-requests.dto';
 import { PostConflictErrorDto, SlugReservedErrorDto } from './dto/post-conflict-error.dto';
 import { AdminPostsService } from './admin-posts.service';
+import { PostDraftsService } from './post-drafts.service';
 
 // 대상 글이 없을 때의 404 (변경 요청 공통, GET /{id}와 같은 형식)
 const ApiPostNotFound = (): MethodDecorator =>
   ApiNotFoundResponse({ description: ERROR_CODES.POST_NOT_FOUND, type: ErrorResponseDto });
 
-// 관리자 글 API (백엔드 §4.4·§5.1). 동작은 M3-04~07에서 구현한다.
+// 관리자 글 API (백엔드 §4.4·§5.1). 즉시 반영(featured·slug·schedule)은 M3-07에서 구현한다.
 // 상태·필드별 반영 규칙과 버전 검사는 모두 Service에서 한다(M7 MCP가 재사용).
 @ApiTags('admin-posts')
 @AdminApi()
 @Controller('admin/posts')
 export class AdminPostsController {
-  constructor(private readonly posts: AdminPostsService) {}
+  constructor(
+    private readonly posts: AdminPostsService,
+    private readonly drafts: PostDraftsService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: '글 목록 (상태 필터·제목 검색)' })
@@ -154,8 +158,11 @@ export class AdminPostsController {
     PostConflictErrorDto,
   )
   @ApiPostNotFound()
-  saveDraft(@Param() _params: IntIdParamDto, @Body() _body: SaveDraftDto): never {
-    throw createNotImplementedException();
+  saveDraft(
+    @Param() params: IntIdParamDto,
+    @Body() body: SaveDraftDto,
+  ): Promise<AdminPostDetailDto> {
+    return this.drafts.save(params.id, body);
   }
 
   @Post(':id/draft/publish')
@@ -168,8 +175,11 @@ export class AdminPostsController {
     PostConflictErrorDto,
   )
   @ApiPostNotFound()
-  publishDraft(@Param() _params: IntIdParamDto, @Body() _body: PublishDraftDto): never {
-    throw createNotImplementedException();
+  publishDraft(
+    @Param() params: IntIdParamDto,
+    @Body() body: PublishDraftDto,
+  ): Promise<AdminPostDetailDto> {
+    return this.drafts.publish(params.id, body);
   }
 
   @Delete(':id/draft')
@@ -181,8 +191,11 @@ export class AdminPostsController {
     PostConflictErrorDto,
   )
   @ApiPostNotFound()
-  discardDraft(@Param() _params: IntIdParamDto, @Query() _query: DiscardDraftQueryDto): never {
-    throw createNotImplementedException();
+  discardDraft(
+    @Param() params: IntIdParamDto,
+    @Query() query: DiscardDraftQueryDto,
+  ): Promise<AdminPostDetailDto> {
+    return this.drafts.discard(params.id, query);
   }
 
   @Patch(':id/featured')
