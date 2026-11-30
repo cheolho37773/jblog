@@ -33,6 +33,9 @@ describe('기본 캐시 갱신 전송 (로컬 HTTP 서버)', () => {
   let db: IntegrationDatabase;
   let app: INestApplication;
   let server: Server;
+  let otherServer: Server;
+  let otherReceived: Received[];
+  let redirectTarget: string;
   let received: Received[];
   let responseStatus: number;
   let logs: { output: () => string };
@@ -50,10 +53,18 @@ describe('기본 캐시 갱신 전송 (로컬 HTTP 서버)', () => {
           body: Buffer.concat(chunks).toString(),
         });
         res.statusCode = responseStatus;
+        if (redirectTarget !== '') res.setHeader('Location', redirectTarget);
         // 비밀 헤더를 응답 본문에 되돌려 보내, 구현이 본문을 lastError·로그에 옮겨도 새지 않는지 본다.
         res.end(`echo ${String(req.headers[AUTH_HEADER_NAME])}`);
       });
     });
+    // 리다이렉트 대상이 되는 다른 오리진(포트가 다르다). 여기에 요청이 오면 안 된다.
+    otherServer = createServer((req, res) => {
+      otherReceived.push({ method: req.method, url: req.url, headers: req.headers, body: '' });
+      res.statusCode = OK;
+      res.end('other');
+    });
+    await new Promise<void>((done) => otherServer.listen(0, '127.0.0.1', done));
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
     const { port } = server.address() as AddressInfo;
     const collector = createLogCollector();
@@ -67,11 +78,14 @@ describe('기본 캐시 갱신 전송 (로컬 HTTP 서버)', () => {
   afterAll(async () => {
     await app?.close();
     await new Promise<void>((done) => (server ? server.close(() => done()) : done()));
+    await new Promise<void>((done) => (otherServer ? otherServer.close(() => done()) : done()));
     if (db) await closeIntegrationDatabase(db);
   });
 
   beforeEach(async () => {
     received = [];
+    otherReceived = [];
+    redirectTarget = '';
     responseStatus = OK;
     await resetDatabase(db.prisma);
   });
@@ -146,4 +160,23 @@ describe('기본 캐시 갱신 전송 (로컬 HTTP 서버)', () => {
       await closedApp.close();
     }
   });
+
+  it.each([301, 302, 307, 308])(
+    '응답 %i 로 다른 오리진에 보내도 따라가지 않아 비밀 헤더가 가지 않고 실패로 기록된다 (Codex r1 #1)',
+    async (status) => {
+      const { port } = otherServer.address() as AddressInfo;
+      redirectTarget = `http://127.0.0.1:${port}/elsewhere`;
+      responseStatus = status;
+      const id = await seedEvent(db.prisma);
+
+      await loadServices(app).worker.runOnce();
+
+      expect(received).toHaveLength(1);
+      expect(otherReceived).toHaveLength(0);
+      const row = await eventById(db.prisma, id);
+      expect(row.status).not.toBe('DONE');
+      expect(row.attempts).toBe(1);
+      expect(row.lastError).not.toContain(DUMMY_REVALIDATE_VALUE);
+    },
+  );
 });

@@ -10,6 +10,7 @@ import {
   MS_PER_SECOND,
   createRevalidateApp,
   seedEvent,
+  sleep,
   type RevalidateServices,
 } from './fixtures/revalidate-app';
 import {
@@ -311,7 +312,7 @@ describe('캐시 갱신 outbox 기록·작업자 (실제 PostgreSQL)', () => {
   });
 
   describe('동시 실행 (§5.8, 규약 2)', () => {
-    it('작업자 2개가 동시에 돌아도 같은 이벤트를 두 번 전송하지 않는다', async () => {
+    it('같은 프로세스(같은 작업자)의 겹친 runOnce 는 같은 이벤트를 두 번 전송하지 않는다 (진행 중이면 건너뜀)', async () => {
       const ids: string[] = [];
       for (let index = 0; index < CONCURRENT_EVENTS; index += 1) {
         ids.push(await seedEvent(db.prisma, { tags: [`post:${index}`] }));
@@ -336,7 +337,7 @@ describe('캐시 갱신 outbox 기록·작업자 (실제 PostgreSQL)', () => {
       );
     });
 
-    it('처리 중인 행을 건너뛰어 서로 다른 행을 나눠 처리한다 (SKIP LOCKED, 대기하지 않음)', async () => {
+    it('같은 프로세스에서 겹친 runOnce 는 기다리지 않고 중복 전송도 없다', async () => {
       for (let index = 0; index < 4; index += 1) {
         await seedEvent(db.prisma, { tags: [`post:${index}`] });
       }
@@ -349,6 +350,40 @@ describe('캐시 갱신 outbox 기록·작업자 (실제 PostgreSQL)', () => {
       const sent = transport.sentTags();
       expect(new Set(sent).size).toBe(sent.length);
       expect(Date.now() - startedAt).toBeLessThan(MS_PER_SECOND * 5);
+    });
+  });
+
+  describe('프로세스 간 동시 실행 (§5.8, SKIP LOCKED, Codex r1 #3)', () => {
+    it('같은 DB 를 쓰는 별도 앱의 작업자는 첫 작업자가 잠근 행을 건너뛰고 나머지만 처리한다', async () => {
+      const total = BATCH_LIMIT + 5;
+      for (let index = 0; index < total; index += 1) {
+        await seedEvent(db.prisma, { tags: [`post:${index}`] });
+      }
+      const slowTransport = new FakeRevalidateTransport();
+      slowTransport.delayMs = 1500;
+      const otherTransport = new FakeRevalidateTransport();
+      const slowApp = await createRevalidateApp(db.databaseUrl, slowTransport);
+      const otherApp = await createRevalidateApp(db.databaseUrl, otherTransport);
+      try {
+        const first = loadServices(slowApp).worker.runOnce();
+        // 첫 작업자가 20건을 잠그고 전송 중이 될 때까지 기다린다.
+        while (slowTransport.calls.length === 0) await sleep(10);
+
+        const startedAt = Date.now();
+        const second = await loadServices(otherApp).worker.runOnce();
+        const secondElapsed = Date.now() - startedAt;
+
+        expect(second.processed).toBe(total - BATCH_LIMIT);
+        expect(secondElapsed).toBeLessThan(1000);
+        expect((await first).processed).toBe(BATCH_LIMIT);
+        const all = [...slowTransport.sentTags(), ...otherTransport.sentTags()];
+        expect(new Set(all).size).toBe(total);
+        expect(all).toHaveLength(total);
+        expect(await db.prisma.revalidateEvent.count({ where: { status: 'DONE' } })).toBe(total);
+      } finally {
+        await slowApp.close();
+        await otherApp.close();
+      }
     });
   });
 

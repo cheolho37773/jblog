@@ -6,6 +6,7 @@ import {
   loadServices,
   MS_PER_MINUTE,
   MS_PER_SECOND,
+  sleep,
   type RevalidateServices,
 } from './fixtures/revalidate-app';
 import {
@@ -160,5 +161,63 @@ describe('예약 발행 cron (실제 PostgreSQL)', () => {
     const postTags = rows.flatMap((row) => row.tags.filter((tag) => tag.startsWith('post:')));
     expect(postTags.sort()).toEqual(['post:due-1', 'post:due-2', 'post:due-3']);
     expect((await lastRun())?.getTime()).toBe(now.getTime());
+  });
+
+  describe('실행 시각 역전 (Codex r1 #2)', () => {
+    it('더 늦은 시각의 실행 뒤에 이른 시각으로 실행해도 JobState 가 과거로 돌아가지 않고 이벤트가 중복되지 않는다', async () => {
+      const lastRunAt = new Date();
+      const late = at(lastRunAt, MS_PER_MINUTE);
+      const early = at(lastRunAt, 30_000);
+      await setLastRun(lastRunAt);
+      await createPost(db.prisma, { slug: 'once', title: 'a', publishedAt: at(lastRunAt, 45_000) });
+
+      const first = await services.scheduledPublish.runOnce(late);
+      const stale = await services.scheduledPublish.runOnce(early);
+      const next = await services.scheduledPublish.runOnce(at(late, 30_000));
+
+      expect([first.created, stale.created, next.created]).toEqual([1, 0, 0]);
+      expect(await events()).toHaveLength(1);
+      expect((await lastRun())?.getTime()).toBe(at(late, 30_000).getTime());
+    });
+
+    it('이른 시각의 실행이 JobState 를 늦게 잠가도 진행 지점이 뒤로 가지 않는다 (잠금 획득 순서 역전)', async () => {
+      const lastRunAt = new Date();
+      const late = at(lastRunAt, MS_PER_MINUTE);
+      const early = at(lastRunAt, 30_000);
+      await setLastRun(lastRunAt);
+      await createPost(db.prisma, { slug: 'once', title: 'a', publishedAt: at(lastRunAt, 45_000) });
+      let release: () => void = () => undefined;
+      const released = new Promise<void>((done) => {
+        release = done;
+      });
+      let locked: () => void = () => undefined;
+      const lockHeld = new Promise<void>((done) => {
+        locked = done;
+      });
+      // 별도 트랜잭션이 JobState 를 잠가 두는 동안 늦은 시각의 실행이 먼저, 이른 시각의 실행이 나중에 줄을 선다.
+      const holder = db.prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT "value" FROM "JobState" WHERE "key" = ${JOB_KEY} FOR UPDATE`;
+          locked();
+          await released;
+        },
+        { timeout: 20_000 },
+      );
+      await lockHeld;
+      const lateRun = services.scheduledPublish.runOnce(late);
+      await sleep(300);
+      const earlyRun = services.scheduledPublish.runOnce(early);
+      await sleep(300);
+
+      release();
+      await holder;
+      const results = await Promise.all([lateRun, earlyRun]);
+
+      expect(results[0].created + results[1].created).toBe(1);
+      expect((await lastRun())?.getTime()).toBe(late.getTime());
+      const next = await services.scheduledPublish.runOnce(at(late, 30_000));
+      expect(next.created).toBe(0);
+      expect(await events()).toHaveLength(1);
+    });
   });
 });
