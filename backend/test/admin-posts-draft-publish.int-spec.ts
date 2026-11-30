@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expectErrorShape } from './fixtures/error-body';
+import { sleep } from './fixtures/revalidate-app';
 import {
   type AdminDetail,
   createHarness,
@@ -169,7 +170,7 @@ describe('수정사항 발행·폐기·작업본 있는 비공개 (실제 Postgr
       expect((await h.anonymous().get('/api/posts/editing')).body.post.title).toBe('작업본 제목');
     });
 
-    it('예약 글은 예약을 유지하고 이벤트를 만들지 않는다', async () => {
+    it('예약 글은 예약을 유지하고 이벤트(draft_published)는 공개 글과 같이 기록한다 (Codex r1 개정)', async () => {
       const { post, draft } = await seedEditing({ scheduled: true });
 
       const response = await publishDraft(post.id, { draftId: draft.id, expectedVersion: 1 });
@@ -180,7 +181,61 @@ describe('수정사항 발행·폐기·작업본 있는 비공개 (실제 Postgr
       expect(new Date(detail.post.publishedAt as string).getTime()).toBe(
         post.publishedAt?.getTime(),
       );
-      expect(await eventsOf(h.prisma)).toEqual([]);
+      expect(await eventsOf(h.prisma)).toEqual([
+        { tags: sortedTags('posts', 'post:editing'), reason: 'draft_published', status: 'PENDING' },
+      ]);
+    });
+
+    it('잠금 대기 중에 예약 시각이 지나도 이벤트가 기록된다 (Codex r1 경계)', async () => {
+      const lockMs = 1_800;
+      const scheduleInMs = 1_000;
+      const requestDelayMs = 200;
+      const seeded = await seedScheduled(h.prisma, {
+        slug: 'boundary',
+        publishedAt: new Date(Date.now() + scheduleInMs),
+      });
+      const draft = await seedDraftOf(h.prisma, seeded.id, { title: '경계 작업본' });
+      let release: () => void = () => undefined;
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let locked: () => void = () => undefined;
+      const lockAcquired = new Promise<void>((resolve) => {
+        locked = resolve;
+      });
+      // 다른 연결이 Post 행을 잠가 수정사항 발행이 잠금 앞에서 기다리게 한다.
+      const holder = h.prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "Post" WHERE id = ${seeded.id} FOR UPDATE`;
+          locked();
+          await released;
+        },
+        { timeout: lockMs * 5 },
+      );
+      await lockAcquired;
+
+      const pending = publishDraft(seeded.id, { draftId: draft.id, expectedVersion: 1 }).then(
+        (response) => response,
+      );
+      await sleep(requestDelayMs);
+      await sleep(lockMs - requestDelayMs);
+      expect(Date.now()).toBeGreaterThan(seeded.publishedAt?.getTime() ?? 0);
+      release();
+      await holder;
+      const response = await pending;
+
+      expect(response.status).toBe(OK);
+      expect((response.body as AdminDetail).post).toMatchObject({
+        title: '경계 작업본',
+        state: 'PUBLISHED',
+      });
+      expect(await eventsOf(h.prisma)).toEqual([
+        {
+          tags: sortedTags('posts', 'post:boundary'),
+          reason: 'draft_published',
+          status: 'PENDING',
+        },
+      ]);
     });
 
     it('force=false 를 명시해도 baseVersion 이 같으면 발행된다', async () => {
