@@ -14,7 +14,7 @@ const INTERNAL_ERROR_CODE = 'INTERNAL_ERROR';
 // 내부 사정(스택, 원래 메시지)이 새지 않도록 500은 항상 이 문구만 보낸다.
 const INTERNAL_ERROR_MESSAGE = 'Internal server error';
 
-interface ErrorBody {
+interface ErrorBody extends Record<string, unknown> {
   statusCode: number;
   code: string;
   message: string;
@@ -27,6 +27,10 @@ function resolveCode(exception: HttpException): string {
   const status = exception.getStatus();
   if (status === HttpStatus.INTERNAL_SERVER_ERROR) return INTERNAL_ERROR_CODE;
   return HttpStatus[status] ?? 'ERROR';
+}
+
+function extrasOf(exception: HttpException): Record<string, unknown> {
+  return exception instanceof AppException ? exception.extras : {};
 }
 
 function isNoStore(header: unknown): boolean {
@@ -64,6 +68,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (exception instanceof HttpException && !isServerError(exception.getStatus())) {
       const statusCode = exception.getStatus();
       return {
+        ...extrasOf(exception),
         statusCode,
         code: resolveCode(exception),
         message: exception.message,

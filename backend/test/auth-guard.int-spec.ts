@@ -190,7 +190,7 @@ describe('글로벌 AuthGuard·CSRF (실제 PostgreSQL)', () => {
 
   describe('유효한 jb_at → 관리자 JWT 경로 통과 (규약 2)', () => {
     it.each(READ_ONLY_ADMIN_ROUTES)(
-      '%s %s 는 가드를 통과해 핸들러(구현 전 501)에 닿는다 (CSRF 헤더 불필요)',
+      '%s %s 는 가드를 통과해 핸들러에 닿는다(구현된 경로는 실제 응답, 아직이면 501) (CSRF 헤더 불필요)',
       async (...call) => {
         const { access } = await createSession();
 
@@ -205,7 +205,7 @@ describe('글로벌 AuthGuard·CSRF (실제 PostgreSQL)', () => {
     );
 
     it.each(STATE_CHANGING_ADMIN_ROUTES)(
-      '%s %s 는 CSRF 헤더가 있으면 가드를 통과해 핸들러(구현 전 501)에 닿는다',
+      '%s %s 는 CSRF 헤더가 있으면 가드를 통과해 핸들러에 닿는다(구현된 경로는 실제 응답, 아직이면 501)',
       async (...call) => {
         const { access } = await createSession();
 

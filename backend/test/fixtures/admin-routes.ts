@@ -59,6 +59,14 @@ const IMPLEMENTED_STATUS_AFTER_GUARD: Record<string, number> = {
   'get /api/admin/revalidate/events': 200,
   'post /api/admin/revalidate/events/1/retry': 404,
   'post /api/admin/revalidate/all': 202,
+  // M3-05: 글 목록·상세·생성·초안 저장·삭제·발행·비공개. 빈 DB 라 1번 글은 없다(404 POST_NOT_FOUND), 생성은 201 이다.
+  'get /api/admin/posts': 200,
+  'get /api/admin/posts/1': 404,
+  'post /api/admin/posts': 201,
+  'patch /api/admin/posts/1': 404,
+  'delete /api/admin/posts/1?expectedVersion=1': 404,
+  'post /api/admin/posts/1/publish': 404,
+  'post /api/admin/posts/1/unpublish': 404,
 };
 
 /** 유효한 자격으로 가드를 통과한 요청이 받을 상태 코드(구현된 경로는 실제 응답, 아니면 501). */
