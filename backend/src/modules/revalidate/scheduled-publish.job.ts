@@ -29,6 +29,9 @@ export class ScheduledPublishJob {
 
   private async recordDuePosts(tx: Prisma.TransactionClient, now: Date): Promise<number> {
     const lastRunAt = await this.lockLastRunAt(tx, now);
+    // 잠금을 늦게 얻은 실행의 now가 앞선 실행보다 이를 수 있다. 그대로 진행하면 진행 지점이 과거로 되돌아가
+    // 다음 실행이 이미 처리한 글의 이벤트를 다시 만든다. 처리할 구간이 없으니 아무것도 바꾸지 않고 끝낸다.
+    if (now <= lastRunAt) return 0;
     const duePosts = await tx.post.findMany({
       where: { status: 'PUBLISHED', publishedAt: { gt: lastRunAt, lte: now } },
       select: { slug: true },

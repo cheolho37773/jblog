@@ -90,6 +90,8 @@ export class FetchGithubOAuthClient extends GithubOAuthClient {
     try {
       response = await fetch(url, {
         ...init,
+        // 리다이렉트를 따라가면 client_secret·토큰이 든 요청이 다른 곳으로 간다. 3xx는 실패(ok=false)로 처리한다.
+        redirect: 'manual',
         signal: AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS),
       });
     } catch {

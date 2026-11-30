@@ -43,6 +43,8 @@ export class FetchRevalidateTransport extends RevalidateTransport {
         method: 'POST',
         headers: { 'content-type': 'application/json', [AUTH_HEADER_NAME]: this.secret },
         body: JSON.stringify({ tags }),
+        // 리다이렉트를 따라가면 비밀 헤더가 다른 곳으로 갈 수 있다. 3xx는 응답 그대로 받아 실패(ok=false)로 처리한다.
+        redirect: 'manual',
         signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       });
     } catch (error) {
