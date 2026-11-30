@@ -3,6 +3,17 @@ import { slugCandidates, slugify } from './slug';
 
 type Tx = Prisma.TransactionClient;
 
+// 태그 생성 전용 advisory lock 키. Featured 잠금 키(featured-lock.ts)와 값이 달라야 한다.
+const TAG_CREATION_LOCK_KEY = 5_730_002n;
+
+// 태그를 쓰는 저장끼리 줄 세운다(트랜잭션이 끝나면 자동 해제). 태그 이름은 대소문자를 구분하지만 slug는
+// 소문자로 만들어, 이름 순 처리만으로는 서로 다른 순서로 slug unique 대기가 맞물려 교착할 수 있다.
+// 잠금 순서는 Featured → 태그 → 글 행으로 통일한다. 글 행·태그 행을 잡은 뒤에 부르면 순환 대기가 생긴다.
+// 자동 slug 재시도(create)는 시도마다 새 트랜잭션이라, 이전 시도가 끝나 잠금이 풀린 뒤 이 잠금을 다시 얻는다.
+export async function lockTagCreation(tx: Tx): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TAG_CREATION_LOCK_KEY}::bigint)`;
+}
+
 // 태그 이름 정리(§5.1 저장 공통 처리): 앞뒤 공백 제거, 빈 이름 제외, 정확히 같은 이름은 하나로.
 export function normalizeTagNames(names: string[]): string[] {
   const trimmed = names.map((name) => name.trim()).filter((name) => name.length > 0);

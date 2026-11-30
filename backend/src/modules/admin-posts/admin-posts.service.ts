@@ -24,7 +24,7 @@ import type {
 import type { PostContentFieldsDto } from './dto/post-content-fields.dto';
 import { lockFeaturedSlot } from './featured-lock';
 import { pickFreeSlug, isSlugReserved, replaceCurrentSlug, suggestSlugs } from './post-slugs';
-import { replacePostTags } from './post-tags';
+import { lockTagCreation, replacePostTags } from './post-tags';
 import { computeReadingMinutes } from './reading-time';
 import { slugify } from './slug';
 
@@ -84,6 +84,18 @@ function contentFieldsOf(dto: SaveFields): ContentFields {
   if (dto.seoTitle !== undefined) fields.seoTitle = dto.seoTitle;
   if (dto.seoDescription !== undefined) fields.seoDescription = dto.seoDescription;
   return fields;
+}
+
+// 계약(CreatePostDto·UpdateDraftPostDto)에 null을 받는 필드는 없다. 그런데 선택 필드의 검증(IsOptional)은
+// null도 통과시키므로, 서비스 진입에서 모든 필드의 null을 거부한다(안 그러면 contentMd·tags의 null이 500이 된다).
+// DTO 데코레이터를 고치지 않은 이유: PartialType이 모든 필드에 IsOptional을 다시 붙이고, DTO는 계약 작업의 소유다.
+function assertNoNullFields(dto: object): void {
+  const nullFields = Object.entries(dto)
+    .filter(([, value]) => value === null)
+    .map(([field]) => field);
+  if (nullFields.length > 0) {
+    throw validationFailed(`${nullFields.join(', ')} must not be null`);
+  }
 }
 
 // 초안 저장으로 바뀌는 값: 보낸 본문 필드, 바뀌는 slug, isFeatured
@@ -181,6 +193,7 @@ export class AdminPostsService {
   }
 
   async create(dto: CreatePostDto): Promise<AdminPostDetailDto> {
+    assertNoNullFields(dto);
     for (let attempt = 1; ; attempt += 1) {
       try {
         return await this.transact((scope) => this.createInTransaction(scope, dto));
@@ -194,6 +207,7 @@ export class AdminPostsService {
   }
 
   async update(id: number, dto: UpdateDraftPostDto): Promise<AdminPostDetailDto> {
+    assertNoNullFields(dto);
     try {
       return await this.transact((scope) => this.updateInTransaction(scope, id, dto));
     } catch (error) {
@@ -265,7 +279,7 @@ export class AdminPostsService {
 
   private async createInTransaction(scope: Scope, dto: CreatePostDto): Promise<AdminPostDetailDto> {
     const { tx } = scope;
-    if (dto.isFeatured === true) await lockFeaturedSlot(tx); // 다른 잠금보다 먼저
+    await this.lockForSave(tx, { featured: dto.isFeatured === true, tags: dto.tags.length > 0 });
     await this.assertCategoryExists(tx, dto.categoryId);
     // 한글 제목처럼 slug 재료가 없으면 `post-<id>`를 써야 하므로 id를 먼저 받는다.
     const id = await allocatePostId(tx);
@@ -299,7 +313,10 @@ export class AdminPostsService {
     dto: UpdateDraftPostDto,
   ): Promise<AdminPostDetailDto> {
     const { tx } = scope;
-    if (dto.isFeatured === true) await lockFeaturedSlot(tx); // 글 행 잠금(아래 UPDATE)보다 먼저
+    await this.lockForSave(tx, {
+      featured: dto.isFeatured === true,
+      tags: dto.tags !== undefined && dto.tags.length > 0,
+    });
     const current = await this.findOrThrow(tx, id);
     if (current.status === 'PUBLISHED') {
       throw await this.conflictWithLatest(tx, id, ERROR_CODES.POST_PUBLISHED_USE_DRAFT);
@@ -346,23 +363,25 @@ export class AdminPostsService {
 
   // Featured는 한 글만 가진다(§5.1). 해제된 글이 공개 중이면 공개 Featured가 바뀐 것이므로
   // 그 글의 version을 올리고 목록 캐시를 무효화한다.
+  // 상태 판정과 version 증가를 한 UPDATE로 한다: 미리 읽은 status는 그 사이 발행으로 낡을 수 있다.
+  // 행 잠금을 얻은 뒤의 최신 행으로 판정·반환하므로 RETURNING의 status가 실제로 갱신된 상태다.
   private async releaseOtherFeatured({ tx, record }: Scope, keepId: number): Promise<void> {
-    const others = await tx.post.findMany({
-      where: { isFeatured: true, id: { not: keepId } },
-      select: { id: true, status: true },
-    });
-    if (others.length === 0) return;
-    await tx.post.updateMany({
-      where: { id: { in: others.map((other) => other.id) } },
-      data: { isFeatured: false },
-    });
-    const publishedIds = others.filter((other) => other.status === 'PUBLISHED').map((o) => o.id);
-    if (publishedIds.length === 0) return;
-    await tx.post.updateMany({
-      where: { id: { in: publishedIds } },
-      data: { version: { increment: 1 } },
-    });
-    await record({ tags: ['posts'], reason: REASON_FEATURED_CHANGED });
+    const released = await tx.$queryRaw<Array<{ id: number; status: string }>>`
+      UPDATE "Post"
+      SET "isFeatured" = false,
+          "version" = "version" + CASE WHEN "status" = 'PUBLISHED' THEN 1 ELSE 0 END,
+          "updatedAt" = now()
+      WHERE "isFeatured" AND "id" <> ${keepId}
+      RETURNING "id", "status"::text AS "status"`;
+    if (released.some((post) => post.status === 'PUBLISHED')) {
+      await record({ tags: ['posts'], reason: REASON_FEATURED_CHANGED });
+    }
+  }
+
+  // 저장 전에 잠금을 잡는 순서는 Featured → 태그 → 글 행으로 고정한다(교착 방지, featured-lock.ts 참고).
+  private async lockForSave(tx: Tx, locks: { featured: boolean; tags: boolean }): Promise<void> {
+    if (locks.featured) await lockFeaturedSlot(tx);
+    if (locks.tags) await lockTagCreation(tx);
   }
 
   private async assertCategoryExists(tx: Tx, categoryId: number | undefined | null): Promise<void> {
