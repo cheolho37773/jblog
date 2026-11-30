@@ -21,6 +21,21 @@ const FIXTURE_API_PORT = 4100;
 // 테스트용 더미 키다. 비밀이 아니다(실제 키는 .env로만 주입한다). 픽스처 서버의 기본 키와 같은 값이어야 한다.
 const E2E_INTERNAL_KEY = 'e2e-internal-key-not-secret';
 
+// 풀스택 E2E(M3-E). 픽스처 대신 진짜 백엔드(NODE_ENV=test, dist)와 PostgreSQL을 쓴다.
+// JBLOG_FULLSTACK=1일 때만 이 프로젝트와 서버 3종을 켠다(DB가 필요해 기본 pnpm test:e2e에 넣지 않는다).
+// 실행은 pnpm test:e2e:fullstack(scripts/e2e/fullstack.sh)이 맡는다. 포트는 위 서버들과 겹치지 않는다.
+const FULLSTACK_MODE = process.env.JBLOG_FULLSTACK === '1';
+const FULLSTACK_WEB_PORT = 3300;
+const FULLSTACK_PROXY_PORT = 3400;
+const FULLSTACK_API_PORT = 4200;
+const FULLSTACK_TEST_DIR = './e2e/fullstack';
+// 프론트·백엔드가 같아야 하는 테스트용 더미 값이다. 비밀이 아니다(32자 이상 규칙만 맞춘다).
+const FULLSTACK_REVALIDATE_SHARED = 'fullstack-dummy-revalidate-0123456789';
+const FULLSTACK_DUMMY_JWT_ACCESS = 'fullstack-dummy-jwt-access-0123456789';
+const FULLSTACK_DUMMY_JWT_REFRESH = 'fullstack-dummy-jwt-refresh-0123456789';
+const FULLSTACK_GITHUB_DUMMY = 'fullstack-dummy-github';
+const FULLSTACK_INTERNAL_KEY = 'fullstack-internal-api-key';
+
 const COMPONENTS_TEST_DIR = './e2e/components';
 const VISUAL_TEST_DIR = './e2e/visual';
 const DESIGN_REVIEW_TEST_DIR = './e2e/design-review';
@@ -169,7 +184,7 @@ const defaultProjects = [
   {
     name: 'prod',
     testDir: './e2e',
-    testIgnore: ['components/**', 'visual/**', 'design-review/**'],
+    testIgnore: ['components/**', 'visual/**', 'design-review/**', 'fullstack/**'],
     use: { ...devices['Desktop Chrome'], baseURL: originOf(PROD_SERVER) },
   },
   {
@@ -179,13 +194,88 @@ const defaultProjects = [
   },
 ];
 
+const fullstackProjects = [
+  {
+    name: 'fullstack',
+    testDir: FULLSTACK_TEST_DIR,
+    use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${FULLSTACK_PROXY_PORT}` },
+  },
+];
+
+// DB 접속 주소는 환경변수로만 받는다. 없으면 서버를 띄우다 엉뚱하게 실패하지 않게 바로 멈춘다.
+function requireFullstackDatabaseUrl(): string {
+  const value = process.env.JBLOG_FULLSTACK_DATABASE_URL;
+  if (value) return value;
+  throw new Error(
+    'JBLOG_FULLSTACK_DATABASE_URL이 필요하다. pnpm test:e2e:fullstack(scripts/e2e/fullstack.sh)으로 실행하거나, 마이그레이션이 적용된 일회용 DB 주소를 넣는다',
+  );
+}
+
+// 백엔드 필수 env(backend/src/config/env.validation.ts)를 모두 채운다. 셸 값이 .env보다 우선하므로 개발자 .env가 섞이지 않는다.
+function fullstackBackendEnv(): Record<string, string> {
+  return {
+    NODE_ENV: 'test',
+    API_PORT: String(FULLSTACK_API_PORT),
+    DATABASE_URL: requireFullstackDatabaseUrl(),
+    INTERNAL_API_KEY: FULLSTACK_INTERNAL_KEY,
+    JWT_ACCESS_SECRET: FULLSTACK_DUMMY_JWT_ACCESS,
+    JWT_REFRESH_SECRET: FULLSTACK_DUMMY_JWT_REFRESH,
+    GITHUB_CLIENT_ID: FULLSTACK_GITHUB_DUMMY,
+    GITHUB_CLIENT_SECRET: FULLSTACK_GITHUB_DUMMY,
+    GITHUB_CALLBACK_URL: `http://localhost:${FULLSTACK_PROXY_PORT}/api/auth/github/callback`,
+    ADMIN_GITHUB_ID: '1',
+    // 캐시 갱신 요청은 프론트 서버로 곧바로 보낸다(프록시는 /internal/*을 막는다).
+    WEB_REVALIDATE_URL: `http://127.0.0.1:${FULLSTACK_WEB_PORT}/internal/revalidate`,
+    REVALIDATE_SECRET: FULLSTACK_REVALIDATE_SHARED,
+  };
+}
+
+// 서버 순서: 백엔드 → 프론트(빌드 중에도 API가 응답) → 프록시. 백엔드는 미리 빌드된 dist를 쓴다(scripts/e2e/fullstack.sh).
+function fullstackWebServers() {
+  const backend = {
+    command: 'node ../backend/dist/main.js',
+    // 헬스 엔드포인트가 아니라 404여도 "응답한다"만 확인하면 되므로 상태 코드를 가리지 않는 포트 확인을 쓴다.
+    port: FULLSTACK_API_PORT,
+    env: fullstackBackendEnv(),
+    reuseExistingServer: false,
+    timeout: 60_000,
+  };
+  const web = {
+    command: standaloneServerCommand(PROD_SERVER),
+    url: `http://localhost:${FULLSTACK_WEB_PORT}`,
+    env: {
+      ...envOf({ ...PROD_SERVER, port: FULLSTACK_WEB_PORT, proxyPort: FULLSTACK_PROXY_PORT }),
+      API_INTERNAL_URL: `http://127.0.0.1:${FULLSTACK_API_PORT}`,
+      INTERNAL_API_KEY: FULLSTACK_INTERNAL_KEY,
+      REVALIDATE_SECRET: FULLSTACK_REVALIDATE_SHARED,
+      JWT_ACCESS_SECRET: FULLSTACK_DUMMY_JWT_ACCESS,
+    },
+    reuseExistingServer: false,
+    timeout: 180_000,
+  };
+  const proxy = {
+    command: 'node ../scripts/e2e/proxy.mjs',
+    url: `http://localhost:${FULLSTACK_PROXY_PORT}/__proxy/health`,
+    env: {
+      E2E_PROXY_PORT: String(FULLSTACK_PROXY_PORT),
+      E2E_PROXY_WEB_PORT: String(FULLSTACK_WEB_PORT),
+      E2E_PROXY_API_PORT: String(FULLSTACK_API_PORT),
+    },
+    reuseExistingServer: false,
+    timeout: 30_000,
+  };
+  return [backend, web, proxy];
+}
+
 function selectProjects() {
+  if (FULLSTACK_MODE) return fullstackProjects;
   if (VISUAL_MODE) return visualProjects;
   if (DESIGN_REVIEW_MODE) return designReviewProjects;
   return defaultProjects;
 }
 
 function selectWebServers() {
+  if (FULLSTACK_MODE) return fullstackWebServers();
   if (VISUAL_MODE || DESIGN_REVIEW_MODE) {
     return [fixtureApiServer, webServerOf(COMPONENTS_SERVER), proxyOf(COMPONENTS_SERVER)];
   }

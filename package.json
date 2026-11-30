@@ -23,6 +23,7 @@
     "db:psql": "docker compose -f infra/docker-compose.yml --env-file infra/.env exec db sh -c 'psql -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\"'",
     "prepare": "husky",
     "test:e2e": "pnpm --filter @jblog/frontend test:e2e",
+    "test:e2e:fullstack": "scripts/e2e/fullstack.sh",
     "test:api-e2e": "pnpm --filter @jblog/backend test:e2e",
     "test:visual": "scripts/visual/run.sh compare",
     "test:visual:update": "scripts/visual/run.sh update",

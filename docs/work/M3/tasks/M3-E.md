@@ -53,3 +53,12 @@
 - 시드: 카테고리 `fs-dev`(FS 개발)·`fs-life`(FS 일상), 발행 글 `fs-published-first`(2일 전, fs-dev)·`fs-published-second`(1일 전, fs-life), 초안 `fs-draft`(DRAFT, publishedAt 없음, fs-dev). 모든 글에 `isCurrent=true` PostSlug 행. reset은 User·세션 테이블도 비우므로 reset 후 `test-auth/session`으로 세션을 다시 받아야 한다
 - 검사: backend test 96, test:e2e 486, test:integration 456 통과, `contract:check` diff 없음, `pnpm verify` 통과. 새 동작 테스트는 test-engineer 몫(임시 통합 스펙으로 reset 2회 연속 204·`/api/posts`에 시드 글 노출·jobs/run 200 `{0,0}`·PostSlug 3행을 확인한 뒤 삭제)
 - 필수 검증 상태: 통합 테스트(production·development 404 포함)는 보류(test-engineer), 나머지 항목은 이 단계 범위 밖
+
+### ② Playwright·스크립트·CI (devops-engineer)
+
+- 변경 파일: `frontend/playwright.config.ts`(fullstack 프로젝트·서버 3종, `JBLOG_FULLSTACK=1`일 때만 켬, prod 프로젝트 `testIgnore`에 `fullstack/**` 추가), `scripts/e2e/fullstack.sh`(신규), 루트 `package.json`(`test:e2e:fullstack`), `.github/workflows/ci.yml`(`e2e` 잡에 Postgres 서비스·풀스택 단계·실패 시 보고서 보관), `infra/README.md` §7
+- 포트: 백엔드 4200, 프론트 3300, 프록시 3400(브라우저 baseURL), 일회용 DB 호스트 55432(컨테이너 `jblog-fullstack-e2e-db`). 기존 3100·3101·3200·3201·4100 불변
+- 동작: 서버 순서 백엔드(dist, NODE_ENV=test) → 프론트(standalone, `API_INTERNAL_URL`=백엔드) → 프록시. `WEB_REVALIDATE_URL`은 프론트 3300의 `/internal/revalidate`를 직접 가리킨다(프록시는 `/internal/*`을 막음). 프론트 빌드는 백엔드가 뜬 뒤 실행되므로 빌드 시점 prerender가 빈 DB를 볼 수 있다 - 시드 데이터 가시성은 테스트가 reset 후 확인한다
+- `JBLOG_FULLSTACK_DATABASE_URL`이 없으면 설정 단계에서 명확한 오류. 스크립트는 값이 없을 때만 컨테이너를 띄우고(`--rm`, `--tmpfs /var/lib/postgresql/data`, 볼륨 없음) trap으로 이름 지정 `docker rm -f`만 수행. 항상 백엔드 빌드·`prisma migrate deploy` 후 `playwright test --project=fullstack`(추가 인자 전달)
+- 실행 시간: 임시 스펙 1건 기준 약 12초(캐시된 빌드). CI 소요 시간은 첫 실행 후 기록 필요
+- 확인: 임시 스펙(reset 204·jobs/run `{0,0}`·/blog 200)으로 로컬 통과(삭제함), 실패 종료·SIGINT 중단 후에도 `docker ps -a`·`docker volume ls` 전후 동일, 포트 잔류 프로세스 없음. `pnpm test:e2e` 825건 통과, `pnpm verify` 통과. `frontend/e2e/fullstack/`는 비어 있음(test-engineer가 스모크 작성). 테스트가 0건이면 `--pass-with-no-tests`로 서버를 띄우지 않고 통과한다
