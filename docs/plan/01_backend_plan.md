@@ -1,6 +1,6 @@
 # jblog 백엔드 기획서
 
-> 버전 v0.3.1 · 작성일 2026-11-20 · 개정 2026-11-29: §5.6 GitHub OAuth 라이브러리(`passport-github2`) 대신 직접 요청(M3-02 G2, 개발자 결정) · 개정 2026-11-29: §4.4·§5.1 unpublish 때 작업본이 있으면 합침(`mergeDraft=true`)·폐기(`false`) 중 필수 선택 — 작업본이 남은 DRAFT 글 없음 — M3 착수 조건(M2-12 G2, 개발자 결정) · 개정 2026-11-22: §8 Dockerfile·로컬 DB 예시를 실제 파일(M0-03·M0-08) 기준으로 교체 — 하드코딩 비밀번호 예시 제거 (개발자 승인)
+> 버전 v0.3.2 · 작성일 2026-11-20 · 개정 2026-11-30: §5.1 slug 자동 생성(영문·숫자만, 없으면 `post-<id>`·`tag-<id>`)·발행한 적 없는 초안의 이전 slug 반납, §4.4·§5.1 글 없음 `404 POST_NOT_FOUND`·상태 불일치 409(`POST_ALREADY_PUBLISHED`·`POST_NOT_PUBLISHED`) (M3-05a G2, 개발자 결정) · 개정 2026-11-29: §5.6 GitHub OAuth 라이브러리(`passport-github2`) 대신 직접 요청(M3-02 G2, 개발자 결정) · 개정 2026-11-29: §4.4·§5.1 unpublish 때 작업본이 있으면 합침(`mergeDraft=true`)·폐기(`false`) 중 필수 선택 — 작업본이 남은 DRAFT 글 없음 — M3 착수 조건(M2-12 G2, 개발자 결정) · 개정 2026-11-22: §8 Dockerfile·로컬 DB 예시를 실제 파일(M0-03·M0-08) 기준으로 교체 — 하드코딩 비밀번호 예시 제거 (개발자 승인)
 > 스택: **NestJS + Prisma + PostgreSQL 17** (Node.js 24 LTS, TypeScript)
 > 공통 결정사항은 [00_overview.md](./00_overview.md)를 따른다.
 
@@ -528,6 +528,7 @@ class CreatePostDto {
 
 **발행 / 비공개 / 삭제 / slug 변경**
 - `publish`: `status=PUBLISHED`, `publishedAt`이 비어 있으면 `now()`, 미래면 예약
+- 상태가 맞지 않는 요청은 `409`로 거부한다: 이미 `PUBLISHED`(예약 포함)인 글의 `publish` → `POST_ALREADY_PUBLISHED`, `DRAFT` 글의 `unpublish`·`featured`·`slug` → `POST_NOT_PUBLISHED`(초안은 `PATCH`로 바꾼다). 없는 글 ID는 모든 `/admin/posts/:id*` 요청에서 `404 POST_NOT_FOUND` (2026-11-30 M3-05a)
 - `unpublish`: `status=DRAFT`, `Post.version+1`. 요청: `expectedVersion=Post.version`. **작업본이 남은 DRAFT 글은 만들지 않는다**(작업본은 발행·예약 글에만 있다) (2026-11-29 M2-12 G2, 개발자 결정)
   - 작업본이 없으면 `mergeDraft`를 보내지 않는다(보내면 `400`)
   - 작업본이 있으면 `mergeDraft`(boolean)와 `draftId`·`expectedDraftVersion`이 **필수**다. 빠지면 `409 DRAFT_EXISTS` + 작업본을 반환해 관리자 화면이 선택을 받게 한다. `draftId`·버전 불일치는 `409 DRAFT_REPLACED` / `VERSION_CONFLICT`
@@ -538,6 +539,8 @@ class CreatePostDto {
 **slug 정책 (영구 예약)**
 - 한 번 쓴 slug는 **다른 글이 재사용할 수 없다**. `PostSlug.slug`가 PK이므로 현재·이전 slug를 통틀어 DB 수준에서 중복이 막힌다. 글을 만들거나 slug를 바꿀 때 이미 예약된 slug면 `409 SLUG_RESERVED`를 반환한다 (관리자 화면에서 자동 생성 시 `-2`, `-3` 접미사 제안).
 - slug 변경: 기존 행 `isCurrent=false`, 새 행 `isCurrent=true`, `Post.slug` 갱신 (한 트랜잭션). 이전 주소 요청 → 현재 slug로 **301**.
+- **자동 생성** (요청에 slug가 없을 때): 제목을 소문자로 바꾸고 영문·숫자가 아닌 글자 묶음을 하이픈 하나로 바꾼 뒤 앞뒤 하이픈을 지운다 (`Next.js 16 마이그레이션` → `next-js-16`). 남는 글자가 없으면(한글만 있는 제목 등) `post-<글 id>`로 한다. 자동 생성한 slug가 이미 예약돼 있으면 `-2`, `-3`… 을 붙여 비어 있는 첫 값을 쓴다 (오류 없음). **요청에 직접 적은 slug**가 예약돼 있으면 `409 SLUG_RESERVED`. 글 저장 때 새로 만드는 태그의 slug도 같은 규칙이며 남는 글자가 없으면 `tag-<태그 id>` (태그 slug는 M4 태그 관리에서 고칠 수 있다) (2026-11-30 M3-05a G2, 개발자 결정)
+- **발행한 적 없는 초안**(`publishedAt`이 비어 있는 DRAFT)의 slug를 `PATCH`로 바꾸면 이전 slug는 **반납**한다 (`PostSlug` 행 삭제 → 다른 글이 쓸 수 있음). 공개된 적이 없어 301이 필요 없고, 자동저장 중 입력하다 만 slug가 쌓이지 않게 하기 위해서다. 한 번이라도 발행·예약된 글(`publishedAt` 있음)은 비공개 상태여도 아래 규칙대로 영구 예약한다 (2026-11-30 M3-05a G2, 개발자 결정)
 - **이전 slug로의 복귀는 금지**한다 (같은 글이라도 `409 SLUG_RESERVED`). 이전 주소는 영구 이동(301)이므로, 복귀를 허용하면 `A → B`를 캐시한 브라우저에 `B → A`가 생겨 순환 이동이 일어날 수 있다. 실수로 바꿨다면 또 다른 새 slug로 바꾼다.
 - 301 대상은 항상 **현재 slug**로 직접 보낸다 (A → B → C로 바뀌었으면 A와 B 모두 C로 한 번에 이동, 이동 체인 없음).
 - **비공개 전환된 글**: 현재·이전 slug 모두 404.
