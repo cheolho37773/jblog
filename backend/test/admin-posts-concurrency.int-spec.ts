@@ -118,4 +118,63 @@ describe('동시 실행 (실제 PostgreSQL)', () => {
     expect(await h.prisma.tag.count({ where: { name: 'shared-tag' } })).toBe(1);
     expect(await h.prisma.postTag.count()).toBe(2);
   });
+
+  describe('서로 다른 두 글을 동시에 Featured 로 저장', () => {
+    const REPEAT = 10;
+    const featuredCount = () => h.prisma.post.count({ where: { isFeatured: true } });
+    const expectAllSucceeded = (responses: { status: number }[]) =>
+      expect(responses.map((response) => response.status).every((status) => status < 300)).toBe(
+        true,
+      );
+
+    it(`생성 2개: ${REPEAT}회 반복해도 오류·교착 없이 Featured 는 정확히 1개다`, async () => {
+      for (let round = 0; round < REPEAT; round += 1) {
+        const responses = await parallel(2, (index) =>
+          h.post(POSTS_PATH, {
+            title: `star ${round}-${index}`,
+            contentMd: '',
+            tags: [],
+            isFeatured: true,
+          }),
+        );
+
+        expect(responses.map((response) => response.status)).toEqual([CREATED, CREATED]);
+        expect(await featuredCount()).toBe(1);
+      }
+    });
+
+    it(`생성 1개와 PATCH 1개: ${REPEAT}회 반복해도 Featured 는 정확히 1개다`, async () => {
+      for (let round = 0; round < REPEAT; round += 1) {
+        const existing = await createViaApi(h, { title: `existing ${round}` });
+
+        const responses = await Promise.all([
+          h.post(POSTS_PATH, {
+            title: `new star ${round}`,
+            contentMd: '',
+            tags: [],
+            isFeatured: true,
+          }),
+          h.patch(postPath(existing.post.id), { expectedVersion: 1, isFeatured: true }),
+        ]);
+
+        expectAllSucceeded(responses);
+        expect(await featuredCount()).toBe(1);
+      }
+    });
+
+    it(`PATCH 2개: ${REPEAT}회 반복해도 Featured 는 정확히 1개다`, async () => {
+      for (let round = 0; round < REPEAT; round += 1) {
+        const first = await createViaApi(h, { title: `first ${round}` });
+        const second = await createViaApi(h, { title: `second ${round}` });
+
+        const responses = await Promise.all([
+          h.patch(postPath(first.post.id), { expectedVersion: 1, isFeatured: true }),
+          h.patch(postPath(second.post.id), { expectedVersion: 1, isFeatured: true }),
+        ]);
+
+        expectAllSucceeded(responses);
+        expect(await featuredCount()).toBe(1);
+      }
+    });
+  });
 });

@@ -134,6 +134,7 @@ describe('글 생성 POST /api/admin/posts (실제 PostgreSQL)', () => {
       expectErrorShape(response.body, {
         statusCode: CONFLICT,
         code: 'SLUG_RESERVED',
+        extraKeys: ['suggestions'],
         path: POSTS_PATH,
       });
       expect(response.body.suggestions).toEqual(['taken-2', 'taken-3', 'taken-4']);

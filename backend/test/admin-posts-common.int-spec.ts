@@ -104,8 +104,8 @@ describe('저장 공통 처리 (실제 PostgreSQL)', () => {
       const response = await h.anonymous().get('/api/posts/auto-excerpt');
 
       expect(response.status).toBe(OK);
-      expect(response.body.excerpt).toBe(buildAutoExcerpt(contentMd));
-      expect(response.body.excerpt).toBe('제목 앞 문장 뒤 문장');
+      expect(response.body.post.excerpt).toBe(buildAutoExcerpt(contentMd));
+      expect(response.body.post.excerpt).toBe('제목 앞 문장 뒤 문장');
     });
   });
 

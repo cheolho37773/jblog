@@ -75,7 +75,7 @@ describe('발행·비공개·삭제 (실제 PostgreSQL)', () => {
 
       const publicResponse = await h.anonymous().get('/api/posts/public-now');
       expect(publicResponse.status).toBe(OK);
-      expect(publicResponse.body.title).toBe('Public Now');
+      expect(publicResponse.body.post.title).toBe('Public Now');
     });
 
     it('예약 발행: 미래 publishedAt 이면 SCHEDULED 이고 이벤트를 만들지 않는다', async () => {
@@ -179,6 +179,7 @@ describe('발행·비공개·삭제 (실제 PostgreSQL)', () => {
       expectErrorShape(response.body, {
         statusCode: CONFLICT,
         code: 'POST_ALREADY_PUBLISHED',
+        extraKeys: ['latest'],
         path: `${postPath(seeded.id)}/publish`,
       });
       expect((response.body.latest as AdminDetail).post).toMatchObject({
@@ -286,6 +287,7 @@ describe('발행·비공개·삭제 (실제 PostgreSQL)', () => {
       expectErrorShape(response.body, {
         statusCode: CONFLICT,
         code: 'POST_NOT_PUBLISHED',
+        extraKeys: ['latest'],
         path: `${postPath(created.post.id)}/unpublish`,
       });
       expect((response.body.latest as AdminDetail).post.state).toBe('DRAFT');
@@ -325,6 +327,7 @@ describe('발행·비공개·삭제 (실제 PostgreSQL)', () => {
 
     it.each([
       ['mergeDraft', { mergeDraft: true }],
+      ['mergeDraft(false 도 키가 있으면)', { mergeDraft: false }],
       ['draftId', { draftId: randomUUID() }],
       ['expectedDraftVersion', { expectedDraftVersion: 1 }],
       ['force', { force: true }],
@@ -428,6 +431,7 @@ describe('발행·비공개·삭제 (실제 PostgreSQL)', () => {
       expectErrorShape(response.body, {
         statusCode: CONFLICT,
         code: 'VERSION_CONFLICT',
+        extraKeys: ['latest'],
         path: postPath(seeded.id),
       });
       expect((response.body.latest as AdminDetail).post.id).toBe(seeded.id);

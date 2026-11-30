@@ -192,6 +192,7 @@ describe('초안 저장 PATCH /api/admin/posts/:id (실제 PostgreSQL)', () => {
       expectErrorShape(response.body, {
         statusCode: CONFLICT,
         code: 'POST_PUBLISHED_USE_DRAFT',
+        extraKeys: ['latest'],
         path: postPath(seeded.id),
       });
       expect((response.body.latest as AdminDetail).post).toMatchObject({
@@ -223,6 +224,7 @@ describe('초안 저장 PATCH /api/admin/posts/:id (실제 PostgreSQL)', () => {
       expectErrorShape(response.body, {
         statusCode: CONFLICT,
         code: 'VERSION_CONFLICT',
+        extraKeys: ['latest'],
         path: postPath(created.post.id),
       });
       expect((response.body.latest as AdminDetail).post).toMatchObject({
