@@ -84,10 +84,7 @@ export class PostDraftsService {
           ? await this.createDraft(tx, post, { ...mode, content })
           : await this.resaveDraft(tx, id, { ...mode, content });
       // 최초 저장·재저장 모두 작업본의 사용처를 본문·커버 기준으로 전체 교체한다(규약 6-a).
-      await this.usages.replaceUsages(tx, draftOwner(draftId), [
-        content.contentMd,
-        content.coverImageUrl,
-      ]);
+      await this.usages.replaceUsages(tx, draftOwner(draftId), content);
       return loadDetailOrThrow(tx, id);
     });
   }

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '../../generated/prisma/client';
 import type { AppEnv } from '../../config/env.validation';
+import { extractDestinations } from '../posts/markdown-parser';
 import type { MediaOwnerType } from './dto/media.dto';
 
 type Tx = Prisma.TransactionClient;
@@ -21,22 +22,49 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// 텍스트들에서 `PUBLIC_UPLOAD_BASE_URL/…`로 시작하는 URL의 path 부분을 중복 없이 모은다.
+export interface PostContent {
+  contentMd: string;
+  coverImageUrl?: string | null;
+}
+
+// 사용처는 두 출처의 합집합이다(넉넉히 기록할수록 삭제 보호가 안전하다).
+// (a) 원문에서 정규식으로 찾은 URL: 일반 텍스트·HTML 속성·코드 블록 안
+// (b) Markdown 파서가 해석한 이미지·링크·참조 정의 목적지: 문자 참조(&#46;)를 파서가 풀어 준 값
+// 커버는 Markdown이 아닌 단일 URL이다.
 export function findUploadPaths(
-  texts: ReadonlyArray<string | null | undefined>,
+  { contentMd, coverImageUrl }: PostContent,
   baseUrl: string,
 ): string[] {
+  const found = new Set<string>(findPathsInText(contentMd, baseUrl));
+  for (const destination of extractDestinations(contentMd)) {
+    const path = pathOfDestination(destination, baseUrl);
+    if (path !== null) found.add(path);
+  }
+  if (coverImageUrl != null) {
+    const path = pathOfDestination(coverImageUrl, baseUrl);
+    if (path !== null) found.add(path);
+  }
+  return [...found];
+}
+
+// 목적지 하나가 `기준 URL/…`로 시작하면 쿼리·해시를 떼고 Media.path로 바꾼다.
+function pathOfDestination(destination: string, baseUrl: string): string | null {
+  const prefix = `${baseUrl}/`;
+  if (!destination.startsWith(prefix)) return null;
+  const rawPath = destination.slice(prefix.length).split(/[?#]/)[0]!;
+  return toMediaPath(rawPath, baseUrl);
+}
+
+// 텍스트에서 `PUBLIC_UPLOAD_BASE_URL/…`로 시작하는 URL의 path 부분을 중복 없이 모은다.
+function findPathsInText(text: string, baseUrl: string): string[] {
   const pattern = new RegExp(
     `${URL_START_BOUNDARY}${escapeRegExp(baseUrl)}/${URL_PATH_CHARS}`,
     'g',
   );
   const found = new Set<string>();
-  for (const text of texts) {
-    if (text == null) continue;
-    for (const match of text.matchAll(pattern)) {
-      const path = toMediaPath(match[1]!, baseUrl);
-      if (path !== null) found.add(path);
-    }
+  for (const match of text.matchAll(pattern)) {
+    const path = toMediaPath(match[1]!, baseUrl);
+    if (path !== null) found.add(path);
   }
   return [...found];
 }
@@ -87,12 +115,8 @@ export class MediaUsageService {
     this.baseUrl = config.getOrThrow('PUBLIC_UPLOAD_BASE_URL', { infer: true });
   }
 
-  async replaceUsages(
-    tx: Tx,
-    owner: UsageOwner,
-    texts: ReadonlyArray<string | null | undefined>,
-  ): Promise<void> {
-    const mediaIds = await this.lockExistingMedia(tx, findUploadPaths(texts, this.baseUrl));
+  async replaceUsages(tx: Tx, owner: UsageOwner, content: PostContent): Promise<void> {
+    const mediaIds = await this.lockExistingMedia(tx, findUploadPaths(content, this.baseUrl));
     await clearMediaUsages(tx, owner);
     if (mediaIds.length === 0) return;
     await tx.mediaUsage.createMany({ data: mediaIds.map((mediaId) => ({ mediaId, ...owner })) });

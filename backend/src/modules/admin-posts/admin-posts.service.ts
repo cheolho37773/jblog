@@ -336,7 +336,7 @@ export class AdminPostsService {
     });
     await tx.postSlug.create({ data: { slug, postId: id, isCurrent: true } });
     await replacePostTags(tx, id, dto.tags);
-    await this.usages.replaceUsages(tx, postOwner(id), [dto.contentMd, dto.coverImageUrl]);
+    await this.usages.replaceUsages(tx, postOwner(id), dto);
     if (dto.isFeatured === true) await releaseOtherFeatured(scope, id);
     return loadDetailOrThrow(tx, id);
   }
@@ -385,7 +385,7 @@ export class AdminPostsService {
       where: { id },
       select: { contentMd: true, coverImageUrl: true },
     });
-    await this.usages.replaceUsages(tx, postOwner(id), [saved.contentMd, saved.coverImageUrl]);
+    await this.usages.replaceUsages(tx, postOwner(id), saved);
   }
 
   // 현재 slug와 같거나 보내지 않았으면 변경 없음(null). 바꾸려는 slug가 예약돼 있으면 거절한다.

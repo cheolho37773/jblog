@@ -15,3 +15,21 @@ export function parseMarkdown(contentMd: string): MarkdownToken[] {
 export function isCodeBlock(token: MarkdownToken): boolean {
   return token.type === 'fence' || token.type === 'code_block';
 }
+
+// 본문에서 파서가 해석한 이미지(src)·링크(href) 목적지와 참조 정의([x]: url)의 목적지.
+// 문자 참조(&#46; 등)와 꺾쇠 표기는 파서가 풀어 준 값이다. 정의만 있고 쓰이지 않는 항목도 포함한다.
+export function extractDestinations(contentMd: string): string[] {
+  const env: MarkdownIt.Env = {};
+  const destinations = new Set<string>();
+  const collect = (tokens: MarkdownToken[]): void => {
+    for (const token of tokens) {
+      const url = token.type === 'image' ? token.attrGet('src') : token.attrGet('href');
+      if (typeof url === 'string') destinations.add(url);
+      if (token.children !== null) collect(token.children);
+    }
+  };
+  collect(markdown.parse(contentMd, env));
+  for (const reference of Object.values(env.references ?? {}) as Array<{ href: string }>)
+    destinations.add(reference.href);
+  return [...destinations];
+}

@@ -169,6 +169,6 @@ export async function applyDraftToPost(
 ): Promise<void> {
   await updateLockedPost(tx, post, { ...(await draftContentChangesOf(tx, draft)), ...extra });
   await replacePostTags(tx, post.id, draft.tags);
-  await usages.replaceUsages(tx, postOwner(post.id), [draft.contentMd, draft.coverImageUrl]);
+  await usages.replaceUsages(tx, postOwner(post.id), draft);
   await deleteMatchedDraft(tx, post.id, { draftId: draft.id, expectedVersion: draft.version });
 }
