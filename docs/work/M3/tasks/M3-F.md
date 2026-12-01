@@ -57,6 +57,31 @@
 
 ### ① 실행 환경 (devops-engineer)
 
+- 파일
+  - 신규 `scripts/test-db/test-db.mjs`(공통 처리). 변경: `backend/test/setup-integration.ts`·`setup-integration-teardown.ts`·`setup-integration-database.ts`, `backend/jest.config.integration.mjs`, `scripts/e2e/fullstack.sh`, `frontend/playwright.config.ts`(`JBLOG_FULLSTACK_DATABASE_URL` -> `TEST_DATABASE_URL`), `.github/workflows/ci.yml`, `.gitignore`(`.fullstack-lock/` -> `.test-db-lock/`), `infra/README.md` §7, `scripts/eslint/base-config.mjs`(`process.env` 허용 목록에 `scripts/test-db/test-db.mjs` 추가: 주소를 읽는 단일 지점)
+- 판단
+  - 공통 처리는 Node 모듈(.mjs) 한 개 + CLI. 통합(Jest globalSetup, TS)과 풀스택(bash)이 같은 CLI를 호출해 읽는 코드가 한 곳이다. Jest는 `execFileSync`로 호출해 TS에서 `process.env`를 쓰지 않는다
+  - 초기화는 Prisma CLI(`db execute --stdin`으로 `DROP SCHEMA public CASCADE; CREATE SCHEMA public;` 후 `migrate deploy`)로 한다. 새 의존성(pg 등) 없음. Prisma 자식 프로세스 환경은 `DATABASE_URL`·`JBLOG_SKIP_ENV_FILE=1`·Prisma 비활성 플래그뿐이다
+  - 안전장치에 스키마 검사 추가: `?schema=`가 있으면 `public`만 허용(초기화 대상이 `public` 고정이므로)
+  - 잠금은 `.test-db-lock/`(`mkdir` 원자 잠금, 자동 회수 없음, `pid` 파일). 소유자는 통합=Jest 프로세스, 풀스택=`fullstack.sh`의 PID. 해제는 소유 PID가 같을 때만. 잠금을 얻은 뒤 초기화가 실패하면 CLI가 잠금을 도로 놓는다. `fullstack.sh`는 잠금을 얻은 뒤에만 프론트 격리 폴더를 정리한다
+  - CI: 통합은 서비스 DB `jblog_test`(5432), 풀스택은 서비스 DB 이름만 `jblog_test`(55432). URL은 `이름:값@` 커밋을 피해 사용자·비밀번호를 환경변수로 나눠 조립한다. 잡 이름 8개 불변
+  - `pnpm-workspace.yaml`의 `ssh2`·`cpu-features` 주석·설정은 testcontainers 전이 의존성용이다. 의존성 제거 후 정리 대상(②에서 lockfile 반영 뒤 devops가 처리하거나 개발자 판단)
+- 공통 처리의 경로·이름 (테스트 대상 인터페이스): `scripts/test-db/test-db.mjs`
+  - CLI: `prepare --owner-pid <PID>`(주소 확인 -> 안전장치 -> 잠금 -> 초기화, 실패 시 잠금 해제), `url`(확인된 주소 한 줄 출력), `release --owner-pid <PID>`
+  - export(Node에서 직접 검증 가능, `import`): `resolveTestDatabaseUrl({env, envFilePath})`(셸 값 우선, 없으면 파일의 한 키), `assertSafeTestDatabase(url)`, `resolveSafeTestDatabaseUrl`, `acquireLock(pid)`, `releaseLock(pid)`, `resetTestDatabase(url)`, `prepareTestDatabase(pid, options)`, `LOCK_DIR`, `TestDbError`. 실패는 `TestDbError`(메시지에 주소·비밀번호 없음). 단위 검증은 `node --test`(예: `scripts/test-db/*.test.mjs`) 또는 CLI 호출로 한다
+  - 통합 쪽: `backend/test/setup-integration.ts`(default = globalSetup, `releaseIntegrationDatabaseLock`), `setup-integration-teardown.ts`. 접속 정보 파일 방식(`node_modules/.cache/jblog-integration/database.json`)은 그대로
+- 검사 결과
+  - `pnpm verify` 통과(exit 0), `pnpm test:scripts` 12/12 통과
+  - `backend/.env`에 `TEST_DATABASE_URL`이 없는 상태에서 `pnpm test:integration`·`pnpm test:e2e:fullstack` 모두 안내 메시지(선행 준비 1·2)와 함께 실패했다. 잠금 폴더·Docker 자원 변화 없음. 안내가 의도대로 나옴
+  - 안전장치(가짜 주소, 실제 접속 없음): DB 이름이 `_test`가 아님 / 원격 호스트 / `?schema=other` / URL 아님 -> 모두 변경 없이 실패, 출력에 비밀번호 없음(`grep -c`로 0 확인), 잠금 폴더 생기지 않음
+  - 잠금: 다른 PID가 소유한 잠금이 있으면 `prepare`가 실패하고 잠금을 지우지 않으며, `release`는 PID가 다르면 아무것도 지우지 않음
+  - 한 키 읽기: 임시 파일(다른 키 포함)에서 `TEST_DATABASE_URL`만 읽음. 따옴표 제거 확인
+  - Docker 자원(컨테이너·이미지·볼륨 수): 전 5·4·5, 후 5·4·5 동일
+  - 미실행: DB가 필요한 `pnpm test:integration`·`pnpm test:e2e:fullstack` 전체 통과, 초기화(스키마 재생성) 실제 동작, 개발 DB 행 수 비교 -- `TEST_DATABASE_URL` 준비 뒤 test-engineer가 확인한다
+- backend-dev에게 넘길 일
+  - `backend/package.json`에서 `@testcontainers/postgresql` 제거 + `pnpm-lock.yaml` 갱신(`@testcontainers/*` 없음 확인). 이 단계에서 `@testcontainers/postgresql` import는 `backend/` 전체에서 없다
+  - `backend/test/support/integration-db.ts`: 동작 수정은 필요 없다(`readIntegrationDatabaseUrl()`이 그대로 동작, `prepareIntegrationDatabase`의 `migrate deploy`는 이미 적용된 상태라 건너뜀). 머리 주석의 "컨테이너는 globalSetup이 띄운다"를 "globalSetup이 초기화한 로컬 테스트 DB"로 고치고, `setup-integration-database.ts`에서 `INTEGRATION_POSTGRES_IMAGE`를 제거했으니(사용처 없음) 참조가 없는지 확인
+
 ### ② 의존성·헬퍼 (backend-dev)
 
 ### ③ 독립 검증 (test-engineer)

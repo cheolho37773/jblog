@@ -62,8 +62,21 @@ docker compose -f infra/docker-compose.yml --env-file infra/.env down -v
 
 - `.env`의 사용자·비밀번호·DB를 바꿨는데 반영되지 않을 때: 이 값은 볼륨을 처음 만들 때만 적용된다. 데이터를 버려도 되면 5단계의 `down -v` 후 다시 기동한다.
 
-## 7. 풀스택 E2E 로컬 실행 (M3-E)
+## 7. 테스트 DB (통합 테스트·풀스택 E2E, M3-F)
 
-Docker가 필요하다. `pnpm test:e2e:fullstack`은 일회용 PostgreSQL(`postgres:17.12`, 컨테이너 `jblog-fullstack-e2e-db`, 호스트 포트 55432)을 띄워 마이그레이션을 적용하고, 백엔드(`NODE_ENV=test`, 4200)·프론트(3300)·프록시(3400)로 `frontend/e2e/fullstack/` 테스트를 실행한 뒤 컨테이너를 지운다(성공·실패·중단 모두). 데이터는 tmpfs에만 있어 **볼륨이 만들어지지 않으며**, 개발 DB(5432)와 개발 서버(3000·4000)는 쓰지 않는다. 이미 마이그레이션된 DB가 있으면 `JBLOG_FULLSTACK_DATABASE_URL`을 지정해 컨테이너 기동을 건너뛸 수 있다(CI 방식). 이 DB는 테스트가 비우므로 개발 DB를 가리키면 안 된다.
+통합 테스트(`pnpm test:integration`)와 풀스택 E2E(`pnpm test:e2e:fullstack`)는 컨테이너·이미지·볼륨을 새로 만들지 않는다. 위에서 띄운 로컬 DB 컨테이너(`jblog-db-1`, 127.0.0.1:5432) 안의 **테스트 전용 DB(`jblog_test`)** 를 쓰며, 개발 DB(`jblog`)에는 접속하지 않는다.
 
-같은 작업 폴더에서는 한 번에 한 실행만 허용한다(저장소 루트의 `.fullstack-lock/`). 잠금이 있다는 오류가 나는데 안내된 PID가 실행 중이 아니면 이전 실행이 강제 종료된 것이니, `rm -rf .fullstack-lock` 후 다시 실행한다(자동으로 지우지 않는다).
+테스트 DB는 한 번만 만든다. `<...>`는 `infra/.env`와 같은 실제 값이다.
+
+1. 테스트 DB 만들기: `docker exec jblog-db-1 createdb -U <POSTGRES_USER> jblog_test`
+2. `backend/.env`에 한 줄 추가: `TEST_DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost:5432/jblog_test?schema=public` (예시는 `backend/.env.example`)
+
+- 테스트는 셸의 `TEST_DATABASE_URL`(CI)을 먼저 쓰고, 없으면 `backend/.env`에서 **이 키의 한 줄만** 읽는다. 다른 키는 테스트 프로세스로 넘기지 않고 주소·비밀번호는 출력하지 않는다. 둘 다 없으면 위 1·2를 안내하며 실패한다.
+- 안전장치: DB 이름이 `_test`로 끝나지 않거나 호스트가 루프백(`localhost`·`127.0.0.1`·`::1`)이 아니면 아무것도 바꾸기 전에 실패한다.
+- 시작할 때마다 테스트 DB의 `public` 스키마를 지우고 다시 만든 뒤 `prisma migrate deploy`를 적용한다. 끝난 뒤 데이터는 남아도 된다(다음 실행이 비운다). 이 DB는 테스트가 통째로 비우므로 개발 DB를 가리키면 안 된다.
+- 공통 처리는 `scripts/test-db/test-db.mjs` 한 곳에 있고 통합 테스트(`backend/test/setup-integration.ts`)와 `scripts/e2e/fullstack.sh`가 함께 쓴다.
+- 풀스택 E2E는 백엔드(`NODE_ENV=test`, 4200)·프론트(3300)·프록시(3400)로 `frontend/e2e/fullstack/` 테스트를 실행한다. 개발 서버(3000·4000)는 쓰지 않는다.
+
+같은 DB를 쓰므로 통합 테스트와 풀스택 E2E는 **동시에 하나만** 실행된다(저장소 루트의 `.test-db-lock/`). 잠금이 있다는 오류가 나는데 안내된 PID가 실행 중이 아니면 이전 실행이 강제 종료된 것이니, `rm -rf .test-db-lock` 후 다시 실행한다(자동으로 지우지 않는다).
+
+시각 회귀(`pnpm test:visual`)는 로컬에서 실행하지 않는다. 기준 이미지와 같은 고정 컨테이너를 쓰는 CI의 `e2e` 검사로 확인한다.

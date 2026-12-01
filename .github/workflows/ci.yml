@@ -3,7 +3,7 @@
 # 잡 이름이 GitHub 상태 검사 이름이 된다. 브랜치 보호의 필수 검사가 이 이름을 쓰므로 바꾸지 않는다:
 #   lint · test · integration · e2e · build · contract · docker · ownership-check
 # 로컬에서 같은 검사: pnpm verify (lint·test·build·contract), pnpm verify:full (+ integration·e2e·docker)
-# GitHub Secrets는 쓰지 않는다. 테스트 DB는 Testcontainers, 빌드용 환경값은 명백한 더미다.
+# GitHub Secrets는 쓰지 않는다. 테스트 DB는 서비스 컨테이너(TEST_DATABASE_URL), 빌드용 환경값은 명백한 더미다.
 name: CI
 
 on:
@@ -90,32 +90,51 @@ jobs:
     name: integration
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # M3-F: 로컬과 같은 방식. 서비스 컨테이너 안의 테스트 전용 DB(jblog_test)를 TEST_DATABASE_URL로 쓴다. 일회용 CI 값이며 비밀이 아니다.
+    services:
+      postgres:
+        image: postgres:17.12
+        env:
+          POSTGRES_USER: jblog_ci
+          POSTGRES_PASSWORD: jblog_ci_pass
+          POSTGRES_DB: jblog_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U jblog_ci -d jblog_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
 
-      # Testcontainers가 러너의 Docker로 PostgreSQL 컨테이너를 띄운다 (M0-06).
-      - name: backend 통합 테스트 (Testcontainers)
-        run: pnpm test:integration
+      - name: backend 통합 테스트 (서비스 컨테이너의 테스트 DB)
+        env:
+          CI_DB_USER: jblog_ci
+          CI_DB_PASS: jblog_ci_pass
+        run: |
+          export TEST_DATABASE_URL="postgresql://${CI_DB_USER}:${CI_DB_PASS}@127.0.0.1:5432/jblog_test?schema=public"
+          pnpm test:integration
 
   e2e:
     name: e2e
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # M3-E: 풀스택 E2E용 PostgreSQL. 일회용 CI 값이며 비밀이 아니다.
+    # M3-E·M3-F: 풀스택 E2E용 PostgreSQL(테스트 전용 DB jblog_test). 일회용 CI 값이며 비밀이 아니다.
     services:
       postgres:
         image: postgres:17.12
         env:
           POSTGRES_USER: jblog_e2e
           POSTGRES_PASSWORD: jblog_e2e_ci
-          POSTGRES_DB: jblog_e2e
+          POSTGRES_DB: jblog_test
         ports:
           - 55432:5432
         options: >-
-          --health-cmd "pg_isready -U jblog_e2e -d jblog_e2e"
+          --health-cmd "pg_isready -U jblog_e2e -d jblog_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
@@ -140,13 +159,14 @@ jobs:
           path: frontend/playwright-report/
           retention-days: 7
 
-      # M3-E: 풀스택 E2E(백엔드 NODE_ENV=test + PostgreSQL + 프론트). 주소가 있으면 스크립트가 컨테이너를 따로 띄우지 않는다.
+      # M3-E: 풀스택 E2E(백엔드 NODE_ENV=test + PostgreSQL + 프론트). 주소(TEST_DATABASE_URL)는 셸 값을 쓰고, 스크립트가 그 DB를 초기화한다.
       # 앞 단계의 보고서를 덮지 않도록 단계 앞에서 보고서 폴더를 비운다.
       - name: 풀스택 E2E
         env:
-          JBLOG_FULLSTACK_DB_PASS: jblog_e2e_ci
+          CI_DB_USER: jblog_e2e
+          CI_DB_PASS: jblog_e2e_ci
         run: |
-          export JBLOG_FULLSTACK_DATABASE_URL="postgresql://jblog_e2e:${JBLOG_FULLSTACK_DB_PASS}@127.0.0.1:55432/jblog_e2e"
+          export TEST_DATABASE_URL="postgresql://${CI_DB_USER}:${CI_DB_PASS}@127.0.0.1:55432/jblog_test?schema=public"
           rm -rf frontend/playwright-report frontend/test-results
           pnpm test:e2e:fullstack
 

@@ -206,10 +206,10 @@ const fullstackProjects = [
 
 // DB 접속 주소는 환경변수로만 받는다. 없으면 서버를 띄우다 엉뚱하게 실패하지 않게 바로 멈춘다.
 function requireFullstackDatabaseUrl(): string {
-  const value = process.env.JBLOG_FULLSTACK_DATABASE_URL;
+  const value = process.env.TEST_DATABASE_URL;
   if (value) return value;
   throw new Error(
-    'JBLOG_FULLSTACK_DATABASE_URL이 필요하다. pnpm test:e2e:fullstack(scripts/e2e/fullstack.sh)으로 실행하거나, 마이그레이션이 적용된 일회용 DB 주소를 넣는다',
+    'TEST_DATABASE_URL이 필요하다. pnpm test:e2e:fullstack(scripts/e2e/fullstack.sh)으로 실행한다 (테스트 DB를 초기화하고 주소를 넘긴다)',
   );
 }
 
