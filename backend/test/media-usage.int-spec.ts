@@ -162,16 +162,32 @@ describe('사용처 추적 media_usages (실제 PostgreSQL)', () => {
       expect(await usageTotal()).toBe(0);
     });
 
-    it('커버를 null 로 바꾸면 커버 사용처가 사라진다', async () => {
+    it('커버를 다른 미디어 URL 로 바꾸면 이전 커버 사용처가 사라진다', async () => {
+      const [before, after] = [await newMedia(), await newMedia()];
+      const created = await createViaApi(h, {
+        title: 'cover swap',
+        coverImageUrl: urlOf(before.path),
+      });
+
+      const response = await h.patch(postPath(created.post.id), {
+        expectedVersion: 1,
+        coverImageUrl: urlOf(after.path),
+      });
+
+      expect(response.status).toBe(OK);
+      expect(await postUsage(created.post.id)).toEqual([after.path]);
+    });
+
+    it('커버를 미디어가 아닌 외부 URL 로 바꾸면 사용처가 사라진다', async () => {
       const media = await newMedia();
       const created = await createViaApi(h, {
-        title: 'cover off',
+        title: 'cover external',
         coverImageUrl: urlOf(media.path),
       });
 
       const response = await h.patch(postPath(created.post.id), {
         expectedVersion: 1,
-        coverImageUrl: null,
+        coverImageUrl: 'https://example.com/cover.png',
       });
 
       expect(response.status).toBe(OK);
@@ -215,9 +231,11 @@ describe('사용처 추적 media_usages (실제 PostgreSQL)', () => {
         title: 'slug',
         contentMd: imageMarkdown(media.path),
       });
+      // slug 변경은 발행한 글에만 허용된다(발행 뒤 version 2).
+      await h.post(`${postPath(created.post.id)}/publish`, { expectedVersion: 1 });
 
       const response = await h.post(`${postPath(created.post.id)}/slug`, {
-        expectedVersion: 1,
+        expectedVersion: 2,
         slug: 'renamed-slug',
       });
 
@@ -248,7 +266,7 @@ describe('사용처 추적 media_usages (실제 PostgreSQL)', () => {
         coverImageUrl: urlOf(first.path),
         tags: [],
         draftId,
-        expectedDraftVersion: saved,
+        expectedVersion: saved,
       });
 
       expect(response.status).toBe(OK);
@@ -273,14 +291,13 @@ describe('사용처 추적 media_usages (실제 PostgreSQL)', () => {
   describe('수정사항 발행·폐기·unpublish', () => {
     it('수정사항 발행: 글 사용처를 작업본 내용으로 다시 계산하고 작업본 사용처는 지운다', async () => {
       const [postMedia, draftMedia] = [await newMedia(), await newMedia()];
-      const { postId, draftId, version } = await publishedWithDraft(
-        postMedia.path,
-        draftMedia.path,
-      );
+      const { postId, draftId } = await publishedWithDraft(postMedia.path, draftMedia.path);
+      const draftVersion = (await h.prisma.postDraft.findUniqueOrThrow({ where: { postId } }))
+        .version;
 
       const response = await h.post(`${postPath(postId)}/draft/publish`, {
         draftId,
-        expectedVersion: version,
+        expectedVersion: draftVersion,
       });
 
       expect(response.status).toBe(OK);
@@ -291,13 +308,12 @@ describe('사용처 추적 media_usages (실제 PostgreSQL)', () => {
 
     it('작업본 폐기: 작업본 사용처만 지우고 글 사용처는 그대로다', async () => {
       const [postMedia, draftMedia] = [await newMedia(), await newMedia()];
-      const { postId, draftId, version } = await publishedWithDraft(
-        postMedia.path,
-        draftMedia.path,
-      );
+      const { postId, draftId } = await publishedWithDraft(postMedia.path, draftMedia.path);
+      const draftVersion = (await h.prisma.postDraft.findUniqueOrThrow({ where: { postId } }))
+        .version;
 
       const response = await h.del(
-        `${postPath(postId)}/draft?draftId=${draftId}&expectedVersion=${version}`,
+        `${postPath(postId)}/draft?draftId=${draftId}&expectedVersion=${draftVersion}`,
       );
 
       expect(response.status).toBe(OK);
