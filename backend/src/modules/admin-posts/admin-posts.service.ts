@@ -20,7 +20,7 @@ import type {
   UpdateDraftPostDto,
 } from './dto/admin-post-requests.dto';
 import type { PostContentFieldsDto } from './dto/post-content-fields.dto';
-import { lockFeaturedSlot } from './featured-lock';
+import { lockFeaturedSlot, releaseOtherFeatured } from './featured-lock';
 import {
   applyDraftToPost,
   assertDraftBaseCurrent,
@@ -64,7 +64,6 @@ const REASON_POST_UNPUBLISHED = 'post_unpublished';
 // 비공개 전환. publishedAt·isFeatured는 그대로 둔다(재발행 때 원래 발행일, §5.1).
 const UNPUBLISHED = { status: 'DRAFT' } as const satisfies Prisma.PostUncheckedUpdateManyInput;
 const REASON_POST_DELETED = 'post_deleted';
-const REASON_FEATURED_CHANGED = 'featured_changed';
 
 // 자동 slug 요청끼리는 slug 잠금으로 직렬화돼 충돌하지 않는다. 잠금 밖의 직접 slug 요청이 같은 후보를 먼저
 // 커밋한 드문 경우에만 다음 접미사로 다시 시도하며, 상한은 그런 동시 직접 요청 수에만 걸린다.
@@ -230,8 +229,9 @@ export class AdminPostsService {
         data: { status: 'PUBLISHED', publishedAt, version: { increment: 1 } },
       });
       if (changed.count === 0) throw await this.versionConflict(tx, id);
-      // 예약이면 이벤트가 없다. 시각이 지나면 주기 작업이 만든다(M3-04).
-      if (publishedAt <= now) await record(publicListAndPost(current.slug, REASON_POST_PUBLISHED));
+      // 예약 발행도 항상 이벤트를 남긴다(#110, §5.7-③). 요청이 잠금을 기다리다 예약 시각 뒤에 커밋되면
+      // 1분 주기 작업이 이 글을 놓치기 때문이다.
+      await record(publicListAndPost(current.slug, REASON_POST_PUBLISHED));
       return loadDetailOrThrow(tx, id);
     });
   }
@@ -324,7 +324,7 @@ export class AdminPostsService {
     });
     await tx.postSlug.create({ data: { slug, postId: id, isCurrent: true } });
     await replacePostTags(tx, id, dto.tags);
-    if (dto.isFeatured === true) await this.releaseOtherFeatured(scope, id);
+    if (dto.isFeatured === true) await releaseOtherFeatured(scope, id);
     return loadDetailOrThrow(tx, id);
   }
 
@@ -358,7 +358,7 @@ export class AdminPostsService {
 
     if (newSlug !== null) await replaceCurrentSlug(tx, current, newSlug);
     if (dto.tags !== undefined) await replacePostTags(tx, id, dto.tags);
-    if (dto.isFeatured === true) await this.releaseOtherFeatured(scope, id);
+    if (dto.isFeatured === true) await releaseOtherFeatured(scope, id);
     return loadDetailOrThrow(tx, id);
   }
 
@@ -387,23 +387,6 @@ export class AdminPostsService {
   }
 
   // ---------- 공통 처리 ----------
-
-  // Featured는 한 글만 가진다(§5.1). 해제된 글이 공개 중이면 공개 Featured가 바뀐 것이므로
-  // 그 글의 version을 올리고 목록 캐시를 무효화한다.
-  // 상태 판정과 version 증가를 한 UPDATE로 한다: 미리 읽은 status는 그 사이 발행으로 낡을 수 있다.
-  // 행 잠금을 얻은 뒤의 최신 행으로 판정·반환하므로 RETURNING의 status가 실제로 갱신된 상태다.
-  private async releaseOtherFeatured({ tx, record }: Scope, keepId: number): Promise<void> {
-    const released = await tx.$queryRaw<Array<{ id: number; status: string }>>`
-      UPDATE posts
-      SET is_featured = false,
-          version = version + CASE WHEN status = 'PUBLISHED' THEN 1 ELSE 0 END,
-          updated_at = now()
-      WHERE is_featured AND id <> ${keepId}
-      RETURNING id, status::text AS status`;
-    if (released.some((post) => post.status === 'PUBLISHED')) {
-      await record({ tags: ['posts'], reason: REASON_FEATURED_CHANGED });
-    }
-  }
 
   // 저장 전에 잠금을 잡는 순서는 Featured → 태그 → slug → 글 행으로 고정한다(교착 방지, featured-lock.ts 참고).
   private async lockForSave(

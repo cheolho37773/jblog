@@ -10,6 +10,7 @@ export type ConflictCode =
   | typeof ERROR_CODES.POST_PUBLISHED_USE_DRAFT
   | typeof ERROR_CODES.POST_ALREADY_PUBLISHED
   | typeof ERROR_CODES.POST_NOT_PUBLISHED
+  | typeof ERROR_CODES.POST_NOT_SCHEDULED
   | typeof ERROR_CODES.POST_CHANGED
   | typeof ERROR_CODES.DRAFT_EXISTS
   | typeof ERROR_CODES.DRAFT_REPLACED
@@ -20,6 +21,7 @@ const CONFLICT_MESSAGES: Record<ConflictCode, string> = {
   POST_PUBLISHED_USE_DRAFT: 'A published post must be edited through its draft',
   POST_ALREADY_PUBLISHED: 'The post is already published',
   POST_NOT_PUBLISHED: 'The post is not published',
+  POST_NOT_SCHEDULED: 'The post is not scheduled',
   POST_CHANGED: 'The published post changed after editing started',
   DRAFT_EXISTS: 'The post has a draft',
   DRAFT_REPLACED: 'The draft was discarded or replaced',

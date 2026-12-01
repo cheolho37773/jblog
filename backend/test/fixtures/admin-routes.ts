@@ -71,6 +71,10 @@ const IMPLEMENTED_STATUS_AFTER_GUARD: Record<string, number> = {
   'put /api/admin/posts/1/draft': 404,
   'post /api/admin/posts/1/draft/publish': 404,
   [`delete /api/admin/posts/1/draft?draftId=${SAMPLE_UUID}&expectedVersion=1`]: 404,
+  // M3-07: Featured·slug·예약 시각 즉시 반영. 빈 DB 라 1번 글이 없어 404 POST_NOT_FOUND 다.
+  'patch /api/admin/posts/1/featured': 404,
+  'post /api/admin/posts/1/slug': 404,
+  'post /api/admin/posts/1/schedule': 404,
 };
 
 /** 유효한 자격으로 가드를 통과한 요청이 받을 상태 코드(구현된 경로는 실제 응답, 아니면 501). */
