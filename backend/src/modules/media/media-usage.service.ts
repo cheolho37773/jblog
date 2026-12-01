@@ -33,9 +33,34 @@ export function findUploadPaths(
   const found = new Set<string>();
   for (const text of texts) {
     if (text == null) continue;
-    for (const match of text.matchAll(pattern)) found.add(match[1]!);
+    for (const match of text.matchAll(pattern)) {
+      const path = toMediaPath(match[1]!, baseUrl);
+      if (path !== null) found.add(path);
+    }
   }
   return [...found];
+}
+
+// 상대 URL을 해석할 때 쓰는 임시 출처. 결과의 출처 비교에만 쓰이고 저장되지 않는다.
+const PLACEHOLDER_ORIGIN = 'http://placeholder.invalid';
+
+// 브라우저가 이 URL로 실제 요청하는 경로를 구해(WHATWG URL: ./.. 해석, %2e 점 처리) 업로드 기준 경로 안일 때만
+// Media.path 형태로 돌려준다. 퍼센트 인코딩 글자와 중복 슬래시는 파일 시스템 경로와 같게 풀어 맞춘다.
+// 기준 밖이거나 디코딩에 실패하면 null(사용처가 아님).
+function toMediaPath(rawPath: string, baseUrl: string): string | null {
+  const base = new URL(baseUrl, PLACEHOLDER_ORIGIN);
+  const resolved = new URL(`${baseUrl}/${rawPath}`, PLACEHOLDER_ORIGIN);
+  const basePrefix = `${base.pathname.replace(/\/+$/, '')}/`;
+  if (resolved.origin !== base.origin || !resolved.pathname.startsWith(basePrefix)) return null;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(resolved.pathname.slice(basePrefix.length));
+  } catch {
+    return null;
+  }
+  const segments = decoded.split('/').filter((segment) => segment !== '');
+  if (segments.some((segment) => segment === '.' || segment === '..')) return null;
+  return segments.length === 0 ? null : segments.join('/');
 }
 
 // 소유자 표기 규칙(§4.4 MediaUsage): 글은 글 ID, 작업본은 작업본 ID.

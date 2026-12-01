@@ -32,13 +32,15 @@ export async function convertToWebp(original: Buffer): Promise<ProcessedImage> {
   }
 }
 
-// GIF는 원본을 그대로 두므로 크기만 읽는다.
+// GIF는 원본을 그대로 저장하므로 변환 결과가 없다. 대신 모든 프레임을 실제로 디코딩해 보고(결과는 버린다)
+// 깨진 프레임 데이터를 저장 전에 거부한다. 픽셀 한도는 변환 이미지와 같다.
 export async function readImageSize(original: Buffer): Promise<{ width: number; height: number }> {
   try {
     const { width, height } = await sharp(original, {
       limitInputPixels: MAX_INPUT_PIXELS,
     }).metadata();
     if (width === undefined || height === undefined) throw new Error('missing size');
+    await sharp(original, { limitInputPixels: MAX_INPUT_PIXELS, animated: true }).raw().toBuffer();
     return { width, height };
   } catch {
     throw mediaInvalid('Image cannot be decoded');
