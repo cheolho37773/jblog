@@ -4,6 +4,7 @@ import request from 'supertest';
 import type { PrismaClient } from '../../src/generated/prisma/client';
 import { CSRF_HEADER, CSRF_VALUE } from './auth-http';
 import { createTestSession, withAccess, type IssuedSession } from './auth-session';
+import { INTERNAL_KEY_HEADER_NAME, TEST_INTERNAL_KEY } from './internal-key';
 import { createRevalidateApp, FakeRevalidateTransport, MS_PER_DAY } from './revalidate-app';
 import {
   closeIntegrationDatabase,
@@ -43,7 +44,12 @@ export interface AdminDraft {
   baseVersion: number;
   version: number;
   title: string;
+  excerpt: string | null;
   contentMd: string;
+  coverImageUrl: string | null;
+  categoryId: number | null;
+  seoTitle: string | null;
+  seoDescription: string | null;
   tags: string[];
 }
 export interface AdminDetail {
@@ -75,7 +81,10 @@ export interface Harness {
   get(path: string): request.Test;
   post(path: string, body?: object): request.Test;
   patch(path: string, body?: object): request.Test;
+  put(path: string, body?: object): request.Test;
   del(path: string): request.Test;
+  /** 내부 원문 API(web SSR 용). 관리자 쿠키 없이 내부 키만 보낸다. */
+  internal(slug: string): request.Test;
   /** 쿠키 없이 보낸다(인증 거부 확인용). */
   anonymous(): ReturnType<typeof request>;
   /** 테스트마다 DB 를 비우고 새 관리자 세션을 만든다. */
@@ -86,7 +95,9 @@ export interface Harness {
 /** 통합 DB + 앱(가짜 전송, 작업자 없음) + 관리자 세션. beforeAll 에서 한 번 만든다. */
 export async function createHarness(): Promise<Harness> {
   const db = await prepareIntegrationDatabase();
-  const app = await createRevalidateApp(db.databaseUrl, new FakeRevalidateTransport());
+  const app = await createRevalidateApp(db.databaseUrl, new FakeRevalidateTransport(), {
+    env: { INTERNAL_API_KEY: TEST_INTERNAL_KEY },
+  });
   const harness: Harness = {
     db,
     prisma: db.prisma,
@@ -101,11 +112,19 @@ export async function createHarness(): Promise<Harness> {
       withAccess(request(app.getHttpServer()).patch(path), harness.admin.access)
         .set(CSRF_HEADER, CSRF_VALUE)
         .send(body),
+    put: (path, body = {}) =>
+      withAccess(request(app.getHttpServer()).put(path), harness.admin.access)
+        .set(CSRF_HEADER, CSRF_VALUE)
+        .send(body),
     del: (path) =>
       withAccess(request(app.getHttpServer()).delete(path), harness.admin.access).set(
         CSRF_HEADER,
         CSRF_VALUE,
       ),
+    internal: (slug) =>
+      request(app.getHttpServer())
+        .get(`/internal/posts/${slug}`)
+        .set(INTERNAL_KEY_HEADER_NAME, TEST_INTERNAL_KEY),
     anonymous: () => request(app.getHttpServer()),
     reset: async () => {
       await resetDatabase(db.prisma);
@@ -180,15 +199,34 @@ export const seedScheduled = (prisma: PrismaClient, seed: PostSeed = {}) =>
     publishedAt: seed.publishedAt ?? daysFromNow(2),
   });
 
-/** 작업본을 DB 에 직접 넣는다(작업본 API 는 M3-06). */
-export async function seedDraftOf(prisma: PrismaClient, postId: number, baseVersion = 1) {
+export interface DraftSeed {
+  title?: string;
+  excerpt?: string | null;
+  contentMd?: string;
+  coverImageUrl?: string | null;
+  categoryId?: number | null;
+  tags?: string[];
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  baseVersion?: number;
+  version?: number;
+}
+
+/** 작업본을 DB 에 직접 넣는다. 세 번째 인자가 숫자면 baseVersion 이다(M3-05 호환). */
+export async function seedDraftOf(
+  prisma: PrismaClient,
+  postId: number,
+  options: number | DraftSeed = {},
+) {
+  const seed = typeof options === 'number' ? { baseVersion: options } : options;
   return prisma.postDraft.create({
     data: {
       postId,
       title: '작업본 제목',
       contentMd: '작업본 본문',
       tags: ['작업본태그'],
-      baseVersion,
+      baseVersion: 1,
+      ...seed,
     },
   });
 }

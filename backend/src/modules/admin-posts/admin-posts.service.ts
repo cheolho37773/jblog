@@ -4,15 +4,13 @@ import { ERROR_CODES } from '../../common/errors/error-codes';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { hasItemsOnPage, type PageRequest, skipOf } from '../posts/pagination';
-import { RevalidateOutbox, type RevalidateRecord } from '../revalidate/revalidate-outbox.service';
+import { RevalidateOutbox } from '../revalidate/revalidate-outbox.service';
+import { conflictWithLatest, loadDetailOrThrow } from './admin-post-conflicts';
+import { postNotFound, slugReserved, validationFailed } from './admin-post-errors';
+import { assertCategoryExists, assertNoNullFields, normalizeExcerpt } from './admin-post-input';
+import { ADMIN_POST_SUMMARY_SELECT, toAdminSummary } from './admin-post-mapper';
 import { ADMIN_LIST_ORDER, buildListWhere } from './admin-post-queries';
-import {
-  ADMIN_POST_INCLUDE,
-  ADMIN_POST_SUMMARY_SELECT,
-  toAdminDetail,
-  toAdminSummary,
-} from './admin-post-mapper';
-import { postConflict, postNotFound, slugReserved, validationFailed } from './admin-post-errors';
+import { publicListAndPost, runInTransaction, type Scope, type Tx } from './admin-post-transaction';
 import type { AdminPostDetailDto, AdminPostListResponseDto } from './dto/admin-post-response.dto';
 import type {
   AdminPostListQueryDto,
@@ -24,6 +22,17 @@ import type {
 import type { PostContentFieldsDto } from './dto/post-content-fields.dto';
 import { lockFeaturedSlot } from './featured-lock';
 import {
+  applyDraftToPost,
+  assertDraftBaseCurrent,
+  assertForceCombination,
+  deleteMatchedDraft,
+  type DraftSelector,
+  findDraftOf,
+  loadMatchedDraft,
+  updateLockedPost,
+} from './post-drafts';
+import { type LockedPost, lockPostRow } from './post-row-lock';
+import {
   isSlugReserved,
   lockSlugAllocation,
   pickFreeSlug,
@@ -34,13 +43,6 @@ import { lockTagCreation, replacePostTags } from './post-tags';
 import { computeReadingMinutes } from './reading-time';
 import { slugify } from './slug';
 
-type Tx = Prisma.TransactionClient;
-type RecordEvent = (record: RevalidateRecord) => Promise<void>;
-// 한 트랜잭션 안에서 쓰는 도구 묶음: DB 클라이언트와 "같은 트랜잭션에 이벤트 남기기"
-interface Scope {
-  tx: Tx;
-  record: RecordEvent;
-}
 type SaveFields = Partial<PostContentFieldsDto>;
 // 생성·수정 양쪽 입력에 그대로 들어가는 단순 값 필드 (Prisma의 연산자 객체는 쓰지 않는다)
 type ContentFields = Partial<
@@ -59,6 +61,8 @@ type ContentFields = Partial<
 
 const REASON_POST_PUBLISHED = 'post_published';
 const REASON_POST_UNPUBLISHED = 'post_unpublished';
+// 비공개 전환. publishedAt·isFeatured는 그대로 둔다(재발행 때 원래 발행일, §5.1).
+const UNPUBLISHED = { status: 'DRAFT' } as const satisfies Prisma.PostUncheckedUpdateManyInput;
 const REASON_POST_DELETED = 'post_deleted';
 const REASON_FEATURED_CHANGED = 'featured_changed';
 
@@ -68,12 +72,6 @@ const MAX_AUTO_SLUG_ATTEMPTS = 10;
 
 function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
-}
-
-// 작성자가 요약을 비우면(빈 문자열·공백) null로 저장해 읽을 때 본문에서 자동 요약하게 한다.
-function normalizeExcerpt(excerpt: string | null): string | null {
-  const trimmed = excerpt?.trim() ?? '';
-  return trimmed === '' ? null : trimmed;
 }
 
 // 요청이 보낸 필드만 담는다(보내지 않은 필드는 바꾸지 않는다). 읽는 시간은 본문이 바뀔 때 함께 다시 계산한다.
@@ -91,18 +89,6 @@ function contentFieldsOf(dto: SaveFields): ContentFields {
   if (dto.seoTitle !== undefined) fields.seoTitle = dto.seoTitle;
   if (dto.seoDescription !== undefined) fields.seoDescription = dto.seoDescription;
   return fields;
-}
-
-// 계약(CreatePostDto·UpdateDraftPostDto)에 null을 받는 필드는 없다. 그런데 선택 필드의 검증(IsOptional)은
-// null도 통과시키므로, 서비스 진입에서 모든 필드의 null을 거부한다(안 그러면 contentMd·tags의 null이 500이 된다).
-// DTO 데코레이터를 고치지 않은 이유: PartialType이 모든 필드에 IsOptional을 다시 붙이고, DTO는 계약 작업의 소유다.
-function assertNoNullFields(dto: object): void {
-  const nullFields = Object.entries(dto)
-    .filter(([, value]) => value === null)
-    .map(([field]) => field);
-  if (nullFields.length > 0) {
-    throw validationFailed(`${nullFields.join(', ')} must not be null`);
-  }
 }
 
 // 초안 저장으로 바뀌는 값: 보낸 본문 필드, 바뀌는 slug, isFeatured
@@ -125,26 +111,6 @@ function resolvePublishedAt(requested: Date | null, stored: Date | null, now: Da
   return now;
 }
 
-type ConflictCode =
-  | typeof ERROR_CODES.VERSION_CONFLICT
-  | typeof ERROR_CODES.POST_PUBLISHED_USE_DRAFT
-  | typeof ERROR_CODES.POST_ALREADY_PUBLISHED
-  | typeof ERROR_CODES.POST_NOT_PUBLISHED
-  | typeof ERROR_CODES.DRAFT_EXISTS;
-
-const CONFLICT_MESSAGES: Record<ConflictCode, string> = {
-  VERSION_CONFLICT: 'The post was changed by someone else',
-  POST_PUBLISHED_USE_DRAFT: 'A published post must be edited through its draft',
-  POST_ALREADY_PUBLISHED: 'The post is already published',
-  POST_NOT_PUBLISHED: 'The post is not published',
-  DRAFT_EXISTS: 'The post has a draft',
-};
-
-// 목록·상세 캐시 태그 둘 다 무효화한다(§5.7-③).
-function publicListAndPost(slug: string, reason: string): RevalidateRecord {
-  return { tags: ['posts', `post:${slug}`], reason };
-}
-
 // 작업본이 없을 때는 합침·폐기 지정 필드를 받지 않는다(§5.1). 값과 관계없이 키가 있으면 거절한다.
 function hasDraftHandlingFields(dto: UnpublishPostDto): boolean {
   return [
@@ -154,6 +120,28 @@ function hasDraftHandlingFields(dto: UnpublishPostDto): boolean {
     dto.force,
     dto.confirmedPostVersion,
   ].some((value) => value !== undefined);
+}
+
+// 작업본이 있을 때의 선택. 셋 중 하나라도 없으면 선택하지 않은 것(null)으로 보고 DRAFT_EXISTS로 되묻는다.
+function draftChoiceOf(
+  dto: UnpublishPostDto,
+): { mergeDraft: boolean; selector: DraftSelector } | null {
+  const { mergeDraft, draftId, expectedDraftVersion } = dto;
+  if (mergeDraft === undefined || draftId === undefined || expectedDraftVersion === undefined) {
+    return null;
+  }
+  return { mergeDraft, selector: { draftId, expectedVersion: expectedDraftVersion } };
+}
+
+// force·confirmedPostVersion은 합칠 때의 기준 확인에만 쓴다. 폐기(mergeDraft=false)에는 의미가 없어 받지 않는다.
+function assertUnpublishConfirmation(dto: UnpublishPostDto): void {
+  if (
+    dto.mergeDraft === false &&
+    (dto.force !== undefined || dto.confirmedPostVersion !== undefined)
+  ) {
+    throw validationFailed('force and confirmedPostVersion are only allowed with mergeDraft=true');
+  }
+  assertForceCombination(dto);
 }
 
 async function allocatePostId(tx: Tx): Promise<number> {
@@ -196,7 +184,7 @@ export class AdminPostsService {
   }
 
   async detail(id: number): Promise<AdminPostDetailDto> {
-    return this.loadDetailOrThrow(this.prisma, id);
+    return loadDetailOrThrow(this.prisma, id);
   }
 
   async create(dto: CreatePostDto): Promise<AdminPostDetailDto> {
@@ -231,7 +219,7 @@ export class AdminPostsService {
     return this.transact(async ({ tx, record }) => {
       const current = await this.findOrThrow(tx, id);
       if (current.status === 'PUBLISHED') {
-        throw await this.conflictWithLatest(tx, id, ERROR_CODES.POST_ALREADY_PUBLISHED);
+        throw await conflictWithLatest(tx, id, ERROR_CODES.POST_ALREADY_PUBLISHED);
       }
       if (requested !== null && requested <= now) {
         throw validationFailed('publishedAt must be in the future');
@@ -244,30 +232,30 @@ export class AdminPostsService {
       if (changed.count === 0) throw await this.versionConflict(tx, id);
       // 예약이면 이벤트가 없다. 시각이 지나면 주기 작업이 만든다(M3-04).
       if (publishedAt <= now) await record(publicListAndPost(current.slug, REASON_POST_PUBLISHED));
-      return this.loadDetailOrThrow(tx, id);
+      return loadDetailOrThrow(tx, id);
     });
   }
 
+  // 검사 순서(M3-06 규약 6): 404 → POST_NOT_PUBLISHED → 공개본 version → 작업본.
+  // 작업본이 있으면 합침(true)·폐기(false) 중 하나를 골라야 한다. 작업본이 남은 DRAFT 글은 만들지 않는다(§5.1).
   async unpublish(id: number, dto: UnpublishPostDto): Promise<AdminPostDetailDto> {
+    assertNoNullFields(dto);
+    assertUnpublishConfirmation(dto);
     return this.transact(async ({ tx, record }) => {
-      const current = await this.findOrThrow(tx, id);
-      if (current.status === 'DRAFT') {
-        throw await this.conflictWithLatest(tx, id, ERROR_CODES.POST_NOT_PUBLISHED);
+      // 합치면 작업본 태그로 새 Tag를 만들 수 있어 태그 잠금을 첫 잠금으로 잡는다(잠금 순서: advisory → 글 행).
+      if (dto.mergeDraft === true) await lockTagCreation(tx);
+      const post = await lockPostRow(tx, id);
+      if (post.status === 'DRAFT') {
+        throw await conflictWithLatest(tx, id, ERROR_CODES.POST_NOT_PUBLISHED);
       }
-      if (current.draft !== null) {
-        // 합침·폐기 처리는 작업본을 다루는 M3-06에서 구현한다. 지금은 항상 거절한다.
-        throw await this.conflictWithLatest(tx, id, ERROR_CODES.DRAFT_EXISTS);
+      if (post.version !== dto.expectedVersion) throw await this.versionConflict(tx, id);
+      if ((await findDraftOf(tx, id)) === null) {
+        await this.unpublishWithoutDraft(tx, post, dto);
+      } else {
+        await this.unpublishWithDraft(tx, post, dto);
       }
-      if (hasDraftHandlingFields(dto)) {
-        throw validationFailed('작업본이 없으면 mergeDraft·draftId 등을 보낼 수 없습니다');
-      }
-      const changed = await tx.post.updateMany({
-        where: { id, version: dto.expectedVersion, status: 'PUBLISHED' },
-        data: { status: 'DRAFT', version: { increment: 1 } },
-      });
-      if (changed.count === 0) throw await this.versionConflict(tx, id);
-      await record(publicListAndPost(current.slug, REASON_POST_UNPUBLISHED));
-      return this.loadDetailOrThrow(tx, id);
+      await record(publicListAndPost(post.slug, REASON_POST_UNPUBLISHED));
+      return loadDetailOrThrow(tx, id);
     });
   }
 
@@ -282,6 +270,34 @@ export class AdminPostsService {
     });
   }
 
+  // ---------- 비공개 본체 ----------
+
+  private async unpublishWithoutDraft(
+    tx: Tx,
+    post: LockedPost,
+    dto: UnpublishPostDto,
+  ): Promise<void> {
+    if (hasDraftHandlingFields(dto)) {
+      throw validationFailed('작업본이 없으면 mergeDraft·draftId 등을 보낼 수 없습니다');
+    }
+    await updateLockedPost(tx, post, UNPUBLISHED);
+  }
+
+  // 어느 쪽이든 Post.version은 한 번만 오른다: 합칠 때는 내용 반영과 상태 전환을 같은 UPDATE로 한다.
+  private async unpublishWithDraft(tx: Tx, post: LockedPost, dto: UnpublishPostDto): Promise<void> {
+    const choice = draftChoiceOf(dto);
+    if (choice === null) throw await conflictWithLatest(tx, post.id, ERROR_CODES.DRAFT_EXISTS);
+    const target = { post, draft: await loadMatchedDraft(tx, post.id, choice.selector) };
+    if (choice.mergeDraft) {
+      await assertDraftBaseCurrent(tx, target, dto);
+      await applyDraftToPost(tx, target, UNPUBLISHED);
+      return;
+    }
+    // 폐기: 작업본은 기준 검사 없이 버리고 본문은 마지막 공개본 그대로 둔다.
+    await updateLockedPost(tx, post, UNPUBLISHED);
+    await deleteMatchedDraft(tx, post.id, choice.selector);
+  }
+
   // ---------- 생성·수정 본체 ----------
 
   private async createInTransaction(scope: Scope, dto: CreatePostDto): Promise<AdminPostDetailDto> {
@@ -291,7 +307,7 @@ export class AdminPostsService {
       tags: dto.tags.length > 0,
       autoSlug: dto.slug === undefined,
     });
-    await this.assertCategoryExists(tx, dto.categoryId);
+    await assertCategoryExists(tx, dto.categoryId);
     // 한글 제목처럼 slug 재료가 없으면 `post-<id>`를 써야 하므로 id를 먼저 받는다.
     const id = await allocatePostId(tx);
     const slug = await this.resolveNewSlug(tx, dto, id);
@@ -309,7 +325,7 @@ export class AdminPostsService {
     await tx.postSlug.create({ data: { slug, postId: id, isCurrent: true } });
     await replacePostTags(tx, id, dto.tags);
     if (dto.isFeatured === true) await this.releaseOtherFeatured(scope, id);
-    return this.loadDetailOrThrow(tx, id);
+    return loadDetailOrThrow(tx, id);
   }
 
   private async resolveNewSlug(tx: Tx, dto: CreatePostDto, id: number): Promise<string> {
@@ -330,9 +346,9 @@ export class AdminPostsService {
     });
     const current = await this.findOrThrow(tx, id);
     if (current.status === 'PUBLISHED') {
-      throw await this.conflictWithLatest(tx, id, ERROR_CODES.POST_PUBLISHED_USE_DRAFT);
+      throw await conflictWithLatest(tx, id, ERROR_CODES.POST_PUBLISHED_USE_DRAFT);
     }
-    await this.assertCategoryExists(tx, dto.categoryId);
+    await assertCategoryExists(tx, dto.categoryId);
     const newSlug = await this.resolveSlugChange(tx, current.slug, dto.slug);
     await this.saveDraftFields(
       tx,
@@ -343,7 +359,7 @@ export class AdminPostsService {
     if (newSlug !== null) await replaceCurrentSlug(tx, current, newSlug);
     if (dto.tags !== undefined) await replacePostTags(tx, id, dto.tags);
     if (dto.isFeatured === true) await this.releaseOtherFeatured(scope, id);
-    return this.loadDetailOrThrow(tx, id);
+    return loadDetailOrThrow(tx, id);
   }
 
   // 현재 slug와 같거나 보내지 않았으면 변경 없음(null). 바꾸려는 slug가 예약돼 있으면 거절한다.
@@ -399,15 +415,6 @@ export class AdminPostsService {
     if (locks.autoSlug) await lockSlugAllocation(tx);
   }
 
-  private async assertCategoryExists(tx: Tx, categoryId: number | undefined | null): Promise<void> {
-    if (categoryId === undefined || categoryId === null) return;
-    const category = await tx.category.findUnique({
-      where: { id: categoryId },
-      select: { id: true },
-    });
-    if (category === null) throw validationFailed('categoryId does not exist');
-  }
-
   private async assertSlugFree(tx: Tx, slug: string): Promise<void> {
     if (!(await isSlugReserved(tx, slug))) return;
     throw slugReserved(await suggestSlugs(tx, slug));
@@ -423,42 +430,18 @@ export class AdminPostsService {
         slug: true,
         status: true,
         publishedAt: true,
-        draft: { select: { id: true } },
       },
     });
     if (post === null) throw postNotFound();
     return post;
   }
 
-  // 상태 판정(예약 여부)은 읽는 시각 기준이다.
-  private async loadDetailOrThrow(db: Tx | PrismaService, id: number): Promise<AdminPostDetailDto> {
-    const row = await db.post.findUnique({ where: { id }, include: ADMIN_POST_INCLUDE });
-    if (row === null) throw postNotFound();
-    return toAdminDetail(row, new Date());
-  }
-
-  private async conflictWithLatest(tx: Tx, id: number, code: ConflictCode) {
-    return postConflict(code, CONFLICT_MESSAGES[code], await this.loadDetailOrThrow(tx, id));
-  }
-
   // 조건부 UPDATE가 0행이면 버전이 어긋났거나(또는 그 사이 글이 사라졌다). 글이 없으면 404, 있으면 최신 상태와 함께 409.
   private versionConflict(tx: Tx, id: number) {
-    return this.conflictWithLatest(tx, id, ERROR_CODES.VERSION_CONFLICT);
+    return conflictWithLatest(tx, id, ERROR_CODES.VERSION_CONFLICT);
   }
 
-  // 변경과 이벤트를 한 트랜잭션에 묶고, 커밋된 뒤에만 작업자에게 알린다(§5.7-②).
-  private async transact<T>(work: (scope: Scope) => Promise<T>): Promise<T> {
-    let recorded = false;
-    const result = await this.prisma.$transaction((tx) =>
-      work({
-        tx,
-        record: async (event) => {
-          await this.outbox.record(tx, event);
-          recorded = true;
-        },
-      }),
-    );
-    if (recorded) this.outbox.notifyCommitted();
-    return result;
+  private transact<T>(work: (scope: Scope) => Promise<T>): Promise<T> {
+    return runInTransaction(this.prisma, this.outbox, work);
   }
 }

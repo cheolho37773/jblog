@@ -294,7 +294,7 @@ describe('발행·비공개·삭제 (실제 PostgreSQL)', () => {
       expect(await eventsOf(h.prisma)).toEqual([]);
     });
 
-    it('작업본이 있으면 이 작업에서는 항상 409 DRAFT_EXISTS 와 작업본이 담긴 latest 를 준다', async () => {
+    it('작업본이 있는데 합침 선택(mergeDraft 등)이 없으면 409 DRAFT_EXISTS 와 작업본이 담긴 latest 를 준다', async () => {
       const seeded = await seedPublished(h.prisma, { slug: 'editing-now' });
       const draft = await seedDraftOf(h.prisma, seeded.id);
 
@@ -308,21 +308,6 @@ describe('발행·비공개·삭제 (실제 PostgreSQL)', () => {
       const stored = await h.prisma.post.findUniqueOrThrow({ where: { id: seeded.id } });
       expect(stored).toMatchObject({ status: 'PUBLISHED', version: 1 });
       expect(await eventsOf(h.prisma)).toEqual([]);
-    });
-
-    it('작업본이 있으면 합침 필드를 함께 보내도 합침 처리는 M3-06 이라 409 DRAFT_EXISTS 다', async () => {
-      const seeded = await seedPublished(h.prisma);
-      const draft = await seedDraftOf(h.prisma, seeded.id);
-
-      const response = await unpublish(seeded.id, {
-        expectedVersion: 1,
-        mergeDraft: false,
-        draftId: draft.id,
-        expectedDraftVersion: 1,
-      });
-
-      expect(response.status).toBe(CONFLICT);
-      expect(response.body.code).toBe('DRAFT_EXISTS');
     });
 
     it.each([
