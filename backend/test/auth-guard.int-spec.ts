@@ -57,7 +57,7 @@ import {
 //  - TestAuthModule 은 허용 목록을 확인하지 않고 요청한 githubId 로 세션을 만든다(규약 12). 그래서
 //    "허용 목록 밖 User 의 토큰" 을 만들 수 있다.
 
-const NOT_IMPLEMENTED = 501;
+const BAD_REQUEST = 400;
 const OK = 200;
 const NO_CONTENT = 204;
 const TEST_AUTH_SESSION_PATH = '/api/test-auth/session';
@@ -219,7 +219,7 @@ describe('글로벌 AuthGuard·CSRF (실제 PostgreSQL)', () => {
       },
     );
 
-    it('POST /api/admin/media (multipart) 도 jb_at·CSRF 헤더가 있으면 501 이다', async () => {
+    it('POST /api/admin/media (multipart) 도 jb_at·CSRF 헤더가 있으면 가드를 통과해 핸들러에 닿는다(내용이 이미지가 아니라 400 MEDIA_INVALID)', async () => {
       const { access } = await createSession();
 
       const response = await request(app.getHttpServer())
@@ -229,7 +229,8 @@ describe('글로벌 AuthGuard·CSRF (실제 PostgreSQL)', () => {
         .field('kind', 'image')
         .attach('file', Buffer.from('dummy'), { filename: 'a.png', contentType: 'image/png' });
 
-      expect(response.status).toBe(NOT_IMPLEMENTED);
+      expect(response.status).toBe(BAD_REQUEST);
+      expect(response.body.code).toBe('MEDIA_INVALID');
     });
 
     it('대조군: 발급된 jb_at 의 header·payload 를 같은 서명 값으로 다시 서명해도 통과한다', async () => {

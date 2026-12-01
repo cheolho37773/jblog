@@ -34,6 +34,7 @@ export const ADMIN_JWT_ROUTES: RouteCall[] = [
   ['post', '/api/admin/posts/1/slug', { expectedVersion: 1, slug: 'new-slug' }],
   ['post', '/api/admin/posts/1/schedule', { expectedVersion: 1, publishedAt: FUTURE_ISO }],
   ['get', '/api/admin/categories', undefined],
+  ['post', '/api/admin/media', undefined],
   ['get', '/api/admin/media', undefined],
   ['delete', `/api/admin/media/${SAMPLE_UUID}`, undefined],
   ['get', '/api/admin/revalidate/events', undefined],
@@ -75,6 +76,10 @@ const IMPLEMENTED_STATUS_AFTER_GUARD: Record<string, number> = {
   'patch /api/admin/posts/1/featured': 404,
   'post /api/admin/posts/1/slug': 404,
   'post /api/admin/posts/1/schedule': 404,
+  // M3-08: 미디어. 본문 없는 POST 는 파일이 없어 400 MEDIA_INVALID, 목록은 200, 없는 id 삭제는 404 MEDIA_NOT_FOUND 다.
+  'post /api/admin/media': 400,
+  'get /api/admin/media': 200,
+  [`delete /api/admin/media/${SAMPLE_UUID}`]: 404,
 };
 
 /** 유효한 자격으로 가드를 통과한 요청이 받을 상태 코드(구현된 경로는 실제 응답, 아니면 501). */
