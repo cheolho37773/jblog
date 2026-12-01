@@ -81,6 +81,7 @@
 - backend-dev에게 넘길 일
   - `backend/package.json`에서 `@testcontainers/postgresql` 제거 + `pnpm-lock.yaml` 갱신(`@testcontainers/*` 없음 확인). 이 단계에서 `@testcontainers/postgresql` import는 `backend/` 전체에서 없다
   - `backend/test/support/integration-db.ts`: 동작 수정은 필요 없다(`readIntegrationDatabaseUrl()`이 그대로 동작, `prepareIntegrationDatabase`의 `migrate deploy`는 이미 적용된 상태라 건너뜀). 머리 주석의 "컨테이너는 globalSetup이 띄운다"를 "globalSetup이 초기화한 로컬 테스트 DB"로 고치고, `setup-integration-database.ts`에서 `INTEGRATION_POSTGRES_IMAGE`를 제거했으니(사용처 없음) 참조가 없는지 확인
+- 후속 정리: testcontainers 제거 뒤 `pnpm-workspace.yaml`의 `ssh2`·`cpu-features` 빌드 거부 설정과 주석을 삭제했다(lockfile에 없음). `protobufjs`는 `@grpc/proto-loader`가 계속 쓰므로 거부 설정을 남기고 주석 출처만 고쳤다. `pnpm install --frozen-lockfile`·`pnpm verify` 통과, lockfile 변경 없음
 
 ### ② 의존성·헬퍼 (backend-dev)
 
