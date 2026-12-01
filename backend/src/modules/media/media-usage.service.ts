@@ -47,22 +47,50 @@ export function findUploadPaths(
   return [...found];
 }
 
-// 목적지 하나가 `기준 URL/…`로 시작하면 쿼리·해시를 떼고 Media.path로 바꾼다.
+// 상대 기준(`/uploads`)은 문자열 앞부분으로, 외부 호스트 기준(`https://…`)은 URL 전체를 파싱해 판정한다.
+function isRelativeBase(baseUrl: string): boolean {
+  return baseUrl.startsWith('/');
+}
+
+// URL 하나(링크 목적지·커버)를 Media.path로 바꾼다. 기준 밖이면 null.
 function pathOfDestination(destination: string, baseUrl: string): string | null {
+  if (!isRelativeBase(baseUrl)) return pathOfAbsoluteUrl(destination, baseUrl);
   const prefix = `${baseUrl}/`;
   if (!destination.startsWith(prefix)) return null;
   const rawPath = destination.slice(prefix.length).split(/[?#]/)[0]!;
   return toMediaPath(rawPath, baseUrl);
 }
 
-// 텍스트에서 `PUBLIC_UPLOAD_BASE_URL/…`이 나오는 모든 위치의 path 부분을 중복 없이 모은다.
+// 대소문자 호스트·기본 포트·`./`·`x/../`처럼 문자열은 달라도 같은 주소인 URL을 놓치지 않으려고,
+// 비교 전에 WHATWG URL로 파싱해 출처(origin)와 경로 범위를 본다.
+function pathOfAbsoluteUrl(candidate: string, baseUrl: string): string | null {
+  if (!URL.canParse(candidate)) return null;
+  return mediaPathInBase(new URL(candidate), new URL(baseUrl));
+}
+
+// http(s)로 시작해 URL이 끝나는 문자(공백·괄호·따옴표·백틱·꺾쇠·대괄호)에서 멈춘 후보. 쿼리·해시는 URL 파싱에 맡긴다.
+const ABSOLUTE_URL_CANDIDATE = /https?:\/\/[^\s)"'`<>\]]+/gi;
+
+// 텍스트에서 업로드 URL 후보의 path 부분을 중복 없이 모은다.
 function findPathsInText(text: string, baseUrl: string): string[] {
-  const pattern = new RegExp(`${escapeRegExp(baseUrl)}/${URL_PATH_CHARS}`, 'g');
   const found = new Set<string>();
-  for (const match of text.matchAll(pattern)) {
-    for (const candidate of withoutTrailingPunctuation(match[1]!)) {
-      const path = toMediaPath(candidate, baseUrl);
-      if (path !== null) found.add(path);
+  const addPath = (path: string | null): void => {
+    if (path !== null) found.add(path);
+  };
+  if (isRelativeBase(baseUrl)) {
+    // 기준 URL이 나오는 모든 위치를 후보로 본다(앞 문자 경계를 두지 않는다). 강조·취소선·따옴표 안처럼 어떤 문자에
+    // 둘러싸여도 놓치지 않기 위해서다. 존재하는 Media 행만 사용처가 되므로 넉넉한 후보는 삭제 보호에만 쓰인다.
+    const pattern = new RegExp(`${escapeRegExp(baseUrl)}/${URL_PATH_CHARS}`, 'g');
+    for (const match of text.matchAll(pattern)) {
+      for (const candidate of withoutTrailingPunctuation(match[1]!)) {
+        addPath(toMediaPath(candidate, baseUrl));
+      }
+    }
+    return [...found];
+  }
+  for (const match of text.matchAll(ABSOLUTE_URL_CANDIDATE)) {
+    for (const candidate of withoutTrailingPunctuation(match[0])) {
+      addPath(pathOfAbsoluteUrl(candidate, baseUrl));
     }
   }
   return [...found];
@@ -90,7 +118,11 @@ const PLACEHOLDER_ORIGIN = 'http://placeholder.invalid';
 // 기준 밖이거나 디코딩에 실패하면 null(사용처가 아님).
 function toMediaPath(rawPath: string, baseUrl: string): string | null {
   const base = new URL(baseUrl, PLACEHOLDER_ORIGIN);
-  const resolved = new URL(`${baseUrl}/${rawPath}`, PLACEHOLDER_ORIGIN);
+  return mediaPathInBase(new URL(`${baseUrl}/${rawPath}`, PLACEHOLDER_ORIGIN), base);
+}
+
+// 해석된 URL이 기준과 같은 출처이고 기준 경로 안일 때만 그 아래 경로를 Media.path 형태로 돌려준다.
+function mediaPathInBase(resolved: URL, base: URL): string | null {
   const basePrefix = `${base.pathname.replace(/\/+$/, '')}/`;
   if (resolved.origin !== base.origin || !resolved.pathname.startsWith(basePrefix)) return null;
   let decoded: string;
