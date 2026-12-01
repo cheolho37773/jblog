@@ -117,14 +117,14 @@ describe('M3-08 독립 검증 (실제 PostgreSQL)', () => {
       expect(await usedPathsOf(h.prisma, 'post', created.post.id)).toEqual([media.path]);
     });
 
-    it('다른 사이트의 같은 경로(https://other.example/uploads/…)는 사용처가 아니다', async () => {
+    it('상대 기준(/uploads)에서는 다른 호스트의 같은 경로(https://other.example/uploads/…)도 사용처로 기록한다 (Codex r4 결정: 넉넉한 기록)', async () => {
       const media = await seedMedia(h.prisma);
       const created = await createViaApi(h, {
         title: 'foreign',
         contentMd: `![a](https://other.example${urlOf(media.path)}) 일반 글자${urlOf(media.path)}`,
       });
 
-      expect(await usedPathsOf(h.prisma, 'post', created.post.id)).toEqual([]);
+      expect(await usedPathsOf(h.prisma, 'post', created.post.id)).toEqual([media.path]);
     });
 
     it('글 id 가 달라도 사용처는 섞이지 않는다(작업본 id 와 글 id 는 구분된다)', async () => {
