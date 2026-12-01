@@ -24,6 +24,7 @@ interface SharpPipeline {
   webp(options?: Record<string, unknown>): SharpPipeline;
   withMetadata(options?: Record<string, unknown>): SharpPipeline;
   raw(): SharpPipeline;
+  gif(options?: Record<string, unknown>): SharpPipeline;
   removeAlpha(): SharpPipeline;
   toBuffer(): Promise<Buffer>;
   metadata(): Promise<SharpMetadata>;
@@ -203,4 +204,28 @@ export function makeUndecodablePng(width = 1, height = 1): Buffer {
     pngChunk('IDAT', deflateSync(Buffer.from([0]))),
     pngChunk('IEND', Buffer.alloc(0)),
   ]);
+}
+
+const GIF_DESCRIPTOR_TAIL_OFFSET = 10;
+
+/**
+ * 헤더·크기는 읽히는데 프레임(LZW) 데이터가 손상돼 픽셀 디코딩이 실패하는 64x64 GIF(Codex r1).
+ * 정상 GIF 를 sharp 로 만든 뒤 마지막 이미지 설명자 뒤쪽 데이터 몇 바이트를 바꾼다.
+ */
+export async function makeCorruptFrameGif(): Promise<Buffer> {
+  const size = 64;
+  const channels = 3;
+  const pixels = Buffer.alloc(size * size * channels);
+  for (let index = 0; index < pixels.length; index += 1) pixels[index] = (index * 37) % 251;
+  const sharp = loadSharp();
+  const valid = await sharp(pixels, { raw: { width: size, height: size, channels } })
+    .gif()
+    .toBuffer();
+  const imageDescriptor = valid.lastIndexOf(0x2c, valid.length - GIF_DESCRIPTOR_TAIL_OFFSET);
+  const corrupt = Buffer.from(valid);
+  const dataStart = imageDescriptor + GIF_DESCRIPTOR_TAIL_OFFSET;
+  corrupt[dataStart + 5] = 0xff;
+  corrupt[dataStart + 6] = 0xff;
+  corrupt[dataStart + 7] = 0xfe;
+  return corrupt;
 }
