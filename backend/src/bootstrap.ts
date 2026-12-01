@@ -11,7 +11,7 @@ import { GLOBAL_PREFIX } from './common/http/global-prefix';
 import { requestIdMiddleware } from './common/logging/logger.options';
 import { createValidationFailedException } from './common/errors/validation-failed';
 import { type AppEnv, validateEnv } from './config/env.validation';
-import { serveSeedAssets } from './dev-static-assets';
+import { serveSeedAssets, serveUploadedMedia } from './dev-static-assets';
 
 export type CreateAppOptions = AppModuleOptions;
 
@@ -76,7 +76,11 @@ function applyHttpSettings(app: NestExpressApplication, env: AppEnv): void {
   // 운영에서는 API 구조를 노출하지 않는다(규약 6).
   if (env.NODE_ENV !== 'production') setupSwagger(app);
   // 시드 커버 이미지는 개발에서만 api가 서빙한다. 운영은 Nginx가 /uploads를 맡는다(M2-03 규약 8).
-  if (env.NODE_ENV !== 'production') serveSeedAssets(app);
+  if (env.NODE_ENV !== 'production') {
+    serveSeedAssets(app);
+    // 업로드 파일도 같은 이유로 개발에서만 서빙한다. 시드 라우트(/uploads/seed)가 먼저 응답해야 해서 그 뒤에 둔다.
+    serveUploadedMedia(app, env);
+  }
 }
 
 // listen하지 않는다. 호출 측(main.ts, 테스트)이 init()/listen()을 고른다.

@@ -22,6 +22,9 @@ const OPENAPI_ENV = {
   ADMIN_GITHUB_ID: '1',
   WEB_REVALIDATE_URL: 'http://localhost:3000/internal/revalidate',
   REVALIDATE_SECRET: DUMMY_JWT_SIGNING_VALUE,
+  // 업로드 환경변수(M3-08)도 필수다. 문서만 만들고 파일은 쓰지 않으므로 폴더는 만들어지지 않는다.
+  UPLOAD_DIR: './openapi-generate-uploads',
+  PUBLIC_UPLOAD_BASE_URL: '/uploads',
 };
 
 const JSON_INDENT = 2;

@@ -1,0 +1,88 @@
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Prisma } from '../../generated/prisma/client';
+import type { AppEnv } from '../../config/env.validation';
+import type { MediaOwnerType } from './dto/media.dto';
+
+type Tx = Prisma.TransactionClient;
+
+export interface UsageOwner {
+  ownerType: MediaOwnerType;
+  ownerId: string;
+}
+
+// 본문 URL을 둘러싸는 문자 앞에서만 업로드 URL로 본다: `![](/uploads/a.webp)`, `src="/uploads/a.webp"`, 줄 맨 앞.
+// 다른 사이트 주소의 일부(https://other.example/uploads/...)를 우리 업로드로 오인하지 않는다.
+const URL_START_BOUNDARY = `(?<![^\\s("'<\\[=])`;
+// 경로는 URL이 끝나는 문자(공백·괄호·따옴표·꺾쇠·쿼리·해시)에서 멈춘다.
+const URL_PATH_CHARS = `([^\\s)"'<>\\]?#]+)`;
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// 텍스트들에서 `PUBLIC_UPLOAD_BASE_URL/…`로 시작하는 URL의 path 부분을 중복 없이 모은다.
+export function findUploadPaths(
+  texts: ReadonlyArray<string | null | undefined>,
+  baseUrl: string,
+): string[] {
+  const pattern = new RegExp(
+    `${URL_START_BOUNDARY}${escapeRegExp(baseUrl)}/${URL_PATH_CHARS}`,
+    'g',
+  );
+  const found = new Set<string>();
+  for (const text of texts) {
+    if (text == null) continue;
+    for (const match of text.matchAll(pattern)) found.add(match[1]!);
+  }
+  return [...found];
+}
+
+// 소유자 표기 규칙(§4.4 MediaUsage): 글은 글 ID, 작업본은 작업본 ID.
+export const postOwner = (postId: number): UsageOwner => ({
+  ownerType: 'post',
+  ownerId: String(postId),
+});
+export const draftOwner = (draftId: string): UsageOwner => ({
+  ownerType: 'post_draft',
+  ownerId: draftId,
+});
+
+// 소유자의 사용처를 모두 지운다(작업본 폐기·글 삭제처럼 더는 쓰지 않을 때).
+export async function clearMediaUsages(tx: Tx, owner: UsageOwner): Promise<void> {
+  await tx.mediaUsage.deleteMany({ where: owner });
+}
+
+// 글·작업본 저장 때 "이 소유자가 쓰는 Media"를 같은 트랜잭션에서 통째로 바꾼다(§5.1 저장 공통 처리 4).
+@Injectable()
+export class MediaUsageService {
+  private readonly baseUrl: string;
+
+  constructor(config: ConfigService<AppEnv, true>) {
+    this.baseUrl = config.getOrThrow('PUBLIC_UPLOAD_BASE_URL', { infer: true });
+  }
+
+  async replaceUsages(
+    tx: Tx,
+    owner: UsageOwner,
+    texts: ReadonlyArray<string | null | undefined>,
+  ): Promise<void> {
+    const mediaIds = await this.lockExistingMedia(tx, findUploadPaths(texts, this.baseUrl));
+    await clearMediaUsages(tx, owner);
+    if (mediaIds.length === 0) return;
+    await tx.mediaUsage.createMany({ data: mediaIds.map((mediaId) => ({ mediaId, ...owner })) });
+  }
+
+  // 존재하는 Media만 사용처가 된다(없는 경로·시드 이미지·외부 URL은 무시). FOR KEY SHARE는 삭제의
+  // FOR UPDATE와 서로 기다리게 해, 삭제가 먼저면 이 행이 사라진 채로 읽히고 저장이 먼저면 삭제가 409가 된다(규약 6-b).
+  // id 순으로 잠가 같은 행들을 여러 요청이 다른 순서로 잡지 않게 한다.
+  private async lockExistingMedia(tx: Tx, paths: string[]): Promise<string[]> {
+    if (paths.length === 0) return [];
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id::text AS id FROM media
+      WHERE path = ANY(${paths}::text[])
+      ORDER BY id
+      FOR KEY SHARE`;
+    return rows.map((row) => row.id);
+  }
+}

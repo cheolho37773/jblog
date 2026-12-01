@@ -1,5 +1,11 @@
 import { ERROR_CODES } from '../../common/errors/error-codes';
 import type { Prisma, PostDraft } from '../../generated/prisma/client';
+import {
+  clearMediaUsages,
+  draftOwner,
+  type MediaUsageService,
+  postOwner,
+} from '../media/media-usage.service';
 import { conflictWithLatest, type ConflictCode } from './admin-post-conflicts';
 import { validationFailed } from './admin-post-errors';
 import { categoryExists } from './admin-post-input';
@@ -127,6 +133,8 @@ export async function deleteMatchedDraft(
     where: { postId, id: selector.draftId.toLowerCase(), version: selector.expectedVersion },
   });
   if (deleted.count === 0) throw await draftConflict(tx, postId, selector);
+  // 작업본이 사라지면 작업본의 사용처도 함께 사라진다(규약 6-a).
+  await clearMediaUsages(tx, draftOwner(selector.draftId.toLowerCase()));
 }
 
 // 공개본의 version도 UPDATE 조건에 둔다. 글 행 잠금 아래라 어긋날 일은 없지만, 어긋나면 덮어쓰지 않고 409로 끝낸다.
@@ -144,15 +152,23 @@ export async function updateLockedPost(
   }
 }
 
+// usages: 글의 사용처를 다시 계산할 도구. extra: 같은 UPDATE에 함께 넣을 변경(예: 비공개 전환).
+export interface ApplyDraftOptions {
+  usages: MediaUsageService;
+  extra?: Prisma.PostUncheckedUpdateManyInput;
+}
+
 // 작업본 내용을 공개본에 반영하고 작업본을 지운다. extra(예: 비공개 전환)를 같은 UPDATE에 넣어
 // Post.version이 한 번만 오르게 한다. 태그는 M3-05 저장과 같이 upsert 후 PostTag를 교체한다.
+// 글의 사용처도 반영된 본문·커버로 다시 계산한다(작업본의 사용처는 삭제 쪽에서 지워진다).
 // 호출자는 태그 잠금(첫 잠금)과 글 행 잠금을 이 순서로 이미 쥐고 있어야 한다.
 export async function applyDraftToPost(
   tx: Tx,
   { post, draft }: DraftTarget,
-  extra: Prisma.PostUncheckedUpdateManyInput = {},
+  { usages, extra = {} }: ApplyDraftOptions,
 ): Promise<void> {
   await updateLockedPost(tx, post, { ...(await draftContentChangesOf(tx, draft)), ...extra });
   await replacePostTags(tx, post.id, draft.tags);
+  await usages.replaceUsages(tx, postOwner(post.id), [draft.contentMd, draft.coverImageUrl]);
   await deleteMatchedDraft(tx, post.id, { draftId: draft.id, expectedVersion: draft.version });
 }

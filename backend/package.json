@@ -32,6 +32,7 @@
     "class-transformer": "0.5.1",
     "class-validator": "0.15.1",
     "cookie-parser": "1.4.7",
+    "file-type": "22.3.0",
     "helmet": "8.3.0",
     "markdown-it": "15.0.3",
     "nestjs-pino": "5.3.2",
@@ -39,7 +40,8 @@
     "pino-http": "11.0.0",
     "prisma": "7.10.1",
     "reflect-metadata": "0.2.2",
-    "rxjs": "7.8.2"
+    "rxjs": "7.8.2",
+    "sharp": "0.35.5"
   },
   "devDependencies": {
     "@nestjs/cli": "12.0.13",

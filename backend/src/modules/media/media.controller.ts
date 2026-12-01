@@ -1,5 +1,16 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- 계약 단계: 입력 DTO는 문서화·검증용으로만 선언하고 핸들러는 501을 던진다. 구현 작업(M3-02~)에서 쓴다 */
-import { Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Query,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBody,
@@ -15,7 +26,6 @@ import {
 import { UuidIdParamDto } from '../../common/dto/id-params.dto';
 import { ERROR_CODES } from '../../common/errors/error-codes';
 import { ErrorResponseDto } from '../../common/errors/error-response.dto';
-import { createNotImplementedException } from '../../common/errors/not-implemented';
 import {
   AdminApi,
   AdminMutationApi,
@@ -28,29 +38,39 @@ import {
   MediaListResponseDto,
   UploadMediaDto,
 } from './dto/media.dto';
+import { UploadMediaFieldsDto } from './dto/upload-media-fields.dto';
+import type { UploadedFile as UploadedFileData } from './media-file-inspector';
+import { MediaService } from './media.service';
+import { MediaUploadInterceptor } from './media-upload.interceptor';
 
-// 미디어 API (백엔드 §5.5). 업로드 처리(multipart 파싱·검증·변환)는 M3-08에서 구현한다.
+// 미디어 API (백엔드 §5.5). 파일 검증·변환·저장은 MediaService가 맡는다.
 @ApiTags('admin-media')
 @AdminApi()
 @Controller('admin/media')
 export class MediaController {
+  constructor(private readonly media: MediaService) {}
+
   @Post()
   @AdminMutationApi()
+  @UseInterceptors(MediaUploadInterceptor)
   @ApiOperation({ summary: '파일 업로드 (MIME·매직바이트 검증, 10MB 이하)' })
   @ApiConsumes('multipart/form-data')
   @ApiBody({ type: UploadMediaDto })
   @ApiCreatedResponse({ type: MediaDto })
   @ApiBadRequestResponse({ description: ERROR_CODES.MEDIA_INVALID, type: ErrorResponseDto })
   @ApiPayloadTooLargeResponse({ description: ERROR_CODES.MEDIA_TOO_LARGE, type: ErrorResponseDto })
-  upload(): never {
-    throw createNotImplementedException();
+  upload(
+    @UploadedFile() file: UploadedFileData | undefined,
+    @Body() body: UploadMediaFieldsDto,
+  ): Promise<MediaDto> {
+    return this.media.upload(file, body.kind);
   }
 
   @Get()
   @ApiOperation({ summary: '미디어 목록 (사용처 수 포함)' })
   @ApiOkResponse({ type: MediaListResponseDto })
-  list(@Query() _query: MediaListQueryDto): never {
-    throw createNotImplementedException();
+  list(@Query() query: MediaListQueryDto): Promise<MediaListResponseDto> {
+    return this.media.list(query);
   }
 
   @Delete(':id')
@@ -60,7 +80,7 @@ export class MediaController {
   @ApiNoContentResponse()
   @ApiNotFoundResponse({ description: ERROR_CODES.MEDIA_NOT_FOUND, type: ErrorResponseDto })
   @ApiConflictOneOf(ERROR_CODES.MEDIA_IN_USE, MediaInUseErrorDto)
-  remove(@Param() _params: UuidIdParamDto): never {
-    throw createNotImplementedException();
+  remove(@Param() params: UuidIdParamDto): Promise<void> {
+    return this.media.remove(params.id);
   }
 }

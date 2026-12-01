@@ -33,6 +33,13 @@ const CALLBACK_URL_PROTOCOLS = ['http:', 'https:'];
 // node-postgres(Prisma 드라이버 어댑터)가 받는 스킴. Testcontainers는 postgres://를 쓴다.
 const DATABASE_URL_PROTOCOLS = ['postgres:', 'postgresql:'];
 
+// 공개 URL 앞부분은 뒤의 '/'를 떼어 둔다: `${base}/${path}`로 이어 붙일 때 '//'가 생기지 않고,
+// 본문에서 업로드 URL을 찾는 비교도 한 가지 모양만 다루면 된다(M3-08 규약 1).
+function trimTrailingSlashes({ value }: { value: unknown }): unknown {
+  if (typeof value === 'string') return value.replace(/\/+$/, '');
+  return value;
+}
+
 // 환경변수는 항상 문자열로 들어온다. 숫자만으로 된 문자열만 변환해서
 // '40.5'·'4e3'·''·'abc' 같은 값은 변환하지 않고 검증에서 거부한다.
 function toPortNumber({ value }: { value: unknown }): unknown {
@@ -136,6 +143,18 @@ export class AppEnv {
   @IsString()
   @MinLength(MIN_REVALIDATE_SECRET_LENGTH)
   REVALIDATE_SECRET!: string;
+
+  // 미디어 업로드(M3-08 규약 1). 둘 다 필수이고 기본값이 없다.
+  // 저장 폴더. 절대·상대 경로 모두 받는다(상대 경로는 실행 폴더 기준).
+  @IsString()
+  @IsNotEmpty()
+  UPLOAD_DIR!: string;
+
+  // 공개 URL의 앞부분(예: /uploads). 끝의 '/'는 정규화한다.
+  @Transform(trimTrailingSlashes)
+  @IsString()
+  @IsNotEmpty()
+  PUBLIC_UPLOAD_BASE_URL!: string;
 }
 
 // 기본값을 채우지 않는다: 없거나 틀리면 부팅을 실패시킨다.
