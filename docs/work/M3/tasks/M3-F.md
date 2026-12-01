@@ -84,4 +84,9 @@
 
 ### ② 의존성·헬퍼 (backend-dev)
 
+- 변경: `backend/package.json`(`@testcontainers/postgresql` 제거), `pnpm-lock.yaml`(`pnpm install`로 갱신), `backend/test/support/integration-db.ts`(머리 주석만 수정, 동작 변경 없음)
+- 확인: `grep -c testcontainers pnpm-lock.yaml` = 0. `backend/`의 `.ts`·`.mjs`·`.json`에서 `testcontainers`·`INTEGRATION_POSTGRES_IMAGE` 참조 없음(`node_modules`·`generated` 제외)
+- 검사: `pnpm verify` 통과(종료 0), 백엔드 단위 140개 통과, `test:e2e` 519개 통과. `pnpm test:integration`은 `TEST_DATABASE_URL`이 없어 안내와 함께 실패(예상된 동작, 선행 준비 ①② 전)
+- 남은 일: `pnpm-workspace.yaml`의 `ssh2`·`cpu-features` 정리는 devops 범위
+
 ### ③ 독립 검증 (test-engineer)

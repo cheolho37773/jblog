@@ -1,5 +1,5 @@
-// 통합 테스트용 DB 헬퍼 (M0-06 "테스트 대상 인터페이스"). 컨테이너는 globalSetup(test/setup-integration.ts)이 띄우고,
-// 여기서는 그 빈 DB에 마이그레이션을 적용하고 앱과 같은 Prisma 클라이언트를 만든다.
+// 통합 테스트용 DB 헬퍼 (M0-06 "테스트 대상 인터페이스"). globalSetup(test/setup-integration.ts)이 초기화한
+// 로컬 테스트 DB(TEST_DATABASE_URL)에 마이그레이션을 적용하고 앱과 같은 Prisma 클라이언트를 만든다.
 //
 // 접속 URL에는 비밀번호가 들어 있으므로 로그·오류 메시지에 그대로 내보내지 않는다 (개요 §6-b).
 import { execFile } from 'node:child_process';
