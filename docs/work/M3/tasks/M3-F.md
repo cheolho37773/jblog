@@ -41,17 +41,17 @@
 ## 필수 검증
 
 - 성공
-  - [ ] 로컬: `pnpm test:integration` 전체 통과, 실행 전후 `docker ps -a`·`docker images`·`docker volume ls` 목록이 같다(새 컨테이너·이미지·볼륨 없음)
-  - [ ] 로컬: `pnpm test:e2e:fullstack` 통과, 위와 같이 Docker 자원 불변
-  - [ ] 개발 DB(`jblog`)의 데이터가 테스트 전후 그대로(행 수 비교 — 값은 출력하지 않음)
-  - [ ] 이전 실행이 남긴 데이터·트리거가 있어도 다음 실행이 깨끗하게 시작
+  - [x] 로컬: `pnpm test:integration` 전체 통과, 실행 전후 `docker ps -a`·`docker images`·`docker volume ls` 목록이 같다(새 컨테이너·이미지·볼륨 없음)
+  - [x] 로컬: `pnpm test:e2e:fullstack` 통과, 위와 같이 Docker 자원 불변
+  - [x] 개발 DB(`jblog`)의 데이터가 테스트 전후 그대로(행 수 비교 — 값은 출력하지 않음)
+  - [x] 이전 실행이 남긴 데이터·트리거가 있어도 다음 실행이 깨끗하게 시작
   - [ ] CI 8개 잡 통과
 - 거부
-  - [ ] `TEST_DATABASE_URL` 없음 → 안내와 함께 실패, DB 이름이 `_test`로 안 끝남·루프백 아닌 호스트 → 변경 없이 실패, 메시지에 비밀번호 없음
-  - [ ] 잠금이 있으면 두 번째 실행(통합↔풀스택 교차 포함)이 기존 자원을 건드리지 않고 실패
-  - [ ] `backend/.env`의 다른 키가 테스트 프로세스 환경에 들어가지 않음
+  - [x] `TEST_DATABASE_URL` 없음 → 안내와 함께 실패, DB 이름이 `_test`로 안 끝남·루프백 아닌 호스트 → 변경 없이 실패, 메시지에 비밀번호 없음
+  - [x] 잠금이 있으면 두 번째 실행(통합↔풀스택 교차 포함)이 기존 자원을 건드리지 않고 실패
+  - [x] `backend/.env`의 다른 키가 테스트 프로세스 환경에 들어가지 않음
 - 회귀
-  - [ ] `pnpm verify`, `pnpm test:scripts`, 기존 통합 테스트 731건·풀스택 5건 결과 동일, `@testcontainers/*`가 lockfile에서 제거
+  - [x] `pnpm verify`, `pnpm test:scripts`, 기존 통합 테스트 731건·풀스택 5건 결과 동일, `@testcontainers/*`가 lockfile에서 제거
 
 ## 인계 노트
 
@@ -91,3 +91,16 @@
 - 남은 일: `pnpm-workspace.yaml`의 `ssh2`·`cpu-features` 정리는 devops 범위
 
 ### ③ 독립 검증 (test-engineer)
+
+- 로컬 실행(`backend/.env`의 `TEST_DATABASE_URL` 사용, 값은 열지 않음)
+  - `pnpm test:integration`: 34 suites·731건 통과(종료 0). `pnpm test:e2e:fullstack`: 5건 통과(종료 0)
+  - Docker 자원(`ps -a`·`images`·`volume ls` 수): 모든 실행 전후 5·4·5로 동일. 잠금 폴더는 매번 남지 않음
+  - 개발 DB `jblog`: 실행 전후 22개 테이블의 `count(*)` 목록 동일(읽기 전용 조회, 사용자 `jblog`)
+  - 이전 실행 잔여물: 테스트 DB 에 임의 테이블·함수·`Tag`/`Post` 위 강제 실패 트리거를 만들어 둔 뒤 통합 → 풀스택 → 통합을 이어 실행 — 매번 정리되고 통과
+  - 거부(실제 명령, 가짜 주소는 셸 `TEST_DATABASE_URL`): DB 이름이 `_test` 로 끝나지 않음·원격 호스트 → 통합·풀스택 모두 종료 1, 비밀번호 출력 0건, 잠금 폴더 없음, 테스트 DB 의 표식 테이블 유지(변경 없음). 잠금(`.test-db-lock`, 소유 PID 1234)을 만들어 두고 통합·풀스택 모두 실행 → 둘 다 종료 1, 안내에 소유 PID 표시, 잠금·PID 파일 그대로(직접 만든 잠금은 확인 뒤 내가 지움)
+  - 주소 없음 거부는 단위 테스트로 확인(실제 `.env`에 주소가 있어 실행 불가)
+- 추가 테스트 `scripts/tests/test_test_db.py`(19건, Python unittest, 실제 DB 없음 — 스크립트를 임시 폴더에 복사하고 가짜 prisma 를 둠): 셸 값 우선·한 키만 읽기·따옴표/`export`·비슷한 이름 키 무시·주소 없음 안내, 안전장치 7종(이름·원격·사설 IP·스키마·프로토콜·URL 아님)과 루프백 3표기, `prepare` 성공 시 `DROP SCHEMA`→`migrate deploy`·잠금 소유, Prisma 자식 환경에 4개 키만 전달(다른 키·셸 값 불포함), Prisma 실패 시 잠금 해제·비밀번호 가림, 잠금(기존 잠금 보존·소유 PID 일치할 때만 해제·재획득)
+- 검사: `pnpm test:scripts` 128건 통과(종료 0), `pnpm verify` 종료 0, lockfile 의 `testcontainers` 0건
+- 미확인: CI 8개 잡(push 뒤 확인). 구현 결함 없음
+- 참고: 작업 트리에 `backend/.env.example` 변경이 있다(개발자 선행 준비 ③, 이번 커밋에 넣지 않음)
+
