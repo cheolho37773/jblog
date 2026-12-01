@@ -12,11 +12,11 @@ export interface UsageOwner {
   ownerId: string;
 }
 
-// 본문 URL을 둘러싸는 문자 앞에서만 업로드 URL로 본다: `![](/uploads/a.webp)`, `src="/uploads/a.webp"`, 줄 맨 앞.
-// 다른 사이트 주소의 일부(https://other.example/uploads/...)를 우리 업로드로 오인하지 않는다.
-const URL_START_BOUNDARY = `(?<![^\\s("'<\\[=])`;
-// 경로는 URL이 끝나는 문자(공백·괄호·따옴표·꺾쇠·쿼리·해시)에서 멈춘다.
-const URL_PATH_CHARS = `([^\\s)"'<>\\]?#]+)`;
+// 기준 URL이 나오는 모든 위치를 후보로 본다(앞 문자 경계를 두지 않는다). 강조(**…**)·취소선·따옴표 안처럼 어떤 문자에
+// 둘러싸여도 놓치지 않기 위해서다. 다른 사이트 주소 안의 같은 경로가 후보가 되어도, 존재하는 Media 행만
+// 사용처가 되므로 잘못된 기록이 아니라 넉넉한 삭제 보호일 뿐이다.
+// 경로는 URL이 끝나는 문자(공백·괄호·따옴표·백틱·꺾쇠·쿼리·해시)에서 멈춘다.
+const URL_PATH_CHARS = '([^\\s)"\'`<>\\]?#]+)';
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -55,12 +55,9 @@ function pathOfDestination(destination: string, baseUrl: string): string | null 
   return toMediaPath(rawPath, baseUrl);
 }
 
-// 텍스트에서 `PUBLIC_UPLOAD_BASE_URL/…`로 시작하는 URL의 path 부분을 중복 없이 모은다.
+// 텍스트에서 `PUBLIC_UPLOAD_BASE_URL/…`이 나오는 모든 위치의 path 부분을 중복 없이 모은다.
 function findPathsInText(text: string, baseUrl: string): string[] {
-  const pattern = new RegExp(
-    `${URL_START_BOUNDARY}${escapeRegExp(baseUrl)}/${URL_PATH_CHARS}`,
-    'g',
-  );
+  const pattern = new RegExp(`${escapeRegExp(baseUrl)}/${URL_PATH_CHARS}`, 'g');
   const found = new Set<string>();
   for (const match of text.matchAll(pattern)) {
     for (const candidate of withoutTrailingPunctuation(match[1]!)) {
