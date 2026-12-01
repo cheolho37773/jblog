@@ -113,11 +113,9 @@ describe('사용처 추적 media_usages (실제 PostgreSQL)', () => {
     });
 
     it('Media 행이 없는 경로·시드 이미지·외부 URL 은 무시하고 저장은 성공한다', async () => {
-      const media = await newMedia();
       const contentMd = [
         imageMarkdown('2026/12/00000000-0000-4000-8000-000000000000.webp'),
         '![seed](/uploads/seed/cover-1.png)',
-        `![external](https://cdn.example.com${urlOf(media.path)})`,
         '![other](https://example.com/a.png)',
         '![relative](images/a.png)',
       ].join('\n');
@@ -131,6 +129,17 @@ describe('사용처 추적 media_usages (실제 PostgreSQL)', () => {
 
       expect(response.status).toBe(CREATED);
       expect(await usageTotal()).toBe(0);
+    });
+
+    it('상대 기준(/uploads)에서는 다른 호스트의 같은 경로도 사용처로 기록한다 (Codex r4 결정: 넉넉한 기록)', async () => {
+      const media = await newMedia();
+
+      const created = await createViaApi(h, {
+        title: 'other host',
+        contentMd: `![external](https://cdn.example.com${urlOf(media.path)})`,
+      });
+
+      expect(await postUsage(created.post.id)).toEqual([media.path]);
     });
 
     it('초안 PATCH 로 본문을 바꾸면 사용처가 전체 교체된다', async () => {
