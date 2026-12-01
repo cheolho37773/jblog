@@ -31,7 +31,7 @@ export class SearchService {
     const pageRequest = resolvePageRequest(query);
     const pattern = `%${escapeLikePattern(query.q)}%`;
     const matches = Prisma.sql`${publishedPostSql(asOf)}
-      AND (title ILIKE ${pattern} OR excerpt ILIKE ${pattern} OR "contentMd" ILIKE ${pattern})`;
+      AND (title ILIKE ${pattern} OR excerpt ILIKE ${pattern} OR content_md ILIKE ${pattern})`;
 
     const totalItems = await this.countMatches(matches);
     // 범위를 넘는 page는 DB에 OFFSET을 넘기지 않고 빈 목록으로 답한다.
@@ -44,7 +44,7 @@ export class SearchService {
 
   private async countMatches(matches: Prisma.Sql): Promise<number> {
     const rows = await this.prisma.$queryRaw<{ total: bigint }[]>`
-      SELECT count(*) AS total FROM "Post" WHERE ${matches}`;
+      SELECT count(*) AS total FROM posts WHERE ${matches}`;
     return Number(rows[0]?.total ?? 0);
   }
 
@@ -55,9 +55,9 @@ export class SearchService {
     pageRequest: PageRequest,
   ): Promise<number[]> {
     const rows = await this.prisma.$queryRaw<{ id: number }[]>`
-      SELECT id FROM "Post"
+      SELECT id FROM posts
       WHERE ${matches}
-      ORDER BY (title ILIKE ${pattern}) DESC, "publishedAt" DESC, id DESC
+      ORDER BY (title ILIKE ${pattern}) DESC, published_at DESC, id DESC
       LIMIT ${pageRequest.size} OFFSET ${skipOf(pageRequest)}`;
     return rows.map((row) => row.id);
   }

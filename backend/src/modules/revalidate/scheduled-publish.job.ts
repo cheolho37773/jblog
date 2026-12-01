@@ -52,11 +52,11 @@ export class ScheduledPublishJob {
   private async lockLastRunAt(tx: Prisma.TransactionClient, now: Date): Promise<Date> {
     const firstRunFrom = new Date(now.getTime() - SCHEDULED_PUBLISH_FIRST_LOOKBACK_MS);
     await tx.$executeRaw`
-      INSERT INTO "JobState" ("key", "value", "updatedAt")
+      INSERT INTO job_states (key, value, updated_at)
       VALUES (${SCHEDULED_PUBLISH_JOB_KEY}, ${firstRunFrom}, ${now})
-      ON CONFLICT ("key") DO NOTHING`;
+      ON CONFLICT (key) DO NOTHING`;
     const rows = await tx.$queryRaw<Array<{ value: Date }>>`
-      SELECT "value" FROM "JobState" WHERE "key" = ${SCHEDULED_PUBLISH_JOB_KEY} FOR UPDATE`;
+      SELECT value FROM job_states WHERE key = ${SCHEDULED_PUBLISH_JOB_KEY} FOR UPDATE`;
     return rows[0]!.value;
   }
 }

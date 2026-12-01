@@ -23,7 +23,7 @@ export function normalizeTagNames(names: string[]): string[] {
 // 새 태그의 id를 미리 받는다. 한글 이름처럼 slug 재료가 없을 때 `tag-<id>`를 쓰려면 INSERT 전에 id를 알아야 한다.
 async function allocateTagId(tx: Tx): Promise<number> {
   const rows = await tx.$queryRaw<Array<{ id: bigint }>>`
-    SELECT nextval(pg_get_serial_sequence('"Tag"', 'id')) AS id`;
+    SELECT nextval(pg_get_serial_sequence('tags', 'id')) AS id`;
   return Number(rows[0]!.id);
 }
 
@@ -37,7 +37,7 @@ interface NewTag {
 
 async function insertTagIfFree(tx: Tx, { id, name, slug }: NewTag): Promise<boolean> {
   const inserted = await tx.$executeRaw`
-    INSERT INTO "Tag" ("id", "name", "slug") VALUES (${id}, ${name}, ${slug})
+    INSERT INTO tags (id, name, slug) VALUES (${id}, ${name}, ${slug})
     ON CONFLICT DO NOTHING`;
   return inserted === 1;
 }

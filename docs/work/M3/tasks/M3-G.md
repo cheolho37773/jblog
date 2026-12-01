@@ -83,6 +83,31 @@
 
 ### ② 구현 (backend-dev)
 
+**파일**
+- `backend/prisma/schema.prisma`: 모델 21개 `@@map`, camelCase 필드 `@map`, enum 3개 `@@map`, 직접 지정 인덱스 이름 3개를 규칙 4대로 변경. 모델·필드 이름·enum 값은 그대로
+- `backend/prisma/migrations/20261201000000_snake_case_names/migration.sql`: `ALTER … RENAME`만(enum 타입 3, 테이블 21, 컬럼, FK·PK 제약, 인덱스 25, 시퀀스 8). 순서는 enum → 테이블 → 컬럼 → 제약 → 인덱스 → 시퀀스. 옛 이름(PascalCase·camelCase)과 새 이름(소문자 스네이크)이 겹치지 않아 충돌 없음. `$$`·문자열 속 `;` 없음. `init` 미수정. 개발 DB 미접속
+- 원시 SQL 수정(`backend/src`): `admin-posts/{post-tags,post-row-lock,admin-posts.service}.ts`, `posts/{published-post,search.service}.ts`, `auth/user-session-lock.ts`, `revalidate/{scheduled-publish.job,revalidate-worker.service}.ts`. `test-support.service.ts`·`test/support/integration-db.ts`·`prisma/seed.ts` 는 이름을 카탈로그에서 읽거나 원시 SQL 이 없어 수정 불필요
+- 생성 클라이언트 `src/generated/prisma` 는 gitignore 대상이라 커밋하지 않음(`prisma generate` 로 갱신함)
+
+**판단**
+- 시퀀스 이름도 스네이크 케이스(`posts_id_seq` 등, ① 해석 1, 오케스트레이터 승인)
+- `post-row-lock.ts` 는 `LockedPost` 타입이 `publishedAt` 키를 쓰므로 `published_at AS "publishedAt"` 별칭을 둠. 다른 원시 SQL 은 결과 컬럼 이름을 앱이 쓰는 곳이 없어 별칭 없음(`id`·`tags`·`attempts`·`value`·`status` 는 이름이 같음)
+- 마이그레이션 파일 안 한국어 주석으로만 설명, 규칙 5의 `migrate diff` 일치는 `db-naming` "스키마 일치" 테스트 통과로 확인
+
+**검사 결과**
+- `test` 140건 통과, `test:e2e` 521건 통과, `contract:check` diff 없음, `pnpm verify` 통과
+- `pnpm test:integration`: 741건 중 25건 실패(8개 파일), 716건 통과. 새 `db-naming` 10건 중 8건 통과, 2건 실패
+
+**db-naming 실패 2건: test-engineer 수정 요청(구현 문제 아님)**
+- "인덱스 이름이 모두 스네이크 케이스다", "제약 이름이 모두 스네이크 케이스다": `_prisma_migrations_pkey`(Prisma 가 만드는 이력 테이블, 이름이 `_` 로 시작)가 `^[a-z][a-z0-9_]*$` 에 걸린다. 테이블 검사처럼 `_prisma_migrations` 와 그 인덱스·제약을 제외하거나 `_prisma_migrations_pkey` 를 허용해야 한다
+
+**③ 에서 고칠 기존 통합 테스트(옛 이름 원시 SQL, 23건)**
+- `schema.int-spec.ts` 3건(MVP 테이블 목록, trgm 인덱스 `'Post'`, 부분 unique `'PostSlug'`)
+- `admin-posts-rollback.int-spec.ts` 7건, `admin-posts-draft-concurrency.int-spec.ts` 4건(주로 `fixtures/admin-posts-app.ts` 의 `withFailingInserts` 테이블 이름·트리거 SQL, 인자 `'RevalidateEvent'`·`'Tag'`·`'PostTag'`·`'PostSlug'`)
+- `admin-posts-draft-publish.int-spec.ts` 1건(잠금 대기 중 예약 시각), `revalidate-scheduled.int-spec.ts` 1건(JobState 잠금 순서 역전)
+- `auth-refresh-lock-wait.int-spec.ts` 6건, `auth-sessions-hardening.int-spec.ts` 1건(`"User"` 잠금 SQL)
+- 참고: 잠금·트리거 쪽 실패는 타임아웃을 기다려 이 파일들만 합쳐 5분 넘게 걸림
+
 ### ③ 테스트 원시 SQL 갱신·독립 검증 (test-engineer)
 
 ## 개발자 안내 (Merge 뒤)

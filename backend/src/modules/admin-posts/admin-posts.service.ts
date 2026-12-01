@@ -146,7 +146,7 @@ function assertUnpublishConfirmation(dto: UnpublishPostDto): void {
 
 async function allocatePostId(tx: Tx): Promise<number> {
   const rows = await tx.$queryRaw<Array<{ id: bigint }>>`
-    SELECT nextval(pg_get_serial_sequence('"Post"', 'id')) AS id`;
+    SELECT nextval(pg_get_serial_sequence('posts', 'id')) AS id`;
   return Number(rows[0]!.id);
 }
 
@@ -394,12 +394,12 @@ export class AdminPostsService {
   // 행 잠금을 얻은 뒤의 최신 행으로 판정·반환하므로 RETURNING의 status가 실제로 갱신된 상태다.
   private async releaseOtherFeatured({ tx, record }: Scope, keepId: number): Promise<void> {
     const released = await tx.$queryRaw<Array<{ id: number; status: string }>>`
-      UPDATE "Post"
-      SET "isFeatured" = false,
-          "version" = "version" + CASE WHEN "status" = 'PUBLISHED' THEN 1 ELSE 0 END,
-          "updatedAt" = now()
-      WHERE "isFeatured" AND "id" <> ${keepId}
-      RETURNING "id", "status"::text AS "status"`;
+      UPDATE posts
+      SET is_featured = false,
+          version = version + CASE WHEN status = 'PUBLISHED' THEN 1 ELSE 0 END,
+          updated_at = now()
+      WHERE is_featured AND id <> ${keepId}
+      RETURNING id, status::text AS status`;
     if (released.some((post) => post.status === 'PUBLISHED')) {
       await record({ tags: ['posts'], reason: REASON_FEATURED_CHANGED });
     }

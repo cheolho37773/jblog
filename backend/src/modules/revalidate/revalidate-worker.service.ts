@@ -69,9 +69,9 @@ export class RevalidateWorker {
   // 다른 작업자가 잡은 행은 건너뛰어, 같은 이벤트가 두 번 전송되지 않는다.
   private claimDueEvents(tx: Prisma.TransactionClient, now: Date): Promise<ClaimedEvent[]> {
     return tx.$queryRaw<ClaimedEvent[]>`
-      SELECT "id", "tags", "attempts" FROM "RevalidateEvent"
-      WHERE "status" = 'PENDING' AND "nextAttemptAt" <= ${now}
-      ORDER BY "id" LIMIT ${WORKER_BATCH_LIMIT}
+      SELECT id, tags, attempts FROM revalidate_events
+      WHERE status = 'PENDING' AND next_attempt_at <= ${now}
+      ORDER BY id LIMIT ${WORKER_BATCH_LIMIT}
       FOR UPDATE SKIP LOCKED`;
   }
 

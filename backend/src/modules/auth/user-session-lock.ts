@@ -22,5 +22,5 @@ export async function lockUserSessions(
   tx: Prisma.TransactionClient,
   userId: string,
 ): Promise<void> {
-  await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`;
+  await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
 }
