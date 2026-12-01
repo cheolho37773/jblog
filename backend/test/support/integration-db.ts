@@ -32,6 +32,8 @@ function prismaCliEnv(databaseUrl: string): Record<string, string> {
     // 업데이트 확인·사용 통계 전송을 끈다. 테스트 결과가 네트워크에 좌우되지 않게 한다.
     CHECKPOINT_DISABLE: '1',
     PRISMA_HIDE_UPDATE_MESSAGE: '1',
+    // prisma.config.ts가 backend/.env 전체를 읽지 않게 한다. 테스트 DB 주소만 명시해 넘기는 것이 규약이다.
+    JBLOG_SKIP_ENV_FILE: '1',
   };
 }
 
