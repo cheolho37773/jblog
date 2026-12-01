@@ -34,7 +34,7 @@ describe('롤백 (실제 PostgreSQL)', () => {
   it('발행 중 이벤트 기록이 실패하면 글은 DRAFT·version 1 그대로다', async () => {
     const created = await createViaApi(h, { title: 'Rollback Publish' });
 
-    const response = await withFailingInserts(h.prisma, 'RevalidateEvent', () =>
+    const response = await withFailingInserts(h.prisma, 'revalidate_events', () =>
       h.post(`${postPath(created.post.id)}/publish`, { expectedVersion: 1 }),
     );
 
@@ -47,7 +47,7 @@ describe('롤백 (실제 PostgreSQL)', () => {
   it('비공개 중 이벤트 기록이 실패하면 글은 PUBLISHED·version 1 그대로다', async () => {
     const seeded = await seedPublished(h.prisma, { slug: 'rb-unpublish' });
 
-    const response = await withFailingInserts(h.prisma, 'RevalidateEvent', () =>
+    const response = await withFailingInserts(h.prisma, 'revalidate_events', () =>
       h.post(`${postPath(seeded.id)}/unpublish`, { expectedVersion: 1 }),
     );
 
@@ -60,7 +60,7 @@ describe('롤백 (실제 PostgreSQL)', () => {
     const seeded = await seedPublished(h.prisma, { slug: 'rb-delete', tagNames: ['t'] });
     await seedDraftOf(h.prisma, seeded.id);
 
-    const response = await withFailingInserts(h.prisma, 'RevalidateEvent', () =>
+    const response = await withFailingInserts(h.prisma, 'revalidate_events', () =>
       h.del(`${postPath(seeded.id)}?expectedVersion=1`),
     );
 
@@ -75,7 +75,7 @@ describe('롤백 (실제 PostgreSQL)', () => {
   it('Featured 해제 이벤트 기록이 실패하면 새 글도 만들어지지 않고 이전 Featured 도 그대로다', async () => {
     const previous = await seedPublished(h.prisma, { slug: 'rb-prev', isFeatured: true });
 
-    const response = await withFailingInserts(h.prisma, 'RevalidateEvent', () =>
+    const response = await withFailingInserts(h.prisma, 'revalidate_events', () =>
       h.post(POSTS_PATH, { title: 'Rollback Star', contentMd: '', tags: [], isFeatured: true }),
     );
 
@@ -87,7 +87,7 @@ describe('롤백 (실제 PostgreSQL)', () => {
   });
 
   it('생성 중 새 태그 저장이 실패하면 글·slug·태그 연결이 하나도 남지 않는다', async () => {
-    const response = await withFailingInserts(h.prisma, 'Tag', () =>
+    const response = await withFailingInserts(h.prisma, 'tags', () =>
       h.post(POSTS_PATH, { title: 'Rollback Create', contentMd: '', tags: ['brand-new'] }),
     );
 
@@ -100,7 +100,7 @@ describe('롤백 (실제 PostgreSQL)', () => {
   it('초안 저장 중 PostTag 교체가 실패하면 제목·version·기존 태그가 그대로다', async () => {
     const created = await createViaApi(h, { title: 'Before', tags: ['keep'] });
 
-    const response = await withFailingInserts(h.prisma, 'PostTag', () =>
+    const response = await withFailingInserts(h.prisma, 'post_tags', () =>
       h.patch(postPath(created.post.id), {
         expectedVersion: 1,
         title: 'After',
@@ -124,7 +124,7 @@ describe('롤백 (실제 PostgreSQL)', () => {
   it('초안 저장 중 slug 행 저장이 실패하면 이전 slug 반납도 취소된다', async () => {
     const created = await createViaApi(h, { title: 'Keep Slug' });
 
-    const response = await withFailingInserts(h.prisma, 'PostSlug', () =>
+    const response = await withFailingInserts(h.prisma, 'post_slugs', () =>
       h.patch(postPath(created.post.id), { expectedVersion: 1, slug: 'moved' }),
     );
 

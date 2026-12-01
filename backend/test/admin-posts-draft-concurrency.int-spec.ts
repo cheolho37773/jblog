@@ -244,7 +244,7 @@ describe('작업본 동시 실행·롤백 (실제 PostgreSQL)', () => {
     it('이벤트 기록이 실패하면 수정사항 발행 전체가 롤백된다', async () => {
       const { post, draft } = await seedEditing();
 
-      const response = await withFailingInserts(h.prisma, 'RevalidateEvent', () =>
+      const response = await withFailingInserts(h.prisma, 'revalidate_events', () =>
         publishDraft(post.id, draft.id, 1),
       );
 
@@ -255,7 +255,7 @@ describe('작업본 동시 실행·롤백 (실제 PostgreSQL)', () => {
     it('새 태그 저장이 실패하면 수정사항 발행 전체가 롤백된다', async () => {
       const { post, draft } = await seedEditing();
 
-      const response = await withFailingInserts(h.prisma, 'Tag', () =>
+      const response = await withFailingInserts(h.prisma, 'tags', () =>
         publishDraft(post.id, draft.id, 1),
       );
 
@@ -266,7 +266,7 @@ describe('작업본 동시 실행·롤백 (실제 PostgreSQL)', () => {
     it('PostTag 교체가 실패하면 수정사항 발행 전체가 롤백된다', async () => {
       const { post, draft } = await seedEditing();
 
-      const response = await withFailingInserts(h.prisma, 'PostTag', () =>
+      const response = await withFailingInserts(h.prisma, 'post_tags', () =>
         publishDraft(post.id, draft.id, 1),
       );
 
@@ -277,7 +277,7 @@ describe('작업본 동시 실행·롤백 (실제 PostgreSQL)', () => {
     it('mergeDraft 비공개 중 이벤트 기록이 실패하면 글은 PUBLISHED·작업본도 그대로다', async () => {
       const { post, draft } = await seedEditing();
 
-      const response = await withFailingInserts(h.prisma, 'RevalidateEvent', () =>
+      const response = await withFailingInserts(h.prisma, 'revalidate_events', () =>
         h.post(`${postPath(post.id)}/unpublish`, {
           expectedVersion: 1,
           mergeDraft: true,

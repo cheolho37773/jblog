@@ -197,7 +197,7 @@ describe('예약 발행 cron (실제 PostgreSQL)', () => {
       // 별도 트랜잭션이 JobState 를 잠가 두는 동안 늦은 시각의 실행이 먼저, 이른 시각의 실행이 나중에 줄을 선다.
       const holder = db.prisma.$transaction(
         async (tx) => {
-          await tx.$queryRaw`SELECT "value" FROM "JobState" WHERE "key" = ${JOB_KEY} FOR UPDATE`;
+          await tx.$queryRaw`SELECT value FROM job_states WHERE key = ${JOB_KEY} FOR UPDATE`;
           locked();
           await released;
         },

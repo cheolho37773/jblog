@@ -45,6 +45,7 @@ const TABLES: Record<string, string> = {
   Media: 'media',
   MediaUsage: 'media_usages',
 };
+// Prisma 가 소유한 이력 테이블: 이름(과 그 인덱스·제약 `_prisma_migrations_pkey`)을 바꿀 수 없어 이름 규칙 검사에서 뺀다.
 const PRISMA_TABLE = '_prisma_migrations';
 
 // enum 타입 이름은 바뀌고 값은 그대로다.
@@ -146,7 +147,8 @@ describe('DB 이름 규칙 (실제 PostgreSQL, 로컬 테스트 DB)', () => {
 
     it('인덱스 이름이 모두 스네이크 케이스다', async () => {
       const indexes = await names(
-        `SELECT indexname AS name FROM pg_indexes WHERE schemaname = 'public' ORDER BY 1`,
+        `SELECT indexname AS name FROM pg_indexes
+         WHERE schemaname = 'public' AND tablename <> '${PRISMA_TABLE}' ORDER BY 1`,
       );
 
       expect(indexes.length).toBeGreaterThan(20);
@@ -156,7 +158,7 @@ describe('DB 이름 규칙 (실제 PostgreSQL, 로컬 테스트 DB)', () => {
     it('제약(PK·FK·UNIQUE·CHECK) 이름이 모두 스네이크 케이스다', async () => {
       const constraints = await names(
         `SELECT c.conname AS name FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
-         WHERE n.nspname = 'public' ORDER BY 1`,
+         WHERE n.nspname = 'public' AND c.conrelid <> '${PRISMA_TABLE}'::regclass ORDER BY 1`,
       );
 
       expect(constraints.length).toBeGreaterThan(20);

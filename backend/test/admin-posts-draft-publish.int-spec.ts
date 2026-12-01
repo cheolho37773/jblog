@@ -206,7 +206,7 @@ describe('수정사항 발행·폐기·작업본 있는 비공개 (실제 Postgr
       // 다른 연결이 Post 행을 잠가 수정사항 발행이 잠금 앞에서 기다리게 한다.
       const holder = h.prisma.$transaction(
         async (tx) => {
-          await tx.$queryRaw`SELECT id FROM "Post" WHERE id = ${seeded.id} FOR UPDATE`;
+          await tx.$queryRaw`SELECT id FROM posts WHERE id = ${seeded.id} FOR UPDATE`;
           locked();
           await released;
         },

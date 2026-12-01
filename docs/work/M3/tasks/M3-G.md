@@ -53,12 +53,12 @@
 ## 필수 검증
 
 - 성공
-  - [ ] 테이블 21개 이름이 대응표와 같고, 컬럼·enum·인덱스·제약 이름이 모두 스네이크 케이스, enum 값 불변
-  - [ ] 데이터가 있는 `init` 상태에서 새 마이그레이션 적용 → 데이터 보존
-  - [ ] 마이그레이션과 스키마 차이 없음
+  - [x] 테이블 21개 이름이 대응표와 같고, 컬럼·enum·인덱스·제약 이름이 모두 스네이크 케이스, enum 값 불변
+  - [x] 데이터가 있는 `init` 상태에서 새 마이그레이션 적용 → 데이터 보존
+  - [x] 마이그레이션과 스키마 차이 없음
 - 회귀
-  - [ ] backend 단위·e2e·통합(731건 기준)·풀스택 E2E 통과, `contract:check` diff 없음(OpenAPI 불변), `pnpm verify`, CI 8개 잡
-  - [ ] 소스·테스트에 이전 이름(`"Post"`, `"publishedAt"` 같은 큰따옴표 PascalCase·camelCase 식별자)을 쓰는 원시 SQL이 남지 않음
+  - [ ] backend 단위·e2e·통합(731건 기준)·풀스택 E2E 통과, `contract:check` diff 없음(OpenAPI 불변), `pnpm verify`, CI 8개 잡 (로컬 검사는 모두 통과, CI 는 push 뒤 확인)
+  - [x] 소스·테스트에 이전 이름(`"Post"`, `"publishedAt"` 같은 큰따옴표 PascalCase·camelCase 식별자)을 쓰는 원시 SQL이 남지 않음
 
 ## 인계 노트
 
@@ -109,6 +109,18 @@
 - 참고: 잠금·트리거 쪽 실패는 타임아웃을 기다려 이 파일들만 합쳐 5분 넘게 걸림
 
 ### ③ 테스트 원시 SQL 갱신·독립 검증 (test-engineer)
+
+**테스트 수정**
+- `db-naming.int-spec.ts`: 인덱스·제약 이름 검사에서 Prisma 소유 `_prisma_migrations`(와 `_prisma_migrations_pkey`)를 제외(오케스트레이터 판정, 테이블 검사와 같은 취급)
+- 이전 이름 원시 SQL 갱신: `schema.int-spec.ts`(테이블 목록 새 이름, `posts`·`post_slugs` 인덱스 조회, 인덱스 정의 `(content_md gin_trgm_ops)`·`(post_id)`·`is_current`), `fixtures/admin-posts-app.ts` `withFailingInserts`의 테이블 인자 타입(`'revalidate_events' | 'tags' | 'post_tags' | 'post_slugs'`)과 호출부(`admin-posts-rollback`·`admin-posts-draft-concurrency` 10곳), `admin-posts-draft-publish`(`posts`), `revalidate-scheduled`(`job_states`·`value`·`key`), `auth-refresh-lock-wait`(`users`), `auth-sessions-hardening`(트리거 대상 `refresh_tokens`)
+- 남은 이전 이름 문자열(모두 의도): `db-naming.int-spec.ts` 의 옛 스키마 INSERT 8문장(`init` 상태 데이터를 넣는 것이 목적), `public-search.int-spec.ts` 의 검색어 리터럴 `'; DROP TABLE "Post"; --`(SQL 인젝션 입력 문자열, 실행되는 SQL 아님), `src/modules/admin-posts/post-row-lock.ts` 의 결과 별칭 `AS "publishedAt"`(타입 키 맞춤, 테이블·컬럼 이름 아님). 그 밖의 `backend/test`·`backend/src`(생성 클라이언트 제외)·`prisma/seed.ts` 에는 큰따옴표 PascalCase·camelCase 식별자가 없다
+
+**검사 결과**(head cef61b0 + 위 테스트 수정)
+- `pnpm --filter @jblog/backend test` 140건 통과(종료 0), `test:e2e` 521건 통과(0), `pnpm test:integration` 35 suites·741건 전부 통과(0), `pnpm test:e2e:fullstack` 5건 통과(0), `pnpm contract:check` 종료 0(diff 없음), `pnpm verify` 종료 0
+- 마이그레이션 `20261201000000_snake_case_names`: `ALTER (TABLE|TYPE|INDEX|SEQUENCE) … RENAME` 문장만(주석·빈 줄 제외 다른 문장 0, `DROP`·`CREATE` 문장 0). `init` 미수정
+- Docker 컨테이너·이미지·볼륨 5·4·5 불변, 개발 DB 미접속
+- 필수 검증 항목 대조: 이름·enum 값(테이블 21개·컬럼·enum·인덱스·제약·시퀀스) 통과, 데이터 보존(`init` 상태 데이터 → 새 마이그레이션 → 값·시퀀스 이어짐) 통과, 마이그레이션↔스키마 `migrate diff` 비어 있음 통과, 이전 이름 원시 SQL 없음(위 예외 제외)
+- 미확인: CI 8개 잡(push 뒤). 구현 결함 없음
 
 ## 개발자 안내 (Merge 뒤)
 

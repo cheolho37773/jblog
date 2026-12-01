@@ -279,13 +279,13 @@ describe('M3-03 ③ 세션 경계 보강 (실제 PostgreSQL)', () => {
         BEGIN PERFORM pg_sleep(${SLOW_INSERT_SECONDS}); RETURN NEW; END;
         $$ LANGUAGE plpgsql`);
       await db.prisma.$executeRawUnsafe(`
-        CREATE TRIGGER test_slow_refresh_insert BEFORE INSERT ON "RefreshToken"
+        CREATE TRIGGER test_slow_refresh_insert BEFORE INSERT ON refresh_tokens
         FOR EACH ROW EXECUTE FUNCTION test_slow_refresh_insert()`);
     }
 
     async function dropSlowInsertTrigger(): Promise<void> {
       await db.prisma.$executeRawUnsafe(
-        'DROP TRIGGER IF EXISTS test_slow_refresh_insert ON "RefreshToken"',
+        'DROP TRIGGER IF EXISTS test_slow_refresh_insert ON refresh_tokens',
       );
       await db.prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS test_slow_refresh_insert()');
     }
