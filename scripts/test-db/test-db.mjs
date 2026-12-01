@@ -67,6 +67,21 @@ function parseUrl(databaseUrl) {
   }
 }
 
+// pg-connection-string은 쿼리의 host·hostaddr 등을 실제 접속 정보로 쓴다. 호스트 검사를 우회하지 못하게
+// 쿼리 매개변수는 schema=public 하나만 허용하고 나머지는 이름만 알리며 거부한다(값은 비밀일 수 있어 출력하지 않는다).
+function assertOnlyAllowedQueryParams(parsed) {
+  for (const [name, value] of parsed.searchParams) {
+    if (name !== 'schema') {
+      throw new TestDbError(
+        `테스트 DB 주소의 쿼리 매개변수는 schema=${ALLOWED_SCHEMA}만 허용한다 (허용되지 않는 매개변수: '${name}')`,
+      );
+    }
+    if (value !== ALLOWED_SCHEMA) {
+      throw new TestDbError(`테스트 DB 스키마는 '${ALLOWED_SCHEMA}'만 쓴다`);
+    }
+  }
+}
+
 /**
  * 개발 DB를 실수로 비우지 않기 위한 안전장치. 아무것도 바꾸기 전에 호출한다.
  * DB 이름이 _test로 끝나야 하고, 호스트는 루프백이어야 하며, 스키마는 public뿐이다.
@@ -87,10 +102,7 @@ export function assertSafeTestDatabase(databaseUrl) {
       `테스트 DB 호스트는 루프백(localhost·127.0.0.1·::1)이어야 한다 (현재 호스트: '${parsed.hostname}')`,
     );
   }
-  const schema = parsed.searchParams.get('schema');
-  if (schema !== null && schema !== ALLOWED_SCHEMA) {
-    throw new TestDbError(`테스트 DB 스키마는 '${ALLOWED_SCHEMA}'만 쓴다 (현재: '${schema}')`);
-  }
+  assertOnlyAllowedQueryParams(parsed);
 }
 
 /** 확인을 통과한 주소. 실행 스크립트가 자식 프로세스 환경에 넘길 때 쓴다. */
