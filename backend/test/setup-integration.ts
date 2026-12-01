@@ -1,35 +1,29 @@
-// 통합 테스트 globalSetup: 실행 전체에서 PostgreSQL 컨테이너 1개를 띄우고 접속 URL을 테스트에 넘긴다.
-// 마이그레이션은 여기서 적용하지 않는다. 스키마를 아는 test/support/ 헬퍼(backend-dev)가 맡는다.
-import { randomBytes } from 'node:crypto';
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import {
-  INTEGRATION_POSTGRES_IMAGE,
-  writeIntegrationDatabaseUrl,
-} from './setup-integration-database';
+// 통합 테스트 globalSetup (M3-F): 로컬 DB 컨테이너 안의 테스트 전용 DB를 쓴다. 컨테이너를 만들지 않는다.
+// 주소 확인·안전장치·공용 잠금·초기화(public 스키마 재생성 + migrate deploy)는 풀스택 E2E와 함께 쓰는
+// scripts/test-db/test-db.mjs가 맡는다. 여기서는 그것을 호출하고, 확인된 주소를 테스트에 넘긴다.
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { writeIntegrationDatabaseUrl } from './setup-integration-database';
 
-// globalSetup에서 globalThis에 둔 값은 globalTeardown에서만 읽을 수 있다 (Jest 규약).
-// 테스트 파일에는 보이지 않으므로 컨테이너 종료 전달에만 쓴다.
-const CONTAINER_KEY = Symbol.for('jblog.integration.postgres');
+const TEST_DB_CLI = resolve(__dirname, '../../scripts/test-db/test-db.mjs');
 
-type GlobalWithContainer = typeof globalThis & {
-  [CONTAINER_KEY]?: StartedPostgreSqlContainer;
-};
+// 잠금의 소유자는 이 Jest 프로세스다. globalSetup과 globalTeardown이 같은 프로세스에서 실행된다.
+const OWNER_PID_ARGS = ['--owner-pid', String(process.pid)];
 
-// 실행마다 새 비밀번호를 만든다. 고정 비밀번호를 코드에 두지 않기 위해서다 (개요 §6-b).
-const PASSWORD_BYTES = 24;
-
-export default async function startIntegrationDatabase(): Promise<void> {
-  const container = await new PostgreSqlContainer(INTEGRATION_POSTGRES_IMAGE)
-    .withPassword(randomBytes(PASSWORD_BYTES).toString('hex'))
-    .start();
-  (globalThis as GlobalWithContainer)[CONTAINER_KEY] = container;
-  writeIntegrationDatabaseUrl(container.getConnectionUri());
+// 실패 사유(안내·안전장치 메시지)는 CLI가 stderr로 알린다. 주소·비밀번호는 거기에 없으므로 그대로 보여 준다.
+function runTestDbCli(args: string[]): string {
+  return execFileSync(process.execPath, [TEST_DB_CLI, ...args], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
 }
 
-export async function stopIntegrationDatabase(): Promise<void> {
-  const holder = globalThis as GlobalWithContainer;
-  const container = holder[CONTAINER_KEY];
-  delete holder[CONTAINER_KEY];
-  // 비정상 종료로 남은 컨테이너는 Testcontainers의 Ryuk 컨테이너가 정리한다.
-  await container?.stop();
+export default function prepareIntegrationDatabase(): void {
+  runTestDbCli(['prepare', ...OWNER_PID_ARGS]);
+  // 안전장치를 통과한 주소만 받는다. 로그에 남기지 않고 소유자 전용 파일로만 넘긴다.
+  writeIntegrationDatabaseUrl(runTestDbCli(['url']).trim());
+}
+
+export function releaseIntegrationDatabaseLock(): void {
+  runTestDbCli(['release', ...OWNER_PID_ARGS]);
 }

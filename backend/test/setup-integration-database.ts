@@ -7,10 +7,6 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
-// M0-03 infra/docker-compose.yml과 같은 이미지다. 로컬 개발 DB와 테스트 DB의 PostgreSQL 버전이
-// 달라 생기는 차이를 막는다. 바꿀 때는 docker-compose.yml과 함께 바꾼다 (움직이는 태그 금지, 개요 §2.1).
-export const INTEGRATION_POSTGRES_IMAGE = 'postgres:17.12';
-
 const CONNECTION_FILE = resolve(
   __dirname,
   '../node_modules/.cache/jblog-integration/database.json',
@@ -30,7 +26,7 @@ export function writeIntegrationDatabaseUrl(databaseUrl: string): void {
 }
 
 /**
- * globalSetup이 띄운 PostgreSQL 컨테이너의 접속 URL을 돌려준다.
+ * globalSetup이 확인한 테스트 DB(로컬 DB 컨테이너 안의 `_test` DB) 접속 URL을 돌려준다.
  * 통합 테스트(`pnpm --filter @jblog/backend test:integration`) 안에서만 쓸 수 있다.
  * 반환값은 비밀번호를 포함하므로 로그·단정 메시지에 그대로 출력하지 않는다.
  */

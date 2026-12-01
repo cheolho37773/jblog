@@ -1,5 +1,5 @@
-// 통합 테스트용 DB 헬퍼 (M0-06 "테스트 대상 인터페이스"). 컨테이너는 globalSetup(test/setup-integration.ts)이 띄우고,
-// 여기서는 그 빈 DB에 마이그레이션을 적용하고 앱과 같은 Prisma 클라이언트를 만든다.
+// 통합 테스트용 DB 헬퍼 (M0-06 "테스트 대상 인터페이스"). globalSetup(test/setup-integration.ts)이 초기화한
+// 로컬 테스트 DB(TEST_DATABASE_URL)에 마이그레이션을 적용하고 앱과 같은 Prisma 클라이언트를 만든다.
 //
 // 접속 URL에는 비밀번호가 들어 있으므로 로그·오류 메시지에 그대로 내보내지 않는다 (개요 §6-b).
 import { execFile } from 'node:child_process';
@@ -32,6 +32,8 @@ function prismaCliEnv(databaseUrl: string): Record<string, string> {
     // 업데이트 확인·사용 통계 전송을 끈다. 테스트 결과가 네트워크에 좌우되지 않게 한다.
     CHECKPOINT_DISABLE: '1',
     PRISMA_HIDE_UPDATE_MESSAGE: '1',
+    // prisma.config.ts가 backend/.env 전체를 읽지 않게 한다. 테스트 DB 주소만 명시해 넘기는 것이 규약이다.
+    JBLOG_SKIP_ENV_FILE: '1',
   };
 }
 

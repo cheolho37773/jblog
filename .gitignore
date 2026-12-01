@@ -53,4 +53,4 @@ frontend/AGENTS.md
 
 # 풀스택 E2E 프론트 빌드 복사본 (scripts/e2e/isolated-frontend.sh)
 .fullstack-frontend/
-.fullstack-lock/
+.test-db-lock/

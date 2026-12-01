@@ -47,7 +47,7 @@ description: "jblog 오케스트레이터 작업 절차. 마일스톤 시작(예
      - 실제 값이 든 환경 파일(`.env`, `.env.local` 등) 생성·읽기 금지(`.env.example`은 예외 — 변수 이름·설명만), 접속 URL을 `이름:값@` 형태로 쓰지 않기(비밀정보 검사가 막음)
      - `git add`는 파일을 지정한다 (오케스트레이터나 다른 단계의 미커밋 변경·검수 결과 파일이 섞이지 않게)
      - 테스트 선작성 단계가 있으면 "테스트 대상 인터페이스"(경로·시그니처)를 지시서에 먼저 확정한다
-     - **로컬 실행 위생**(협업 §3.3-10): 개발자 서버·포트는 건드리지 않는다, 프로세스는 자기가 띄운 PID만 종료(`pkill` 패턴 금지), **Docker 볼륨 삭제 명령 금지**(`docker system prune --volumes`, `docker volume rm·prune`), 비밀이 아닌 상수에 `TOKEN_`·`SECRET_`·`KEY_` 이름 금지
+     - **로컬 실행 위생**(협업 §3.3-10): 개발자 서버·포트는 건드리지 않는다, 프로세스는 자기가 띄운 PID만 종료(`pkill` 패턴 금지), **Docker 볼륨 삭제 명령 금지**(`docker system prune --volumes`, `docker volume rm·prune`), **DB는 로컬 DB 컨테이너 하나만**(임시 DB 컨테이너·이미지·볼륨 금지, 테스트는 `TEST_DATABASE_URL`), **시각 회귀는 로컬 실행 금지**(CI로 확인), 비밀이 아닌 상수에 `TOKEN_`·`SECRET_`·`KEY_` 이름 금지
      - 시각 회귀가 실패하면 `test-results`를 먼저 보존한 뒤 분석한다
    - 서브에이전트가 결과를 보고하면 그 에이전트를 종료한다(`TaskStop`). 대기 상태로 남겨 두지 않는다
    - 한도·절전으로 중간에 멈춘 서브에이전트는 새로 띄우지 말고 `SendMessage`로 이어서 진행시킨다(협업 §3.2)
@@ -57,7 +57,7 @@ description: "jblog 오케스트레이터 작업 절차. 마일스톤 시작(예
 7. **Codex 최종 검수 (push 전)**: `scripts/codex-review.sh <ID>` → `docs/reviews/<ID>/r<N>.codex.md`. 지적마다 `r<N>.response.md`에 수정함 / 후속 처리(Issue) / 반박 기록. 높음은 반드시 수정 후 재검수, 반박은 G3. **push 허용 조건(협업 §6.4-a)을 만족할 때까지 push하지 않는다**: 최근 검수가 push할 head SHA 대상, 높음 0건, 중간은 모두 재검수로 해소·후속 Issue·G3 수용 반박 중 하나
 8. **push**: Codex 최종 통과 후 `git push -u origin <브랜치>` (검수 결과·대응 기록 커밋 포함) → push 이벤트로 CI 실행(8개 잡: lint·test·integration·e2e·build·contract·docker·ownership-check). CI 실패 → 수정 → **재검수** → 다시 push (3회 상한)
    - push 전 로컬에서 `pnpm verify`(통합·E2E·Docker까지는 `pnpm verify:full`)
-   - **깨끗한 클론 최종 검증**(협업 §4.3-a): scratchpad 새 클론에서 `pnpm install --frozen-lockfile` → `pnpm verify` → `pnpm test:e2e` → `pnpm test:visual` 2회 → 백엔드 없는 `docker build -f frontend/Dockerfile .`(태그 없이, 끝나면 이미지 삭제). 보고 뒤 클론 삭제, 실패 산출물은 보존
+   - **깨끗한 클론 최종 검증**(협업 §4.3-a): scratchpad 새 클론에서 `pnpm install --frozen-lockfile` → `pnpm verify` → `pnpm test:e2e` → 백엔드 없는 `docker build -f frontend/Dockerfile .`(태그 없이, 끝나면 이미지 삭제). 시각 회귀는 로컬에서 돌리지 않고 CI로 확인, 통합 테스트·풀스택 E2E는 주 작업 폴더에서 같은 커밋으로(로컬 DB 컨테이너의 테스트 전용 DB, 임시 DB 컨테이너 금지 — M3-F) 보고 뒤 클론 삭제, 실패 산출물은 보존
    - push 뒤에는 **그 브랜치의 모든 CI run**을 확인한다(브랜치 생성 때 base 커밋 run 포함). 간헐 실패 재실행도 CI 수정 1회로 센다(협업 §6.4-a)
    - CI 설정 자체를 바꾸는 작업은 검수 전에 시험용 브랜치(`<유형>/<ID>-trial` 등, 같은 작업 ID로 판정됨)로 CI를 확인하고, 확인 후 원격에서 삭제한다
    - `dev` 필수 상태 검사는 **최신 `dev` 기준**을 요구한다. PR 전에 다른 PR이 Merge되면 `dev`에 rebase → 영향 범위 판단(§3 rebase 행) → push → 새 head SHA 보고

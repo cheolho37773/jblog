@@ -1,6 +1,6 @@
 # jblog 개발 기획 – 개요 & 공통 결정사항
 
-> 버전 v0.14 · 작성일 2026-11-20 · 개정 2026-11-21 ([1차](./feedback/2026-11-20_plan_review.md)·[2차](./feedback/2026-11-20_plan_review_02.md) 기획 검토 피드백 반영)
+> 버전 v0.15 · 작성일 2026-11-20 · 개정 2026-11-21 ([1차](./feedback/2026-11-20_plan_review.md)·[2차](./feedback/2026-11-20_plan_review_02.md) 기획 검토 피드백 반영)
 > 관련 문서: [UI 디자인 기획서](../ui_design/ui_design_spec.md) · [백엔드 기획서](./01_backend_plan.md) · [프론트엔드 기획서](./02_frontend_plan.md) · [AI 자동 작성](./03_ai_authoring_mcp_plan.md) · [접근 통제 & 복사 방지](./04_access_control_and_content_protection.md) · [협업 아키텍처](./05_collaboration_architecture.md)
 
 ---
@@ -230,6 +230,7 @@ WEB_REVALIDATE_URL=http://web:3000/internal/revalidate   # 로컬: http://localh
 REVALIDATE_SECRET=
 VISITOR_HASH_SALT=               # 조회수 중복판정용 (일 단위 회전)
 # JBLOG_SKIP_ENV_FILE=1         # 테스트 실행 전용(풀스택 E2E). backend/.env 파일을 읽지 않고 셸 값만 쓴다. 운영·개발에는 넣지 않는다 (M3-E)
+TEST_DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost:5432/jblog_test?schema=public   # 실제 값으로 바꿔 쓴다. 테스트 전용(통합·풀스택 E2E). 로컬 DB 컨테이너 안의 별도 DB, 이름은 _test로 끝나야 한다. 테스트가 매번 비운다 (M3-F)
 
 # web
 API_INTERNAL_URL=http://localhost:4000   # SSR용 (prod: http://api:4000)
@@ -361,3 +362,4 @@ INTERNAL_API_KEY=
 | v0.12 | 2026-11-22 | §6 환경변수 목록에 web 빌드 전용 `JBLOG_DEV_PAGES` 추가 (M1-03, `/dev/components` 운영 404 — M1 G1 승인) |
 | v0.13 | 2026-11-28 | §6 환경변수 목록에 web 개발 서버 전용 `JBLOG_DEV_ALLOWED_ORIGINS` 추가 (#77, 휴대폰 접속 확인용 — 개발자 요청) |
 | v0.14 | 2026-11-30 | §6 api 환경변수에 테스트 실행 전용 `JBLOG_SKIP_ENV_FILE` 추가 (M3-E Codex r2 — 풀스택 E2E가 `.env` 파일을 읽지 않게, 개발자 결정) |
+| v0.15 | 2026-12-01 | §6 api 환경변수에 테스트 전용 `TEST_DATABASE_URL` 추가. 통합 테스트·풀스택 E2E가 임시 컨테이너 대신 로컬 DB 컨테이너 안의 테스트 전용 DB를 쓴다 (M3-F, 개발자 지시 — 임시 DB 컨테이너·이미지·볼륨 금지) |

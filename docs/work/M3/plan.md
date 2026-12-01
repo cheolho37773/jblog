@@ -48,6 +48,7 @@
 | **M3-07** | **BE-05-3 즉시 반영**<br>• `featured`·`slug`(영구 예약, 이전 slug 복귀 금지, 301은 현재 slug로 직접)·`schedule`(예약 글만), 모두 `expectedVersion`·`Post.version+1`·outbox 태그(§5.7-③)<br>• 같은 slug 동시 변경 → 1개 `SLUG_RESERVED` | 서브에이전트 조합 · test-engineer → backend-dev → test-engineer | 보통 · Sonnet | M3-06 |
 | **M3-08** | **BE-06 미디어**<br>• `POST /admin/media`(이미지 ≤10MB, MIME+매직바이트, sharp EXIF 제거·긴 변 2000·WebP q82, GIF 원본 / PDF), `StorageService`·`LocalStorageService`<br>• `GET`(사용처 수), `DELETE`(사용 중 `409 MEDIA_IN_USE`)<br>• 글·작업본 저장 때 `/uploads/...` 파싱 → `MediaUsage` 갱신(M3-05·06 저장 경로에 연결)<br>• 백엔드 Docker 이미지에서 sharp 동작 확인 | 서브에이전트 조합 · test-engineer → backend-dev → test-engineer | 보통 · Sonnet | M3-06 |
 | **M3-E** | **풀스택 E2E 실행 환경**(§6 결정 3)<br>• Playwright 새 프로젝트 `fullstack`: Postgres + 백엔드(`NODE_ENV=test`, `TestAuthModule`) + 프론트 standalone, 시드·초기화 스크립트<br>• CI `e2e` 잡에 서비스 컨테이너 연결(필수 검사 8개 이름 유지)<br>• 기존 픽스처 E2E·시각 회귀는 그대로 | 서브에이전트 조합 · devops-engineer → test-engineer | 보통 · Sonnet | M3-02 |
+| **M3-F** | **테스트 DB 통일**(M3-06 뒤 추가, 2026-12-01 개발자 지시)<br>• 통합 테스트 Testcontainers·풀스택 E2E 일회용 컨테이너 제거 → 로컬 DB 컨테이너 안의 테스트 전용 DB(`TEST_DATABASE_URL`, `*_test`)<br>• CI는 서비스 컨테이너, 필수 검사 8개 이름 유지<br>• 시각 회귀는 로컬 실행 안 함(CI로 확인), 협업 v0.12·개요 v0.15 | 서브에이전트 조합 · devops-engineer → backend-dev → test-engineer | 보통 · Sonnet | M3-06 |
 | **M3-09** | **FE-08 캐시 갱신 수신·RSS·사이트맵**<br>• `/internal/revalidate`(POST, `x-revalidate-secret` 상수 시간 비교, `revalidateTag(tag, { expire: 0 })`), 외부 노출 금지 규칙<br>• RSS `/feed.xml`(프론트 §3·§4·§9, `posts` 태그)·`sitemap.xml`(**`posts`·`projects` 태그 둘 다**, 백엔드 §5.7-②. 프로젝트 항목은 M4에서 채우고, 프로젝트 변경 후 사이트맵 갱신 검증은 M4 작업에 연결) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M3-04 |
 | **M3-10** | **SEC-04 / FE-06 관리자 인증 화면**<br>• `middleware.ts`(`/admin/**`, `jb_at` 검증, `/admin/login` 제외), 로그인 페이지(조용한 refresh → GitHub 버튼, `not_allowed` 안내)<br>• `AdminShell`, API 클라이언트(`credentials`, `X-Requested-With`, 401 → refresh 1회, 같은 탭 Promise 공유, Web Locks + BroadcastChannel, `409 REFRESH_IN_PROGRESS` 1초 대기)<br>• 보안 설정 화면(로그인 기록·세션 폐기·모든 기기 로그아웃), `noindex`·`no-store` | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 높음 · Opus | M3-03, M3-E |
 | **M3-11** | **FE-07a 글 목록·에디터·자동저장**<br>• 글 목록(상태 탭 전체/발행/초안/예약/편집 중, 검색, 행 액션)<br>• `MarkdownEditor`(CodeMirror 6, Edit·Split·Preview, 툴바), PublishPanel<br>• 자동저장 규칙(초안 `PATCH` / 발행·예약 글 작업본 `PUT`, 30초·변경 시, `localStorage` 2초 debounce, `beforeunload`), 상태 바, 발행·수정사항 발행·작업본 폐기<br>• 미리보기(§6 결정 2), `/admin/preview/[id]` | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 높음 · Opus | M3-10, M3-07 |
@@ -63,7 +64,7 @@
 
 ```
 M3-01 (계약) → M3-02 (인증 기반) → M3-03 (세션) → M3-04 (outbox) → M3-E (풀스택 E2E 환경)
-→ M3-05a (계약 보완) → M3-05 (초안·발행) → M3-06 (작업본) → M3-07 (즉시 반영) → M3-08 (미디어)
+→ M3-05a (계약 보완) → M3-05 (초안·발행) → M3-06 (작업본) → M3-F (테스트 DB 통일) → M3-07 (즉시 반영) → M3-08 (미디어)
 → M3-09 (revalidate·RSS·사이트맵) → M3-10 (관리자 인증 화면) → M3-11 (에디터) → M3-12 (충돌·이미지·배너)
 → M3-13 (완료 기준 검증·디자인 검수) → M3-14 (report)
 ```
