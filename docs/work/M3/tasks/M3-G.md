@@ -64,6 +64,23 @@
 
 ### ① 테스트 선작성 (test-engineer)
 
+**파일** `backend/test/db-naming.int-spec.ts`(통합·로컬 테스트 DB, 10건). 헬퍼 변경 요청 없음(`support/` 수정 불필요)
+- 이름(public, 마이그레이션 전체 적용 후): 테이블 = 대응표 21개 + `_prisma_migrations`, 컬럼·인덱스·제약 이름 `^[a-z][a-z0-9_]*$`, 컬럼 대표 값(`posts.published_at` 등), enum 타입 3개 이름과 값 불변, 규칙 4의 대표 이름(`posts_pkey`·`posts_slug_key`·`posts_category_id_fkey`·`posts_title_trgm`·`posts_content_trgm`·`post_slugs_current_unique`·`post_tags_pkey`·`users_github_id_key`, 옛 `post_title_trgm`·`post_slug_current_unique` 없음), 시퀀스 이름(아래 해석)
+- 데이터 보존: 한 트랜잭션 안에서 임시 스키마 `m3g_old_names`(`SET LOCAL search_path`)에 `init` SQL 을 적용 → 옛 이름으로 8개 테이블(카테고리·글·태그·글태그·slug 2행·작업본·이벤트·사용자)에 데이터 입력 → `init` 외 모든 마이그레이션을 이름순으로 적용 → 새 이름으로 행 수·대표 값(발행일 ISO·enum 값·배열·bigint) 확인, 시퀀스 이어짐(id 생략 INSERT 가 2번), 마지막에 롤백(새 DB·컨테이너·흔적 없음, 스키마 잔존 없음 확인). `init` 외 마이그레이션이 하나도 없으면 실패(이름 변경 마이그레이션 필수)
+- 스키마 일치: `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`(적용된 테스트 DB → `schema.prisma`)가 종료 0·출력 없음. 자식 환경은 `DATABASE_URL`·`JBLOG_SKIP_ENV_FILE=1` 등 필요한 키뿐. 현재는 일치 상태라 구현 전에도 통과하는 회귀 가드(구현이 `@map` 과 마이그레이션을 어긋나게 하면 실패)
+
+**실패 확인(구현 전, head d82137d)**: 통합 741건 중 9건 실패. 새 파일 10건 중 9건이 실패하고(테이블·컬럼·enum·인덱스·제약 이름이 옛 이름, 대표 이름 없음, 시퀀스 `Post_id_seq`, 데이터 보존은 "이름 변경 마이그레이션이 없다"), 스키마 일치 1건은 현재 일치 상태라 통과하는 회귀 가드다. 기존 731건 통과. 건수 정정: 새 파일은 9건이 아니라 10건. Docker 자원 5·4·5 불변, 개발 DB 미접속. 데이터 보존 테스트의 INSERT 8문장은 옛 스키마에서 실제로 성공함을 테스트 DB 의 임시 스키마(롤백)로 확인했다
+
+**가정·해석**
+1. 시퀀스 이름: 규칙 1~4 에 명시가 없지만 "이름이 모두 스네이크 케이스"라는 목적에 맞춰 `posts_id_seq` 등을 요구했다. 테이블만 `RENAME` 하면 `"Post_id_seq"` 가 남는다. 구현은 `ALTER SEQUENCE … RENAME TO`(및 `migrate diff` 가 비어 있음)가 필요하다. 오케스트레이터가 이 항목을 제외하기로 하면 해당 1건을 지우면 된다
+2. 데이터 보존은 `init` 이후 마이그레이션을 전부 적용해 보는 방식이라, 구현이 마이그레이션을 2개 이상으로 나눠도 동작한다. SQL 은 주석 줄을 뺀 뒤 `;` 로 나누므로 새 마이그레이션에 함수 본문(`$$`)·`;` 가 든 문자열 리터럴을 넣으면 이 테스트가 깨진다(이름 변경 SQL 에는 불필요)
+3. 스키마 일치는 "적용된 DB ↔ `schema.prisma`"로 확인한다(shadow DB 불필요). 기존 `pnpm contract:check` 와는 별개
+
+**이전 이름을 단정/사용하는 기존 테스트(③에서 갱신 대상, 이번엔 수정하지 않음)**
+- 확정: `test/schema.int-spec.ts`(테이블 목록 `MVP_TABLES`·인덱스 조회 `'Post'`·인덱스 이름), `test/fixtures/admin-posts-app.ts`(`withFailingInserts` 의 테이블 이름 타입·`"${table}"` 트리거 SQL — 호출부 `admin-posts-rollback`·`admin-posts-draft-concurrency` 의 `'RevalidateEvent'`·`'Tag'`·`'PostTag'`·`'PostSlug'` 인자)
+- 후보(큰따옴표 PascalCase·camelCase 식별자가 있는 파일, ③에서 내용 확인): `test/public-search.int-spec.ts`, `test/admin-posts-draft-publish.int-spec.ts`, `test/revalidate-scheduled.int-spec.ts`, `test/auth-refresh-lock-wait.int-spec.ts`, `test/auth-sessions-hardening.int-spec.ts`, `test/auth-hardening-logs.e2e-spec.ts`
+- 앱 쪽(backend-dev ②): `src/modules/admin-posts/{post-row-lock,post-tags,admin-posts.service}.ts`, `posts/{published-post,search.service}.ts`, `auth/user-session-lock.ts`, `revalidate/{scheduled-publish.job,revalidate-worker.service}.ts` 등의 원시 SQL
+
 ### ② 구현 (backend-dev)
 
 ### ③ 테스트 원시 SQL 갱신·독립 검증 (test-engineer)
