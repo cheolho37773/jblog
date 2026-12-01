@@ -109,7 +109,7 @@ describe('Codex r1: 잠금 대기 뒤의 시각 (실제 PostgreSQL)', () => {
     });
     const released = db.prisma.$transaction(
       async (tx) => {
-        await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`;
+        await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
         markLocked();
         await sleep(holdMs);
         return new Date();

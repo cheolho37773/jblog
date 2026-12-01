@@ -13,27 +13,27 @@ const SCHEMA_FILE = resolve(__dirname, '../prisma/schema.prisma');
 
 // 백엔드 §3.2의 MVP 모델 전부. M7 모델(McpToken)은 들어가지 않는다 (03 §6).
 const MVP_TABLES = [
-  'User',
-  'LoginAudit',
-  'RefreshToken',
-  'Category',
-  'Tag',
-  'Post',
-  'PostTag',
-  'PostLike',
-  'PostViewLog',
-  'PostViewDaily',
-  'PostDraft',
-  'PostSlug',
-  'RevalidateEvent',
-  'JobState',
-  'TechStack',
-  'Project',
-  'ProjectTechStack',
-  'Experience',
-  'Profile',
-  'Media',
-  'MediaUsage',
+  'users',
+  'login_audits',
+  'refresh_tokens',
+  'categories',
+  'tags',
+  'posts',
+  'post_tags',
+  'post_likes',
+  'post_view_logs',
+  'post_daily_views',
+  'post_drafts',
+  'post_slugs',
+  'revalidate_events',
+  'job_states',
+  'tech_stacks',
+  'projects',
+  'project_tech_stacks',
+  'experiences',
+  'profiles',
+  'media',
+  'media_usages',
 ];
 
 // PostgreSQL unique 위반 SQLSTATE. Prisma는 보통 P2002로 바꿔 주지만,
@@ -123,8 +123,8 @@ describe('Prisma 스키마·마이그레이션 (실제 PostgreSQL)', () => {
       expect(rows).toHaveLength(1);
     });
 
-    it('Post 제목·본문에 trgm GIN 인덱스가 각각 있다', async () => {
-      const definitions = (await indexesOf('Post')).map((row) => row.indexdef);
+    it('posts 제목·본문에 trgm GIN 인덱스가 각각 있다', async () => {
+      const definitions = (await indexesOf('posts')).map((row) => row.indexdef);
       const trgmIndexes = definitions.filter(
         (definition) => definition.includes('USING gin') && definition.includes('gin_trgm_ops'),
       );
@@ -134,17 +134,17 @@ describe('Prisma 스키마·마이그레이션 (실제 PostgreSQL)', () => {
         true,
       );
       expect(
-        trgmIndexes.some((definition) => definition.includes('("contentMd" gin_trgm_ops)')),
+        trgmIndexes.some((definition) => definition.includes('(content_md gin_trgm_ops)')),
       ).toBe(true);
     });
 
-    it('PostSlug 에 글당 isCurrent=true 1개를 강제하는 부분 unique 인덱스가 있다', async () => {
-      const definitions = (await indexesOf('PostSlug')).map((row) => row.indexdef);
+    it('post_slugs 에 글당 is_current=true 1개를 강제하는 부분 unique 인덱스가 있다', async () => {
+      const definitions = (await indexesOf('post_slugs')).map((row) => row.indexdef);
       const partialUnique = definitions.filter(
         (definition) =>
           definition.startsWith('CREATE UNIQUE INDEX') &&
-          definition.includes('("postId")') &&
-          / WHERE .*"isCurrent"/.test(definition),
+          definition.includes('(post_id)') &&
+          / WHERE .*is_current/.test(definition),
       );
 
       expect(partialUnique).toHaveLength(1);

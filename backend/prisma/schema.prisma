@@ -24,52 +24,60 @@ datasource db {
 enum PostStatus {
   DRAFT
   PUBLISHED
+
+  @@map("post_status")
 }
 
 // 허용된 GitHub 계정의 최초 로그인 시 생성 (회원가입 없음)
 model User {
   id            String         @id @default(uuid()) @db.Uuid
-  githubId      BigInt         @unique // 허용 목록 비교 기준 (ADMIN_GITHUB_ID)
-  githubLogin   String
-  avatarUrl     String?
-  createdAt     DateTime       @default(now())
-  lastLoginAt   DateTime?
-  tokenVersion  Int            @default(0) // "모든 기기 로그아웃" 시 +1 → 기존 access JWT 즉시 무효 (§5.6)
+  githubId      BigInt         @unique @map("github_id") // 허용 목록 비교 기준 (ADMIN_GITHUB_ID)
+  githubLogin   String         @map("github_login")
+  avatarUrl     String?        @map("avatar_url")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  lastLoginAt   DateTime?      @map("last_login_at")
+  tokenVersion  Int            @default(0) @map("token_version") // "모든 기기 로그아웃" 시 +1 → 기존 access JWT 즉시 무효 (§5.6)
   refreshTokens RefreshToken[]
   // M7에서 mcpTokens McpToken[] 관계를 추가한다 (03 §6). MVP 스키마에는 넣지 않는다
+
+  @@map("users")
 }
 
 model LoginAudit {
   id          BigInt   @id @default(autoincrement())
   result      String // SUCCESS | DENIED | ERROR
-  githubId    BigInt?
-  githubLogin String?
-  ipHash      String
-  userAgent   String?
-  createdAt   DateTime @default(now())
+  githubId    BigInt?  @map("github_id")
+  githubLogin String?  @map("github_login")
+  ipHash      String   @map("ip_hash")
+  userAgent   String?  @map("user_agent")
+  createdAt   DateTime @default(now()) @map("created_at")
 
   @@index([createdAt])
+  @@map("login_audits")
 }
 
 model RefreshToken {
   id           String    @id @default(uuid()) @db.Uuid
-  userId       String    @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tokenHash    String    @unique // 원문 저장 금지, SHA-256
-  expiresAt    DateTime
-  revokedAt    DateTime?
-  replacedById String?   @db.Uuid // 회전으로 이 토큰을 대체한 새 토큰 (회전 시각 = revokedAt, 동시 갱신 유예 판단, §5.6)
-  createdAt    DateTime  @default(now())
+  tokenHash    String    @unique @map("token_hash") // 원문 저장 금지, SHA-256
+  expiresAt    DateTime  @map("expires_at")
+  revokedAt    DateTime? @map("revoked_at")
+  replacedById String?   @map("replaced_by_id") @db.Uuid // 회전으로 이 토큰을 대체한 새 토큰 (회전 시각 = revokedAt, 동시 갱신 유예 판단, §5.6)
+  createdAt    DateTime  @default(now()) @map("created_at")
 
   @@index([userId])
+  @@map("refresh_tokens")
 }
 
 model Category {
   id        Int    @id @default(autoincrement())
   name      String @unique
   slug      String @unique
-  sortOrder Int    @default(0)
+  sortOrder Int    @default(0) @map("sort_order")
   posts     Post[]
+
+  @@map("categories")
 }
 
 model Tag {
@@ -77,6 +85,8 @@ model Tag {
   name  String    @unique
   slug  String    @unique
   posts PostTag[]
+
+  @@map("tags")
 }
 
 model Post {
@@ -84,18 +94,18 @@ model Post {
   slug           String          @unique
   title          String
   excerpt        String? // 비우면 본문에서 160자 자동 생성
-  contentMd      String          @db.Text
-  coverImageUrl  String?
+  contentMd      String          @map("content_md") @db.Text
+  coverImageUrl  String?         @map("cover_image_url")
   status         PostStatus      @default(DRAFT) // 예약은 별도 상태 없이 PUBLISHED + 미래 publishedAt (§5.1)
-  publishedAt    DateTime? // 미래 시각 = 예약 발행
+  publishedAt    DateTime?       @map("published_at") // 미래 시각 = 예약 발행
   version        Int             @default(1) // 낙관적 잠금. 저장마다 +1, 요청의 expectedVersion과 다르면 409
-  isFeatured     Boolean         @default(false) // Home Hero 카드 / Blog Overlay 카드
-  readingMinutes Int             @default(1)
-  viewCount      Int             @default(0) // 비정규화 카운터
-  likeCount      Int             @default(0)
-  seoTitle       String?
-  seoDescription String?
-  categoryId     Int?
+  isFeatured     Boolean         @default(false) @map("is_featured") // Home Hero 카드 / Blog Overlay 카드
+  readingMinutes Int             @default(1) @map("reading_minutes")
+  viewCount      Int             @default(0) @map("view_count") // 비정규화 카운터
+  likeCount      Int             @default(0) @map("like_count")
+  seoTitle       String?         @map("seo_title")
+  seoDescription String?         @map("seo_description")
+  categoryId     Int?            @map("category_id")
   category       Category?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   tags           PostTag[]
   likes          PostLike[]
@@ -103,94 +113,104 @@ model Post {
   viewDaily      PostViewDaily[]
   draft          PostDraft? // 발행 글의 편집 작업본 (§5.1)
   slugs          PostSlug[] // 현재 slug + 이전 slug (영구 예약)
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
 
   @@index([status, publishedAt(sort: Desc)])
   @@index([categoryId])
   // 한글 부분일치 검색용 trgm 인덱스 (§3.3, §5.4). 연산자 클래스를 쓰려면 pg_trgm 확장이 먼저 있어야 해서
   // 확장 생성은 마이그레이션 SQL에 직접 적는다. 인덱스는 drift가 나지 않도록 스키마에도 적는다.
-  @@index([title(ops: raw("gin_trgm_ops"))], map: "post_title_trgm", type: Gin)
-  @@index([contentMd(ops: raw("gin_trgm_ops"))], map: "post_content_trgm", type: Gin)
+  @@index([title(ops: raw("gin_trgm_ops"))], map: "posts_title_trgm", type: Gin)
+  @@index([contentMd(ops: raw("gin_trgm_ops"))], map: "posts_content_trgm", type: Gin)
+  @@map("posts")
 }
 
 model PostTag {
-  postId Int
-  tagId  Int
+  postId Int  @map("post_id")
+  tagId  Int  @map("tag_id")
   post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
   tag    Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
 
   @@id([postId, tagId])
+  @@map("post_tags")
 }
 
 model PostLike {
-  postId    Int
-  visitorId String   @db.Uuid // 익명 방문자 쿠키 jb_vid
-  createdAt DateTime @default(now())
+  postId    Int      @map("post_id")
+  visitorId String   @map("visitor_id") @db.Uuid // 익명 방문자 쿠키 jb_vid
+  createdAt DateTime @default(now()) @map("created_at")
   post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
 
   @@id([postId, visitorId])
+  @@map("post_likes")
 }
 
 model PostViewLog {
-  postId      Int
-  visitorHash String // sha256(ip + ua + 일자별 salt), 원본 IP 미저장
-  viewedOn    DateTime @db.Date
+  postId      Int      @map("post_id")
+  visitorHash String   @map("visitor_hash") // sha256(ip + ua + 일자별 salt), 원본 IP 미저장
+  viewedOn    DateTime @map("viewed_on") @db.Date
   post        Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
 
   @@id([postId, visitorHash, viewedOn])
   @@index([viewedOn]) // 중복 판정 전용. 2일 지난 로그는 정리 (§5.2)
+  @@map("post_view_logs")
 }
 
 // 통계 원본. 로그 정리와 무관하게 영구 보관
 model PostViewDaily {
-  postId Int
+  postId Int      @map("post_id")
   date   DateTime @db.Date
   views  Int      @default(0) // 그날의 고유 방문 조회 수
   post   Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
 
   @@id([postId, date])
   @@index([date])
+  @@map("post_daily_views")
 }
 
 // 발행된 글을 편집할 때의 작업본 (글당 최대 1개)
 // slug·isFeatured·publishedAt은 작업본 대상이 아니다 (§5.1 필드별 반영 규칙)
 model PostDraft {
   id             String   @id @default(uuid()) @db.Uuid // 작업본마다 새 ID. 폐기 후 재생성하면 ID가 달라진다 (§5.1 버전 규칙)
-  postId         Int      @unique
+  postId         Int      @unique @map("post_id")
   post           Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
   title          String
   excerpt        String?
-  contentMd      String   @db.Text
-  coverImageUrl  String?
-  categoryId     Int?
+  contentMd      String   @map("content_md") @db.Text
+  coverImageUrl  String?  @map("cover_image_url")
+  categoryId     Int?     @map("category_id")
   tags           String[] // 이름 배열 (발행 시 PostTag로 반영)
-  seoTitle       String?
-  seoDescription String?
-  baseVersion    Int // 작업본을 만든 시점의 Post.version
+  seoTitle       String?  @map("seo_title")
+  seoDescription String?  @map("seo_description")
+  baseVersion    Int      @map("base_version") // 작업본을 만든 시점의 Post.version
   version        Int      @default(1) // 작업본 자체의 낙관적 잠금
-  updatedAt      DateTime @updatedAt
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("post_drafts")
 }
 
 // 한 번 쓴 slug는 전역에서 영구 예약 (§5.1 slug 정책, 개요 D20)
 model PostSlug {
   slug      String   @id // PK이므로 현재/이전 slug를 통틀어 중복 불가
-  postId    Int? // 글 삭제 시 null → slug는 계속 예약됨
+  postId    Int?     @map("post_id") // 글 삭제 시 null → slug는 계속 예약됨
   post      Post?    @relation(fields: [postId], references: [id], onDelete: SetNull)
-  isCurrent Boolean // 글마다 정확히 1개만 true (부분 unique 인덱스)
-  createdAt DateTime @default(now())
+  isCurrent Boolean  @map("is_current") // 글마다 정확히 1개만 true (부분 unique 인덱스)
+  createdAt DateTime @default(now()) @map("created_at")
 
   // 글마다 isCurrent=true 행을 1개로 강제한다. isCurrent=false(이전 slug)는 여러 행을 허용한다.
   // 주의: 이 선언 때문에 생성 클라이언트가 findUnique({ where: { postId } })를 허용하지만, Prisma는 이 조회에
   // isCurrent 조건을 붙이지 않아 이전 slug 행이 나올 수 있다. 현재 slug는 findFirst({ where: { postId, isCurrent: true } })로 찾는다.
-  @@unique([postId], map: "post_slug_current_unique", where: { isCurrent: true })
+  @@unique([postId], map: "post_slugs_current_unique", where: { isCurrent: true })
   @@index([postId])
+  @@map("post_slugs")
 }
 
 enum RevalidateEventStatus {
   PENDING
   DONE
   FAILED
+
+  @@map("revalidate_event_status")
 }
 
 // 캐시 갱신 outbox (§5.7-④). 콘텐츠 변경과 같은 트랜잭션에서 생성
@@ -200,30 +220,35 @@ model RevalidateEvent {
   reason        String // publish | draft_publish | schedule_due | unpublish | delete | slug_change ...
   status        RevalidateEventStatus @default(PENDING)
   attempts      Int                   @default(0)
-  nextAttemptAt DateTime              @default(now())
-  lastError     String?
-  createdAt     DateTime              @default(now())
-  processedAt   DateTime?
+  nextAttemptAt DateTime              @default(now()) @map("next_attempt_at")
+  lastError     String?               @map("last_error")
+  createdAt     DateTime              @default(now()) @map("created_at")
+  processedAt   DateTime?             @map("processed_at")
 
   @@index([status, nextAttemptAt])
+  @@map("revalidate_events")
 }
 
 // 주기 작업의 진행 지점 (예: scheduled_publish.lastRunAt)
 model JobState {
   key       String   @id
   value     DateTime
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("job_states")
 }
 
 model TechStack {
   id         Int                @id @default(autoincrement())
   name       String             @unique // "TypeScript"
   slug       String             @unique
-  iconKey    String // 프론트 아이콘 매핑 키 (simple-icons slug)
+  iconKey    String             @map("icon_key") // 프론트 아이콘 매핑 키 (simple-icons slug)
   category   String? // Language / Framework / DB / Infra
-  showOnHome Boolean            @default(true) // "EXPERIENCE WITH" 노출
-  sortOrder  Int                @default(0)
+  showOnHome Boolean            @default(true) @map("show_on_home") // "EXPERIENCE WITH" 노출
+  sortOrder  Int                @default(0) @map("sort_order")
   projects   ProjectTechStack[]
+
+  @@map("tech_stacks")
 }
 
 model Project {
@@ -231,39 +256,44 @@ model Project {
   slug         String             @unique
   title        String
   summary      String // 카드 라벨/설명
-  contentMd    String?            @db.Text // 상세 본문
-  thumbnailUrl String? // 초안에서는 비워 둘 수 있음. 공개(isPublished=true) 시 필수 — 없으면 422 THUMBNAIL_REQUIRED
+  contentMd    String?            @map("content_md") @db.Text // 상세 본문
+  thumbnailUrl String?            @map("thumbnail_url") // 초안에서는 비워 둘 수 있음. 공개(isPublished=true) 시 필수 — 없으면 422 THUMBNAIL_REQUIRED
   role         String?
-  startedOn    DateTime?          @db.Date
-  endedOn      DateTime?          @db.Date // null = 진행 중
-  githubUrl    String?
-  demoUrl      String?
-  isFeatured   Boolean            @default(false) // Home 노출
-  sortOrder    Int                @default(0)
-  isPublished  Boolean            @default(false)
+  startedOn    DateTime?          @map("started_on") @db.Date
+  endedOn      DateTime?          @map("ended_on") @db.Date // null = 진행 중
+  githubUrl    String?            @map("github_url")
+  demoUrl      String?            @map("demo_url")
+  isFeatured   Boolean            @default(false) @map("is_featured") // Home 노출
+  sortOrder    Int                @default(0) @map("sort_order")
+  isPublished  Boolean            @default(false) @map("is_published")
   techStacks   ProjectTechStack[]
-  createdAt    DateTime           @default(now())
-  updatedAt    DateTime           @updatedAt
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    DateTime           @updatedAt @map("updated_at")
+
+  @@map("projects")
 }
 
 model ProjectTechStack {
-  projectId   Int
-  techStackId Int
+  projectId   Int       @map("project_id")
+  techStackId Int       @map("tech_stack_id")
   project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   techStack   TechStack @relation(fields: [techStackId], references: [id], onDelete: Cascade)
 
   @@id([projectId, techStackId])
+  @@map("project_tech_stacks")
 }
 
 model Experience {
   id          Int       @id @default(autoincrement())
   company     String
   role        String
-  logoUrl     String?
-  startedOn   DateTime  @db.Date
-  endedOn     DateTime? @db.Date // null = Present
+  logoUrl     String?   @map("logo_url")
+  startedOn   DateTime  @map("started_on") @db.Date
+  endedOn     DateTime? @map("ended_on") @db.Date // null = Present
   description String    @db.Text
-  sortOrder   Int       @default(0)
+  sortOrder   Int       @default(0) @map("sort_order")
+
+  @@map("experiences")
 }
 
 // 단일 행 (id = 1 고정)
@@ -274,38 +304,45 @@ model Profile {
   headline    String // Hero 헤드라인 ("I do code and\nmake content **about it!**")
   intro       String   @db.Text // Hero 소개문
   bio         String   @db.Text // About 페이지 Author Info
-  avatarUrl   String?
-  resumeUrl   String? // Download CV — Media(kind=DOCUMENT) 업로드 URL 또는 외부 URL
+  avatarUrl   String?  @map("avatar_url")
+  resumeUrl   String?  @map("resume_url") // Download CV — Media(kind=DOCUMENT) 업로드 URL 또는 외부 URL
   email       String
-  socialLinks Json // [{ type: "github", url }]
-  updatedAt   DateTime @updatedAt
+  socialLinks Json     @map("social_links") // [{ type: "github", url }]
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("profiles")
 }
 
 enum MediaKind {
   IMAGE
   DOCUMENT
+
+  @@map("media_kind")
 }
 
 model Media {
   id           String       @id @default(uuid()) @db.Uuid
   kind         MediaKind    @default(IMAGE) // DOCUMENT = 이력서 PDF
   path         String       @unique // 2026/11/<uuid>.webp | docs/<uuid>.pdf
-  originalName String
-  mimeType     String
-  sizeBytes    Int
+  originalName String       @map("original_name")
+  mimeType     String       @map("mime_type")
+  sizeBytes    Int          @map("size_bytes")
   width        Int? // 이미지만
   height       Int?
   usages       MediaUsage[]
-  createdAt    DateTime     @default(now())
+  createdAt    DateTime     @default(now()) @map("created_at")
+
+  @@map("media")
 }
 
 // 삭제 보호용 참조 추적 (§5.5)
 model MediaUsage {
-  mediaId   String @db.Uuid
+  mediaId   String @map("media_id") @db.Uuid
   media     Media  @relation(fields: [mediaId], references: [id], onDelete: Restrict)
-  ownerType String // post | post_draft | project | experience | profile
-  ownerId   String
+  ownerType String @map("owner_type") // post | post_draft | project | experience | profile
+  ownerId   String @map("owner_id")
 
   @@id([mediaId, ownerType, ownerId])
   @@index([ownerType, ownerId])
+  @@map("media_usages")
 }

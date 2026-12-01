@@ -12,9 +12,9 @@ export function publishedPostWhere(asOf: Date): Prisma.PostWhereInput {
   return { status: PostStatus.PUBLISHED, publishedAt: { lte: asOf } };
 }
 
-// 검색(raw SQL) 전용. 테이블 별칭 없이 "Post" 컬럼을 그대로 쓴다. asOf는 바인딩 파라미터다.
+// 검색(raw SQL) 전용. 테이블 별칭 없이 posts 컬럼을 그대로 쓴다. asOf는 바인딩 파라미터다.
 export function publishedPostSql(asOf: Date): Prisma.Sql {
-  return Prisma.sql`status = 'PUBLISHED' AND "publishedAt" <= ${asOf}`;
+  return Prisma.sql`status = 'PUBLISHED' AND published_at <= ${asOf}`;
 }
 
 // 목록·이전/다음 글의 정렬. 같은 시각에 발행된 글은 id가 큰 쪽이 더 최근이다.

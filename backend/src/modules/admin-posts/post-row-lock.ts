@@ -15,8 +15,8 @@ export interface LockedPost {
 // 잠금을 얻은 뒤 읽은 값은 커밋 전까지 바뀌지 않으므로, 이 값으로 상태·버전을 판정해도 된다.
 export async function lockPostRow(tx: Tx, id: number): Promise<LockedPost> {
   const rows = await tx.$queryRaw<LockedPost[]>`
-    SELECT "id", "slug", "status"::text AS "status", "publishedAt", "version"
-    FROM "Post" WHERE "id" = ${id}
+    SELECT id, slug, status::text AS status, published_at AS "publishedAt", version
+    FROM posts WHERE id = ${id}
     FOR UPDATE`;
   const post = rows[0];
   if (post === undefined) throw postNotFound();

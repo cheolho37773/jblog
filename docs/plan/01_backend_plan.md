@@ -1,6 +1,6 @@
 # jblog 백엔드 기획서
 
-> 버전 v0.3.2 · 작성일 2026-11-20 · 개정 2026-11-30: §5.1 slug 자동 생성(영문·숫자만, 없으면 `post-<id>`·`tag-<id>`)·발행한 적 없는 초안의 이전 slug 반납, §4.4·§5.1 글 없음 `404 POST_NOT_FOUND`·상태 불일치 409(`POST_ALREADY_PUBLISHED`·`POST_NOT_PUBLISHED`) (M3-05a G2, 개발자 결정) · 개정 2026-11-29: §5.6 GitHub OAuth 라이브러리(`passport-github2`) 대신 직접 요청(M3-02 G2, 개발자 결정) · 개정 2026-11-29: §4.4·§5.1 unpublish 때 작업본이 있으면 합침(`mergeDraft=true`)·폐기(`false`) 중 필수 선택 — 작업본이 남은 DRAFT 글 없음 — M3 착수 조건(M2-12 G2, 개발자 결정) · 개정 2026-11-22: §8 Dockerfile·로컬 DB 예시를 실제 파일(M0-03·M0-08) 기준으로 교체 — 하드코딩 비밀번호 예시 제거 (개발자 승인)
+> 버전 v0.3.3 · 작성일 2026-11-20 · 개정 2026-12-01: §3.2 DB 이름 규칙 — 테이블 복수형 스네이크 케이스·컬럼·enum 스네이크 케이스(`@@map`·`@map`, 모델·필드 이름은 그대로) (M3-G G2, 개발자 결정) · 개정 2026-11-30: §5.1 slug 자동 생성(영문·숫자만, 없으면 `post-<id>`·`tag-<id>`)·발행한 적 없는 초안의 이전 slug 반납, §4.4·§5.1 글 없음 `404 POST_NOT_FOUND`·상태 불일치 409(`POST_ALREADY_PUBLISHED`·`POST_NOT_PUBLISHED`) (M3-05a G2, 개발자 결정) · 개정 2026-11-29: §5.6 GitHub OAuth 라이브러리(`passport-github2`) 대신 직접 요청(M3-02 G2, 개발자 결정) · 개정 2026-11-29: §4.4·§5.1 unpublish 때 작업본이 있으면 합침(`mergeDraft=true`)·폐기(`false`) 중 필수 선택 — 작업본이 남은 DRAFT 글 없음 — M3 착수 조건(M2-12 G2, 개발자 결정) · 개정 2026-11-22: §8 Dockerfile·로컬 DB 예시를 실제 파일(M0-03·M0-08) 기준으로 교체 — 하드코딩 비밀번호 예시 제거 (개발자 승인)
 > 스택: **NestJS + Prisma + PostgreSQL 17** (Node.js 24 LTS, TypeScript)
 > 공통 결정사항은 [00_overview.md](./00_overview.md)를 따른다.
 
@@ -86,6 +86,8 @@ LoginAudit · RevalidateEvent (캐시 갱신 outbox) · JobState
 ```
 
 ### 3.2 Prisma 스키마 (초안)
+
+**DB 이름 규칙** (2026-12-01 M3-G, 개발자 결정): 테이블은 **복수형 스네이크 케이스**(`posts`, `post_drafts`, `users`, `revalidate_events`, 불가산 `media`), 컬럼은 스네이크 케이스(`published_at`), enum 타입은 스네이크 케이스 단수(`post_status`)로 쓴다. Prisma 모델·필드 이름은 아래 초안대로 두고 `@@map`·`@map`으로만 DB 이름을 정한다(아래 초안에는 생략). 인덱스·제약 이름도 새 이름 기준이다. 원시 SQL은 이 DB 이름을 쓴다. 대응표는 [M3-G 지시서](../work/M3/tasks/M3-G.md)
 
 ```prisma
 generator client { provider = "prisma-client-js" }

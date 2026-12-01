@@ -280,7 +280,7 @@ export async function createViaApi(
  */
 export async function withFailingInserts<T>(
   prisma: PrismaClient,
-  table: 'RevalidateEvent' | 'Tag' | 'PostTag' | 'PostSlug',
+  table: 'revalidate_events' | 'tags' | 'post_tags' | 'post_slugs',
   run: () => Promise<T>,
 ): Promise<T> {
   const triggerName = `force_fail_${table.toLowerCase()}`;
