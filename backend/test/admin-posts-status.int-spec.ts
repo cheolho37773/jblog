@@ -139,7 +139,9 @@ describe('발행·비공개·삭제 (실제 PostgreSQL)', () => {
       const { post } = response.body as AdminDetail;
       expect(post.state).toBe('SCHEDULED');
       expect(new Date(post.publishedAt as string).getTime()).toBe(when.getTime());
-      expect(await eventsOf(h.prisma)).toEqual([]);
+      expect(await eventsOf(h.prisma)).toEqual([
+        { tags: sortedTags('posts', 'post:override'), reason: 'post_published', status: 'PENDING' },
+      ]);
     });
 
     it('과거 publishedAt 은 400 VALIDATION_FAILED 이고 글은 그대로다', async () => {

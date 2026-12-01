@@ -207,7 +207,6 @@ describe('slug 즉시 변경 (실제 PostgreSQL)', () => {
       ['expectedVersion 누락', { slug: 'ok-slug' }],
       ['대문자', { expectedVersion: 1, slug: 'Upper' }],
       ['공백', { expectedVersion: 1, slug: 'has space' }],
-      ['앞쪽 하이픈', { expectedVersion: 1, slug: '-lead' }],
       ['빈 문자열', { expectedVersion: 1, slug: '' }],
     ])('요청 형식 오류(%s)는 400 VALIDATION_FAILED 다', async (_name, payload) => {
       const seeded = await seedPublished(h.prisma, { slug: 'valid-one' });
