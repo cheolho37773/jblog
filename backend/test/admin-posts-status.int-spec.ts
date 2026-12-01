@@ -78,7 +78,7 @@ describe('발행·비공개·삭제 (실제 PostgreSQL)', () => {
       expect(publicResponse.body.post.title).toBe('Public Now');
     });
 
-    it('예약 발행: 미래 publishedAt 이면 SCHEDULED 이고 이벤트를 만들지 않는다', async () => {
+    it('예약 발행: 미래 publishedAt 이면 SCHEDULED 이고 즉시 발행과 같은 이벤트(post_published)를 남긴다 (#110, M3-07 규약 5)', async () => {
       const created = await createViaApi(h, { title: 'Later' });
       const when = daysFromNow(3);
 
@@ -93,7 +93,9 @@ describe('발행·비공개·삭제 (실제 PostgreSQL)', () => {
       expect(new Date(post.publishedAt as string).getTime()).toBe(when.getTime());
       const stored = await h.prisma.post.findUniqueOrThrow({ where: { id: created.post.id } });
       expect(stored.status).toBe('PUBLISHED');
-      expect(await eventsOf(h.prisma)).toEqual([]);
+      expect(await eventsOf(h.prisma)).toEqual([
+        { tags: sortedTags('posts', 'post:later'), reason: 'post_published', status: 'PENDING' },
+      ]);
     });
 
     it('재발행은 저장된 원래 발행일(과거)을 유지하고 이벤트를 만든다', async () => {
