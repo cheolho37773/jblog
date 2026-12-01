@@ -240,6 +240,22 @@ jobs:
       # 빌드만 검증한다. 레지스트리 push는 하지 않는다(배포 보류).
       - name: backend 이미지 빌드
         run: docker build -f backend/Dockerfile -t jblog-backend:ci .
+      # M3-08: 운영 의존성만 담긴 Alpine(musl) 이미지에서 sharp 사전 빌드 바이너리가 로드되고 동작하는지 확인한다.
+      # 이 단계는 backend-dev가 sharp를 backend dependencies에 추가한 뒤에야 통과한다.
+      # CMD를 덮어써 마이그레이션·서버 기동 없이 변환만 실행한다(WORKDIR /app/backend에서 require 해석).
+      - name: backend 이미지 안 sharp 변환 검사
+        run: |
+          docker run --rm jblog-backend:ci node -e "
+          const sharp = require('sharp');
+          (async () => {
+            const png = await sharp({ create: { width: 8, height: 6, channels: 3, background: '#336699' } }).png().toBuffer();
+            const { data, info } = await sharp(png).webp({ quality: 82 }).toBuffer({ resolveWithObject: true });
+            if (info.format !== 'webp' || info.width !== 8 || info.height !== 6 || data.length === 0) {
+              throw new Error('unexpected result: ' + JSON.stringify(info));
+            }
+            console.log('sharp webp ok', info.width + 'x' + info.height);
+          })().catch((e) => { console.error(e); process.exit(1); });
+          "
       - name: frontend 이미지 빌드
         run: docker build -f frontend/Dockerfile -t jblog-frontend:ci .
 

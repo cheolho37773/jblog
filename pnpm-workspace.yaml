@@ -15,6 +15,10 @@ savePrefix: ''
 # - prisma: preinstall은 지원하지 않는 Node 버전이면 경고하고 끝내는 검사뿐이다(.nvmrc로 고정).
 # - esbuild: tsx(seed 실행) 의존성. postinstall은 플랫폼 바이너리 패키지(optionalDependencies로
 #   이미 설치됨)가 있는지 확인·검증만 한다. 꺼진 상태에서 tsx 동작을 확인했다.
+# - sharp: 0.35는 플랫폼별 사전 빌드 패키지(@img/sharp-*, @img/sharp-libvips-*)가 optionalDependencies로
+#   설치되고 package.json에 install·postinstall 스크립트가 없다(`build`는 소스 빌드용 수동 스크립트).
+#   잠금 파일에 linux·linuxmusl·darwin의 arm64·x64 패키지가 모두 기록돼 있어 Alpine(musl) 이미지와
+#   Mac(arm64)·CI(x64)에서 추가 설정(supportedArchitectures) 없이 호스트에 맞는 것이 설치된다.
 #
 # 설치 스크립트 실행 허용 목록 (동작에 필요).
 # - @prisma/engines: postinstall이 설치 시점에 schema-engine 바이너리(migrate·db 명령용)를 내려받는다.
@@ -26,3 +30,4 @@ allowBuilds:
   esbuild: false
   prisma: false
   protobufjs: false
+  sharp: false
