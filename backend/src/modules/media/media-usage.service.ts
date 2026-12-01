@@ -63,10 +63,26 @@ function findPathsInText(text: string, baseUrl: string): string[] {
   );
   const found = new Set<string>();
   for (const match of text.matchAll(pattern)) {
-    const path = toMediaPath(match[1]!, baseUrl);
-    if (path !== null) found.add(path);
+    for (const candidate of withoutTrailingPunctuation(match[1]!)) {
+      const path = toMediaPath(candidate, baseUrl);
+      if (path !== null) found.add(path);
+    }
   }
   return [...found];
+}
+
+// GFM 자동 링크는 URL 끝의 문장부호를 링크에서 뺀다(`...pdf.` → `...pdf`). 프론트와 모든 경계가 같다고
+// 보장하기 어려우므로, 경로 그대로와 끝부호를 한 글자씩 뗀 경로를 모두 후보로 둔다.
+// 존재하는 Media 행만 사용처가 되므로 후보가 많아도 잘못된 기록은 생기지 않는다.
+const TRAILING_PUNCTUATION = '?!.,:*_~;';
+function withoutTrailingPunctuation(path: string): string[] {
+  const candidates = [path];
+  let current = path;
+  while (current.length > 1 && TRAILING_PUNCTUATION.includes(current.at(-1)!)) {
+    current = current.slice(0, -1);
+    candidates.push(current);
+  }
+  return candidates;
 }
 
 // 상대 URL을 해석할 때 쓰는 임시 출처. 결과의 출처 비교에만 쓰이고 저장되지 않는다.
