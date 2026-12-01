@@ -163,6 +163,53 @@ class SafetyGuardTest(TestDbHarness):
                 self.assertFalse(self.lock_dir.exists())
                 self.assertEqual(self.calls(), [])
 
+    # Codex r1: pg-connection-string 은 쿼리의 host 를 실제 접속 호스트로 쓴다. 쿼리는 schema=public 만 허용한다.
+    FORBIDDEN_QUERIES = [
+        "host=remote.invalid",
+        "hostaddr=203.0.113.9",
+        "port=6543",
+        "options=-c%20search_path%3Dpublic",
+        "sslmode=disable",
+        "sslmode=require",
+        "application_name=x",
+        "schema=public&host=remote.invalid",
+        "host=remote.invalid&schema=public",
+        "unknown=1",
+    ]
+
+    def test_schema_public_외의_쿼리_매개변수는_변경_전에_거부한다(self):
+        for query in self.FORBIDDEN_QUERIES:
+            with self.subTest(query):
+                url = make_url("localhost", "jblog_test", query=f"?{query}")
+
+                result = self.run_cli("prepare", "--owner-pid", OWNER_PID, shell_url=url)
+
+                self.assertEqual(result.returncode, FAILURE_EXIT)
+                self.assertNoSecrets(result)
+                self.assertNotIn("remote.invalid", result.stdout)
+                self.assertFalse(self.lock_dir.exists())
+                self.assertEqual(self.calls(), [])
+
+    def test_쿼리_host_가_있는_주소는_url_명령도_거부한다(self):
+        url = make_url("localhost", "jblog_test", query="?host=remote.invalid")
+
+        result = self.run_cli("url", shell_url=url)
+
+        self.assertEqual(result.returncode, FAILURE_EXIT)
+        self.assertEqual(result.stdout, "")
+
+    def test_schema_public_만_있는_쿼리는_허용한다(self):
+        url = make_url("localhost", "jblog_test", query="?schema=public")
+
+        result = self.run_cli("url", shell_url=url)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_쿼리가_없는_주소도_허용한다(self):
+        result = self.run_cli("url", shell_url=make_url("localhost", "jblog_test"))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_안전하지_않은_주소는_url_명령도_거부한다(self):
         for name, url in self.UNSAFE:
             with self.subTest(name):

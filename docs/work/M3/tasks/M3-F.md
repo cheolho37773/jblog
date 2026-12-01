@@ -104,3 +104,8 @@
 - 미확인: CI 8개 잡(push 뒤 확인). 구현 결함 없음
 - 참고: 작업 트리에 `backend/.env.example` 변경이 있다(개발자 선행 준비 ③, 이번 커밋에 넣지 않음)
 
+#### Codex r1 재현 (test-engineer)
+
+1. [높음] 통합 테스트 지원 코드의 Prisma 자식 환경: `backend/test/integration-db-env.e2e-spec.ts`(2건, DB 불필요). `child_process.execFile` 을 가로채고 `readIntegrationDatabaseUrl` 을 더미로 바꿔 `prepareIntegrationDatabase()`가 넘기는 `env` 를 기록한다. 기대: `JBLOG_SKIP_ENV_FILE='1'`, 키는 `DATABASE_URL`·`CHECKPOINT_DISABLE`·`PRISMA_HIDE_UPDATE_MESSAGE`·`JBLOG_SKIP_ENV_FILE` 4개뿐. 시그니처 변경 요청 없음(`prismaCliEnv` 에 `JBLOG_SKIP_ENV_FILE: '1'` 한 줄 추가면 통과). 현재 구현: 2건 모두 실패(`JBLOG_SKIP_ENV_FILE` 이 `undefined`, 의도한 이유). 백엔드 `pnpm test:e2e` 에 포함되므로 구현 전까지 이 2건이 실패한다
+2. [높음] 쿼리 `host` 우회: `scripts/tests/test_test_db.py` 에 4건 추가(`SafetyGuardTest`). `host`·`hostaddr`·`port`·`options`·`sslmode`·`application_name`·`schema=public` 과 섞인 `host`·알 수 없는 매개변수 10종은 `prepare` 가 변경 전에 종료 1(잠금·Prisma 호출 없음, 비밀번호 출력 없음), `host` 가 있으면 `url` 도 거부. `schema=public` 만 있거나 쿼리가 없으면 허용(회귀 가드). 현재 구현: 11건 실패(종료 0 — 안전장치 통과, 의도한 이유), 나머지 12건 통과
+
