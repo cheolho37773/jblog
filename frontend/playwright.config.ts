@@ -2,6 +2,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
+import {
+  ADMIN_JWT_ACCESS_DUMMY_FIXTURE,
+  FULLSTACK_JWT_ACCESS_DUMMY,
+} from './e2e/fixtures/admin-auth';
 import { REVALIDATE_DUMMY_FIXTURE } from './e2e/fixtures/revalidate';
 
 // 서버 2종 (M1-03 동작 규약 2). 둘 다 운영 이미지(frontend/Dockerfile)와 같은 standalone 서버다.
@@ -33,7 +37,8 @@ const FULLSTACK_API_PORT = 4200;
 const FULLSTACK_TEST_DIR = './e2e/fullstack';
 // 프론트·백엔드가 같아야 하는 테스트용 더미 값이다. 비밀이 아니다(32자 이상 규칙만 맞춘다).
 const FULLSTACK_REVALIDATE_SHARED = 'fullstack-dummy-revalidate-0123456789';
-const FULLSTACK_DUMMY_JWT_ACCESS = 'fullstack-dummy-jwt-access-0123456789';
+// 테스트가 풀스택 서버와 같은 값으로 토큰을 서명해야 하므로 e2e/fixtures/admin-auth.ts의 상수를 import해 한 곳에서 관리한다.
+const FULLSTACK_DUMMY_JWT_ACCESS = FULLSTACK_JWT_ACCESS_DUMMY;
 const FULLSTACK_DUMMY_JWT_REFRESH = 'fullstack-dummy-jwt-refresh-0123456789';
 const FULLSTACK_GITHUB_DUMMY = 'fullstack-dummy-github';
 const FULLSTACK_INTERNAL_KEY = 'fullstack-internal-api-key';
@@ -64,6 +69,9 @@ const envOf = (server: E2eServer) => ({
   // 런타임 환경 검증이 요구하는 캐시 갱신 수신 비밀값(더미). 테스트가 서버에 직접 POST할 때 같은 값을 쓰도록
   // e2e/fixtures/revalidate.ts의 상수를 import해 한 곳에서 관리한다. 풀스택 서버는 아래에서 이 값을 덮어쓴다.
   REVALIDATE_SECRET: REVALIDATE_DUMMY_FIXTURE,
+  // 관리자 1차 관문(proxy.ts)이 jb_at 서명을 검증하려고 요구하는 더미 값. 픽스처 E2E가 같은 값으로 유효 토큰을 서명하도록
+  // e2e/fixtures/admin-auth.ts의 상수를 import한다. 풀스택 서버는 아래에서 백엔드와 같은 값으로 덮어쓴다.
+  JWT_ACCESS_SECRET: ADMIN_JWT_ACCESS_DUMMY_FIXTURE,
   NEXT_PUBLIC_SITE_URL: originOf(server),
   PORT: String(server.port),
   // IPv4 루프백에 고정한다. 프록시가 같은 주소로 접속한다(localhost는 컨테이너에서 IPv6로 풀려 엇갈릴 수 있다).
