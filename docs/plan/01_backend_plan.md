@@ -1,6 +1,6 @@
 # jblog 백엔드 기획서
 
-> 버전 v0.3.5 · 작성일 2026-11-20 · 개정 2026-12-01: §5.5 미디어 삭제 보호에 파일 UUID 문자열 검사 추가 — 사용처 추적이 URL 표기 변형을 놓쳐도 삭제를 막는다 (M3-08 G2, 개발자 결정) · 개정 2026-12-01: §5.7-③ 예약 발행·예약 시각 변경도 항상 `posts`·`post:<slug>` 무효화 — 잠금 대기로 예약 시각 뒤에 커밋되면 1분 주기 작업이 놓치는 문제(#110) (M3-07 G2, 개발자 결정) · 개정 2026-12-01: §3.2 DB 이름 규칙 — 테이블 복수형 스네이크 케이스·컬럼·enum 스네이크 케이스(`@@map`·`@map`, 모델·필드 이름은 그대로) (M3-G G2, 개발자 결정) · 개정 2026-11-30: §5.1 slug 자동 생성(영문·숫자만, 없으면 `post-<id>`·`tag-<id>`)·발행한 적 없는 초안의 이전 slug 반납, §4.4·§5.1 글 없음 `404 POST_NOT_FOUND`·상태 불일치 409(`POST_ALREADY_PUBLISHED`·`POST_NOT_PUBLISHED`) (M3-05a G2, 개발자 결정) · 개정 2026-11-29: §5.6 GitHub OAuth 라이브러리(`passport-github2`) 대신 직접 요청(M3-02 G2, 개발자 결정) · 개정 2026-11-29: §4.4·§5.1 unpublish 때 작업본이 있으면 합침(`mergeDraft=true`)·폐기(`false`) 중 필수 선택 — 작업본이 남은 DRAFT 글 없음 — M3 착수 조건(M2-12 G2, 개발자 결정) · 개정 2026-11-22: §8 Dockerfile·로컬 DB 예시를 실제 파일(M0-03·M0-08) 기준으로 교체 — 하드코딩 비밀번호 예시 제거 (개발자 승인)
+> 버전 v0.3.6 · 작성일 2026-11-20 · 개정 2026-12-02: §5.1 초안 `PATCH`에서 비울 수 있는 필드(`coverImageUrl`·`categoryId`·`excerpt`·`seoTitle`·`seoDescription`)는 `null` = 비우기 — 한 번 넣은 커버·카테고리를 초안에서 비울 수 없던 문제(M3-11a G2, 개발자 결정) · 개정 2026-12-01: §5.5 미디어 삭제 보호에 파일 UUID 문자열 검사 추가 — 사용처 추적이 URL 표기 변형을 놓쳐도 삭제를 막는다 (M3-08 G2, 개발자 결정) · 개정 2026-12-01: §5.7-③ 예약 발행·예약 시각 변경도 항상 `posts`·`post:<slug>` 무효화 — 잠금 대기로 예약 시각 뒤에 커밋되면 1분 주기 작업이 놓치는 문제(#110) (M3-07 G2, 개발자 결정) · 개정 2026-12-01: §3.2 DB 이름 규칙 — 테이블 복수형 스네이크 케이스·컬럼·enum 스네이크 케이스(`@@map`·`@map`, 모델·필드 이름은 그대로) (M3-G G2, 개발자 결정) · 개정 2026-11-30: §5.1 slug 자동 생성(영문·숫자만, 없으면 `post-<id>`·`tag-<id>`)·발행한 적 없는 초안의 이전 slug 반납, §4.4·§5.1 글 없음 `404 POST_NOT_FOUND`·상태 불일치 409(`POST_ALREADY_PUBLISHED`·`POST_NOT_PUBLISHED`) (M3-05a G2, 개발자 결정) · 개정 2026-11-29: §5.6 GitHub OAuth 라이브러리(`passport-github2`) 대신 직접 요청(M3-02 G2, 개발자 결정) · 개정 2026-11-29: §4.4·§5.1 unpublish 때 작업본이 있으면 합침(`mergeDraft=true`)·폐기(`false`) 중 필수 선택 — 작업본이 남은 DRAFT 글 없음 — M3 착수 조건(M2-12 G2, 개발자 결정) · 개정 2026-11-22: §8 Dockerfile·로컬 DB 예시를 실제 파일(M0-03·M0-08) 기준으로 교체 — 하드코딩 비밀번호 예시 제거 (개발자 승인)
 > 스택: **NestJS + Prisma + PostgreSQL 17** (Node.js 24 LTS, TypeScript)
 > 공통 결정사항은 [00_overview.md](./00_overview.md)를 따른다.
 
@@ -501,6 +501,7 @@ class CreatePostDto {
 | 예약 시각 (`publishedAt`) | **별도 동작** (예약 글만, 즉시 반영) | `POST .../schedule` | 이미 공개된 글의 발행일은 바꾸지 않는다 |
 
 - 초안(DRAFT) 글은 위 모든 필드를 `PATCH /admin/posts/:id` 한 번으로 저장한다 (공개 영향 없음).
+- **비우기 (2026-12-02 M3-11a)**: `PATCH /admin/posts/:id`는 보낸 필드만 바꾼다(빠진 필드는 그대로). 비울 수 있는 필드 `coverImageUrl`·`categoryId`·`excerpt`·`seoTitle`·`seoDescription`은 `null`을 보내면 비운다. 글 생성(`POST /admin/posts`)과 작업본 저장(`PUT .../draft`, 전체 교체)에서는 이 필드의 `null`을 "없음"으로 받는다(빠뜨린 것과 같다). 비울 수 없는 `title`·`contentMd`·`tags`와 `slug`·`isFeatured`·버전 필드의 `null`은 `400 VALIDATION_FAILED`. 커버를 비우면 그 소유자의 미디어 사용처(§5.5)도 다시 계산한다
 - **예약 글의 작업본 발행**: 수정사항 발행은 내용만 바꾸고 **기존 예약 시각을 유지**한다. 즉, 공개되지 않은 채 예약 상태가 이어진다.
 
 **버전 규칙**
