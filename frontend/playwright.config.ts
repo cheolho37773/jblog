@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
@@ -232,6 +233,9 @@ function fullstackBackendEnv(): Record<string, string> {
     // 캐시 갱신 요청은 프론트 서버로 곧바로 보낸다(프록시는 /internal/*을 막는다).
     WEB_REVALIDATE_URL: `http://127.0.0.1:${FULLSTACK_WEB_PORT}/internal/revalidate`,
     REVALIDATE_SECRET: FULLSTACK_REVALIDATE_SHARED,
+    // M3-08: 업로드 저장 폴더는 실행마다 새 임시 폴더(저장소 밖)를 쓴다. 공개 경로는 백엔드가 직접 서빙한다.
+    UPLOAD_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'jblog-e2e-uploads-')),
+    PUBLIC_UPLOAD_BASE_URL: '/uploads',
   };
 }
 

@@ -29,6 +29,12 @@ const REVALIDATE_ENV = {
   REVALIDATE_SECRET: DUMMY_REVALIDATE_VALUE,
 };
 const REVALIDATE_ENV_NAMES = Object.keys(REVALIDATE_ENV);
+// 미디어 업로드 환경변수(M3-08 규약 1). 필수이고 기본값이 없다. 비밀이 아닌 더미 값이다.
+const UPLOAD_ENV = {
+  UPLOAD_DIR: '/tmp/jblog-unit-dummy-uploads',
+  PUBLIC_UPLOAD_BASE_URL: '/uploads',
+};
+const UPLOAD_ENV_NAMES = Object.keys(UPLOAD_ENV);
 const VALID_ENV = {
   NODE_ENV: 'development',
   API_PORT: '4000',
@@ -36,6 +42,7 @@ const VALID_ENV = {
   INTERNAL_API_KEY: DUMMY_INTERNAL_KEY,
   ...AUTH_ENV,
   ...REVALIDATE_ENV,
+  ...UPLOAD_ENV,
 };
 
 // 값이 에러 메시지로 새지 않는지 확인하기 위해 눈에 띄는 더미 값을 쓴다.
@@ -99,6 +106,37 @@ describe('validateEnv (환경변수 검증)', () => {
     it.each(['abc', '0', '65536', '-1', '40.5', ''])('API_PORT=%j 는 거부한다', (port) => {
       expect(errorMessageOf({ ...VALID_ENV, API_PORT: port })).toContain('API_PORT');
     });
+
+    it.each(UPLOAD_ENV_NAMES)(
+      '%s 이 없으면 거부하고 메시지에 변수 이름이 있다 (M3-08 규약 1)',
+      (name) => {
+        expect(errorMessageOf(envWithout(name))).toContain(name);
+      },
+    );
+
+    it.each(UPLOAD_ENV_NAMES)('%s 이 빈 문자열이면 거부한다 (M3-08 규약 1)', (name) => {
+      expect(errorMessageOf({ ...VALID_ENV, [name]: '' })).toContain(name);
+    });
+
+    it('모두 없으면 메시지에 업로드 변수 이름도 있다', () => {
+      const message = errorMessageOf({});
+
+      for (const name of UPLOAD_ENV_NAMES) expect(message).toContain(name);
+    });
+
+    it.each([
+      ['절대 경로', '/var/lib/jblog/uploads'],
+      ['상대 경로', './uploads'],
+    ])('UPLOAD_DIR 은 %s 도 통과한다 (M3-08 규약 1)', (_name, dir) => {
+      expect(() => validateEnv({ ...VALID_ENV, UPLOAD_DIR: dir })).not.toThrow();
+    });
+
+    it.each(['/uploads', '/uploads/', 'https://cdn.example.com/uploads'])(
+      'PUBLIC_UPLOAD_BASE_URL=%s 는 통과한다 (끝의 / 는 정규화 대상이라 거부하지 않는다)',
+      (base) => {
+        expect(() => validateEnv({ ...VALID_ENV, PUBLIC_UPLOAD_BASE_URL: base })).not.toThrow();
+      },
+    );
 
     it('NODE_ENV=staging 은 거부한다', () => {
       expect(errorMessageOf({ ...VALID_ENV, NODE_ENV: 'staging' })).toContain('NODE_ENV');

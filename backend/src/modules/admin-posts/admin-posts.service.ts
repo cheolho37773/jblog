@@ -3,6 +3,12 @@ import { ADMIN_DEFAULT_PAGE_SIZE } from '../../common/dto/admin-page-query.dto';
 import { ERROR_CODES } from '../../common/errors/error-codes';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  clearMediaUsages,
+  draftOwner,
+  MediaUsageService,
+  postOwner,
+} from '../media/media-usage.service';
 import { hasItemsOnPage, type PageRequest, skipOf } from '../posts/pagination';
 import { RevalidateOutbox } from '../revalidate/revalidate-outbox.service';
 import { conflictWithLatest, loadDetailOrThrow } from './admin-post-conflicts';
@@ -154,6 +160,7 @@ export class AdminPostsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly outbox: RevalidateOutbox,
+    private readonly usages: MediaUsageService,
   ) {}
 
   async list(query: AdminPostListQueryDto): Promise<AdminPostListResponseDto> {
@@ -261,9 +268,14 @@ export class AdminPostsService {
 
   async remove(id: number, expectedVersion: number): Promise<void> {
     await this.transact(async ({ tx, record }) => {
-      const current = await this.findOrThrow(tx, id);
+      // 글 행을 먼저 잠가 작업본 동작과 직렬화한다. 지울 작업본의 ID도 이 잠금 아래에서 확정된다.
+      const current = await lockPostRow(tx, id);
+      const draft = await findDraftOf(tx, id);
       const deleted = await tx.post.deleteMany({ where: { id, version: expectedVersion } });
       if (deleted.count === 0) throw await this.versionConflict(tx, id);
+      // 글과 작업본은 외래 키로 지워지지만 사용처 표는 외래 키가 없어 직접 지운다(규약 6-a).
+      await clearMediaUsages(tx, postOwner(id));
+      if (draft !== null) await clearMediaUsages(tx, draftOwner(draft.id));
       if (current.status === 'PUBLISHED') {
         await record(publicListAndPost(current.slug, REASON_POST_DELETED));
       }
@@ -290,7 +302,7 @@ export class AdminPostsService {
     const target = { post, draft: await loadMatchedDraft(tx, post.id, choice.selector) };
     if (choice.mergeDraft) {
       await assertDraftBaseCurrent(tx, target, dto);
-      await applyDraftToPost(tx, target, UNPUBLISHED);
+      await applyDraftToPost(tx, target, { usages: this.usages, extra: UNPUBLISHED });
       return;
     }
     // 폐기: 작업본은 기준 검사 없이 버리고 본문은 마지막 공개본 그대로 둔다.
@@ -324,6 +336,7 @@ export class AdminPostsService {
     });
     await tx.postSlug.create({ data: { slug, postId: id, isCurrent: true } });
     await replacePostTags(tx, id, dto.tags);
+    await this.usages.replaceUsages(tx, postOwner(id), dto);
     if (dto.isFeatured === true) await releaseOtherFeatured(scope, id);
     return loadDetailOrThrow(tx, id);
   }
@@ -358,8 +371,21 @@ export class AdminPostsService {
 
     if (newSlug !== null) await replaceCurrentSlug(tx, current, newSlug);
     if (dto.tags !== undefined) await replacePostTags(tx, id, dto.tags);
+    if (dto.contentMd !== undefined || dto.coverImageUrl !== undefined) {
+      await this.refreshPostUsages(tx, id);
+    }
     if (dto.isFeatured === true) await releaseOtherFeatured(scope, id);
     return loadDetailOrThrow(tx, id);
+  }
+
+  // 본문과 커버 중 하나만 바뀌어도 사용처는 둘을 합쳐 다시 계산해야 하므로 저장된 값을 읽는다.
+  // 글 행은 위 UPDATE가 이미 잠갔다(잠금 순서: 글 행 → Media 행).
+  private async refreshPostUsages(tx: Tx, id: number): Promise<void> {
+    const saved = await tx.post.findUniqueOrThrow({
+      where: { id },
+      select: { contentMd: true, coverImageUrl: true },
+    });
+    await this.usages.replaceUsages(tx, postOwner(id), saved);
   }
 
   // 현재 slug와 같거나 보내지 않았으면 변경 없음(null). 바꾸려는 slug가 예약돼 있으면 거절한다.

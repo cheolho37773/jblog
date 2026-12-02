@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ERROR_CODES } from '../../common/errors/error-codes';
 import { PrismaService } from '../../prisma/prisma.service';
+import { draftOwner, MediaUsageService } from '../media/media-usage.service';
 import { RevalidateOutbox } from '../revalidate/revalidate-outbox.service';
 import { conflictWithLatest, loadDetailOrThrow } from './admin-post-conflicts';
 import { validationFailed } from './admin-post-errors';
@@ -66,6 +67,7 @@ export class PostDraftsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly outbox: RevalidateOutbox,
+    private readonly usages: MediaUsageService,
   ) {}
 
   async save(id: number, dto: SaveDraftDto): Promise<AdminPostDetailDto> {
@@ -77,11 +79,12 @@ export class PostDraftsService {
       if (post.status === 'DRAFT') {
         throw await conflictWithLatest(tx, id, ERROR_CODES.POST_NOT_PUBLISHED);
       }
-      if (mode.kind === 'create') {
-        await this.createDraft(tx, post, { ...mode, content });
-      } else {
-        await this.resaveDraft(tx, id, { ...mode, content });
-      }
+      const draftId =
+        mode.kind === 'create'
+          ? await this.createDraft(tx, post, { ...mode, content })
+          : await this.resaveDraft(tx, id, { ...mode, content });
+      // 최초 저장·재저장 모두 작업본의 사용처를 본문·커버 기준으로 전체 교체한다(규약 6-a).
+      await this.usages.replaceUsages(tx, draftOwner(draftId), content);
       return loadDetailOrThrow(tx, id);
     });
   }
@@ -96,7 +99,7 @@ export class PostDraftsService {
       const post = await lockPostRow(tx, id);
       const target = { post, draft: await loadMatchedDraft(tx, id, selector) };
       await assertDraftBaseCurrent(tx, target, dto);
-      await applyDraftToPost(tx, target);
+      await applyDraftToPost(tx, target, { usages: this.usages });
       // 공개·예약 글 모두 이벤트를 남긴다(규약 4, Codex r1). 공개 여부를 시각으로 판단하면 잠금 대기·커밋 지연 중
       // 예약 시각이 지나 이미 공개된 글의 내용을 바꾸고도 무효화가 빠질 수 있다. 예약 글이면 불필요한 무효화 한 번뿐이다.
       await record(publicListAndPost(post.slug, REASON_DRAFT_PUBLISHED));
@@ -118,7 +121,7 @@ export class PostDraftsService {
     tx: Tx,
     post: LockedPost,
     { expectedPostVersion, content }: { expectedPostVersion: number; content: DraftContent },
-  ): Promise<void> {
+  ): Promise<string> {
     if ((await findDraftOf(tx, post.id)) !== null) {
       throw await conflictWithLatest(tx, post.id, ERROR_CODES.DRAFT_EXISTS);
     }
@@ -126,9 +129,10 @@ export class PostDraftsService {
       throw await conflictWithLatest(tx, post.id, ERROR_CODES.POST_CHANGED);
     }
     await assertCategoryExists(tx, content.categoryId);
-    await tx.postDraft.create({
+    const created = await tx.postDraft.create({
       data: { ...content, postId: post.id, baseVersion: post.version },
     });
+    return created.id;
   }
 
   // 조건을 UPDATE 자체에 둬 같은 version의 동시 재저장 중 한쪽만 성공하게 한다. baseVersion은 그대로 둔다.
@@ -136,14 +140,15 @@ export class PostDraftsService {
     tx: Tx,
     postId: number,
     { selector, content }: { selector: DraftSelector; content: DraftContent },
-  ): Promise<void> {
-    await loadMatchedDraft(tx, postId, selector);
+  ): Promise<string> {
+    const draft = await loadMatchedDraft(tx, postId, selector);
     await assertCategoryExists(tx, content.categoryId);
     const changed = await tx.postDraft.updateMany({
       where: { postId, id: selector.draftId.toLowerCase(), version: selector.expectedVersion },
       data: { ...content, version: { increment: 1 } },
     });
     if (changed.count === 0) throw await draftConflict(tx, postId, selector);
+    return draft.id;
   }
 
   private transact<T>(work: (scope: Scope) => Promise<T>): Promise<T> {

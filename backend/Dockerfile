@@ -48,6 +48,10 @@ COPY backend/package.json backend/prisma.config.ts backend/
 COPY backend/prisma backend/prisma
 COPY backend/src/config/env.source.ts backend/src/config/
 
+# 운영 기본 업로드 폴더(M3-08). 경로 값은 ENV로 넣지 않고 실행 시 UPLOAD_DIR로 주입한다.
+# 볼륨을 /data/uploads에 마운트하면 최초 생성 시 이 소유권(node)을 이어받는다.
+RUN mkdir -p /data/uploads && chown -R node:node /data
+
 WORKDIR /app/backend
 USER node
 
