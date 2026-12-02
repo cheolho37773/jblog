@@ -6,10 +6,13 @@ import { parseEnv } from './env.schema';
 // 서로 다른 주소를 만들어 canonical과 복사 링크가 어긋나므로 설정 단계에서 막는다. 명백한 더미 값만 쓴다.
 const API_URL = 'http://api.dummy.invalid:4000';
 const INTERNAL_KEY = 'dummy-internal-key-not-secret';
+// 명백한 더미 값(32자 이상). 비밀이 아니다.
+const REVALIDATE_DUMMY_VALUE = 'dummy-revalidate-shared-0123456789';
 const rawWith = (siteUrl: string) => ({
   API_INTERNAL_URL: API_URL,
   NEXT_PUBLIC_SITE_URL: siteUrl,
   INTERNAL_API_KEY: INTERNAL_KEY,
+  REVALIDATE_SECRET: REVALIDATE_DUMMY_VALUE,
 });
 
 function errorMessageOf(siteUrl: string): string {

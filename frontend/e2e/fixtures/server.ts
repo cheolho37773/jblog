@@ -498,6 +498,8 @@ export const BULK_SEARCH_COUNT = 55;
 export const SEARCH_ERROR_QUERY = 'fixture-search-error';
 /** 검색 호출 수 조회 경로. 쿼리 `q`(원문 그대로)면 `{ q, count }`, 없으면 `{ total, rejected }`(rejected = 앞뒤 공백 뺀 길이 2 미만 호출 수). 시험 도구 전용이며 계약에 없다. */
 export const SEARCH_CALLS_PATH = '/__fixture/search-calls';
+/** 공개 글 목록 호출 수 조회 경로. 쿼리 `query`(예: `page=1&size=20`)면 `{ query, count }`. 시험 도구 전용이며 계약에 없다. */
+export const LIST_CALLS_PATH = '/__fixture/list-calls';
 
 const SEARCH_ONLY_POSTS: InternalPost[] = [
   {
@@ -548,6 +550,8 @@ interface Exchange {
   calls: Map<string, number>;
   /** 검색 API 원문 `q`별 호출 수(없으면 빈 문자열). */
   searchCalls: Map<string, number>;
+  /** 공개 글 목록(`/api/posts`) 쿼리 문자열별 호출 수. 피드·사이트맵의 데이터 캐시 검증용(M3-09). */
+  listCalls: Map<string, number>;
 }
 
 interface JsonReply {
@@ -720,6 +724,8 @@ function handlePublicApi(exchange: Exchange, pathname: string, query: URLSearchP
 
   if (pathname === '/api/posts' && handleHookTag(exchange, query)) return;
   if (pathname === '/api/posts') {
+    const key = query.toString();
+    exchange.listCalls.set(key, (exchange.listCalls.get(key) ?? 0) + 1);
     const list = listPosts(query);
     return list ? ok(list) : sendError(exchange, INVALID_QUERY);
   }
@@ -777,6 +783,16 @@ function handleCalls({ res, calls }: Exchange, query: URLSearchParams) {
   sendJson(res, { status: 200, body, cacheControl: CACHE_CONTROL.internal });
 }
 
+// 글 목록 호출 수 확인(시험 도구). `?query=page=1%26size=20`처럼 인코딩된 쿼리 문자열을 그대로 준다.
+function handleListCalls({ res, listCalls }: Exchange, query: URLSearchParams) {
+  const key = query.get('query') ?? '';
+  sendJson(res, {
+    status: 200,
+    body: { query: key, count: listCalls.get(key) ?? 0 },
+    cacheControl: CACHE_CONTROL.internal,
+  });
+}
+
 // 검색 호출 수 확인(시험 도구). `?q=x`는 `{ q, count }`, 없으면 `{ total, rejected }`.
 function handleSearchCalls({ res, searchCalls }: Exchange, query: URLSearchParams) {
   const q = query.get('q');
@@ -810,6 +826,13 @@ function handleUpload(exchange: Exchange, pathname: string) {
   res.end(req.method === 'HEAD' ? undefined : bytes);
 }
 
+// 시험 도구 경로(호출 수 조회)별 처리 함수.
+const TOOL_HANDLERS: Record<string, (exchange: Exchange, query: URLSearchParams) => void> = {
+  [CALLS_PATH]: handleCalls,
+  [LIST_CALLS_PATH]: handleListCalls,
+  [SEARCH_CALLS_PATH]: handleSearchCalls,
+};
+
 // 잘못된 퍼센트 인코딩(`%`)은 decodeURIComponent가 URIError를 던진다. 클라이언트 입력 문제이므로 400이다.
 function routeOf(exchange: Exchange, internalKey: string) {
   const { req, res } = exchange;
@@ -829,8 +852,8 @@ function routeOf(exchange: Exchange, internalKey: string) {
       cacheControl: CACHE_CONTROL.internal,
     });
   }
-  if (pathname === CALLS_PATH) return handleCalls(exchange, searchParams);
-  if (pathname === SEARCH_CALLS_PATH) return handleSearchCalls(exchange, searchParams);
+  const toolHandler = TOOL_HANDLERS[pathname];
+  if (toolHandler) return toolHandler(exchange, searchParams);
   if (pathname.startsWith('/api/')) return handlePublicApi(exchange, pathname, searchParams);
   if (pathname.startsWith('/internal/')) return handleInternalApi(exchange, pathname, internalKey);
   if (pathname.startsWith('/uploads/')) return handleUpload(exchange, pathname);
@@ -850,8 +873,9 @@ export function createFixtureServer(
 ): http.Server {
   const calls = new Map<string, number>();
   const searchCalls = new Map<string, number>();
+  const listCalls = new Map<string, number>();
   return http.createServer((req, res) => {
-    const exchange: Exchange = { req, res, calls, searchCalls };
+    const exchange: Exchange = { req, res, calls, searchCalls, listCalls };
     try {
       routeOf(exchange, internalKey);
     } catch (error) {

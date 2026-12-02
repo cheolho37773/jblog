@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { FEATURED_SLUG } from './fixtures/server';
+import { expect, test, type APIRequestContext } from '@playwright/test';
+import { FEATURED_SLUG, LIST_CALLS_PATH } from './fixtures/server';
 import {
   PROD_WEB_DIRECT_URL,
   REVALIDATE_DUMMY_FIXTURE,
@@ -9,6 +9,9 @@ import {
 
 // M3-09 ① 선작성: 캐시 갱신 수신·RSS·사이트맵 (prod 프로젝트, 픽스처 API).
 // baseURL = 프록시 주소(브라우저가 보는 주소). 프론트 서버 직접 주소는 PROD_WEB_DIRECT_URL.
+
+// 직접 revalidate POST 테스트와 캐시 호출 수 테스트가 같은 태그(posts)를 건드리므로 파일 안에서 직렬로 돌린다(병렬이면 호출 수가 섞인다).
+test.describe.configure({ mode: 'serial' });
 
 const RECENT_COUNT = 20;
 const OK = 200;
@@ -147,5 +150,41 @@ test.describe('/internal/revalidate: 프론트 서버 직접 주소', () => {
     });
 
     expect(response.status()).toBe(405);
+  });
+});
+
+// 규약 5: force-dynamic 이어도 API 호출은 데이터 캐시(revalidate+태그)를 쓴다. 픽스처 서버가 센 호출 수로 결정적으로 확인한다.
+test.describe('피드의 데이터 캐시 (규약 5)', () => {
+  const FEED_QUERY = 'page=1&size=20';
+  const API_URL = 'http://localhost:4100';
+
+  async function feedCallCount(request: APIRequestContext): Promise<number> {
+    const response = await request.get(
+      `${API_URL}${LIST_CALLS_PATH}?query=${encodeURIComponent(FEED_QUERY)}`,
+    );
+    return ((await response.json()) as { count: number }).count;
+  }
+
+  test('같은 피드를 반복 요청해도 API는 다시 호출되지 않고, 태그 만료 뒤 첫 요청에서만 다시 호출된다', async ({
+    request,
+  }) => {
+    expect((await request.get('/feed.xml')).status()).toBe(OK);
+    const primed = await feedCallCount(request);
+    expect(primed).toBeGreaterThanOrEqual(1);
+
+    await request.get('/feed.xml');
+    await request.get('/feed.xml');
+    expect(await feedCallCount(request), '캐시가 쓰이면 호출 수가 늘지 않는다').toBe(primed);
+
+    const revalidated = await request.post(directUrl, {
+      headers: { [REVALIDATE_HEADER]: REVALIDATE_DUMMY_FIXTURE },
+      data: { tags: ['posts'] },
+    });
+    expect(revalidated.status()).toBe(OK);
+
+    await request.get('/feed.xml');
+    expect(await feedCallCount(request), '태그 만료 뒤에는 한 번 다시 호출한다').toBe(primed + 1);
+    await request.get('/feed.xml');
+    expect(await feedCallCount(request)).toBe(primed + 1);
   });
 });
