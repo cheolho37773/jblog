@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
+import { REVALIDATE_DUMMY_FIXTURE } from './e2e/fixtures/revalidate';
 
 // 서버 2종 (M1-03 동작 규약 2). 둘 다 운영 이미지(frontend/Dockerfile)와 같은 standalone 서버다.
 // - prod: 운영 빌드. 스모크·토큰·"/dev/components는 404" 검증.
@@ -60,6 +61,9 @@ const originOf = (server: E2eServer) => `http://localhost:${server.proxyPort}`;
 const envOf = (server: E2eServer) => ({
   API_INTERNAL_URL: `http://localhost:${FIXTURE_API_PORT}`,
   INTERNAL_API_KEY: E2E_INTERNAL_KEY,
+  // 런타임 환경 검증이 요구하는 캐시 갱신 수신 비밀값(더미). 테스트가 서버에 직접 POST할 때 같은 값을 쓰도록
+  // e2e/fixtures/revalidate.ts의 상수를 import해 한 곳에서 관리한다. 풀스택 서버는 아래에서 이 값을 덮어쓴다.
+  REVALIDATE_SECRET: REVALIDATE_DUMMY_FIXTURE,
   NEXT_PUBLIC_SITE_URL: originOf(server),
   PORT: String(server.port),
   // IPv4 루프백에 고정한다. 프록시가 같은 주소로 접속한다(localhost는 컨테이너에서 IPv6로 풀려 엇갈릴 수 있다).
