@@ -164,7 +164,7 @@
 - [x] SEC-02 글로벌 `AuthGuard` + 인증 방식 데코레이터 + 부팅 시 검사, 경로별 CSRF — #94 (2026-11-29)
 - [x] BE-04 refresh 원자적 회전·10초 유예, logout, me, tokenVersion 즉시 차단 — #96 (2026-11-30)
 - [x] SEC-03 LoginAudit, 활성 세션 목록/폐기, 모든 기기 로그아웃 — #96 (2026-11-30)
-- [ ] SEC-04 / FE-06 middleware JWT 검증, 로그인 페이지, AdminShell, API 클라이언트(탭 간 refresh 조정), 보안 설정 화면
+- [x] SEC-04 / FE-06 middleware JWT 검증, 로그인 페이지, AdminShell, API 클라이언트(탭 간 refresh 조정), 보안 설정 화면(M3-10, #123, 2026-12-02 — Next 16 `proxy.ts`, 관리자 기준 이미지·axe는 M3-13)
 
 **글 작성**
 - [ ] BE-05 Admin Posts CRUD/발행 (M3 계획 §2 분할)
