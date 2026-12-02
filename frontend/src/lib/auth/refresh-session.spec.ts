@@ -265,3 +265,135 @@ describe('refreshSession: 409 REFRESH_IN_PROGRESS', () => {
     expect(refreshCalls()).toHaveLength(1);
   });
 });
+
+/**
+ * Codex r1 지적 1 회귀 (규약 7 개정, 프론트 v0.6.1 §7.1 G2).
+ * 알림(BroadcastChannel)이 잠금 넘김보다 늦으면, 기다린 탭은 이미 바뀐 새 refresh 쿠키로 refresh를 보내 회전이 두 번 일어난다.
+ * 개정: 알림이 없고 잠금을 바로 얻지 못해 기다렸다면(ifAvailable로 판별) refresh 전에 GET /api/auth/me 로 확인한다.
+ * 이 가짜는 다른 모듈 인스턴스에 알림을 전하지 않는다 — "알림이 끝내 늦는" 가장 나쁜 경우다.
+ */
+describe('refreshSession: 잠금을 기다린 뒤 me 확인 (Codex r1 회귀)', () => {
+  const ME_PATH = '/api/auth/me';
+  const meCalls = () => http.callsTo(ME_PATH, 'GET');
+
+  function respondMeAndRefresh(meStatus: number) {
+    http.respondWith((call) => {
+      if (call.path === ME_PATH) {
+        return meStatus === 200
+          ? new Response(JSON.stringify({ id: 'x', githubLogin: 'x', avatarUrl: null }), {
+              status: 200,
+            })
+          : errorResponse(meStatus, 'UNAUTHORIZED');
+      }
+      if (call.path === REFRESH_PATH) return emptyResponse(204);
+      return errorResponse(500, 'UNPLANNED');
+    });
+  }
+
+  async function refreshAfterWaitingWithoutNotice(): Promise<boolean> {
+    locks = installFakeLocks();
+    const refreshSession = await loadRefresh();
+    const release = locks.holdAsOtherTab(LOCK_NAME);
+
+    const result = refreshSession(Date.now());
+    await vi.waitFor(() => expect(locks?.requestedNames).toContain(LOCK_NAME));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    release();
+    return result;
+  }
+
+  it('(a) 잠금을 기다렸고 알림이 없을 때 me가 200이면 refresh 없이 true다', async () => {
+    respondMeAndRefresh(200);
+
+    await expect(refreshAfterWaitingWithoutNotice()).resolves.toBe(true);
+
+    expect(refreshCalls()).toHaveLength(0);
+    expect(meCalls()).toHaveLength(1);
+  });
+
+  it('(a) me 확인 요청은 credentials include·CSRF 헤더를 보내고 refresh 조정을 다시 타지 않는다', async () => {
+    respondMeAndRefresh(200);
+
+    await refreshAfterWaitingWithoutNotice();
+
+    const [me] = meCalls();
+    expect(me?.credentials).toBe('include');
+    expect(hasCsrfHeader(me!)).toBe(true);
+    expect(http.calls).toHaveLength(1);
+  });
+
+  it('(b) 잠금을 기다렸고 me가 401이면 refresh를 1번 보내고 204면 true다', async () => {
+    respondMeAndRefresh(401);
+
+    await expect(refreshAfterWaitingWithoutNotice()).resolves.toBe(true);
+
+    expect(meCalls()).toHaveLength(1);
+    const refreshes = refreshCalls();
+    expect(refreshes).toHaveLength(1);
+    expect(refreshes[0]?.credentials).toBe('include');
+    expect(hasCsrfHeader(refreshes[0]!)).toBe(true);
+    expect(http.calls.map((call) => call.path)).toEqual([ME_PATH, REFRESH_PATH]);
+  });
+
+  it('(c) 잠금을 바로 얻으면 me 없이 바로 refresh 한다(요청 추가 없음)', async () => {
+    locks = installFakeLocks();
+    respondMeAndRefresh(200);
+    const refreshSession = await loadRefresh();
+
+    await expect(refreshSession(Date.now())).resolves.toBe(true);
+
+    expect(meCalls()).toHaveLength(0);
+    expect(http.calls.map((call) => call.path)).toEqual([REFRESH_PATH]);
+  });
+
+  it('(d) 기다리는 동안 401 이후의 갱신 알림이 오면 me·refresh 모두 보내지 않는다', async () => {
+    locks = installFakeLocks();
+    respondMeAndRefresh(200);
+    const refreshSession = await loadRefresh();
+    const release = locks.holdAsOtherTab(LOCK_NAME);
+    const failedAt = Date.now();
+
+    const result = refreshSession(failedAt);
+    await vi.waitFor(() => expect(locks?.requestedNames).toContain(LOCK_NAME));
+    FakeBroadcastChannel.deliver(CHANNEL_NAME, { type: 'refreshed', at: failedAt + 5 });
+    release();
+
+    await expect(result).resolves.toBe(true);
+    expect(http.calls).toHaveLength(0);
+  });
+
+  it('(e) 두 탭(독립 모듈 2개)이 잠금·쿠키를 공유하고 알림이 늦으면, 동시에 불러도 실제 회전(refresh 204)은 1번이다', async () => {
+    locks = installFakeLocks();
+    // 브라우저 컨텍스트의 공유 쿠키 저장소 흉내. refresh 204는 쿠키를 새 값으로 바꾸고(새 refresh 쿠키로 보내면 서버는 다시 회전한다),
+    // me는 현재 access 쿠키가 최신이면 200이다.
+    const cookies = { refreshVersion: 0, accessFresh: false };
+    let rotations = 0;
+    http.respondWith(async (call) => {
+      if (call.path === ME_PATH) {
+        return cookies.accessFresh
+          ? new Response('{}', { status: 200 })
+          : errorResponse(401, 'UNAUTHORIZED');
+      }
+      if (call.path !== REFRESH_PATH) return errorResponse(500, 'UNPLANNED');
+      // 응답이 잠깐 늦게 와야 다른 탭이 그동안 잠금을 요청한다.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      rotations += 1;
+      cookies.refreshVersion += 1;
+      cookies.accessFresh = true;
+      return emptyResponse(204);
+    });
+    const tabA = await loadRefresh();
+    vi.resetModules();
+    const tabB = await loadRefresh();
+    expect(tabB).not.toBe(tabA);
+    const failedAt = Date.now();
+
+    const results = await Promise.all([tabA(failedAt), tabB(failedAt)]);
+
+    expect(results).toEqual([true, true]);
+    expect(rotations, '실제 회전(refresh 204) 수').toBe(1);
+    expect(refreshCalls()).toHaveLength(1);
+    expect(meCalls()).toHaveLength(1);
+    expect(locks.unavailableCount()).toBeGreaterThanOrEqual(1);
+  });
+});

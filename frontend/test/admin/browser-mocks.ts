@@ -237,18 +237,34 @@ type LockCallback = (lock: unknown) => unknown;
 export interface FakeLocks {
   /** request로 요청된 잠금 이름(순서대로). */
   requestedNames: string[];
+  /** ifAvailable로 시도했다가 잠금이 없어 null을 받은 횟수. */
+  unavailableCount(): number;
   /** 다른 탭이 잠금을 쥔 것처럼 막는다. 돌려준 함수를 부르면 푼다. */
   holdAsOtherTab(name: string): () => void;
   uninstall(): void;
 }
 
-/** 이름별로 한 번에 하나만 실행하는 navigator.locks.request 흉내. */
+const lockOptionsOf = (rest: unknown[]): { ifAvailable?: boolean } =>
+  rest.length > 1 && typeof rest[0] === 'object' && rest[0] !== null
+    ? (rest[0] as { ifAvailable?: boolean })
+    : {};
+
+/**
+ * 이름별로 한 번에 하나만 실행하는 navigator.locks.request 흉내(같은 navigator를 쓰는 모든 모듈 인스턴스가 공유).
+ * `{ ifAvailable: true }`면 표준처럼 잠금이 쥐어져 있거나 기다리는 요청이 있을 때 콜백을 null로 바로 부른다.
+ */
 export function installFakeLocks(): FakeLocks {
   const tails = new Map<string, Promise<unknown>>();
+  const pendingCount = new Map<string, number>();
   const requestedNames: string[] = [];
+  let unavailable = 0;
+  // 대기열에 넣는 순간(동기) 개수를 올려, 같은 틱에 온 ifAvailable 요청도 "잠금 있음"을 본다.
   const enqueue = (name: string, run: () => Promise<unknown>) => {
+    pendingCount.set(name, (pendingCount.get(name) ?? 0) + 1);
     const previous = tails.get(name) ?? Promise.resolve();
-    const result = previous.then(run, run);
+    const result = previous
+      .then(run, run)
+      .finally(() => pendingCount.set(name, (pendingCount.get(name) ?? 1) - 1));
     tails.set(
       name,
       result.catch(() => undefined),
@@ -258,11 +274,16 @@ export function installFakeLocks(): FakeLocks {
   const request = (name: string, ...rest: unknown[]) => {
     requestedNames.push(name);
     const callback = rest[rest.length - 1] as LockCallback;
+    if (lockOptionsOf(rest).ifAvailable && (pendingCount.get(name) ?? 0) > 0) {
+      unavailable += 1;
+      return Promise.resolve().then(() => callback(null));
+    }
     return enqueue(name, async () => callback({ name, mode: 'exclusive' }));
   };
   Object.defineProperty(navigator, 'locks', { configurable: true, value: { request } });
   return {
     requestedNames,
+    unavailableCount: () => unavailable,
     holdAsOtherTab(name) {
       let release: () => void = () => {};
       const held = new Promise<void>((resolve) => (release = resolve));
