@@ -14,8 +14,18 @@ const XML_ESCAPES: Record<string, string> = {
   "'": '&apos;',
 };
 
+// XML 1.0이 허용하는 문자만 남긴다: \t \n \r, U+0020-U+D7FF, U+E000-U+FFFD, U+10000-U+10FFFF.
+// 제어 문자·U+FFFE/FFFF·짝 없는 서로게이트가 하나라도 있으면 피드 전체가 파서 오류가 되어
+// 리더가 피드를 읽지 못하므로, 글 한 편의 제목·요약 때문에 깨지지 않게 출력 경계에서 제거한다.
+// `u` 플래그라야 짝 없는 서로게이트가 한 글자로 잡혀 제거된다(짝 있는 서로게이트는 한 코드 포인트로 유지).
+const XML_FORBIDDEN_CHARS = /[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/gu;
+
+export function stripXmlForbiddenChars(text: string): string {
+  return text.replace(XML_FORBIDDEN_CHARS, '');
+}
+
 export function escapeXml(text: string): string {
-  return text.replace(/[&<>"']/g, (char) => XML_ESCAPES[char] ?? char);
+  return stripXmlForbiddenChars(text).replace(/[&<>"']/g, (char) => XML_ESCAPES[char] ?? char);
 }
 
 function element(name: string, text: string): string {
