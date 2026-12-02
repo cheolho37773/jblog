@@ -18,6 +18,10 @@ const KEY_VALUE = 'guard-test-key-value-not-secret';
 const GUARD_PORT_NO_REVALIDATE = 3104;
 const REVALIDATE_ENV_NAME = 'REVALIDATE_SECRET';
 const GUARD_REVALIDATE_DUMMY = 'guard-dummy-revalidate-0123456789abcdef';
+// JWT_ACCESS_SECRET도 런타임 필수다(M3-10 규약 1). 관리자 1차 관문이 jb_at 서명 검증에 쓴다. 이름 상수에 SECRET을 쓰지 않는다.
+const GUARD_PORT_NO_JWT_ACCESS = 3105;
+const JWT_ACCESS_ENV_NAME = 'JWT_ACCESS_SECRET';
+const GUARD_JWT_ACCESS_DUMMY = 'guard-dummy-jwt-access-0123456789abcdef';
 const OTHER_VAR_NAME = 'GUARD_TEST_OTHER_VAR';
 const OTHER_VAR_CANARY = 'guard-other-secret-value-not-secret';
 const READY_TIMEOUT_MS = 30_000;
@@ -39,6 +43,7 @@ function baseEnv(port: number): NodeJS.ProcessEnv {
     HOSTNAME: '127.0.0.1',
     // 로컬 .env가 이 값을 채우지 않게 항상 명시한다(깨끗한 클론과 개발자 PC의 결과가 같아야 한다).
     [REVALIDATE_ENV_NAME]: GUARD_REVALIDATE_DUMMY,
+    [JWT_ACCESS_ENV_NAME]: GUARD_JWT_ACCESS_DUMMY,
     [OTHER_VAR_NAME]: OTHER_VAR_CANARY,
   };
 }
@@ -103,6 +108,7 @@ test.describe('운영 standalone 서버의 INTERNAL_API_KEY', () => {
     expect(outcome.status).toBe(200);
     expect(outcome.output).not.toContain(KEY_VALUE);
     expect(outcome.output).not.toContain(GUARD_REVALIDATE_DUMMY);
+    expect(outcome.output).not.toContain(GUARD_JWT_ACCESS_DUMMY);
     expect(outcome.output).not.toContain(OTHER_VAR_CANARY);
   });
 
@@ -123,6 +129,28 @@ test.describe('운영 standalone 서버의 INTERNAL_API_KEY', () => {
     ).toBe(true);
 
     expect(outcome.output).toContain(REVALIDATE_ENV_NAME);
+    expect(outcome.output).not.toContain(KEY_VALUE);
+    expect(outcome.output).not.toContain(GUARD_REVALIDATE_DUMMY);
+    expect(outcome.output).not.toContain(OTHER_VAR_CANARY);
+  });
+
+  test('JWT_ACCESS_SECRET이 빈 값이면 기동 실패 또는 첫 요청 실패이고, 출력에는 변수 이름만 있다', async () => {
+    // 빈 값을 명시한다: 로컬 .env가 값을 채우지 못하게 한다. 나머지 필수 값은 정상이라 원인이 JWT_ACCESS_SECRET뿐이다.
+    const env = {
+      ...baseEnv(GUARD_PORT_NO_JWT_ACCESS),
+      [KEY_NAME]: KEY_VALUE,
+      [JWT_ACCESS_ENV_NAME]: '',
+    };
+    const outcome = await runServer(env, GUARD_PORT_NO_JWT_ACCESS);
+
+    const startupFailed = outcome.exitCode !== null && outcome.exitCode !== 0;
+    const firstRequestFailed = outcome.status !== undefined && outcome.status >= 500;
+    expect(
+      startupFailed || firstRequestFailed,
+      `JWT_ACCESS_SECRET 없이도 정상 응답함: exit=${outcome.exitCode} status=${outcome.status}`,
+    ).toBe(true);
+
+    expect(outcome.output).toContain(JWT_ACCESS_ENV_NAME);
     expect(outcome.output).not.toContain(KEY_VALUE);
     expect(outcome.output).not.toContain(GUARD_REVALIDATE_DUMMY);
     expect(outcome.output).not.toContain(OTHER_VAR_CANARY);

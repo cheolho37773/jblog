@@ -826,6 +826,136 @@ function handleUpload(exchange: Exchange, pathname: string) {
   res.end(req.method === 'HEAD' ? undefined : bytes);
 }
 
+// ───────────────────────── 관리자 인증 (M3-10) ─────────────────────────
+// 픽스처 E2E는 관리자 화면 흐름(로그인 페이지·보호 레이아웃·보안 화면)만 본다. jb_at 서명 검증은 프론트 proxy가 하므로
+// 여기서는 jb_at 쿠키가 "있는지"만 본다. refresh할 세션은 없으므로 refresh는 항상 401이다(로그인 버튼 노출 확인용).
+
+const ACCESS_COOKIE_NAME = 'jb_at';
+const CSRF_HEADER = 'x-requested-with';
+const CSRF_VALUE = 'jblog';
+const ADMIN_SESSION_PREFIX = '/api/admin/security/sessions/';
+
+export const ADMIN_FIXTURE_ME: Schemas['MeDto'] = {
+  id: '5d0c4c55-7d3f-4c2a-9a52-0f1e7e0c9a11',
+  githubLogin: 'fixture-admin',
+  avatarUrl: null,
+};
+
+export const ADMIN_FIXTURE_SESSION_IDS = {
+  current: '7a7c1f0e-0b0a-4d43-8b1e-6f0f5b2f0a01',
+  other: '7a7c1f0e-0b0a-4d43-8b1e-6f0f5b2f0a02',
+} as const;
+
+export const ADMIN_FIXTURE_SECURITY: Schemas['SecurityOverviewDto'] = {
+  loginAudits: [
+    {
+      id: '2',
+      createdAt: '2026-11-30T16:30:00.000Z',
+      result: 'SUCCESS',
+      githubLogin: 'fixture-admin',
+      userAgent: 'fixture-user-agent',
+    },
+    {
+      id: '1',
+      createdAt: '2026-11-29T01:00:00.000Z',
+      result: 'DENIED',
+      githubLogin: 'fixture-intruder',
+      userAgent: null,
+    },
+  ],
+  sessions: [
+    {
+      id: ADMIN_FIXTURE_SESSION_IDS.current,
+      createdAt: '2026-11-30T16:30:00.000Z',
+      expiresAt: '2026-12-07T16:30:00.000Z',
+      current: true,
+    },
+    {
+      id: ADMIN_FIXTURE_SESSION_IDS.other,
+      createdAt: '2026-11-29T01:00:00.000Z',
+      expiresAt: '2026-12-06T01:00:00.000Z',
+      current: false,
+    },
+  ],
+};
+
+const UNAUTHORIZED: Failure = { status: 401, code: 'UNAUTHORIZED', message: 'Unauthorized' };
+const CSRF_REQUIRED: Failure = {
+  status: 403,
+  code: 'CSRF_REQUIRED',
+  message: 'CSRF header required',
+};
+const SESSION_NOT_FOUND: Failure = {
+  status: 404,
+  code: 'SESSION_NOT_FOUND',
+  message: 'Session not found',
+};
+
+// 로그아웃은 백엔드처럼 두 쿠키를 지운다(같은 Path여야 브라우저가 지운다).
+const CLEAR_SESSION_COOKIES = [
+  `${ACCESS_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`,
+  'jb_rt=; Path=/api/auth; Max-Age=0; HttpOnly; SameSite=Strict',
+];
+
+// 값이 비어 있지 않은 jb_at 쿠키가 있는가(서명은 보지 않는다).
+function hasAccessCookie(req: http.IncomingMessage): boolean {
+  const prefix = `${ACCESS_COOKIE_NAME}=`;
+  const cookies = (req.headers.cookie ?? '').split(';').map((part) => part.trim());
+  return cookies.some((cookie) => cookie.startsWith(prefix) && cookie.length > prefix.length);
+}
+
+const hasCsrfHeader = (req: http.IncomingMessage) => req.headers[CSRF_HEADER] === CSRF_VALUE;
+
+function sendNoContent(res: http.ServerResponse, headers: http.OutgoingHttpHeaders = {}) {
+  res.writeHead(204, { 'Cache-Control': CACHE_CONTROL.internal, ...headers });
+  res.end();
+}
+
+function sendPrivateJson(exchange: Exchange, body: unknown) {
+  sendJson(exchange.res, { status: 200, body, cacheControl: CACHE_CONTROL.internal });
+}
+
+function handleRevokeSession(exchange: Exchange, sessionId: string) {
+  const { req, res } = exchange;
+  if (!hasAccessCookie(req)) return sendError(exchange, UNAUTHORIZED);
+  if (!hasCsrfHeader(req)) return sendError(exchange, CSRF_REQUIRED);
+  if (sessionId !== ADMIN_FIXTURE_SESSION_IDS.other) return sendError(exchange, SESSION_NOT_FOUND);
+  return sendNoContent(res);
+}
+
+// 메서드+경로별 처리. 쿠키·CSRF 조건은 백엔드 계약(openapi.json)과 같은 상태 코드를 준다.
+const ADMIN_AUTH_ROUTES: Record<string, (exchange: Exchange) => void> = {
+  'GET /api/auth/me': (exchange) =>
+    hasAccessCookie(exchange.req)
+      ? sendPrivateJson(exchange, ADMIN_FIXTURE_ME)
+      : sendError(exchange, UNAUTHORIZED),
+  'POST /api/auth/refresh': (exchange) =>
+    sendError(exchange, hasCsrfHeader(exchange.req) ? UNAUTHORIZED : CSRF_REQUIRED),
+  'POST /api/auth/logout': (exchange) =>
+    hasCsrfHeader(exchange.req)
+      ? sendNoContent(exchange.res, { 'Set-Cookie': CLEAR_SESSION_COOKIES })
+      : sendError(exchange, CSRF_REQUIRED),
+  'GET /api/admin/security': (exchange) =>
+    hasAccessCookie(exchange.req)
+      ? sendPrivateJson(exchange, ADMIN_FIXTURE_SECURITY)
+      : sendError(exchange, UNAUTHORIZED),
+};
+
+/** 관리자 인증 경로면 처리하고 true. GET 외 메서드도 받는다(공개 API는 GET만). */
+function handleAdminAuth(exchange: Exchange, pathname: string): boolean {
+  const method = exchange.req.method ?? 'GET';
+  const route = ADMIN_AUTH_ROUTES[`${method} ${pathname}`];
+  if (route) {
+    route(exchange);
+    return true;
+  }
+  if (method === 'DELETE' && pathname.startsWith(ADMIN_SESSION_PREFIX)) {
+    handleRevokeSession(exchange, pathname.slice(ADMIN_SESSION_PREFIX.length));
+    return true;
+  }
+  return false;
+}
+
 // 시험 도구 경로(호출 수 조회)별 처리 함수.
 const TOOL_HANDLERS: Record<string, (exchange: Exchange, query: URLSearchParams) => void> = {
   [CALLS_PATH]: handleCalls,
@@ -877,6 +1007,9 @@ export function createFixtureServer(
   return http.createServer((req, res) => {
     const exchange: Exchange = { req, res, calls, searchCalls, listCalls };
     try {
+      // 관리자 인증 경로는 GET 외 메서드도 받으므로 공개 API의 메서드 검사보다 먼저 본다.
+      if (handleAdminAuth(exchange, new URL(req.url ?? '/', 'http://fixture.local').pathname))
+        return;
       routeOf(exchange, internalKey);
     } catch (error) {
       respondToFailure(exchange, error);

@@ -1,0 +1,253 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ComponentType, ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  emptyResponse,
+  errorResponse,
+  hasCsrfHeader,
+  installFakeBroadcastChannel,
+  installHttpMock,
+  jsonResponse,
+  mockLocation,
+  pendingForever,
+  type LocationMock,
+  type RecordedCall,
+} from '../../../../test/admin/browser-mocks';
+import {
+  createQueryWrapper,
+  navigatedPaths,
+  pathnameOf,
+  sleep,
+} from '../../../../test/admin/render-admin';
+
+/**
+ * M3-10 ① 선작성: 보호 레이아웃 /admin/(protected)/layout.tsx + AdminShell (지시서 동작 규약 8·9·12).
+ * - GET /api/auth/me(adminApi)가 끝나기 전에는 내용(children)을 그리지 않고, 성공하면 AdminShell 안에 그린다.
+ * - AdminShell: 내비게이션 "홈"(/admin)·"보안 설정"(/admin/settings/security), 현재 위치 aria-current="page",
+ *   GitHub 로그인 이름·아바타, 테마 토글, "로그아웃"(POST /api/auth/logout → /admin/login).
+ * AdminShell의 props는 지시서가 정하지 않으므로 레이아웃을 통해 검증한다.
+ */
+
+const http = installHttpMock();
+
+const nav = vi.hoisted(() => ({
+  router: {
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: vi.fn(),
+    prefetch: vi.fn(),
+    back: vi.fn(),
+    forward: vi.fn(),
+  },
+  pathname: '/admin',
+}));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => nav.router,
+  usePathname: () => nav.pathname,
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+// ThemeToggle은 next-themes 훅만 쓴다(ThemeToggle.spec과 같은 방식).
+vi.mock('next-themes', () => ({
+  useTheme: () => ({ resolvedTheme: 'light', setTheme: vi.fn(), theme: 'light' }),
+  ThemeProvider: ({ children }: { children: ReactNode }) => children,
+}));
+
+const ME_PATH = '/api/auth/me';
+const REFRESH_PATH = '/api/auth/refresh';
+const LOGOUT_PATH = '/api/auth/logout';
+const LOGIN_PATH = '/admin/login';
+const CHILD_TEXT = '보호된 화면 내용(더미)';
+const ADMIN_LOGIN = 'dummy-admin-login';
+const ME_BODY = {
+  id: '6f1f8f7e-3d0a-4a8e-9a37-0b7f1f2f3e4d',
+  githubLogin: ADMIN_LOGIN,
+  avatarUrl: null,
+};
+const NAV_ITEMS = [
+  { name: '홈', href: '/admin' },
+  { name: '보안 설정', href: '/admin/settings/security' },
+];
+const SETTLE_MS = 150;
+
+type LayoutComponent = ComponentType<{ children: ReactNode }>;
+
+async function loadLayout(): Promise<LayoutComponent> {
+  const path = './layout';
+  const loaded = (await import(/* @vite-ignore */ path)) as { default?: LayoutComponent };
+  if (!loaded.default) throw new Error('보호 레이아웃(default export)이 없다');
+  return loaded.default;
+}
+
+let location: LocationMock;
+
+async function renderLayout(pathname = '/admin') {
+  nav.pathname = pathname;
+  location = mockLocation(pathname);
+  const [Layout, wrap] = await Promise.all([loadLayout(), createQueryWrapper()]);
+  return render(
+    wrap(
+      <Layout>
+        <p>{CHILD_TEXT}</p>
+      </Layout>,
+    ),
+  );
+}
+
+function respondByPath(
+  replies: Record<string, (call: RecordedCall) => Response | Promise<Response>>,
+) {
+  http.respondWith((call) => {
+    const reply = replies[`${call.method} ${call.path.split('?')[0]}`];
+    return reply ? reply(call) : errorResponse(500, 'UNPLANNED');
+  });
+}
+
+const meOk = () => respondByPath({ [`GET ${ME_PATH}`]: () => jsonResponse(200, ME_BODY) });
+const navigations = () => navigatedPaths(nav.router, location.visits);
+
+beforeEach(() => {
+  http.reset();
+  installFakeBroadcastChannel();
+  Reflect.deleteProperty(navigator, 'locks');
+});
+
+afterEach(() => {
+  location?.restore();
+});
+
+describe('보호 레이아웃: me 확인', () => {
+  it('me 응답 전에는 내용을 그리지 않는다', async () => {
+    respondByPath({ [`GET ${ME_PATH}`]: () => pendingForever() });
+    await renderLayout();
+
+    await waitFor(() => expect(http.callsTo(ME_PATH, 'GET')).toHaveLength(1));
+    expect(screen.queryByText(CHILD_TEXT)).toBeNull();
+  });
+
+  it('me를 adminApi로(credentials include, CSRF 헤더) 부른다', async () => {
+    meOk();
+    await renderLayout();
+
+    await screen.findByText(CHILD_TEXT);
+    const [call] = http.callsTo(ME_PATH, 'GET');
+    expect(call?.credentials).toBe('include');
+    expect(hasCsrfHeader(call!)).toBe(true);
+  });
+
+  it('me가 성공하면 내용을 main 안에 그리고 GitHub 로그인 이름을 보인다', async () => {
+    meOk();
+    await renderLayout();
+
+    const child = await screen.findByText(CHILD_TEXT);
+    expect(within(screen.getByRole('main')).getByText(CHILD_TEXT)).toBe(child);
+    expect(screen.getAllByText(ADMIN_LOGIN).length).toBeGreaterThan(0);
+  });
+
+  it('me 401 → refresh 실패면 내용을 그리지 않고 /admin/login?next=<현재 경로>로 이동한다', async () => {
+    respondByPath({
+      [`GET ${ME_PATH}`]: () => errorResponse(401, 'UNAUTHORIZED'),
+      [`POST ${REFRESH_PATH}`]: () => errorResponse(401, 'UNAUTHORIZED'),
+    });
+    await renderLayout('/admin/settings/security');
+
+    await waitFor(() => expect(navigations().map(pathnameOf)).toContain(LOGIN_PATH));
+    const target = new URL(
+      navigations().find((path) => pathnameOf(path) === LOGIN_PATH)!,
+      'http://localhost:3000',
+    );
+    expect(target.searchParams.get('next')).toBe('/admin/settings/security');
+    await sleep(SETTLE_MS);
+    expect(screen.queryByText(CHILD_TEXT)).toBeNull();
+  });
+
+  // 프론트 §7.1 "/admin/(protected)/layout.tsx → 401 → POST /api/auth/refresh → 성공 시 재시도"를 따른다.
+  // 지시서 규약 6의 "/api/auth/* 자신의 401에는 refresh 하지 않는다"는 refresh·logout 요청을 뜻한다고 해석했다(인계 노트 가정 1).
+  it('me 401 → refresh 204 → me 재시도 200이면 내용을 그린다 (프론트 §7.1)', async () => {
+    let meCalls = 0;
+    respondByPath({
+      [`GET ${ME_PATH}`]: () => {
+        meCalls += 1;
+        return meCalls === 1 ? errorResponse(401, 'UNAUTHORIZED') : jsonResponse(200, ME_BODY);
+      },
+      [`POST ${REFRESH_PATH}`]: () => emptyResponse(204),
+    });
+    await renderLayout();
+
+    expect(await screen.findByText(CHILD_TEXT)).toBeInTheDocument();
+    expect(http.callsTo(REFRESH_PATH, 'POST')).toHaveLength(1);
+    expect(navigations()).toEqual([]);
+  });
+});
+
+describe('AdminShell: 내비게이션', () => {
+  it('nav 랜드마크 안에 "홈"(/admin)과 "보안 설정"(/admin/settings/security) 링크가 있다', async () => {
+    meOk();
+    await renderLayout();
+    await screen.findByText(CHILD_TEXT);
+
+    const navs = screen.getAllByRole('navigation');
+    for (const item of NAV_ITEMS) {
+      const links = navs.flatMap((region) =>
+        within(region).queryAllByRole('link', { name: item.name }),
+      );
+      expect(links.length, `${item.name} 링크`).toBeGreaterThan(0);
+      links.forEach((link) => expect(link).toHaveAttribute('href', item.href));
+    }
+  });
+
+  it.each([
+    ['/admin', '홈', '보안 설정'],
+    ['/admin/settings/security', '보안 설정', '홈'],
+  ])('%s 에서는 "%s"만 aria-current="page"다', async (pathname, current, other) => {
+    meOk();
+    await renderLayout(pathname);
+    await screen.findByText(CHILD_TEXT);
+
+    screen
+      .getAllByRole('link', { name: current })
+      .forEach((link) => expect(link).toHaveAttribute('aria-current', 'page'));
+    screen
+      .getAllByRole('link', { name: other })
+      .forEach((link) => expect(link).not.toHaveAttribute('aria-current', 'page'));
+  });
+
+  it('header 영역에 테마 토글과 아바타(이름에 GitHub 로그인)가 있다', async () => {
+    meOk();
+    const { container } = await renderLayout();
+    await screen.findByText(CHILD_TEXT);
+
+    expect(container.querySelector('header')).not.toBeNull();
+    expect(screen.getAllByRole('switch', { name: '다크 모드' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('img', { name: new RegExp(ADMIN_LOGIN) }).length).toBeGreaterThan(0);
+  });
+
+  it('공개 사이트의 복사 방지 래퍼(.content-protected)를 쓰지 않는다', async () => {
+    meOk();
+    const { container } = await renderLayout();
+    await screen.findByText(CHILD_TEXT);
+
+    expect(container.querySelector('.content-protected')).toBeNull();
+  });
+});
+
+describe('AdminShell: 로그아웃', () => {
+  it('"로그아웃" → POST /api/auth/logout(CSRF 헤더) → /admin/login 으로 이동한다', async () => {
+    respondByPath({
+      [`GET ${ME_PATH}`]: () => jsonResponse(200, ME_BODY),
+      [`POST ${LOGOUT_PATH}`]: () => emptyResponse(204),
+    });
+    await renderLayout();
+    await screen.findByText(CHILD_TEXT);
+
+    await userEvent.click(screen.getAllByRole('button', { name: '로그아웃' })[0]!);
+
+    await waitFor(() => expect(navigations().map(pathnameOf)).toContain(LOGIN_PATH));
+    const [logout] = http.callsTo(LOGOUT_PATH, 'POST');
+    expect(logout).toBeDefined();
+    expect(hasCsrfHeader(logout!)).toBe(true);
+    expect(logout?.path).not.toContain('all=true');
+  });
+});

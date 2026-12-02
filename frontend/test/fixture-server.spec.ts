@@ -4,6 +4,9 @@ import type http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { components } from '../src/generated/api-types';
 import {
+  ADMIN_FIXTURE_ME,
+  ADMIN_FIXTURE_SECURITY,
+  ADMIN_FIXTURE_SESSION_IDS,
   CACHE_CONTROL,
   COVER_FILES,
   FEATURED_SLUG,
@@ -603,4 +606,61 @@ describe('픽스처 validatorLength는 백엔드 minLength(2)와 같다 (Codex r
       expect(res.status).toBe(expected ? 200 : 400);
     });
   }
+});
+
+describe('관리자 인증 흉내 (M3-10)', () => {
+  const ACCESS_COOKIE = { cookie: 'jb_at=fixture-dummy-access' };
+  const CSRF = { 'X-Requested-With': 'jblog' };
+  const send = (path: string, method: string, headers: Record<string, string> = {}) =>
+    fetch(`${base}${path}`, { method, headers, redirect: 'manual' });
+
+  it('GET /api/auth/me: jb_at이 없으면 401, 있으면 MeDto 200(no-store)', async () => {
+    expect((await get('/api/auth/me')).status).toBe(401);
+
+    const res = await get('/api/auth/me', ACCESS_COOKIE);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toContain('no-store');
+    expect(await res.json()).toEqual(ADMIN_FIXTURE_ME);
+  });
+
+  it('POST /api/auth/refresh: CSRF 헤더가 없으면 403, 있으면 401(픽스처에는 refresh 세션이 없다)', async () => {
+    expect((await send('/api/auth/refresh', 'POST')).status).toBe(403);
+    expect((await send('/api/auth/refresh', 'POST', CSRF)).status).toBe(401);
+  });
+
+  it('POST /api/auth/logout: CSRF 헤더가 있으면 204이고 두 쿠키를 지운다', async () => {
+    expect((await send('/api/auth/logout', 'POST')).status).toBe(403);
+
+    const res = await send('/api/auth/logout?all=true', 'POST', CSRF);
+    expect(res.status).toBe(204);
+    const cleared = res.headers.getSetCookie();
+    expect(cleared.some((cookie) => cookie.startsWith('jb_at=;'))).toBe(true);
+    expect(cleared.some((cookie) => cookie.startsWith('jb_rt=;'))).toBe(true);
+  });
+
+  it('GET /api/admin/security: jb_at이 없으면 401, 있으면 SecurityOverviewDto 200', async () => {
+    expect((await get('/api/admin/security')).status).toBe(401);
+
+    const res = await get('/api/admin/security', ACCESS_COOKIE);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(ADMIN_FIXTURE_SECURITY);
+  });
+
+  it('DELETE /api/admin/security/sessions/{id}: 다른 세션 204, 현재·없는 세션 404, CSRF 없으면 403', async () => {
+    const path = (id: string) => `/api/admin/security/sessions/${id}`;
+    const authed = { ...ACCESS_COOKIE, ...CSRF };
+
+    expect((await send(path(ADMIN_FIXTURE_SESSION_IDS.other), 'DELETE')).status).toBe(401);
+    expect(
+      (await send(path(ADMIN_FIXTURE_SESSION_IDS.other), 'DELETE', ACCESS_COOKIE)).status,
+    ).toBe(403);
+    expect((await send(path(ADMIN_FIXTURE_SESSION_IDS.other), 'DELETE', authed)).status).toBe(204);
+    expect((await send(path(ADMIN_FIXTURE_SESSION_IDS.current), 'DELETE', authed)).status).toBe(
+      404,
+    );
+  });
+
+  it('공개 API는 여전히 GET만 받는다', async () => {
+    expect((await send('/api/posts', 'POST', CSRF)).status).toBe(405);
+  });
 });
