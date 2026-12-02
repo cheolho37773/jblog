@@ -196,6 +196,65 @@ describe('GET /feed.xml: 요약만 · 이스케이프', () => {
   });
 });
 
+describe('GET /feed.xml: XML 1.0 에서 허용하지 않는 문자 (Codex r1 #1)', () => {
+  // XML 1.0 이 허용하지 않는 문자. 제목·요약·카테고리 어디에 있어도 피드 전체가 깨지면 안 된다.
+  const FORBIDDEN = '\u0001\u0008\u000B\u000C\u001F\uFFFE\uFFFF\uD800'; // 끝은 짝 없는 high surrogate
+  const LONE_LOW_SURROGATE = '\uDC00';
+
+  function parseXml(xml: string): Document {
+    return new DOMParser().parseFromString(xml, 'application/xml');
+  }
+
+  it('금지 문자가 든 제목·요약·카테고리로 만든 피드를 XML 파서가 오류 없이 읽는다', async () => {
+    getMock.mockResolvedValue(
+      listOf([
+        post({
+          title: `제${FORBIDDEN}목${LONE_LOW_SURROGATE}`,
+          excerpt: `요${FORBIDDEN}약`,
+          category: { name: `분${FORBIDDEN}류`, slug: 'cat' },
+        }),
+      ]),
+    );
+
+    const doc = parseXml(await (await callFeed()).text());
+
+    expect(doc.getElementsByTagName('parsererror')).toHaveLength(0);
+  });
+
+  it('금지 문자는 제거하고 나머지 글자는 그대로 둔다', async () => {
+    getMock.mockResolvedValue(
+      listOf([
+        post({
+          title: `제${FORBIDDEN}목${LONE_LOW_SURROGATE}`,
+          excerpt: `요${FORBIDDEN}약`,
+          category: { name: `분${FORBIDDEN}류`, slug: 'cat' },
+        }),
+      ]),
+    );
+
+    const doc = parseXml(await (await callFeed()).text());
+    const item = doc.getElementsByTagName('item')[0];
+
+    expect(item?.getElementsByTagName('title')[0]?.textContent).toBe('제목');
+    expect(item?.getElementsByTagName('description')[0]?.textContent).toBe('요약');
+    expect(item?.getElementsByTagName('category')[0]?.textContent).toBe('분류');
+  });
+
+  it('허용 문자(탭·줄바꿈·CR·한글·이모지 서로게이트 쌍)는 보존한다', async () => {
+    getMock.mockResolvedValue(
+      listOf([post({ title: '가\tA\n😀', excerpt: '줄\r\n바꿈 한글 🎉 𝒳' })]),
+    );
+
+    const doc = parseXml(await (await callFeed()).text());
+    const item = doc.getElementsByTagName('item')[0];
+
+    expect(doc.getElementsByTagName('parsererror')).toHaveLength(0);
+    expect(item?.getElementsByTagName('title')[0]?.textContent).toBe('가\tA\n😀');
+    // XML 파서는 줄바꿈을 \n 으로 정규화하므로 CR 은 파서 결과에서 \n 이다.
+    expect(item?.getElementsByTagName('description')[0]?.textContent).toBe('줄\n바꿈 한글 🎉 𝒳');
+  });
+});
+
 describe('GET /feed.xml: 조회 실패는 5xx (빈 피드로 숨기지 않는다)', () => {
   it('API가 오류를 던지면(5xx·네트워크 오류) 5xx 로 끝난다', async () => {
     getMock.mockRejectedValue(new Error('API 서버 오류: 503'));
