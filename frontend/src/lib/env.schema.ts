@@ -7,6 +7,9 @@ const SECRET_NAME_PATTERN = /SECRET|TOKEN|KEY|PASSWORD|SALT|JWT_|DATABASE_URL/;
 // 내부 API 키의 최소 길이. 추측하기 쉬운 짧은 값을 막는다.
 const INTERNAL_API_KEY_MIN_LENGTH = 16;
 
+// 캐시 갱신 수신 비밀값의 최소 길이. 백엔드 MIN_REVALIDATE_SECRET_LENGTH와 같다.
+const REVALIDATE_SECRET_MIN_LENGTH = 32;
+
 // 빌드에 필요한 서버 변수. 키 같은 비밀값은 빌드에 필요 없으므로 넣지 않는다 (M2-E 규약 4).
 const buildServerSchema = z.object({
   API_INTERNAL_URL: z.url(),
@@ -15,6 +18,7 @@ const buildServerSchema = z.object({
 // 런타임 서버 변수. INTERNAL_API_KEY는 서버 스키마에만 두고 NEXT_PUBLIC_*에는 두지 않는다.
 const serverSchema = buildServerSchema.extend({
   INTERNAL_API_KEY: z.string().min(INTERNAL_API_KEY_MIN_LENGTH),
+  REVALIDATE_SECRET: z.string().min(REVALIDATE_SECRET_MIN_LENGTH),
 });
 
 export type ServerEnv = z.infer<typeof serverSchema>;
