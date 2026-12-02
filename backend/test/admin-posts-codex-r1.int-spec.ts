@@ -104,18 +104,9 @@ describe('Codex r1 재현 (실제 PostgreSQL)', () => {
   });
 
   describe('[중간] 본문의 null 필드는 500 이 아니라 400 VALIDATION_FAILED 다', () => {
-    const CONTENT_FIELDS = [
-      'title',
-      'excerpt',
-      'contentMd',
-      'coverImageUrl',
-      'categoryId',
-      'tags',
-      'seoTitle',
-      'seoDescription',
-      'slug',
-      'isFeatured',
-    ];
+    // M3-11a: excerpt·coverImageUrl·categoryId·seoTitle·seoDescription 은 비울 수 있는 필드라
+    // null 을 받는다(admin-posts-nullable.int-spec.ts). 여기에는 비울 수 없는 필드만 남긴다.
+    const CONTENT_FIELDS = ['title', 'contentMd', 'tags', 'slug', 'isFeatured'];
 
     it.each(CONTENT_FIELDS)(
       'POST 의 %s 가 null 이면 400 이고 글을 만들지 않는다',
