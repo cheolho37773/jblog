@@ -9,10 +9,15 @@ const NOT_A_URL = 'not-a-url-dummy';
 const INTERNAL_KEY = 'dummy-internal-key-not-secret';
 const SHORT_INTERNAL_KEY = 'short-dummy-15ch'.slice(0, 15);
 
+// 명백한 더미 값. 비밀이 아니다 (최소 길이 32자, 백엔드 MIN_REVALIDATE_SECRET_LENGTH와 같다).
+const REVALIDATE_DUMMY_VALUE = 'dummy-revalidate-shared-0123456789';
+const REVALIDATE_MIN_LENGTH = 32;
+
 const validRaw = {
   API_INTERNAL_URL: API_URL,
   NEXT_PUBLIC_SITE_URL: SITE_URL,
   INTERNAL_API_KEY: INTERNAL_KEY,
+  REVALIDATE_SECRET: REVALIDATE_DUMMY_VALUE,
 };
 
 function parseErrorMessage(raw: Record<string, unknown>): string {
@@ -118,11 +123,66 @@ describe('parseEnv: INTERNAL_API_KEY (M2-E 동작 규약 5)', () => {
   });
 });
 
+describe('parseEnv: REVALIDATE_SECRET (M3-09 동작 규약 1)', () => {
+  it('서버 값에만 담기고 공개 값에는 들어가지 않는다', () => {
+    const parsed = parseEnv(validRaw);
+
+    expect((parsed.server as Record<string, unknown>).REVALIDATE_SECRET).toBe(
+      REVALIDATE_DUMMY_VALUE,
+    );
+    expect(Object.keys(parsed.public)).not.toContain('REVALIDATE_SECRET');
+    expect(JSON.stringify(parsed.public)).not.toContain(REVALIDATE_DUMMY_VALUE);
+  });
+
+  it('없으면 이름만 담은 오류로 실패한다', () => {
+    const raw: Record<string, unknown> = { ...validRaw };
+    delete raw.REVALIDATE_SECRET;
+
+    expect(parseErrorMessage(raw)).toContain('REVALIDATE_SECRET');
+  });
+
+  it('빈 문자열이면 실패한다', () => {
+    expect(parseErrorMessage({ ...validRaw, REVALIDATE_SECRET: '' })).toContain(
+      'REVALIDATE_SECRET',
+    );
+  });
+
+  it('31자이면 이름만 담고 값은 담지 않은 오류로 실패한다', () => {
+    const thirtyOne = 'v'.repeat(REVALIDATE_MIN_LENGTH - 1);
+
+    const message = parseErrorMessage({ ...validRaw, REVALIDATE_SECRET: thirtyOne });
+
+    expect(message).toContain('REVALIDATE_SECRET');
+    expect(message).not.toContain(thirtyOne);
+  });
+
+  it('32자이면 통과한다', () => {
+    const thirtyTwo = 'v'.repeat(REVALIDATE_MIN_LENGTH);
+
+    const { server } = parseEnv({ ...validRaw, REVALIDATE_SECRET: thirtyTwo });
+    expect((server as Record<string, unknown>).REVALIDATE_SECRET).toBe(thirtyTwo);
+  });
+
+  it('이름은 공개 변수 목록에 없다', () => {
+    expect(PUBLIC_ENV_KEYS).not.toContain('REVALIDATE_SECRET');
+  });
+});
+
 describe('parseBuildEnv: 빌드는 INTERNAL_API_KEY 없이 통과한다 (M2-E 동작 규약 4)', () => {
   const buildRaw = { API_INTERNAL_URL: API_URL, NEXT_PUBLIC_SITE_URL: SITE_URL };
 
   it('INTERNAL_API_KEY 없이 통과한다', () => {
     expect(() => parseBuildEnv(buildRaw)).not.toThrow();
+  });
+
+  it('REVALIDATE_SECRET 없이 통과한다', () => {
+    expect(() => parseBuildEnv(buildRaw)).not.toThrow();
+  });
+
+  it('REVALIDATE_SECRET이 있어도 결과에 담지 않는다', () => {
+    const parsed = parseBuildEnv({ ...buildRaw, REVALIDATE_SECRET: REVALIDATE_DUMMY_VALUE });
+
+    expect(JSON.stringify(parsed)).not.toContain(REVALIDATE_DUMMY_VALUE);
   });
 
   it('INTERNAL_API_KEY가 있어도 통과하고 결과에 담지 않는다', () => {

@@ -14,6 +14,10 @@ const GUARD_PORT_WITH_KEY = 3103;
 const KEY_NAME = 'INTERNAL_API_KEY';
 // 더미 값이다. 비밀이 아니다. 출력에 새면 안 되는 값임을 확인하려는 표지(canary)다.
 const KEY_VALUE = 'guard-test-key-value-not-secret';
+// REVALIDATE_SECRET도 런타임 필수다(M3-09 규약 1). 이름 상수는 "비밀 아닌 상수" 규칙에 맞춰 SECRET을 이름에 쓰지 않는다.
+const GUARD_PORT_NO_REVALIDATE = 3104;
+const REVALIDATE_ENV_NAME = 'REVALIDATE_SECRET';
+const GUARD_REVALIDATE_DUMMY = 'guard-dummy-revalidate-0123456789abcdef';
 const OTHER_VAR_NAME = 'GUARD_TEST_OTHER_VAR';
 const OTHER_VAR_CANARY = 'guard-other-secret-value-not-secret';
 const READY_TIMEOUT_MS = 30_000;
@@ -33,6 +37,8 @@ function baseEnv(port: number): NodeJS.ProcessEnv {
     NEXT_PUBLIC_SITE_URL: `http://localhost:${port}`,
     PORT: String(port),
     HOSTNAME: '127.0.0.1',
+    // 로컬 .env가 이 값을 채우지 않게 항상 명시한다(깨끗한 클론과 개발자 PC의 결과가 같아야 한다).
+    [REVALIDATE_ENV_NAME]: GUARD_REVALIDATE_DUMMY,
     [OTHER_VAR_NAME]: OTHER_VAR_CANARY,
   };
 }
@@ -96,6 +102,29 @@ test.describe('운영 standalone 서버의 INTERNAL_API_KEY', () => {
 
     expect(outcome.status).toBe(200);
     expect(outcome.output).not.toContain(KEY_VALUE);
+    expect(outcome.output).not.toContain(GUARD_REVALIDATE_DUMMY);
+    expect(outcome.output).not.toContain(OTHER_VAR_CANARY);
+  });
+
+  test('REVALIDATE_SECRET이 빈 값이면 기동 실패 또는 첫 요청 실패이고, 출력에는 변수 이름만 있다', async () => {
+    // 빈 값을 명시한다: 로컬 .env가 값을 채우지 못하게 한다. INTERNAL_API_KEY는 정상 값이라 원인이 REVALIDATE_SECRET뿐이다.
+    const env = {
+      ...baseEnv(GUARD_PORT_NO_REVALIDATE),
+      [KEY_NAME]: KEY_VALUE,
+      [REVALIDATE_ENV_NAME]: '',
+    };
+    const outcome = await runServer(env, GUARD_PORT_NO_REVALIDATE);
+
+    const startupFailed = outcome.exitCode !== null && outcome.exitCode !== 0;
+    const firstRequestFailed = outcome.status !== undefined && outcome.status >= 500;
+    expect(
+      startupFailed || firstRequestFailed,
+      `REVALIDATE_SECRET 없이도 정상 응답함: exit=${outcome.exitCode} status=${outcome.status}`,
+    ).toBe(true);
+
+    expect(outcome.output).toContain(REVALIDATE_ENV_NAME);
+    expect(outcome.output).not.toContain(KEY_VALUE);
+    expect(outcome.output).not.toContain(GUARD_REVALIDATE_DUMMY);
     expect(outcome.output).not.toContain(OTHER_VAR_CANARY);
   });
 });
