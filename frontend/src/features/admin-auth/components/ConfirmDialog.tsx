@@ -1,0 +1,54 @@
+'use client';
+
+import { useEffect, useId, useRef } from 'react';
+import { Button } from '@/components/ui/Button';
+
+type ConfirmDialogProps = {
+  title: string;
+  description: string;
+  onConfirm: () => void;
+  /** 취소 버튼·Esc 모두 여기로 온다. */
+  onCancel: () => void;
+};
+
+/**
+ * 되돌릴 수 없는 동작(세션 폐기·모든 기기 로그아웃) 전에 묻는 모달 확인창.
+ * 열려 있을 때만 그린다(한 번에 하나). 네이티브 <dialog>.showModal이 바깥을 inert로 만들고
+ * 첫 버튼(취소)으로 포커스를 옮기며 Esc로 닫힌다.
+ */
+export function ConfirmDialog({ title, description, onConfirm, onCancel }: ConfirmDialogProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const descriptionId = useId();
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
+      onClose={onCancel}
+      className="bg-surface text-body border-border shadow-md backdrop:bg-overlay m-auto w-full max-w-sm rounded-lg border p-6"
+    >
+      <h2 id={titleId} className="text-h4 text-strong">
+        {title}
+      </h2>
+      <p id={descriptionId} className="text-b5 text-body mt-2">
+        {description}
+      </p>
+      <div className="mt-6 flex justify-end gap-2">
+        {/* 취소를 먼저 두어 실수로 Enter를 눌러도 되돌릴 수 없는 동작이 실행되지 않게 한다. */}
+        <Button variant="outline" className="px-4 py-2" onClick={onCancel}>
+          취소
+        </Button>
+        <Button variant="primary" className="px-4 py-2" onClick={onConfirm}>
+          확인
+        </Button>
+      </div>
+    </dialog>
+  );
+}

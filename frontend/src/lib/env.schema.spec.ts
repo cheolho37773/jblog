@@ -13,11 +13,17 @@ const SHORT_INTERNAL_KEY = 'short-dummy-15ch'.slice(0, 15);
 const REVALIDATE_DUMMY_VALUE = 'dummy-revalidate-shared-0123456789';
 const REVALIDATE_MIN_LENGTH = 32;
 
+// 명백한 더미 값. 비밀이 아니다 (최소 길이 32자, 백엔드 MIN_JWT_SIGNING_LENGTH와 같다, M3-10 규약 1).
+const JWT_ACCESS_ENV_NAME = 'JWT_ACCESS_SECRET';
+const JWT_ACCESS_DUMMY_VALUE = 'dummy-jwt-access-shared-0123456789';
+const JWT_ACCESS_MIN_LENGTH = 32;
+
 const validRaw = {
   API_INTERNAL_URL: API_URL,
   NEXT_PUBLIC_SITE_URL: SITE_URL,
   INTERNAL_API_KEY: INTERNAL_KEY,
   REVALIDATE_SECRET: REVALIDATE_DUMMY_VALUE,
+  [JWT_ACCESS_ENV_NAME]: JWT_ACCESS_DUMMY_VALUE,
 };
 
 function parseErrorMessage(raw: Record<string, unknown>): string {
@@ -165,6 +171,65 @@ describe('parseEnv: REVALIDATE_SECRET (M3-09 동작 규약 1)', () => {
 
   it('이름은 공개 변수 목록에 없다', () => {
     expect(PUBLIC_ENV_KEYS).not.toContain('REVALIDATE_SECRET');
+  });
+});
+
+describe('parseEnv: JWT_ACCESS_SECRET (M3-10 동작 규약 1)', () => {
+  const withoutJwt = () => {
+    const raw: Record<string, unknown> = { ...validRaw };
+    delete raw[JWT_ACCESS_ENV_NAME];
+    return raw;
+  };
+
+  it('서버 값에만 담기고 공개 값에는 들어가지 않는다', () => {
+    const parsed = parseEnv(validRaw);
+
+    expect((parsed.server as Record<string, unknown>)[JWT_ACCESS_ENV_NAME]).toBe(
+      JWT_ACCESS_DUMMY_VALUE,
+    );
+    expect(Object.keys(parsed.public)).not.toContain(JWT_ACCESS_ENV_NAME);
+    expect(JSON.stringify(parsed.public)).not.toContain(JWT_ACCESS_DUMMY_VALUE);
+  });
+
+  it('없으면 이름만 담은 오류로 실패한다', () => {
+    expect(parseErrorMessage(withoutJwt())).toContain(JWT_ACCESS_ENV_NAME);
+  });
+
+  it('빈 문자열이면 실패한다', () => {
+    expect(parseErrorMessage({ ...validRaw, [JWT_ACCESS_ENV_NAME]: '' })).toContain(
+      JWT_ACCESS_ENV_NAME,
+    );
+  });
+
+  it('31자이면 이름만 담고 값은 담지 않은 오류로 실패한다', () => {
+    const thirtyOne = 'j'.repeat(JWT_ACCESS_MIN_LENGTH - 1);
+
+    const message = parseErrorMessage({ ...validRaw, [JWT_ACCESS_ENV_NAME]: thirtyOne });
+
+    expect(message).toContain(JWT_ACCESS_ENV_NAME);
+    expect(message).not.toContain(thirtyOne);
+  });
+
+  it('32자이면 통과한다', () => {
+    const thirtyTwo = 'j'.repeat(JWT_ACCESS_MIN_LENGTH);
+
+    const { server } = parseEnv({ ...validRaw, [JWT_ACCESS_ENV_NAME]: thirtyTwo });
+    expect((server as Record<string, unknown>)[JWT_ACCESS_ENV_NAME]).toBe(thirtyTwo);
+  });
+
+  it('이름은 공개 변수 목록에 없고, NEXT_PUBLIC_ 으로 두면 비밀값 이름 검사에 걸린다', () => {
+    expect(PUBLIC_ENV_KEYS).not.toContain(JWT_ACCESS_ENV_NAME);
+    expect(findSecretLikePublicKeys([`NEXT_PUBLIC_${JWT_ACCESS_ENV_NAME}`])).toEqual([
+      `NEXT_PUBLIC_${JWT_ACCESS_ENV_NAME}`,
+    ]);
+  });
+
+  it('빌드 검증(parseBuildEnv)은 없어도 통과하고, 있어도 결과에 담지 않는다', () => {
+    const buildRaw = { API_INTERNAL_URL: API_URL, NEXT_PUBLIC_SITE_URL: SITE_URL };
+
+    expect(() => parseBuildEnv(buildRaw)).not.toThrow();
+    const parsed = parseBuildEnv({ ...buildRaw, [JWT_ACCESS_ENV_NAME]: JWT_ACCESS_DUMMY_VALUE });
+    expect(JSON.stringify(parsed)).not.toContain(JWT_ACCESS_DUMMY_VALUE);
   });
 });
 

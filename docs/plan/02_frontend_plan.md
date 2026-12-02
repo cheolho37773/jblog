@@ -1,6 +1,6 @@
 # jblog 프론트엔드 기획서
 
-> 버전 v0.6 · 작성일 2026-11-20 · 개정 2026-11-29: §7.3 비공개 전환 확인창(작업본 합침·폐기 선택, M2-12 G2, 개발자 결정) · 개정 2026-11-27: §6.2 목록 로딩 UI — `loading.tsx` 대신 필터 전환 중 그리드 스켈레톤(M2-07 G2, 개발자 결정) · 개정 2026-11-26: §5.3·§8 `/uploads` 이미지는 일반 `<img>` + 서버 WebP(M2-05 G2, 개발자 결정) · 개정 2026-11-24: §4 빌드와 데이터 — 빌드는 API 무의존, 상세 사전 생성 제거(M2 G1 결정 6, 개발자 승인) · 개정 2026-11-21: 디렉터리 구조를 기능별(`features/`)로 전환 (§3, 개요 D26), `revalidateTag` 시그니처 확인 완료 (§4, 개요 Q5)
+> 버전 v0.6.1 · 작성일 2026-11-20 · 개정 2026-12-02: §7.1 refresh 조정 — 잠금을 기다려 얻은 탭은 알림이 없어도 refresh 전에 `GET /api/auth/me`로 쿠키가 이미 갱신됐는지 확인(알림 지연 시 새 refresh 쿠키로 회전이 두 번 일어나는 문제, M3-10 Codex r1 G2, 개발자 결정) · 개정 2026-11-29: §7.3 비공개 전환 확인창(작업본 합침·폐기 선택, M2-12 G2, 개발자 결정) · 개정 2026-11-27: §6.2 목록 로딩 UI — `loading.tsx` 대신 필터 전환 중 그리드 스켈레톤(M2-07 G2, 개발자 결정) · 개정 2026-11-26: §5.3·§8 `/uploads` 이미지는 일반 `<img>` + 서버 WebP(M2-05 G2, 개발자 결정) · 개정 2026-11-24: §4 빌드와 데이터 — 빌드는 API 무의존, 상세 사전 생성 제거(M2 G1 결정 6, 개발자 승인) · 개정 2026-11-21: 디렉터리 구조를 기능별(`features/`)로 전환 (§3, 개요 D26), `revalidateTag` 시그니처 확인 완료 (§4, 개요 Q5)
 > 스택: **Next.js (App Router) + React + TypeScript + Tailwind CSS v4**
 > 화면/토큰/컴포넌트 스펙의 기준: [UI 디자인 기획서](../ui_design/ui_design_spec.md) · API 계약: [백엔드 기획서 §4](./01_backend_plan.md#4-api-명세)
 
@@ -349,6 +349,9 @@ lib/api/client.ts: 모든 요청 credentials:'include', 'X-Requested-With: jblog
  → (여러 탭) navigator.locks.request('jb-auth-refresh', async () => {
        잠금을 얻은 뒤, 다른 탭이 방금 갱신했는지 확인:
          BroadcastChannel('jb-auth')로 받은 마지막 갱신 시각이 401을 받은 시각 이후면 → refresh 생략
+         잠금을 바로 얻지 못하고 기다렸다면 → GET /api/auth/me
+                   ├ 200 → refresh 생략 (앞 탭이 이미 회전해 쿠키가 바뀜. 알림보다 확실하다)
+                   └ 그 밖 → 아래 refresh로
          아니면 → POST /api/auth/refresh
                    ├ 200 → BroadcastChannel로 "갱신 완료(시각)" 알림
                    ├ 409 REFRESH_IN_PROGRESS → 1초 대기 후 원 요청 재시도 (다른 탭/요청이 이미 회전함)
@@ -356,6 +359,7 @@ lib/api/client.ts: 모든 요청 credentials:'include', 'X-Requested-With: jblog
      })
  → 원 요청 1회 재시도. 그래도 401이면 로그인 페이지
 ```
+- 알림(BroadcastChannel)과 잠금 넘김은 도착 순서가 보장되지 않는다. 알림이 늦으면 다음 탭이 **이미 바뀐 새 refresh 쿠키**로 refresh를 보내고, 서버는 이를 정상 회전으로 처리해 회전이 두 번 일어난다(10초 유예는 이전 토큰 재사용에만 적용). 앞 탭은 잠금을 풀기 전에 새 쿠키를 이미 받았으므로, 기다린 탭의 `me` 확인은 결과가 확정적이다 (2026-12-02 M3-10 Codex r1, 개발자 결정).
 - Web Locks API를 지원하지 않는 환경에서는 같은 탭 Promise 공유만 하고, 서버의 10초 유예가 탭 간 충돌을 흡수한다.
 - 갱신 관련 재시도도 원 요청당 1회로 제한한다 (무한 재시도 방지).
 - 관리자 페이지에는 `robots: noindex`, 응답 헤더 `X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-store`를 지정한다.

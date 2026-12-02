@@ -8,11 +8,14 @@ const API_URL = 'http://api.dummy.invalid:4000';
 const INTERNAL_KEY = 'dummy-internal-key-not-secret';
 // 명백한 더미 값(32자 이상). 비밀이 아니다.
 const REVALIDATE_DUMMY_VALUE = 'dummy-revalidate-shared-0123456789';
+// 명백한 더미 값(32자 이상). 비밀이 아니다. 런타임 필수 값이 늘어도(M3-10 규약 1) 이 테스트가 SITE_URL만 보게 넣어 둔다.
+const JWT_ACCESS_DUMMY_VALUE = 'dummy-jwt-access-shared-0123456789';
 const rawWith = (siteUrl: string) => ({
   API_INTERNAL_URL: API_URL,
   NEXT_PUBLIC_SITE_URL: siteUrl,
   INTERNAL_API_KEY: INTERNAL_KEY,
   REVALIDATE_SECRET: REVALIDATE_DUMMY_VALUE,
+  JWT_ACCESS_SECRET: JWT_ACCESS_DUMMY_VALUE,
 });
 
 function errorMessageOf(siteUrl: string): string {

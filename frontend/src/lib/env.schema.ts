@@ -10,15 +10,20 @@ const INTERNAL_API_KEY_MIN_LENGTH = 16;
 // 캐시 갱신 수신 비밀값의 최소 길이. 백엔드 MIN_REVALIDATE_SECRET_LENGTH와 같다.
 const REVALIDATE_SECRET_MIN_LENGTH = 32;
 
+// access 토큰 서명 값의 최소 길이. 백엔드 MIN_JWT_SIGNING_LENGTH와 같다 (M3-10 규약 1).
+const JWT_ACCESS_MIN_LENGTH = 32;
+
 // 빌드에 필요한 서버 변수. 키 같은 비밀값은 빌드에 필요 없으므로 넣지 않는다 (M2-E 규약 4).
 const buildServerSchema = z.object({
   API_INTERNAL_URL: z.url(),
 });
 
 // 런타임 서버 변수. INTERNAL_API_KEY는 서버 스키마에만 두고 NEXT_PUBLIC_*에는 두지 않는다.
+// JWT_ACCESS_SECRET은 관리자 1차 관문(proxy)이 jb_at 서명을 검증하는 데 쓴다. 값은 api와 같다 (개요 §6).
 const serverSchema = buildServerSchema.extend({
   INTERNAL_API_KEY: z.string().min(INTERNAL_API_KEY_MIN_LENGTH),
   REVALIDATE_SECRET: z.string().min(REVALIDATE_SECRET_MIN_LENGTH),
+  JWT_ACCESS_SECRET: z.string().min(JWT_ACCESS_MIN_LENGTH),
 });
 
 export type ServerEnv = z.infer<typeof serverSchema>;
