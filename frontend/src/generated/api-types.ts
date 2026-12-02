@@ -600,14 +600,19 @@ export interface components {
             slug: string;
         };
         CreatePostDto: {
-            categoryId?: number;
+            /** @description `null` = 비우기(PATCH) / 없음(생성·작업본) */
+            categoryId?: number | null;
             /** @description Markdown 원문 */
             contentMd: string;
-            coverImageUrl?: string;
-            excerpt?: string;
+            /** @description `null` = 비우기(PATCH) / 없음(생성·작업본) */
+            coverImageUrl?: string | null;
+            /** @description `null` = 비우기(PATCH) / 없음(생성·작업본) */
+            excerpt?: string | null;
             isFeatured?: boolean;
-            seoDescription?: string;
-            seoTitle?: string;
+            /** @description `null` = 비우기(PATCH) / 없음(생성·작업본) */
+            seoDescription?: string | null;
+            /** @description `null` = 비우기(PATCH) / 없음(생성·작업본) */
+            seoTitle?: string | null;
             /** @description 없으면 title로 만들고, 충돌하면 -2, -3을 붙인다 */
             slug?: string;
             /** @description 태그 이름 배열 (없으면 새로 만든다) */
@@ -943,22 +948,27 @@ export interface components {
             totalPages: number;
         };
         SaveDraftDto: {
-            categoryId?: number;
+            /** @description `null` = 비우기(PATCH) / 없음(생성·작업본) */
+            categoryId?: number | null;
             /** @description Markdown 원문 */
             contentMd: string;
-            coverImageUrl?: string;
+            /** @description `null` = 비우기(PATCH) / 없음(생성·작업본) */
+            coverImageUrl?: string | null;
             /**
              * Format: uuid
              * @description 재저장: 작업본 ID
              */
             draftId?: string;
-            excerpt?: string;
+            /** @description `null` = 비우기(PATCH) / 없음(생성·작업본) */
+            excerpt?: string | null;
             /** @description 최초 생성: 공개본 version */
             expectedPostVersion?: number;
             /** @description 재저장: 작업본 version */
             expectedVersion?: number;
-            seoDescription?: string;
-            seoTitle?: string;
+            /** @description `null` = 비우기(PATCH) / 없음(생성·작업본) */
+            seoDescription?: string | null;
+            /** @description `null` = 비우기(PATCH) / 없음(생성·작업본) */
+            seoTitle?: string | null;
             /** @description 태그 이름 배열 (없으면 새로 만든다) */
             tags: string[];
             title: string;
@@ -1033,15 +1043,20 @@ export interface components {
             mergeDraft?: boolean;
         };
         UpdateDraftPostDto: {
-            categoryId?: number;
+            /** @description `null` = 비우기(PATCH) / 없음(생성·작업본) */
+            categoryId?: number | null;
             /** @description Markdown 원문 */
             contentMd?: string;
-            coverImageUrl?: string;
-            excerpt?: string;
+            /** @description `null` = 비우기(PATCH) / 없음(생성·작업본) */
+            coverImageUrl?: string | null;
+            /** @description `null` = 비우기(PATCH) / 없음(생성·작업본) */
+            excerpt?: string | null;
             expectedVersion: number;
             isFeatured?: boolean;
-            seoDescription?: string;
-            seoTitle?: string;
+            /** @description `null` = 비우기(PATCH) / 없음(생성·작업본) */
+            seoDescription?: string | null;
+            /** @description `null` = 비우기(PATCH) / 없음(생성·작업본) */
+            seoTitle?: string | null;
             slug?: string;
             /** @description 태그 이름 배열 (없으면 새로 만든다) */
             tags?: string[];

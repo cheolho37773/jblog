@@ -317,6 +317,8 @@
       "CreatePostDto": {
         "properties": {
           "categoryId": {
+            "description": "`null` = 비우기(PATCH) / 없음(생성·작업본)",
+            "nullable": true,
             "type": "integer"
           },
           "contentMd": {
@@ -324,19 +326,27 @@
             "type": "string"
           },
           "coverImageUrl": {
+            "description": "`null` = 비우기(PATCH) / 없음(생성·작업본)",
+            "nullable": true,
             "type": "string"
           },
           "excerpt": {
+            "description": "`null` = 비우기(PATCH) / 없음(생성·작업본)",
             "maxLength": 300,
+            "nullable": true,
             "type": "string"
           },
           "isFeatured": {
             "type": "boolean"
           },
           "seoDescription": {
+            "description": "`null` = 비우기(PATCH) / 없음(생성·작업본)",
+            "nullable": true,
             "type": "string"
           },
           "seoTitle": {
+            "description": "`null` = 비우기(PATCH) / 없음(생성·작업본)",
+            "nullable": true,
             "type": "string"
           },
           "slug": {
@@ -1329,6 +1339,8 @@
       "SaveDraftDto": {
         "properties": {
           "categoryId": {
+            "description": "`null` = 비우기(PATCH) / 없음(생성·작업본)",
+            "nullable": true,
             "type": "integer"
           },
           "contentMd": {
@@ -1336,6 +1348,8 @@
             "type": "string"
           },
           "coverImageUrl": {
+            "description": "`null` = 비우기(PATCH) / 없음(생성·작업본)",
+            "nullable": true,
             "type": "string"
           },
           "draftId": {
@@ -1344,7 +1358,9 @@
             "type": "string"
           },
           "excerpt": {
+            "description": "`null` = 비우기(PATCH) / 없음(생성·작업본)",
             "maxLength": 300,
+            "nullable": true,
             "type": "string"
           },
           "expectedPostVersion": {
@@ -1358,9 +1374,13 @@
             "type": "integer"
           },
           "seoDescription": {
+            "description": "`null` = 비우기(PATCH) / 없음(생성·작업본)",
+            "nullable": true,
             "type": "string"
           },
           "seoTitle": {
+            "description": "`null` = 비우기(PATCH) / 없음(생성·작업본)",
+            "nullable": true,
             "type": "string"
           },
           "tags": {
@@ -1567,6 +1587,8 @@
       "UpdateDraftPostDto": {
         "properties": {
           "categoryId": {
+            "description": "`null` = 비우기(PATCH) / 없음(생성·작업본)",
+            "nullable": true,
             "type": "integer"
           },
           "contentMd": {
@@ -1574,10 +1596,14 @@
             "type": "string"
           },
           "coverImageUrl": {
+            "description": "`null` = 비우기(PATCH) / 없음(생성·작업본)",
+            "nullable": true,
             "type": "string"
           },
           "excerpt": {
+            "description": "`null` = 비우기(PATCH) / 없음(생성·작업본)",
             "maxLength": 300,
+            "nullable": true,
             "type": "string"
           },
           "expectedVersion": {
@@ -1588,9 +1614,13 @@
             "type": "boolean"
           },
           "seoDescription": {
+            "description": "`null` = 비우기(PATCH) / 없음(생성·작업본)",
+            "nullable": true,
             "type": "string"
           },
           "seoTitle": {
+            "description": "`null` = 비우기(PATCH) / 없음(생성·작업본)",
+            "nullable": true,
             "type": "string"
           },
           "slug": {
