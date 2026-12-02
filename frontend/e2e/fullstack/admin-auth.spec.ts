@@ -30,6 +30,7 @@ const GITHUB_LINK_NAME = 'GitHub로 로그인';
 const CURRENT_SESSION_LABEL = '현재 세션';
 const UNAUTHORIZED = 401;
 const NO_CONTENT = 204;
+const CONFLICT = 409;
 const FOUND = 302;
 // 화면 전환·재시도가 끝나기를 기다리는 상한. 실패하면 이 시간 안에 원인 메시지와 함께 끝난다.
 const FLOW_TIMEOUT_MS = 15_000;
@@ -266,7 +267,7 @@ test('API가 거부한 access(tv 불일치, proxy는 통과)로 /admin 에 가�
   expect(refreshCount()).toBe(1);
 });
 
-test('같은 브라우저 컨텍스트의 탭 2개가 거부된 access로 동시에 관리자 API를 불러도 refresh 요청·회전은 1번', async ({
+test('같은 브라우저 컨텍스트의 탭 2개가 거부된 access로 동시에 관리자 API를 불러도 refresh 회전(204)은 1번이고 나머지는 409뿐', async ({
   context,
   baseURL,
 }) => {
@@ -311,8 +312,19 @@ test('같은 브라우저 컨텍스트의 탭 2개가 거부된 access로 동시
     releaseRefresh();
     await Promise.all(retried);
 
-    expect(refreshRequests, 'POST /api/auth/refresh 요청 수(두 탭 합계)').toBe(1);
-    expect(refreshStatuses).toEqual([NO_CONTENT]);
+    // 완료 기준은 "회전 1번"이다(오케스트레이터 판정, 인계 노트 ④). BroadcastChannel 알림과 Web Locks 넘김의 도착 순서는
+    // 보장되지 않아 늦게 잠금을 얻은 탭이 refresh를 보낼 수 있지만, 서버는 10초 유예 안이라 409 REFRESH_IN_PROGRESS를 주고
+    // 회전하지 않는다(백엔드 §5.6). 그래서 204는 정확히 1번, 나머지는 409만 허용한다(401·두 번째 204는 실패).
+    expect(refreshRequests, 'POST /api/auth/refresh 요청 수(두 탭 합계)').toBeGreaterThanOrEqual(1);
+    expect(refreshStatuses.length, '받은 refresh 응답 수').toBe(refreshRequests);
+    expect(
+      refreshStatuses.filter((status) => status === NO_CONTENT),
+      '회전(204) 수',
+    ).toHaveLength(1);
+    expect(
+      refreshStatuses.filter((status) => status !== NO_CONTENT && status !== CONFLICT),
+      '204·409 밖의 refresh 응답',
+    ).toEqual([]);
     // 회전 1번: 원래 세션이 새 세션 하나로 바뀌고, 폐기한 두 세션은 없다(활성 세션은 지금 세션 하나).
     const { sessions } = await overviewOf(context.request);
     expect(sessions).toHaveLength(1);

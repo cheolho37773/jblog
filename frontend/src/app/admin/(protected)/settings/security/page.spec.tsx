@@ -303,6 +303,21 @@ describe('보안 설정: 모든 기기에서 로그아웃', () => {
   });
 });
 
+describe('보안 설정: 모든 기기 로그아웃 실패 (④ 보강)', () => {
+  it('logout?all=true가 204가 아니면 이동하지 않고 role="alert"로 알리며 목록은 남는다', async () => {
+    respond({ logout: () => errorResponse(500, 'INTERNAL_ERROR') });
+    await renderSecurity();
+
+    await userEvent.click(await screen.findByRole('button', { name: '모든 기기에서 로그아웃' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: '확인' }));
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(navigatedPaths(nav.router, location.visits)).toEqual([]);
+    expect(screen.getByText(CURRENT_SESSION_LABEL)).toBeInTheDocument();
+  });
+});
+
 describe('보안 설정: 오류·접근성', () => {
   it('목록 조회가 500이면 화면에 알리고 깨지지 않는다', async () => {
     respond({ overview: () => errorResponse(500, 'INTERNAL_ERROR') });

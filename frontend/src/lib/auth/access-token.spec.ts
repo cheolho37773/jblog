@@ -166,12 +166,29 @@ describe('verifyAccessToken: 서명·페이로드 변조', () => {
     expect(await verifyAtNow(signAccessJwt(validClaims(), OTHER_SIGNING_DUMMY))).toBe(false);
   });
 
-  it('서명 한 글자를 바꾸면 false다', async () => {
+  it('서명 가운데 한 글자를 바꾸면 false다', async () => {
     const token = signWith(validClaims());
-    const lastChar = token.at(-1);
-    const tampered = `${token.slice(0, -1)}${lastChar === 'A' ? 'B' : 'A'}`;
+    const [header, payload, signature = ''] = token.split('.');
+    // 가운데 글자는 언제나 데이터 비트만 담는다(마지막 글자는 아래 비정규 인코딩 테스트가 본다).
+    const middle = Math.floor(signature.length / 2);
+    const replaced = signature[middle] === 'A' ? 'B' : 'A';
+    const tampered = `${signature.slice(0, middle)}${replaced}${signature.slice(middle + 1)}`;
 
-    expect(await verifyAtNow(tampered)).toBe(false);
+    expect(await verifyAtNow(`${header}.${payload}.${tampered}`)).toBe(false);
+  });
+
+  // ④ 독립 검증에서 발견: HMAC-SHA256(32바이트)의 base64url 43글자 중 마지막 글자의 아래 2비트는 버려지는 비트라,
+  // 바이트로 풀어 비교하면 다른 문자열이 같은 서명으로 통과한다. 백엔드(jsonwebtoken/jws)는 서명 문자열을 비교해 거부한다.
+  it('같은 바이트로 풀리는 비정규 base64url 서명(마지막 글자의 버려지는 비트만 다름)은 false다', async () => {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const token = signWith(validClaims());
+    const [header, payload, signature = ''] = token.split('.');
+    const last = signature.at(-1) ?? 'A';
+    const sameBytes = alphabet[alphabet.indexOf(last) ^ 1];
+    const nonCanonical = `${signature.slice(0, -1)}${sameBytes}`;
+    expect(Buffer.from(nonCanonical, 'base64url')).toEqual(Buffer.from(signature, 'base64url'));
+
+    expect(await verifyAtNow(`${header}.${payload}.${nonCanonical}`)).toBe(false);
   });
 
   it('서명 길이가 다르면(잘림·덧붙임) 예외 없이 false다', async () => {

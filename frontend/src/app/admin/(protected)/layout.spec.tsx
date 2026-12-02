@@ -182,6 +182,18 @@ describe('보호 레이아웃: me 확인', () => {
   });
 });
 
+describe('보호 레이아웃: 401이 아닌 me 실패 (④ 보강)', () => {
+  it('me가 500이면 내용을 그리지 않고 role="alert"로 알리며 이동하지 않는다', async () => {
+    respondByPath({ [`GET ${ME_PATH}`]: () => errorResponse(500, 'INTERNAL_ERROR') });
+    await renderLayout();
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByText(CHILD_TEXT)).toBeNull();
+    expect(http.callsTo(REFRESH_PATH, 'POST')).toHaveLength(0);
+    expect(navigations()).toEqual([]);
+  });
+});
+
 describe('AdminShell: 내비게이션', () => {
   it('nav 랜드마크 안에 "홈"(/admin)과 "보안 설정"(/admin/settings/security) 링크가 있다', async () => {
     meOk();
@@ -249,5 +261,22 @@ describe('AdminShell: 로그아웃', () => {
     expect(logout).toBeDefined();
     expect(hasCsrfHeader(logout!)).toBe(true);
     expect(logout?.path).not.toContain('all=true');
+  });
+});
+
+describe('AdminShell: 로그아웃 실패 (④ 보강)', () => {
+  it('logout이 204가 아니면 이동하지 않고 role="alert"로 알린다', async () => {
+    respondByPath({
+      [`GET ${ME_PATH}`]: () => jsonResponse(200, ME_BODY),
+      [`POST ${LOGOUT_PATH}`]: () => errorResponse(500, 'INTERNAL_ERROR'),
+    });
+    await renderLayout();
+    await screen.findByText(CHILD_TEXT);
+
+    await userEvent.click(screen.getAllByRole('button', { name: '로그아웃' })[0]!);
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(navigations()).toEqual([]);
+    expect(screen.getByText(CHILD_TEXT)).toBeInTheDocument();
   });
 });

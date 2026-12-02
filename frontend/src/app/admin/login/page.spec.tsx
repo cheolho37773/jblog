@@ -112,6 +112,18 @@ describe('/admin/login: OAuth 실패 문구 (조용한 refresh 없음)', () => {
   });
 });
 
+describe('/admin/login: 모르는 error 코드 (④ 보강)', () => {
+  it('모르는 코드도 실패 문구를 보이고 refresh 하지 않으며, 코드 문자열을 화면에 그대로 내지 않는다', async () => {
+    const unknownCode = 'unknown_dummy_code';
+    const { container } = await renderLogin(`error=${unknownCode}`);
+
+    expect(await screen.findByText(FAILED_TEXT)).toBeInTheDocument();
+    await sleep(SETTLE_MS);
+    expect(refreshCalls()).toHaveLength(0);
+    expect(container.textContent).not.toContain(unknownCode);
+  });
+});
+
 describe('/admin/login: 조용한 refresh', () => {
   it('확인 중에는 aria-live="polite" 상태 문구가 있고 GitHub 링크는 아직 없다', async () => {
     http.respondWith(() => pendingForever());
