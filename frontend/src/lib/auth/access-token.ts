@@ -27,11 +27,15 @@ function decodeJsonObject(part: string): JsonObject | undefined {
   }
 }
 
-// 서명을 바이트로 비교한다. 길이가 다르면 timingSafeEqual이 던지므로 먼저 거부한다.
+// 서명은 base64url "문자열"끼리 비교한다. 풀어 낸 바이트로 비교하면 마지막 글자의 버려지는 하위 비트만 다른
+// 비정규 서명(예: 끝 글자 A→B)도 같은 바이트가 되어 통과한다. 백엔드(jws)는 문자열을 그대로 비교해 이를 거부하므로,
+// 1차 관문과 API의 판정이 어긋나지 않게 같은 방식으로 본다. timingSafeEqual은 길이가 다르면 던지므로 먼저 거부한다.
 function hasValidSignature(signingInput: string, signature: string, signingValue: string): boolean {
-  if (!BASE64URL_PATTERN.test(signature)) return false;
-  const expected = createHmac(HMAC_HASH, signingValue).update(signingInput).digest();
-  const received = Buffer.from(signature, 'base64url');
+  const expected = Buffer.from(
+    createHmac(HMAC_HASH, signingValue).update(signingInput).digest('base64url'),
+    'utf8',
+  );
+  const received = Buffer.from(signature, 'utf8');
   if (received.length !== expected.length) return false;
   return timingSafeEqual(received, expected);
 }
