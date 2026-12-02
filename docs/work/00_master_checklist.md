@@ -174,7 +174,9 @@
 - [x] BE-06 미디어 업로드(이미지·PDF), MediaUsage 참조 추적·삭제 보호(M3-08, #119, 2026-12-01 — 프로젝트·경력·프로필 사용처는 M4 저장 API에서 연결)
 - [x] BE-07 캐시 갱신 outbox + 작업자, 이벤트별 태그, 예약 발행 1분 cron, 실패 배너 API — #99 (2026-11-30, 이벤트별 태그 기록은 글 API M3-05~07에서 사용)
 - [ ] FE-07 글 관리 + MarkdownEditor + 이미지 업로드 + 초안/작업본 자동저장 + 수정사항 발행 + 충돌 다이얼로그 + 미리보기
-- [ ] FE-08 `/internal/revalidate`, 캐시 갱신 실패 배너, sitemap, RSS
+- [ ] FE-08 `/internal/revalidate`, 캐시 갱신 실패 배너, sitemap, RSS (M3 계획 §2 분할)
+  - [x] FE-08-1 `/internal/revalidate`(비밀값 상수 시간 비교·즉시 만료), RSS `/feed.xml`, `sitemap.xml`(`posts`·`projects` 태그)(M3-09, #121, 2026-12-02 — 사이트맵 프로젝트 항목은 M4)
+  - [ ] FE-08-2 캐시 갱신 실패 배너(M3-12)
 
 **M3 완료 확인** (개요 §7)
 - [ ] 발행 글을 편집해도 수정사항 발행 전에는 공개 페이지가 바뀌지 않음
