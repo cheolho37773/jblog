@@ -5,8 +5,10 @@ import type { MarkdownToken } from './markdown-parser';
 // 이스케이프한 글자는 text_special 토큰이라 일반 text 토큰만 "이스케이프 없는 글자"로 취급된다
 // (이 토큰을 얻으려면 `parseMarkdownKeepingEscapes`로 파싱해야 한다).
 
-// 배치 표시 `{키=값 …}`: 키는 [a-z]+, 값은 공백·중괄호가 아닌 글자, 쌍은 공백·탭으로 나눈다.
-const MARKER_AT_START = /^\{[a-z]+=[^\s{}]+(?:[ \t]+[a-z]+=[^\s{}]+)*\}/;
+// 배치 표시 `{키=값 …}`: 키는 [a-z]+, 값은 [A-Za-z0-9%.-]+, 쌍은 공백·탭으로 나눈다.
+// 값에 다른 글자(이스케이프·서식 기호·문자 참조 등)가 하나라도 있으면 표시가 아니라 글자다(M3-11b r3 판정 1).
+// 값의 허용 여부(width·align 목록)와 중복 키는 백엔드가 보지 않는다.
+const MARKER_AT_START = /^\{[a-z]+=[A-Za-z0-9%.-]+(?:[ \t]+[a-z]+=[A-Za-z0-9%.-]+)*\}/;
 
 // 한 줄 전체가 `:::gallery` 또는 `:::`인 줄. 갤러리가 성립하는지는 따지지 않는다.
 const GALLERY_FENCE_LINE = /^\s*:::(?:gallery)?\s*$/;
@@ -52,30 +54,23 @@ function isGalleryFenceLine(line: InlineLine): boolean {
   return GALLERY_FENCE_LINE.test(line.tokens.map((token) => token.content).join(''));
 }
 
-// 이미지 토큰 바로 뒤 일반 글자 토큰들이 배치 표시로 시작하면 그 표시를 뗀다.
+// 이미지 토큰 바로 다음 일반 글자 토큰 하나 안에서 배치 표시가 완결되면 그 표시를 뗀다.
+// 이스케이프(text_special)나 다른 토큰이 끼면 한 토큰 안에서 완결되지 않으므로 표시가 아니다.
 function stripMarkersAfterImages(tokens: MarkdownToken[]): StrippedInline {
   const kept: KeptToken[] = [];
   let removedText = '';
-  for (let index = 0; index < tokens.length; index += 1) {
-    const token = tokens[index] as MarkdownToken;
-    kept.push({ token, content: token.content });
-    if (token.type !== 'image') continue;
-    let runEnd = index + 1;
-    while (tokens[runEnd]?.type === 'text') runEnd += 1;
-    const run = tokens.slice(index + 1, runEnd);
-    const marker = MARKER_AT_START.exec(run.map((textToken) => textToken.content).join(''))?.[0];
-    if (marker === undefined) continue;
+  tokens.forEach((token, index) => {
+    const marker =
+      token.type === 'text' && tokens[index - 1]?.type === 'image'
+        ? MARKER_AT_START.exec(token.content)?.[0]
+        : undefined;
+    if (marker === undefined) {
+      kept.push({ token, content: token.content });
+      return;
+    }
     removedText += marker;
-    // 글자 토큰 묶음을 하나로 합쳐 표시 뒤 글자만 남긴다.
-    const rest = run
-      .map((textToken) => textToken.content)
-      .join('')
-      .slice(marker.length);
-    run.forEach((textToken, offset) =>
-      kept.push({ token: textToken, content: offset === 0 ? rest : '' }),
-    );
-    index = runEnd - 1;
-  }
+    kept.push({ token, content: token.content.slice(marker.length) });
+  });
   return { kept, removedText };
 }
 

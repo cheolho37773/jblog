@@ -188,7 +188,7 @@ describe('Codex r3 재현: 자동 요약의 엄격한 표시 문법', () => {
     expect(buildAutoExcerpt(`앞 ${IMAGE}${marker} 뒤`)).toBe(`앞 ${shown} 뒤`);
   });
 
-  it.failing.each([
+  it.each([
     ['&', '{width=50% foo=a&b}'],
     ['값 안의 =', '{width=50%=garbage}'],
   ])('값에 %s 가 있으면 배치 표시가 아니므로 글자 그대로 센다', (_name, marker) => {

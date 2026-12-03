@@ -138,7 +138,7 @@ describe('Codex r3 재현: 읽기 시간의 엄격한 표시 문법', () => {
     expect(computeReadingMinutes(`${atLimit(IMAGE)}{width=50\\% align=left}`)).toBe(2);
   });
 
-  it.failing.each([
+  it.each([
     ['&', '{width=50% foo=a&b}'],
     ['값 안의 =', '{width=50%=garbage}'],
   ])('값에 %s 가 있으면 배치 표시가 아니므로 글자로 센다 (500자 경계)', (_name, marker) => {
