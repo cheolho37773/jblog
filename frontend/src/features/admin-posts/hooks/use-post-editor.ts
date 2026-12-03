@@ -31,6 +31,11 @@ import {
   publishPost,
   sendSaveRequest,
 } from '../lib/post-api';
+import {
+  leavePublishFailure,
+  takePublishFailure,
+  type PublishFailureNotice,
+} from '../lib/publish-failure-handoff';
 import { buildSaveRequest } from '../lib/save-request';
 
 // 에디터의 서버 저장·자동저장·로컬 백업·발행 흐름 (지시서 M3-11 규약 3~9, 프론트 §7.3).
@@ -147,6 +152,10 @@ export function usePostEditor(postId: number | 'new') {
   const fieldsRef = useRef(fields);
   const operationRef = useRef<Promise<unknown> | null>(null);
   const stoppedRef = useRef(false);
+  // 마지막 실패 안내(새 글 발행 실패를 편집 화면으로 넘길 때 쓴다, 판정 15).
+  const lastFailureRef = useRef<PublishFailureNotice | null>(null);
+  // 새 글 화면에서 넘겨받은 발행 실패 안내. 마운트할 때 한 번만 꺼낸다.
+  const [handedOver] = useState(() => (postId === 'new' ? undefined : takePublishFailure(postId)));
   const lockedRef = useRef(false);
   const autosaveTimer = useRef<Timer>(undefined);
   const backupTimer = useRef<Timer>(undefined);
@@ -227,7 +236,9 @@ export function usePostEditor(postId: number | 'new') {
     (error: unknown) => {
       stopOnConflict(error);
       if (isSignedOutFailure(error)) return;
-      setAlertMessage(failureMessage(error));
+      const message = failureMessage(error);
+      lastFailureRef.current = { message, stopped: isConflictFailure(error) };
+      setAlertMessage(message);
     },
     [stopOnConflict],
   );
@@ -434,17 +445,21 @@ export function usePostEditor(postId: number | 'new') {
       withLock('publishing', async (ended) => {
         const createdHere = snapshotRef.current.mode === 'new';
         if (!(await saveBeforePublish(ended)) || ended()) return;
-        await runPostAction('publishing', ({ post }) =>
+        lastFailureRef.current = null;
+        const published = await runPostAction('publishing', ({ post }) =>
           publishPost(post!.id, {
             expectedVersion: post!.version,
             ...(publishedAt ? { publishedAt } : {}),
           }),
         );
         const createdId = snapshotRef.current.postId;
+        if (!createdHere || createdId === null || ended()) return;
         // 새 글은 발행까지 끝낸 뒤 편집 주소로 바꾼다(먼저 바꾸면 화면이 다시 열리며 발행 결과를 놓친다).
-        if (createdHere && createdId !== null && !ended()) {
-          routerRef.current.replace(`/admin/posts/${createdId}`);
+        // 발행이 실패해도 글은 생겼으므로 옮겨 가고, 실패 안내는 편집 화면에 넘긴다(판정 15).
+        if (!published && lastFailureRef.current) {
+          leavePublishFailure(createdId, lastFailureRef.current);
         }
+        routerRef.current.replace(`/admin/posts/${createdId}`);
       }),
     [routerRef, runPostAction, saveBeforePublish, withLock],
   );
@@ -488,6 +503,14 @@ export function usePostEditor(postId: number | 'new') {
     clearBackup(backupIdOf(snapshotRef.current));
   }, []);
 
+  /** 새 글 화면이 넘긴 발행 실패 안내를 보이고, 409였으면 자동저장을 멈춘 채 시작한다(판정 15). */
+  const applyHandedOver = useCallback((notice: PublishFailureNotice) => {
+    setAlertMessage(notice.message);
+    if (!notice.stopped) return;
+    stoppedRef.current = true;
+    setStopped(true);
+  }, []);
+
   // ───────────── 불러오기 (규약 3) ─────────────
 
   useEffect(() => {
@@ -505,6 +528,7 @@ export function usePostEditor(postId: number | 'new') {
         setFields(next.saved);
         setLoadState('ready');
         offerBackup(postId, next.saved, next.mode);
+        if (handedOver) applyHandedOver(handedOver);
       } catch (error) {
         if (cancelled || isSignedOutFailure(error)) return;
         const missing = (error as { status?: number }).status === HTTP_NOT_FOUND;
@@ -515,7 +539,7 @@ export function usePostEditor(postId: number | 'new') {
     return () => {
       cancelled = true;
     };
-  }, [offerBackup, postId, setFields, setSnapshot]);
+  }, [applyHandedOver, handedOver, offerBackup, postId, setFields, setSnapshot]);
 
   // 화면을 떠나면 예약한 저장을 멈춘다. 기다리던 백업은 바로 한 번 써서 마지막 입력을 남긴다.
   useEffect(
