@@ -155,21 +155,29 @@ function layoutImages(parent: Parent) {
 /** 문단 안 한 줄. 이미지 하나(media), 빈 줄(blank), 갤러리 표시 줄, 그 밖(other)으로 나눈다. */
 type Line = { kind: 'media'; media: Media } | { kind: 'blank' | 'open' | 'close' | 'other' };
 
+/** 문단 안의 한 줄: 내용 노드와, 이 줄 바로 앞의 줄바꿈(첫 줄은 없음). */
+interface SourceLine {
+  nodes: PhrasingContent[];
+  separator: PhrasingContent | null;
+}
+
+const SOFT_BREAK = (): Text => ({ type: 'text', value: '\n' });
+
 /** 줄바꿈(soft break는 text 안의 \n, 줄 끝 공백 둘은 break 노드)으로 문단 내용을 줄 단위로 나눈다. */
-function splitLines(paragraph: Paragraph): PhrasingContent[][] {
-  const lines: PhrasingContent[][] = [[]];
+function splitLines(paragraph: Paragraph): SourceLine[] {
+  const lines: SourceLine[] = [{ nodes: [], separator: null }];
   for (const node of paragraph.children) {
     if (node.type === 'break') {
-      lines.push([]);
+      lines.push({ nodes: [], separator: node });
       continue;
     }
     if (node.type !== 'text') {
-      lines.at(-1)?.push(node);
+      lines.at(-1)?.nodes.push(node);
       continue;
     }
     node.value.split('\n').forEach((piece, pieceIndex) => {
-      if (pieceIndex > 0) lines.push([]);
-      if (piece !== '') lines.at(-1)?.push({ type: 'text', value: piece } satisfies Text);
+      if (pieceIndex > 0) lines.push({ nodes: [], separator: SOFT_BREAK() });
+      if (piece !== '') lines.at(-1)?.nodes.push({ type: 'text', value: piece } satisfies Text);
     });
   }
   return lines;
@@ -193,7 +201,7 @@ type GalleryScan = { done: false } | { done: true; ok: boolean };
 
 /** 문단 한 개의 줄을 훑어 이미지를 모은다. 닫는 줄을 만나면 갤러리가 성립하는지와 함께 끝낸다. */
 function scanParagraph(paragraph: Paragraph, isStart: boolean, items: Media[]): GalleryScan {
-  const lines = splitLines(paragraph).map(classifyLine);
+  const lines = splitLines(paragraph).map((line) => classifyLine(line.nodes));
   for (const [lineIndex, line] of lines.entries()) {
     const isFirstLine = isStart && lineIndex === 0;
     // 시작 줄은 문단 맨 앞에만 있을 수 있고, 다른 줄은 시작 줄일 수 없다.
@@ -242,10 +250,10 @@ interface Segment {
   origin: RootContent;
 }
 
-/** 줄들을 다시 한 문단으로 묶는다(줄 사이는 줄바꿈 글자). */
-function paragraphOfLines(lines: PhrasingContent[][]): Paragraph {
-  const children = lines.flatMap((line, index) =>
-    index === 0 ? line : [{ type: 'text', value: '\n' } satisfies Text, ...line],
+/** 줄들을 원래 인라인 노드 그대로 한 문단으로 다시 묶는다(줄 사이는 원래의 줄바꿈 노드). */
+function paragraphOfLines(lines: SourceLine[]): Paragraph {
+  const children = lines.flatMap(({ nodes, separator }, index) =>
+    index === 0 || !separator ? nodes : [separator, ...nodes],
   );
   return { type: 'paragraph', children };
 }
@@ -256,8 +264,8 @@ function paragraphOfLines(lines: PhrasingContent[][]): Paragraph {
  */
 function segmentsOf(paragraph: Paragraph): Segment[] {
   const lines = splitLines(paragraph);
-  const kinds = lines.map((line) => classifyLine(line).kind);
-  const groups: PhrasingContent[][][] = [[]];
+  const kinds = lines.map((line) => classifyLine(line.nodes).kind);
+  const groups: SourceLine[][] = [[]];
   for (const [index, line] of lines.entries()) {
     if (kinds[index] === 'open' && groups.at(-1)?.length) groups.push([]);
     groups.at(-1)?.push(line);
