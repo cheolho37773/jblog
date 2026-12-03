@@ -54,6 +54,7 @@
 | **M3-10** | **SEC-04 / FE-06 관리자 인증 화면**<br>• `middleware.ts`(`/admin/**`, `jb_at` 검증, `/admin/login` 제외), 로그인 페이지(조용한 refresh → GitHub 버튼, `not_allowed` 안내)<br>• `AdminShell`, API 클라이언트(`credentials`, `X-Requested-With`, 401 → refresh 1회, 같은 탭 Promise 공유, Web Locks + BroadcastChannel, `409 REFRESH_IN_PROGRESS` 1초 대기)<br>• 보안 설정 화면(로그인 기록·세션 폐기·모든 기기 로그아웃), `noindex`·`no-store` | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 높음 · Opus | M3-03, M3-E |
 | **M3-11a** | **초안 저장 API 계약 보완: 비울 수 있는 필드의 null 허용**(M3-10 뒤 추가, 2026-12-02 개발자 결정 G2)<br>• 초안 `PATCH`에서 `coverImageUrl`·`categoryId`·`excerpt`·`seoTitle`·`seoDescription`의 `null` = 비우기, 생성·작업본 저장은 `null` = 없음<br>• OpenAPI `nullable`·생성 타입, 백엔드 v0.3.6 §5.1 | 공유 계약 · test-engineer → backend-dev → test-engineer | 낮음 · Sonnet | M3-10 |
 | **M3-11** | **FE-07a 글 목록·에디터·자동저장**<br>• 글 목록(상태 탭 전체/발행/초안/예약/편집 중, 검색, 행 액션)<br>• `MarkdownEditor`(CodeMirror 6, Edit·Split·Preview, 툴바), PublishPanel<br>• 자동저장 규칙(초안 `PATCH` / 발행·예약 글 작업본 `PUT`, 30초·변경 시, `localStorage` 2초 debounce, `beforeunload`), 상태 바, 발행·수정사항 발행·작업본 폐기<br>• 미리보기(§6 결정 2), `/admin/preview/[id]` | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 높음 · Opus | M3-10, M3-07 |
+| **M3-11b** | **Markdown 확장 문법: 이미지 크기·정렬, 갤러리**(2026-12-02 개발자 결정 G2, 2026-12-03 M3-11 뒤로 분리)<br>• `![설명](주소){width=50% align=center}`(허용 목록만, float 없음, 좁은 화면 100%), `:::gallery` … `:::`(2~3장, 좁은 화면 세로)<br>• 프론트 §5.3·§7.3(도구 모음 버튼)·UI 기획(이미지 폭·갤러리 간격)·백엔드 §5.1(자동 요약·읽기 시간에서 표시 제거, 미디어 사용처 추출 유지) 개정 | 서브에이전트 조합 · test-engineer → backend-dev·frontend-dev → test-engineer | 보통 · Sonnet | M3-11 |
 | **M3-12** | **FE-07b 충돌·즉시 반영·이미지·배너**<br>• 충돌 다이얼로그(`VERSION_CONFLICT`·`DRAFT_REPLACED`·`DRAFT_EXISTS`·`POST_CHANGED`·`DRAFT_BASE_OUTDATED` 강제 확인창, diff)<br>• 즉시 반영 필드(Featured 토글, 주소 변경 다이얼로그, 예약 변경), 비공개 확인창(작업본 합침·폐기 선택, 프론트 v0.6 §7.3)<br>• 이미지 붙여넣기·드롭 업로드(placeholder → URL 치환), 커버 업로드<br>• 캐시 갱신 실패 배너(재시도) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M3-11, M3-08 |
 | **M3-13** | **M3 완료 기준 검증·디자인 검수**<br>• 풀스택 E2E: 완료 기준 ①~③(수정사항 발행 전 공개 불변, 재시작 후 이벤트 처리, 처리 후 목록·상세·RSS·사이트맵 최신), 프론트 §10 "편집/캐시" 시나리오<br>• §5.8 동시 시나리오 목록 대조(M3 범위)<br>• 관리자 화면 B 규칙 준수·axe·기준 이미지(로그인·목록·에디터, 5폭 × Light/Dark) | 서브에이전트 조합 · test-engineer → frontend-dev(차이 수정) → test-engineer | 보통 · Sonnet | M3-12 |
 | **M3-14** | M3 report, 체크리스트 진행 현황, M4 착수 조건 확인 | 단일 실행 · docs-writer (+ 오케스트레이터) | 낮음 · Sonnet | M3-13 |
@@ -67,7 +68,7 @@
 ```
 M3-01 (계약) → M3-02 (인증 기반) → M3-03 (세션) → M3-04 (outbox) → M3-E (풀스택 E2E 환경)
 → M3-05a (계약 보완) → M3-05 (초안·발행) → M3-06 (작업본) → M3-F (테스트 DB 통일) → M3-G (DB 이름 규칙) → M3-07 (즉시 반영) → M3-08 (미디어)
-→ M3-09 (revalidate·RSS·사이트맵) → M3-10 (관리자 인증 화면) → M3-11a (초안 null 비우기) → M3-11 (에디터) → M3-12 (충돌·이미지·배너)
+→ M3-09 (revalidate·RSS·사이트맵) → M3-10 (관리자 인증 화면) → M3-11a (초안 null 비우기) → M3-11 (에디터) → M3-11b (확장 문법) → M3-12 (충돌·이미지·배너)
 → M3-13 (완료 기준 검증·디자인 검수) → M3-14 (report)
 ```
 
@@ -93,6 +94,7 @@ M3-01 (계약) → M3-02 (인증 기반) → M3-03 (세션) → M3-04 (outbox) �
 | M3-09 | 비밀 맞으면 태그 무효화, `/feed.xml`·`sitemap.xml` 최신 | 비밀 없음·불일치 401, 외부에서 `/internal/*` 접근 불가, 사이트맵 fetch에 `posts`·`projects` 태그 |
 | M3-10 | 로그인·세션 유지·로그아웃·보안 화면 | 미인증 `/admin/**` → 로그인, 탭 2개 동시 401에도 회전 1회, `noindex`·`no-store` |
 | M3-11 | 초안 작성·발행, 발행 글 작업본 자동저장·수정사항 발행, 미리보기 | 수정사항 발행 전 공개 페이지 불변, 이탈 경고 |
+| M3-11b | 이미지 크기·정렬·갤러리 렌더, 도구 모음 버튼 | 허용 목록 밖 값 무시, 닫히지 않은 블록은 일반 문단, 자동 요약·RSS에 표시 문법 없음 |
 | M3-12 | 충돌 다이얼로그 5종, 즉시 반영 필드, 이미지 업로드, 실패 배너 | 충돌 시 자동 재시도로 덮어쓰지 않음 |
 | M3-13 | 완료 기준 ①~③ 풀스택 E2E, B 위반 0, axe 0, 관리자 기준 이미지 | 시각 회귀가 시험용 변경 검출 |
 | M3-14 | 체크리스트 M3 상태 확정, report | 완료·실패·보류를 섞지 않음 |
