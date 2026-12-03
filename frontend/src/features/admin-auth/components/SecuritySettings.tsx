@@ -7,7 +7,7 @@ import { adminApi } from '@/lib/api/client';
 import { logoutAndLeave } from '@/lib/auth/logout';
 import { CSRF_HEADERS } from '@/lib/auth/refresh-session';
 import { AdminRequestError, adminQueryKeys, fetchSecurityOverview } from '../lib/admin-queries';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { LoginAuditTable } from './LoginAuditTable';
 import { SessionList } from './SessionList';
 

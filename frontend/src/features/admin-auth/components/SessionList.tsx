@@ -1,6 +1,6 @@
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { formatDateTime } from '../lib/format-date-time';
+import { formatDateTime } from '@/lib/format-date-time';
 import type { SecurityOverview } from '../lib/admin-queries';
 
 type Session = SecurityOverview['sessions'][number];

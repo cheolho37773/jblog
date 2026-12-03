@@ -26,13 +26,30 @@ function goToLogin(): void {
   window.location.assign(`${ADMIN_LOGIN_PATH}?next=${next}`);
 }
 
+/**
+ * 본문을 글자로 읽어, 같은 요청을 글자 본문으로 두 벌 만든다(보낼 것과 재시도용 사본).
+ * Request.clone()은 본문을 스트림으로 나눠(tee) 브라우저가 스트림 업로드로 보내게 되므로, 개발자 도구·E2E에서
+ * 요청 본문이 보이지 않는다(M3-11). 글자 본문으로 다시 만들면 일반 요청처럼 보내진다.
+ */
+async function withTextBody(request: Request): Promise<{ sent: Request; copy: Request }> {
+  const text = await request.clone().text();
+  return { sent: new Request(request, { body: text }), copy: new Request(request, { body: text }) };
+}
+
 // 401 → refresh → 원 요청 1회 재시도. 재시도에 쓸 사본은 본문이 소비되기 전(onRequest)에 만들어 둔다.
 function createSessionRetry(): Middleware {
   const retryCopies = new Map<string, Request>();
 
   return {
-    onRequest({ request, id }) {
-      if (!skipsRefresh(request)) retryCopies.set(id, request.clone());
+    async onRequest({ request, id }) {
+      if (skipsRefresh(request)) return undefined;
+      if (request.body === null) {
+        retryCopies.set(id, request.clone());
+        return undefined;
+      }
+      const { sent, copy } = await withTextBody(request);
+      retryCopies.set(id, copy);
+      return sent;
     },
     async onResponse({ response, id, options }) {
       const retryCopy = retryCopies.get(id);
