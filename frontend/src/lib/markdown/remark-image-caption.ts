@@ -88,19 +88,23 @@ function segmentsOf(children: PhrasingContent[]): Segment[] {
   return segments;
 }
 
-/** `<figure>{media}<figcaption>캡션</figcaption></figure>`에 해당하는 mdast 블록. */
-function figureBlock({ media, caption }: { media: PhrasingContent; caption: string }): Paragraph {
+/**
+ * `<figure>{media}<figcaption>캡션</figcaption></figure>`에 해당하는 mdast 블록.
+ * 캡션이 없으면 figcaption 없이 figure만 만든다(이미지 배치 표시용). classNames는 배치 표시가 정한다.
+ */
+export function figureBlock(
+  { media, caption }: { media: PhrasingContent; caption: string | null },
+  classNames?: string[],
+): Paragraph {
+  const figcaption: Paragraph = {
+    type: 'paragraph',
+    data: { hName: 'figcaption' },
+    children: [{ type: 'text', value: caption ?? '' }],
+  };
   return {
     type: 'paragraph',
-    data: { hName: 'figure' },
-    children: [
-      media,
-      {
-        type: 'paragraph',
-        data: { hName: 'figcaption' },
-        children: [{ type: 'text', value: caption }],
-      },
-    ] as Paragraph['children'],
+    data: { hName: 'figure', ...(classNames && { hProperties: { className: classNames } }) },
+    children: (caption ? [media, figcaption] : [media]) as Paragraph['children'],
   };
 }
 

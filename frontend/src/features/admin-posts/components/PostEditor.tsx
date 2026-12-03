@@ -8,7 +8,12 @@ import { cn } from '@/lib/cn';
 import { formatClockTime } from '@/lib/format-date-time';
 import { usePostEditor, type PostEditorState } from '../hooks/use-post-editor';
 import { MAX_TITLE_LENGTH } from '../lib/editor-fields';
-import { applyMarkdownCommand, type MarkdownCommand } from '../lib/markdown-commands';
+import {
+  applyImageLayout,
+  applyMarkdownCommand,
+  type ImageLayout,
+  type MarkdownCommand,
+} from '../lib/markdown-commands';
 import { fetchAdminCategories } from '../lib/post-api';
 import { EditorToolbar } from './EditorToolbar';
 import { MarkdownPreview } from './MarkdownPreview';
@@ -282,6 +287,15 @@ function EditorBody({ editor }: { editor: PostEditorState }) {
     input.focus();
   }
 
+  function runImageLayout(layout: ImageLayout) {
+    const input = sourceRef.current;
+    if (!input || locked) return;
+    const { from, to } = input.getSelection();
+    const result = applyImageLayout({ text: fields.contentMd, from, to }, layout);
+    input.replace(result.text, result.from, result.to);
+    input.focus();
+  }
+
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-col gap-2">
@@ -303,7 +317,11 @@ function EditorBody({ editor }: { editor: PostEditorState }) {
         )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <EditorToolbar onCommand={runCommand} disabled={locked || shownView === 'preview'} />
+        <EditorToolbar
+          onCommand={runCommand}
+          onApplyImageLayout={runImageLayout}
+          disabled={locked || shownView === 'preview'}
+        />
         <ViewTabs view={shownView} tabletUp={tabletUp} onSelect={setView} />
       </div>
       <div className={cn('grid gap-4', shownView === 'split' && 'tablet:grid-cols-2')}>

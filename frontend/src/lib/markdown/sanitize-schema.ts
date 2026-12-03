@@ -14,9 +14,19 @@ const SHIKI_PRE_CLASS = /^shiki shiki-themes jblog-github-[a-z-]+ jblog-github-[
 const SHIKI_STYLE =
   /^(?:--shiki-(?:light|dark)(?:-bg|-font-style|-font-weight|-text-decoration)?:\s*[#\w\s.-]+;?\s*)+$/;
 
+const IMAGE_WIDTHS = [25, 33, 50, 75, 100];
+const IMAGE_ALIGNS = ['left', 'center', 'right'];
+const FIGURE_CLASSES = [
+  'md-figure',
+  'md-gallery-item',
+  ...IMAGE_WIDTHS.map((width) => `md-w-${width}`),
+  ...IMAGE_ALIGNS.map((align) => `md-align-${align}`),
+];
+const GALLERY_CLASSES = ['md-gallery', 'md-gallery-2', 'md-gallery-3'];
+
 export const sanitizeSchema: Options = {
   tagNames: [
-    ...['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'br', 'hr', 'blockquote', 'aside'],
+    ...['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'br', 'hr', 'blockquote', 'aside', 'div'],
     ...['ul', 'ol', 'li', 'input', 'a', 'em', 'strong', 'del', 'code', 'pre', 'span'],
     ...['img', 'figure', 'figcaption', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
   ],
@@ -33,6 +43,9 @@ export const sanitizeSchema: Options = {
     // src는 아래 protocols로 http(s)·상대 경로만. title은 figure로 빠지지 못한 캡션 이미지(글자와 섞인 링크 안)의
     // 캡션을 잃지 않게 남긴다. 값이 평범한 문자열이라 스크립트 실행 경로가 없다. figure 이미지에는 title을 붙이지 않는다.
     img: ['src', 'alt', 'title'],
+    // 이미지 배치·갤러리가 만드는 클래스만 허용한다(확장 문법). 원문이 다른 클래스를 만들 수 없다.
+    figure: [['className', ...FIGURE_CLASSES]],
+    div: [['className', ...GALLERY_CLASSES]],
     pre: [
       ['class', SHIKI_PRE_CLASS],
       ['style', SHIKI_STYLE],
