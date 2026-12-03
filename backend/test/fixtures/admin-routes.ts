@@ -76,6 +76,8 @@ const IMPLEMENTED_STATUS_AFTER_GUARD: Record<string, number> = {
   'patch /api/admin/posts/1/featured': 404,
   'post /api/admin/posts/1/slug': 404,
   'post /api/admin/posts/1/schedule': 404,
+  // M3-11: 에디터 카테고리 선택용 조회. 빈 DB 라도 빈 배열로 200 이다.
+  'get /api/admin/categories': 200,
   // M3-08: 미디어. 본문 없는 POST 는 파일이 없어 400 MEDIA_INVALID, 목록은 200, 없는 id 삭제는 404 MEDIA_NOT_FOUND 다.
   'post /api/admin/media': 400,
   'get /api/admin/media': 200,
