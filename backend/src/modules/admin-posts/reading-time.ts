@@ -1,3 +1,4 @@
+import { blankGalleryFenceLines, stripLayoutMarkers } from '../posts/layout-syntax';
 import { isCodeBlock, parseMarkdown } from '../posts/markdown-parser';
 
 // 분당 읽는 글자 수. 공백을 뺀 글자로 센다 (M3-05 규약 8-①).
@@ -12,7 +13,9 @@ function countReadableChars(contentMd: string): number {
     const [startLine, endLine] = token.map;
     lines.fill('', startLine, endLine);
   }
-  return lines.join('').replace(/\s/g, '').length;
+  // 배치 표시·갤러리 표시 줄은 글자가 아니다(M3-11b 규약 9). 코드 줄은 이미 비워서 코드 안 표시는 따로 다루지 않는다.
+  const withoutCode = blankGalleryFenceLines(lines.join('\n'));
+  return stripLayoutMarkers(withoutCode).replace(/\s/g, '').length;
 }
 
 export function computeReadingMinutes(contentMd: string): number {

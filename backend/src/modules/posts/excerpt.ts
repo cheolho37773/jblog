@@ -1,3 +1,4 @@
+import { blankGalleryFenceLines, stripLeadingLayoutMarker } from './layout-syntax';
 import { isCodeBlock, type MarkdownToken, parseMarkdown } from './markdown-parser';
 
 // 저장된 excerpt가 없을 때 본문에서 만드는 요약 (백엔드 §3.2: 본문 앞 160자).
@@ -8,7 +9,10 @@ const CALLOUT_MARKER = /^\[![A-Z]+\]\s*/;
 
 // 요약에 글자를 보태는 블록 안 토큰. 이미지·HTML은 글자가 아니라 건너뛴다.
 function inlineText(inline: MarkdownToken, insideQuote: boolean): string {
-  const parts = (inline.children ?? []).map((child) => {
+  const parts = (inline.children ?? []).map((child, index, children) => {
+    // 이미지 바로 뒤 글자가 배치 표시로 시작하면 그 표시는 글자로 세지 않는다(M3-11b 규약 9).
+    if (child.type === 'text' && children[index - 1]?.type === 'image')
+      return stripLeadingLayoutMarker(child.content);
     if (child.type === 'text' || child.type === 'code_inline') return child.content;
     if (child.type === 'softbreak' || child.type === 'hardbreak') return ' ';
     return '';
@@ -31,6 +35,6 @@ function collectPlainText(tokens: MarkdownToken[]): string {
 }
 
 export function buildAutoExcerpt(contentMd: string): string {
-  const plain = collectPlainText(parseMarkdown(contentMd));
+  const plain = collectPlainText(parseMarkdown(blankGalleryFenceLines(contentMd)));
   return plain.replace(/\s+/g, ' ').trim().slice(0, AUTO_EXCERPT_LENGTH);
 }
