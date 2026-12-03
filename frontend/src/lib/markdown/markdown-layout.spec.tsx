@@ -661,3 +661,37 @@ describe('Codex r1 검증: 갤러리 앞뒤 인라인 노드 보존', () => {
     expect(paragraphs[1]?.innerHTML).toBe(await plainParagraphHtml(after));
   });
 });
+
+// Codex r2 재현 (오케스트레이터 판정 3·4): 값과 갤러리 표시 줄은 디코딩된 텍스트가 아니라 원문으로 판정한다.
+// 수정되면 it.fails를 it으로 바꾼다.
+describe('Codex r2 재현: 배치 값은 원문 기준 (판정 3)', () => {
+  it.fails.each([
+    ['이스케이프한 \\%', '{width=50\\%}'],
+    ['문자 참조 &#37;', '{width=50&#37;}'],
+  ])('%s 가 든 값은 허용 값이 아니므로 폭이 적용되지 않는다', async (_name, marker) => {
+    const { container } = await renderMd(`${img('a')}${marker}`);
+
+    expect(container.querySelector('[class*="md-w-"]')).toBeNull();
+    expect(bodyText(container)).not.toContain('{');
+  });
+});
+
+describe('Codex r2 재현: 이스케이프한 갤러리 표시 줄은 갤러리가 아니다 (판정 4)', () => {
+  it.fails('끝 줄을 \\::: 로 쓰면 갤러리로 변환하지 않는다', async () => {
+    const { container } = await renderMd(`:::gallery\n${img('a')}\n${img('b')}\n\\:::`);
+
+    expect(container.querySelector('.md-gallery')).toBeNull();
+  });
+
+  it.fails('시작 줄을 \\:::gallery 로 쓰면 갤러리로 변환하지 않는다', async () => {
+    const { container } = await renderMd(`\\:::gallery\n${img('a')}\n${img('b')}\n:::`);
+
+    expect(container.querySelector('.md-gallery')).toBeNull();
+  });
+
+  it('정상 갤러리는 여전히 변환된다(회귀 보호)', async () => {
+    const { container } = await renderMd(`:::gallery\n${img('a')}\n${img('b')}\n:::`);
+
+    expect(container.querySelector('.md-gallery')).not.toBeNull();
+  });
+});

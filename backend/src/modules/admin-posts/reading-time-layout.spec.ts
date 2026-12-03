@@ -117,3 +117,17 @@ describe('Codex r1 재현: 읽기 시간의 이미지 범위와 배치 표시', 
     expect(computeReadingMinutes(`${atLimit(IMAGE)}\\{width=50%}`)).toBe(2);
   });
 });
+
+// Codex r2 재현 (오케스트레이터 판정 2): 여러 줄 캡션 이미지 뒤 배치 표시는 500자 경계에서도 세지 않는다.
+// 수정되면 it.failing을 it으로 바꾼다.
+describe('Codex r2 재현: 읽기 시간의 여러 줄 캡션 이미지', () => {
+  const MULTILINE_CAPTION = '![a](x\n"caption )")';
+
+  it('기준: 여러 줄 캡션 이미지만 있는 경계 본문은 1분이다', () => {
+    expect(computeReadingMinutes(atLimit(MULTILINE_CAPTION))).toBe(1);
+  });
+
+  it.failing('여러 줄 캡션 이미지 뒤 배치 표시는 세지 않는다 (500자 경계)', () => {
+    expect(computeReadingMinutes(`${atLimit(MULTILINE_CAPTION)}{width=50%}`)).toBe(1);
+  });
+});
