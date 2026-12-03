@@ -103,6 +103,10 @@ async function openEditor(page: Page, id: number | 'new') {
   await expect(sourceEditor(page)).toBeVisible();
 }
 
+// 판정 7: Next 경로 안내 요소(#__next-route-announcer__, role="alert")와 겹치지 않게 409 안내 글자로 좁힌다
+// (규약 5 예시 "다른 곳에서 글이 바뀌었습니다…").
+const conflictAlert = (page: Page) => page.getByRole('alert').filter({ hasText: /다른 곳에서/ });
+
 const rowOf = (page: Page, title: string) =>
   page.getByRole('row').filter({ has: page.getByRole('link', { name: title, exact: true }) });
 
@@ -244,7 +248,7 @@ test.describe('글 목록 /admin/posts', () => {
     await rowOf(page, conflict.title).getByRole('button', { name: '삭제' }).click();
     await page.getByRole('dialog').getByRole('button', { name: '확인' }).click();
 
-    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(conflictAlert(page)).toBeVisible();
     await page.waitForTimeout(500);
     expect(callsTo(calls, 'DELETE', `${API_POSTS}/${conflict.id}`)).toHaveLength(1);
   });
@@ -404,7 +408,7 @@ test.describe('에디터: 저장 요청', () => {
 
     await titleBox(page).fill('내 변경');
     await page.clock.runFor(AUTOSAVE_MS + 1_000);
-    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(conflictAlert(page)).toBeVisible();
     await titleBox(page).fill('충돌 뒤 또 바꾼 제목');
     await page.clock.runFor(AUTOSAVE_MS * 3);
 

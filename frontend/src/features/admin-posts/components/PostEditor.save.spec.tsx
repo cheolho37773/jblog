@@ -100,6 +100,8 @@ const AUTOSAVE_MS = 30_000;
 const UNSAVED_TEXT = '저장되지 않은 변경이 있습니다';
 const SAVING_TEXT = '저장 중…';
 const SAVE_FAILED_TEXT = '저장 실패';
+// 판정 5: 저장 응답 413(JSON 본문 1MB 초과) 안내.
+const TOO_LONG_TEXT = '글이 너무 깁니다. 본문을 줄여 주세요';
 const TITLE_REQUIRED_TEXT = '제목을 입력하면 저장됩니다';
 const NO_DRAFT_BAR = '공개본을 편집합니다. 저장하면 작업본이 만들어집니다';
 const draftBar = (hhmm: string) => `공개본과 다른 작업본을 편집 중입니다 · 마지막 저장 ${hhmm}`;
@@ -545,6 +547,37 @@ describe('저장 실패 (규약 5)', () => {
         contentMd: '다음 변경',
         expectedVersion: 3,
       });
+    },
+  );
+
+  it.each([
+    { name: 'draft PATCH', method: 'PATCH', makePost: () => adminPost(), path: postPath(POST_ID) },
+    {
+      name: 'revision PUT',
+      method: 'PUT',
+      makePost: () => publishedPost(),
+      path: postPath(POST_ID, '/draft'),
+    },
+  ])(
+    '$name 413 → "글이 너무 깁니다. 본문을 줄여 주세요"(role="alert"), 자동 재시도 없음, 다음 변경 때 다시 (M3-11 판정 5)',
+    async ({ method, makePost, path }) => {
+      api = new FakePostApi({ post: makePost() });
+      api.install(http);
+      api.once(method, path, () => errorResponse(413, 'PAYLOAD_TOO_LARGE'));
+      await openEditor(POST_ID, '서버 제목');
+
+      await setSource('아주 긴 본문(가정)');
+      await advance(AUTOSAVE_MS + 500);
+      await waitFor(() => expect(callsOf(http, method, path)).toHaveLength(1));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(TOO_LONG_TEXT);
+      await advance(AUTOSAVE_MS * 3);
+      expect(callsOf(http, method, path)).toHaveLength(1);
+
+      await setSource('줄인 본문');
+      await advance(AUTOSAVE_MS + 500);
+      await waitFor(() => expect(callsOf(http, method, path)).toHaveLength(2));
     },
   );
 

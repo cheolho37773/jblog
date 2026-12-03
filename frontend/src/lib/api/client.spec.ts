@@ -1,3 +1,4 @@
+import { File as NodeFile } from 'node:buffer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   emptyResponse,
@@ -216,6 +217,124 @@ describe('adminApi: 401 → refresh → 원 요청 1회 재시도', () => {
     expect(http.callsTo(REFRESH_PATH, 'POST')).toHaveLength(1);
     expect(security.data).toEqual(SECURITY_BODY);
     expect(me.data).toEqual(ME_BODY);
+  });
+});
+
+describe('adminApi: 요청 본문 전달 (M3-11 판정 6)', () => {
+  // 401 재시도 사본을 위해 본문을 다시 만들더라도, 글자 본문(JSON·text)만 글자로 만들고 multipart·바이너리는
+  // 원래 방식(clone)으로 그대로 보낸다. M3-12 미디어 업로드(POST /api/admin/media)가 이 경로를 쓴다.
+  const MEDIA_PATH = '/api/admin/media';
+  const FILE_MARKER = 'PNG-DUMMY-BYTES-M311';
+  // UTF-8로 풀 수 없는 바이트(PNG 서명 + 0xFF 0xFE 0x80). 본문을 글자로 바꿔 다시 만들면 이 바이트가 깨진다.
+  const BINARY_BYTES = Uint8Array.from([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0xfe, 0x80, 0x00,
+  ]);
+  const MEDIA_BODY = { id: '0b9f1c9e-8a51-4c43-9a43-5d1c2f7b6a11' };
+
+  // jsdom의 FormData·File은 Node(undici) Request가 읽지 못해 파일이 빈 채로 실린다(테스트 환경 문제).
+  // 실제 브라우저처럼 바이트가 실리도록 Node의 FormData(Response.formData()로 얻음)와 node:buffer File을 쓴다.
+  const nodeFormData = async () =>
+    (await new Response(new URLSearchParams('probe=1')).formData()).constructor as typeof FormData;
+
+  // openapi-fetch는 `body instanceof FormData`(전역)로 multipart를 알아본다. 브라우저처럼 전역도 같은 FormData로 둔다.
+  const jsdomFormData = globalThis.FormData;
+  beforeEach(async () => {
+    globalThis.FormData = await nodeFormData();
+  });
+  afterEach(() => {
+    globalThis.FormData = jsdomFormData;
+  });
+
+  const uploadForm = async () => {
+    const form = new FormData();
+    const file = new NodeFile([BINARY_BYTES, FILE_MARKER], 'dummy.png', { type: 'image/png' });
+    form.append('file', file as Blob);
+    form.append('alt', '대체 글자');
+    return form;
+  };
+
+  const uploadWith = async (adminApi: ApiClient) =>
+    adminApi.POST(MEDIA_PATH, {
+      params: { header: CSRF },
+      body: await uploadForm(),
+      // FormData는 JSON으로 바꾸지 않고 그대로 넘긴다(브라우저가 boundary를 붙인다).
+      bodySerializer: (body: unknown) => body,
+    });
+
+  const contentTypeOf = (call: RecordedCall) => call.headers.get('content-type') ?? '';
+
+  /** haystack 안에 needle 바이트열이 그대로 있는가. */
+  const containsBytes = (haystack: Uint8Array | undefined, needle: Uint8Array) =>
+    haystack !== undefined &&
+    haystack.some((_, start) => needle.every((byte, offset) => haystack[start + offset] === byte));
+
+  function expectMultipart(call: RecordedCall) {
+    expect(
+      containsBytes(call.bodyBytes, BINARY_BYTES),
+      '파일 바이트(UTF-8 아님)가 그대로 실림',
+    ).toBe(true);
+    expect(contentTypeOf(call)).toMatch(/^multipart\/form-data; ?boundary=/);
+    expect(call.body).toContain(FILE_MARKER);
+    expect(call.body).toContain('name="file"');
+    expect(call.body).toContain('filename="dummy.png"');
+    expect(call.body).toContain('name="alt"');
+    expect(call.body).not.toContain('[object FormData]');
+  }
+
+  it('multipart(FormData) 본문은 boundary 있는 Content-Type과 파일 바이트 그대로 보낸다', async () => {
+    respondInSequence({ [`POST ${MEDIA_PATH}`]: [() => jsonResponse(201, MEDIA_BODY)] });
+    const adminApi = await loadAdminApi();
+
+    const result = await uploadWith(adminApi);
+
+    expect(http.calls).toHaveLength(1);
+    expectMultipart(http.calls[0]!);
+    expect(result.data).toEqual(MEDIA_BODY);
+  });
+
+  it('multipart 요청이 401 → refresh → 재시도할 때도 같은 Content-Type·같은 본문을 다시 보낸다', async () => {
+    respondInSequence({
+      [`POST ${MEDIA_PATH}`]: [
+        () => errorResponse(401, 'UNAUTHORIZED'),
+        () => jsonResponse(201, MEDIA_BODY),
+      ],
+      [`POST ${REFRESH_PATH}`]: [() => emptyResponse(204)],
+    });
+    const adminApi = await loadAdminApi();
+
+    const result = await uploadWith(adminApi);
+
+    expect(sequence()).toEqual([
+      `POST ${MEDIA_PATH}`,
+      `POST ${REFRESH_PATH}`,
+      `POST ${MEDIA_PATH}`,
+    ]);
+    const [first, , retried] = http.calls;
+    expectMultipart(first!);
+    expectMultipart(retried!);
+    expect(contentTypeOf(retried!)).toBe(contentTypeOf(first!));
+    expect(retried!.bodyBytes).toEqual(first!.bodyBytes);
+    expect(result.data).toEqual(MEDIA_BODY);
+  });
+
+  it('JSON 본문은 401 재시도에서도 같은 JSON 글자로 다시 보낸다(회귀)', async () => {
+    const body = { title: '제목', contentMd: '본문 한글', tags: [] };
+    respondInSequence({
+      ['POST /api/admin/posts']: [
+        () => errorResponse(401, 'UNAUTHORIZED'),
+        () => jsonResponse(201, { post: {}, draft: null }),
+      ],
+      [`POST ${REFRESH_PATH}`]: [() => emptyResponse(204)],
+    });
+    const adminApi = await loadAdminApi();
+
+    await adminApi.POST('/api/admin/posts', { params: { header: CSRF }, body });
+
+    const posts = http.callsTo('/api/admin/posts', 'POST');
+    expect(posts).toHaveLength(2);
+    expect(JSON.parse(posts[0]!.body ?? '')).toEqual(body);
+    expect(posts[1]!.body).toBe(posts[0]!.body);
+    expect(contentTypeOf(posts[1]!)).toMatch(/^application\/json/);
   });
 });
 
