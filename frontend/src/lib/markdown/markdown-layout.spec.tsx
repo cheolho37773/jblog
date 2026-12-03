@@ -608,3 +608,56 @@ describe('Codex r1 재현: 탭 구분자 (판정 6)', () => {
     expect(bodyText(container)).not.toContain('{');
   });
 });
+
+// Codex r1 수정 검증: 갤러리가 성립한 문단의 앞뒤 내용은 갤러리가 없을 때와 같은 인라인 노드로 남는다.
+describe('Codex r1 검증: 갤러리 앞뒤 인라인 노드 보존', () => {
+  const GALLERY = `:::gallery\n${img('a')}\n${img('b')}\n:::`;
+
+  /** 갤러리 없이 같은 앞/뒤 내용만 렌더한 문단의 innerHTML. */
+  async function plainParagraphHtml(inline: string) {
+    const { container } = await renderMd(inline);
+    return container.querySelector('p')?.innerHTML;
+  }
+
+  it.each([
+    ['강제 줄바꿈(공백 두 칸)', '첫 줄  \n둘째 줄'],
+    ['강제 줄바꿈(백슬래시)', '첫 줄\\\n둘째 줄'],
+    ['강조', '앞 *기울임* 과 **굵게**'],
+    ['링크', '[링크](https://example.com) 글'],
+    ['인라인 코드', '`code` 와 일반 글'],
+  ])('앞 내용이 %s 를 포함해도 갤러리 없을 때와 같은 HTML이다', async (_name, inline) => {
+    const expected = await plainParagraphHtml(inline);
+    const { container } = await renderMd(`${inline}\n${GALLERY}`);
+
+    expect(container.querySelector('div.md-gallery')).not.toBeNull();
+    const first = container.querySelector('p');
+    expect(first?.innerHTML).toBe(expected);
+  });
+
+  it.each([
+    ['강제 줄바꿈(공백 두 칸)', '첫 줄  \n둘째 줄'],
+    ['강제 줄바꿈(백슬래시)', '첫 줄\\\n둘째 줄'],
+    ['강조', '뒤 *기울임* 과 **굵게**'],
+    ['링크', '[링크](https://example.com) 글'],
+    ['인라인 코드', '`code` 와 일반 글'],
+  ])('뒤 내용이 %s 를 포함해도 갤러리 없을 때와 같은 HTML이다', async (_name, inline) => {
+    const expected = await plainParagraphHtml(inline);
+    const { container } = await renderMd(`${GALLERY}\n${inline}`);
+
+    expect(container.querySelector('div.md-gallery')).not.toBeNull();
+    const paragraphs = container.querySelectorAll('p');
+    expect(paragraphs[paragraphs.length - 1]?.innerHTML).toBe(expected);
+    expect(bodyText(container)).not.toContain(':::');
+  });
+
+  it('앞뒤 모두 서식이 있어도 각각 같은 HTML이다', async () => {
+    const before = '앞 **굵게**  \n[링크](https://example.com)';
+    const after = '`code` *뒤*\\\n끝';
+    const { container } = await renderMd(`${before}\n${GALLERY}\n${after}`);
+
+    const paragraphs = [...container.querySelectorAll(':scope > div > p')];
+    expect(paragraphs).toHaveLength(2);
+    expect(paragraphs[0]?.innerHTML).toBe(await plainParagraphHtml(before));
+    expect(paragraphs[1]?.innerHTML).toBe(await plainParagraphHtml(after));
+  });
+});
