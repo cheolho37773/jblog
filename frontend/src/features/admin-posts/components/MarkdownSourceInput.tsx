@@ -2,7 +2,7 @@
 
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
-import { Annotation, EditorState, Prec, Transaction } from '@codemirror/state';
+import { Annotation, Compartment, EditorState, Prec, Transaction } from '@codemirror/state';
 import { EditorView, keymap, type Command } from '@codemirror/view';
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import {
@@ -28,6 +28,8 @@ export interface MarkdownSourceInputProps {
   label: string;
   onSelectionChange?(from: number, to: number): void;
   inputRef?: Ref<MarkdownSourceHandle>;
+  /** true면 입력·단축키·replace로 문서를 바꿀 수 없다(발행·폐기 요청 중, 판정 8). */
+  readOnly?: boolean;
 }
 
 /** 바깥 값(불러오기·복원·폐기)에 맞춘 변경. 사용자 입력이 아니므로 onChange·실행 취소 기록에서 뺀다. */
@@ -52,9 +54,16 @@ function replaceDocument(view: EditorView, { text, from, to }: EditState) {
   });
 }
 
-/** 단축키(Cmd/Ctrl+B·I·K)도 툴바와 같은 순수 함수로 바꾼다. */
+/** 읽기 전용 설정. 편집 차단(readOnly)과 입력 받기 끄기(editable)를 함께 바꾼다. */
+const editLock = (readOnly: boolean) => [
+  EditorState.readOnly.of(readOnly),
+  EditorView.editable.of(!readOnly),
+];
+
+/** 단축키(Cmd/Ctrl+B·I·K)도 툴바와 같은 순수 함수로 바꾼다. 읽기 전용이면 아무것도 하지 않는다. */
 function markdownShortcut(command: MarkdownCommand): Command {
   return (view) => {
+    if (view.state.readOnly) return true;
     const { from, to } = view.state.selection.main;
     const result = applyMarkdownCommand(command, { text: view.state.doc.toString(), from, to });
     replaceDocument(view, result);
@@ -76,12 +85,15 @@ export function MarkdownSourceInput({
   label,
   onSelectionChange,
   inputRef,
+  readOnly = false,
 }: MarkdownSourceInputProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   // CodeMirror 확장은 한 번만 만든다. 콜백은 최신 것을 부르도록 ref로 넘긴다.
   const callbacks = useRef({ onChange, onSelectionChange });
-  const initial = useRef({ value, label });
+  const initial = useRef({ value, label, readOnly });
+  // 읽기 전용 여부는 만든 뒤에도 바뀌므로 Compartment로 갈아 끼운다.
+  const lockCompartment = useRef(new Compartment());
   // 입력으로 바깥에 알린 마지막 문서. 그 값이 다시 value로 돌아온 것은 이미 반영된 것이라 다시 넣지 않는다
   // (빠르게 입력할 때 한 박자 늦은 value로 문서를 덮어 글자를 잃지 않게).
   const lastEmitted = useRef(value);
@@ -112,6 +124,7 @@ export function MarkdownSourceInput({
           keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
           markdown(),
           EditorView.lineWrapping,
+          lockCompartment.current.of(editLock(initial.current.readOnly)),
           EditorView.contentAttributes.of({ 'aria-label': initial.current.label }),
           tokenTheme,
           reportChanges,
@@ -124,6 +137,12 @@ export function MarkdownSourceInput({
       viewRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: lockCompartment.current.reconfigure(editLock(readOnly)),
+    });
+  }, [readOnly]);
 
   // 바깥에서 값이 바뀌었으면(불러오기·백업 복원·작업본 폐기) 문서를 맞춘다. 입력으로 생긴 변경은 이미 같다.
   useEffect(() => {
@@ -146,7 +165,8 @@ export function MarkdownSourceInput({
         return { from: selection?.from ?? 0, to: selection?.to ?? 0 };
       },
       replace(text, from, to) {
-        if (viewRef.current) replaceDocument(viewRef.current, { text, from, to });
+        if (viewRef.current && !viewRef.current.state.readOnly)
+          replaceDocument(viewRef.current, { text, from, to });
       },
       focus() {
         viewRef.current?.focus();

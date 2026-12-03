@@ -23,10 +23,13 @@ export function TagInput({
   tags,
   onChange,
   label,
+  locked = false,
 }: {
   tags: string[];
   onChange: (tags: string[]) => void;
   label: string;
+  /** 발행·폐기 요청 중이면 true(판정 8). */
+  locked?: boolean;
 }) {
   const inputId = useId();
   const [text, setText] = useState('');
@@ -72,6 +75,7 @@ export function TagInput({
               <button
                 type="button"
                 aria-label={`${tag} 태그 삭제`}
+                disabled={locked}
                 onClick={() => onChange(tags.filter((item) => item !== tag))}
                 className="hover:bg-bg-subtle flex size-6 items-center justify-center rounded-sm"
               >
@@ -85,6 +89,7 @@ export function TagInput({
         id={inputId}
         type="text"
         value={text}
+        readOnly={locked}
         placeholder="이름 입력 후 Enter"
         onChange={(event) => handleChange(event.target.value)}
         onKeyDown={handleKeyDown}

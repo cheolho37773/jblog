@@ -55,6 +55,8 @@ export interface ServerSnapshot {
 }
 
 export type LoadState = 'loading' | 'ready' | 'missing' | 'failed';
+/** 편집을 잠그는 서버 작업(판정 8). 응답으로 편집을 다시 시작하므로 그동안의 입력은 받지 않는다. */
+export type LockingPhase = 'publishing' | 'discarding';
 type SaveTrigger = 'auto' | 'manual' | 'publish';
 type Timer = ReturnType<typeof setTimeout> | undefined;
 
@@ -115,6 +117,7 @@ export function usePostEditor(postId: number | 'new') {
   const [fields, setFieldsState] = useState<EditorFields>(EMPTY_FIELDS);
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [lockingPhase, setLockingPhase] = useState<LockingPhase | null>(null);
   const [stopped, setStopped] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [alertMessage, setAlertMessage] = useState<string | null>(null);
@@ -126,6 +129,7 @@ export function usePostEditor(postId: number | 'new') {
   const fieldsRef = useRef(fields);
   const operationRef = useRef<Promise<unknown> | null>(null);
   const stoppedRef = useRef(false);
+  const lockedRef = useRef(false);
   const autosaveTimer = useRef<Timer>(undefined);
   const backupTimer = useRef<Timer>(undefined);
   const routerRef = useLatest(router);
@@ -264,6 +268,10 @@ export function usePostEditor(postId: number | 'new') {
   /** 지금 내용을 서버에 저장한다. 저장할 것이 없으면 true, 저장하지 못했으면 false. */
   const save = useCallback(
     async (trigger: SaveTrigger): Promise<boolean> => {
+      // 저장을 시작하면 예약된 자동저장은 취소한다(판정 9). 성공 뒤 남은 변경이 있으면 다시 예약하고,
+      // 실패하면 예약하지 않아 새 변경이 생길 때만 다시 30초를 센다.
+      clearTimeout(autosaveTimer.current);
+      autosaveTimer.current = undefined;
       if (stoppedRef.current) return false;
       if (!isDirty()) return true;
       const titleMissing = fieldsRef.current.title.trim() === '';
@@ -293,6 +301,8 @@ export function usePostEditor(postId: number | 'new') {
   /** 사용자가 필드를 바꿨다: 화면 값을 바꾸고 자동저장·로컬 백업을 예약한다. */
   const editFields = useCallback(
     (patch: Partial<EditorFields>) => {
+      // 발행·폐기 중에는 입력을 받지 않는다(화면도 잠겨 있다). 응답으로 다시 시작할 때 사라지기 때문이다.
+      if (lockedRef.current) return;
       setFields({ ...fieldsRef.current, ...patch });
       scheduleAutosave();
       scheduleBackup();
@@ -312,23 +322,55 @@ export function usePostEditor(postId: number | 'new') {
     return save('publish');
   }, [save]);
 
-  /** 서버 응답으로 편집을 다시 시작한다(발행·수정사항 발행·작업본 폐기 뒤). 로컬 백업도 지운다. */
+  /** 처음 연 값과 다른 백업이 있으면 복원 안내를 띄운다. */
+  const offerBackup = useCallback((id: BackupId, initial: EditorFields, mode: EditorMode) => {
+    const raw = readBackupFields(id);
+    if (raw === undefined) return;
+    const backup = restorableFields(coerceFields(raw, initial), initial, mode);
+    if (!sameFields(backup, initial)) setBackupNotice(backup);
+  }, []);
+
+  /**
+   * 서버 응답으로 편집을 다시 시작한다(발행·수정사항 발행·작업본 폐기 뒤).
+   * 작업본 폐기는 입력을 버리는 것이 의도라 백업을 항상 지운다(판정 10). 발행은 응답과 같은 백업만 지우고,
+   * 다른 백업은 남겨 복원 안내를 다시 띄운다(판정 8).
+   */
   const restartFrom = useCallback(
-    (detail: AdminPostDetail) => {
+    (detail: AdminPostDetail, phase: LockingPhase) => {
       const next = snapshotOf(detail);
+      const id = backupIdOf(next);
       setSnapshot(next);
       setFields(next.saved);
       setAlertMessage(null);
       setSaveFailed(false);
       clearTimeout(backupTimer.current);
       backupTimer.current = undefined;
-      clearBackup(backupIdOf(next));
+      if (phase === 'discarding') {
+        clearBackup(id);
+        setBackupNotice(null);
+        return;
+      }
+      dropBackupIfSaved(id, [next.saved]);
+      offerBackup(id, next.saved, next.mode);
     },
-    [setFields, setSnapshot],
+    [dropBackupIfSaved, offerBackup, setFields, setSnapshot],
   );
 
+  /** 발행·폐기 흐름 전체(앞선 저장 포함) 동안 편집을 잠그고, 성공·실패와 상관없이 푼다(판정 8). */
+  const withLock = useCallback(async (phase: LockingPhase, flow: () => Promise<void>) => {
+    if (lockedRef.current) return;
+    lockedRef.current = true;
+    setLockingPhase(phase);
+    try {
+      await flow();
+    } finally {
+      lockedRef.current = false;
+      setLockingPhase(null);
+    }
+  }, []);
+
   const runPostAction = useCallback(
-    async (action: (current: ServerSnapshot) => Promise<AdminPostDetail>) => {
+    async (phase: LockingPhase, action: (current: ServerSnapshot) => Promise<AdminPostDetail>) => {
       const detail = await runExclusive(async () => {
         try {
           return await action(snapshotRef.current);
@@ -337,49 +379,57 @@ export function usePostEditor(postId: number | 'new') {
           return undefined;
         }
       });
-      if (detail) restartFrom(detail);
+      if (detail) restartFrom(detail, phase);
       return detail;
     },
     [reportFailure, restartFrom, runExclusive],
   );
 
   const publish = useCallback(
-    async (publishedAt?: string) => {
-      const createdHere = snapshotRef.current.mode === 'new';
-      if (!(await saveBeforePublish())) return;
-      const detail = await runPostAction(({ post }) =>
-        publishPost(post!.id, {
-          expectedVersion: post!.version,
-          ...(publishedAt ? { publishedAt } : {}),
-        }),
-      );
-      const createdId = snapshotRef.current.postId;
-      // 새 글은 발행까지 끝낸 뒤 편집 주소로 바꾼다(먼저 바꾸면 화면이 다시 열리며 발행 결과를 놓친다).
-      if (createdHere && createdId !== null) {
-        routerRef.current.replace(`/admin/posts/${createdId}`);
-      }
-      return detail;
-    },
-    [routerRef, runPostAction, saveBeforePublish],
+    (publishedAt?: string) =>
+      withLock('publishing', async () => {
+        const createdHere = snapshotRef.current.mode === 'new';
+        if (!(await saveBeforePublish())) return;
+        await runPostAction('publishing', ({ post }) =>
+          publishPost(post!.id, {
+            expectedVersion: post!.version,
+            ...(publishedAt ? { publishedAt } : {}),
+          }),
+        );
+        const createdId = snapshotRef.current.postId;
+        // 새 글은 발행까지 끝낸 뒤 편집 주소로 바꾼다(먼저 바꾸면 화면이 다시 열리며 발행 결과를 놓친다).
+        if (createdHere && createdId !== null) {
+          routerRef.current.replace(`/admin/posts/${createdId}`);
+        }
+      }),
+    [routerRef, runPostAction, saveBeforePublish, withLock],
   );
 
-  const publishRevision = useCallback(async () => {
-    if (!(await saveBeforePublish())) return;
-    if (!snapshotRef.current.draft) return;
-    await runPostAction(({ post, draft }) =>
-      publishDraft(post!.id, { draftId: draft!.draftId, expectedVersion: draft!.version }),
-    );
-  }, [runPostAction, saveBeforePublish]);
+  const publishRevision = useCallback(
+    () =>
+      withLock('publishing', async () => {
+        if (!(await saveBeforePublish())) return;
+        if (!snapshotRef.current.draft) return;
+        await runPostAction('publishing', ({ post, draft }) =>
+          publishDraft(post!.id, { draftId: draft!.draftId, expectedVersion: draft!.version }),
+        );
+      }),
+    [runPostAction, saveBeforePublish, withLock],
+  );
 
-  const discardRevision = useCallback(async () => {
-    if (operationRef.current) await operationRef.current.catch(() => undefined);
-    if (!snapshotRef.current.draft) return;
-    clearTimeout(autosaveTimer.current);
-    autosaveTimer.current = undefined;
-    await runPostAction(({ post, draft }) =>
-      discardDraft(post!.id, { draftId: draft!.draftId, version: draft!.version }),
-    );
-  }, [runPostAction]);
+  const discardRevision = useCallback(
+    () =>
+      withLock('discarding', async () => {
+        if (operationRef.current) await operationRef.current.catch(() => undefined);
+        if (!snapshotRef.current.draft) return;
+        clearTimeout(autosaveTimer.current);
+        autosaveTimer.current = undefined;
+        await runPostAction('discarding', ({ post, draft }) =>
+          discardDraft(post!.id, { draftId: draft!.draftId, version: draft!.version }),
+        );
+      }),
+    [runPostAction, withLock],
+  );
 
   // ───────────── 백업 복원 안내 (규약 6) ─────────────
 
@@ -392,14 +442,6 @@ export function usePostEditor(postId: number | 'new') {
   const discardBackup = useCallback(() => {
     setBackupNotice(null);
     clearBackup(backupIdOf(snapshotRef.current));
-  }, []);
-
-  /** 처음 연 값과 다른 백업이 있으면 복원 안내를 띄운다. */
-  const offerBackup = useCallback((id: BackupId, initial: EditorFields, mode: EditorMode) => {
-    const raw = readBackupFields(id);
-    if (raw === undefined) return;
-    const backup = restorableFields(coerceFields(raw, initial), initial, mode);
-    if (!sameFields(backup, initial)) setBackupNotice(backup);
   }, []);
 
   // ───────────── 불러오기 (규약 3) ─────────────
@@ -462,6 +504,7 @@ export function usePostEditor(postId: number | 'new') {
     dirty,
     saving,
     busy,
+    lockingPhase,
     stopped,
     saveFailed,
     alertMessage,

@@ -19,6 +19,8 @@ import { PublishPanel, REFLECT_ON_PUBLISH } from './PublishPanel';
 // 글 에디터 화면 (지시서 M3-11 규약 3~12, 프론트 §7.3). 저장·발행 흐름은 usePostEditor가, 이 파일은 배치와 입력 연결을 맡는다.
 
 const STATUS_TEXT = {
+  publishing: '발행 중…',
+  discarding: '작업본 폐기 중…',
   saving: '저장 중…',
   failed: '저장 실패',
   titleRequired: '제목을 입력하면 저장됩니다',
@@ -59,7 +61,8 @@ function useTabletUp(): boolean {
 }
 
 function saveStatusText(editor: PostEditorState): string {
-  const { saving, saveFailed, dirty, snapshot, fields, lastSavedAt } = editor;
+  const { lockingPhase, saving, saveFailed, dirty, snapshot, fields, lastSavedAt } = editor;
+  if (lockingPhase) return STATUS_TEXT[lockingPhase];
   if (saving) return STATUS_TEXT.saving;
   if (saveFailed && dirty) return STATUS_TEXT.failed;
   if (dirty && snapshot.mode === 'new' && fields.title.trim() === '') {
@@ -135,7 +138,12 @@ function PrimaryActions({
 }) {
   const { mode, post, draft } = editor.snapshot;
   const saveButton = (
-    <Button variant="outline" className="px-4 py-2" onClick={() => void editor.save('manual')}>
+    <Button
+      variant="outline"
+      className="px-4 py-2"
+      disabled={editor.lockingPhase !== null}
+      onClick={() => void editor.save('manual')}
+    >
       임시저장
     </Button>
   );
@@ -262,10 +270,12 @@ function EditorBody({ editor }: { editor: PostEditorState }) {
   const [view, setView] = useState<PaneMode>('edit');
   const shownView: PaneMode = view === 'split' && !tabletUp ? 'edit' : view;
   const { fields, editFields, snapshot } = editor;
+  // 발행·폐기 요청 중에는 응답으로 편집을 다시 시작하므로 입력을 잠근다(판정 8).
+  const locked = editor.lockingPhase !== null;
 
   function runCommand(command: MarkdownCommand) {
     const input = sourceRef.current;
-    if (!input) return;
+    if (!input || locked) return;
     const { from, to } = input.getSelection();
     const result = applyMarkdownCommand(command, { text: fields.contentMd, from, to });
     input.replace(result.text, result.from, result.to);
@@ -283,6 +293,7 @@ function EditorBody({ editor }: { editor: PostEditorState }) {
           type="text"
           value={fields.title}
           maxLength={MAX_TITLE_LENGTH}
+          readOnly={locked}
           onChange={(event) => editFields({ title: event.target.value })}
           className="text-h4 bg-input-bg text-strong placeholder:text-input-placeholder border-border-strong rounded-md border px-4 py-3"
           placeholder="제목을 입력하세요"
@@ -292,7 +303,7 @@ function EditorBody({ editor }: { editor: PostEditorState }) {
         )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <EditorToolbar onCommand={runCommand} disabled={shownView === 'preview'} />
+        <EditorToolbar onCommand={runCommand} disabled={locked || shownView === 'preview'} />
         <ViewTabs view={shownView} tabletUp={tabletUp} onSelect={setView} />
       </div>
       <div className={cn('grid gap-4', shownView === 'split' && 'tablet:grid-cols-2')}>
@@ -301,6 +312,7 @@ function EditorBody({ editor }: { editor: PostEditorState }) {
           <MarkdownSourceInput
             label="본문"
             value={fields.contentMd}
+            readOnly={locked}
             onChange={(contentMd) => editFields({ contentMd })}
             inputRef={sourceRef}
           />
@@ -334,7 +346,7 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
   useEditorShortcuts(
     () => void editor.save('manual'),
     openPublishDialog,
-    loadState === 'ready' && openDialog === null,
+    loadState === 'ready' && openDialog === null && editor.lockingPhase === null,
   );
 
   const heading = postId === 'new' ? '새 글' : '글 편집';
@@ -380,6 +392,7 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
           fields={editor.fields}
           categories={categories.data ?? []}
           onEdit={editor.editFields}
+          locked={editor.lockingPhase !== null}
           actions={<PrimaryActions editor={editor} onOpen={setOpenDialog} />}
         />
       </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, type ReactNode } from 'react';
+import { createContext, useContext, useId, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { formatDateTime } from '@/lib/format-date-time';
 import {
@@ -23,6 +23,9 @@ const INPUT_CLASS =
 const LABEL_CLASS = 'text-b5-medium text-strong';
 const HINT_CLASS = 'text-b5 text-muted';
 
+// 발행·폐기 요청 중에는 모든 입력을 잠근다(판정 8). 필드마다 넘기지 않고 패널 안에서 함께 읽는다.
+const LockedContext = createContext(false);
+
 function TextField({
   label,
   value,
@@ -39,6 +42,7 @@ function TextField({
   hint?: ReactNode;
 }) {
   const inputId = useId();
+  const locked = useContext(LockedContext);
   return (
     <div className="flex flex-col gap-2">
       <label htmlFor={inputId} className={LABEL_CLASS}>
@@ -50,6 +54,7 @@ function TextField({
           value={value}
           rows={3}
           maxLength={maxLength}
+          readOnly={locked}
           onChange={(event) => onChange(event.target.value)}
           className={INPUT_CLASS}
         />
@@ -59,6 +64,7 @@ function TextField({
           type="text"
           value={value}
           maxLength={maxLength}
+          readOnly={locked}
           onChange={(event) => onChange(event.target.value)}
           className={INPUT_CLASS}
         />
@@ -78,6 +84,7 @@ function CategorySelect({
   onChange: (value: number | null) => void;
 }) {
   const selectId = useId();
+  const locked = useContext(LockedContext);
   return (
     <div className="flex flex-col gap-2">
       <label htmlFor={selectId} className={LABEL_CLASS}>
@@ -86,6 +93,7 @@ function CategorySelect({
       <select
         id={selectId}
         value={value === null ? '' : String(value)}
+        disabled={locked}
         onChange={(event) => onChange(event.target.value ? Number(event.target.value) : null)}
         className={INPUT_CLASS}
       >
@@ -138,6 +146,7 @@ function FeaturedField({
   onChange: (checked: boolean) => void;
 }) {
   const checkboxId = useId();
+  const locked = useContext(LockedContext);
   const readOnly = mode === 'revision';
   return (
     <div className="flex flex-col gap-1">
@@ -146,7 +155,7 @@ function FeaturedField({
           id={checkboxId}
           type="checkbox"
           checked={checked}
-          disabled={readOnly}
+          disabled={readOnly || locked}
           onChange={(event) => onChange(event.target.checked)}
           className="accent-primary-strong size-4"
         />
@@ -160,12 +169,14 @@ function FeaturedField({
 }
 
 function CoverField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const locked = useContext(LockedContext);
   return (
     <div className="flex flex-col gap-2">
       <TextField label="커버 이미지 URL" value={value} onChange={onChange} />
       <Button
         variant="outline"
         className="text-b5-medium self-start px-3 py-1.5"
+        disabled={locked}
         onClick={() => onChange('')}
       >
         커버 없음
@@ -194,6 +205,8 @@ export interface PublishPanelProps {
   categories: AdminCategory[];
   onEdit: (patch: Partial<EditorFields>) => void;
   actions: ReactNode;
+  /** 발행·폐기 요청 중이면 true. 모든 입력을 잠근다. */
+  locked: boolean;
 }
 
 export function PublishPanel({
@@ -203,59 +216,67 @@ export function PublishPanel({
   categories,
   onEdit,
   actions,
+  locked,
 }: PublishPanelProps) {
   const reflectHint =
     mode === 'revision' ? <p className={HINT_CLASS}>{REFLECT_ON_PUBLISH}</p> : undefined;
   return (
-    <aside aria-label="발행 설정" className="flex flex-col gap-5">
-      <div className="flex flex-col gap-3">
-        <PostStatus post={post} />
-        <div className="flex flex-wrap gap-2">{actions}</div>
-      </div>
-      <SlugField mode={mode} slug={fields.slug} onChange={(slug) => onEdit({ slug })} />
-      <CategorySelect
-        categories={categories}
-        value={fields.categoryId}
-        onChange={(categoryId) => onEdit({ categoryId })}
-      />
-      <TagInput label="태그" tags={fields.tags} onChange={(tags) => onEdit({ tags })} />
-      <TextField
-        label="요약"
-        value={fields.excerpt}
-        multiline
-        maxLength={MAX_EXCERPT_LENGTH}
-        onChange={(excerpt) => onEdit({ excerpt })}
-        hint={
-          <div className="flex justify-between gap-2">
-            {reflectHint ?? <span />}
-            <p className={HINT_CLASS}>
-              {fields.excerpt.length}/{MAX_EXCERPT_LENGTH}
-            </p>
-          </div>
-        }
-      />
-      <CoverField
-        value={fields.coverImageUrl}
-        onChange={(coverImageUrl) => onEdit({ coverImageUrl })}
-      />
-      <FeaturedField
-        mode={mode}
-        checked={fields.isFeatured}
-        onChange={(isFeatured) => onEdit({ isFeatured })}
-      />
-      <TextField
-        label="SEO 제목"
-        value={fields.seoTitle}
-        onChange={(seoTitle) => onEdit({ seoTitle })}
-        hint={reflectHint}
-      />
-      <TextField
-        label="SEO 설명"
-        value={fields.seoDescription}
-        multiline
-        onChange={(seoDescription) => onEdit({ seoDescription })}
-        hint={reflectHint}
-      />
-    </aside>
+    <LockedContext.Provider value={locked}>
+      <aside aria-label="발행 설정" className="flex flex-col gap-5">
+        <div className="flex flex-col gap-3">
+          <PostStatus post={post} />
+          <div className="flex flex-wrap gap-2">{actions}</div>
+        </div>
+        <SlugField mode={mode} slug={fields.slug} onChange={(slug) => onEdit({ slug })} />
+        <CategorySelect
+          categories={categories}
+          value={fields.categoryId}
+          onChange={(categoryId) => onEdit({ categoryId })}
+        />
+        <TagInput
+          label="태그"
+          tags={fields.tags}
+          locked={locked}
+          onChange={(tags) => onEdit({ tags })}
+        />
+        <TextField
+          label="요약"
+          value={fields.excerpt}
+          multiline
+          maxLength={MAX_EXCERPT_LENGTH}
+          onChange={(excerpt) => onEdit({ excerpt })}
+          hint={
+            <div className="flex justify-between gap-2">
+              {reflectHint ?? <span />}
+              <p className={HINT_CLASS}>
+                {fields.excerpt.length}/{MAX_EXCERPT_LENGTH}
+              </p>
+            </div>
+          }
+        />
+        <CoverField
+          value={fields.coverImageUrl}
+          onChange={(coverImageUrl) => onEdit({ coverImageUrl })}
+        />
+        <FeaturedField
+          mode={mode}
+          checked={fields.isFeatured}
+          onChange={(isFeatured) => onEdit({ isFeatured })}
+        />
+        <TextField
+          label="SEO 제목"
+          value={fields.seoTitle}
+          onChange={(seoTitle) => onEdit({ seoTitle })}
+          hint={reflectHint}
+        />
+        <TextField
+          label="SEO 설명"
+          value={fields.seoDescription}
+          multiline
+          onChange={(seoDescription) => onEdit({ seoDescription })}
+          hint={reflectHint}
+        />
+      </aside>
+    </LockedContext.Provider>
   );
 }
