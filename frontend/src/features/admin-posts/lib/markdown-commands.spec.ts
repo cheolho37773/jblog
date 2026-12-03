@@ -627,7 +627,6 @@ describe('Codex r2 재현: 링크로 감싼 이미지 줄의 괄호 주소 (판�
 });
 
 // Codex r3 재현 (오케스트레이터 판정 4): 여러 줄 alt·주소·캡션 이미지는 어느 줄에 커서가 있어도 그 이미지를 고친다.
-// 수정되면 it.fails를 it으로 바꾼다.
 describe('Codex r3 재현: 여러 줄 이미지의 applyImageLayout (판정 4)', () => {
   const NEW_LAYOUT: Layout = { width: '50%', align: 'center' };
   const NEW_MARKER = '{width=50% align=center}';
@@ -639,7 +638,7 @@ describe('Codex r3 재현: 여러 줄 이미지의 applyImageLayout (판정 4)',
     ['캡션 줄', '![첫\n둘](x\n"cap', 'tion")'],
   ];
 
-  it.fails.each(CURSORS)('%s 에 커서가 있으면 기존 표시를 바꾼다', async (_name, before, rest) => {
+  it.each(CURSORS)('%s 에 커서가 있으면 기존 표시를 바꾼다', async (_name, before, rest) => {
     const apply = await loadApplyLayout();
     const result = apply(stateOf(before, '', `${rest}{width=25%} 뒤`), NEW_LAYOUT);
 
@@ -647,7 +646,7 @@ describe('Codex r3 재현: 여러 줄 이미지의 applyImageLayout (판정 4)',
     expectValidRange(result);
   });
 
-  it.fails.each(CURSORS)(
+  it.each(CURSORS)(
     '%s 에 커서가 있으면 표시 없는 이미지 뒤에 새 표시를 붙인다',
     async (_name, before, rest) => {
       const apply = await loadApplyLayout();
@@ -657,4 +656,15 @@ describe('Codex r3 재현: 여러 줄 이미지의 applyImageLayout (판정 4)',
       expectValidRange(result);
     },
   );
+});
+
+// Codex r3 수정 중 판정 2: 문법 밖 {…}는 기존 표시가 아니므로 지우거나 바꾸지 않고 새 표시를 ) 바로 뒤에 넣는다.
+describe('applyImageLayout: 문법 밖 {…}가 붙은 이미지', () => {
+  it('새 표시를 ) 바로 뒤에 넣고 {foo=*b*}는 그 뒤에 그대로 남긴다', async () => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf('![a](/a', '', '.png){foo=*b*} 뒤'), DEFAULT_LAYOUT);
+
+    expect(result.text).toBe('![a](/a.png){width=50% align=center}{foo=*b*} 뒤');
+    expectValidRange(result);
+  });
 });
