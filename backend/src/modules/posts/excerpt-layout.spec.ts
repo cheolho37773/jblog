@@ -95,3 +95,30 @@ describe('자동 요약: 갤러리 표시 줄', () => {
     expect(buildAutoExcerpt(md)).toBe('앞 문장 뒤 문장');
   });
 });
+
+// Codex r1 재현 (오케스트레이터 판정 4·6): 이스케이프한 중괄호와 탭 구분자.
+describe('Codex r1 재현: 자동 요약의 이스케이프 `\\{`와 탭 구분 표시', () => {
+  it('탭으로 구분한 배치 표시도 요약에서 뺀다(판정 6)', () => {
+    expect(buildAutoExcerpt(`앞 ${IMAGE}{width=50%\talign=left} 뒤`)).toBe('앞 뒤');
+  });
+
+  it('탭만 구분자로 쓴 표시를 이미지 문단에서 뺀다(판정 6)', () => {
+    expect(buildAutoExcerpt(`${IMAGE}{width=50%\talign=left}\n\n본문`)).toBe('본문');
+  });
+
+  it('이스케이프한 \\{ 는 배치 표시가 아니므로 글자로 센다(판정 4)', () => {
+    expect(buildAutoExcerpt(`앞 ${IMAGE}\\{width=50%} 뒤`)).toContain('{width=50%}');
+  });
+
+  it('괄호가 든 주소 이미지 뒤 배치 표시도 요약에서 뺀다(판정 1·5)', () => {
+    expect(buildAutoExcerpt('앞 ![a](/a(b).png){width=50%} 뒤')).toBe('앞 뒤');
+  });
+
+  it('캡션 안 )가 든 이미지 뒤 배치 표시도 요약에서 뺀다(판정 1·5)', () => {
+    expect(buildAutoExcerpt('앞 ![a](/a.png "caption )"){width=50%} 뒤')).toBe('앞 뒤');
+  });
+
+  it('<…> 주소 이미지 뒤 배치 표시도 요약에서 뺀다(판정 1·5)', () => {
+    expect(buildAutoExcerpt('앞 ![a](</a b).png>){width=50%} 뒤')).toBe('앞 뒤');
+  });
+});

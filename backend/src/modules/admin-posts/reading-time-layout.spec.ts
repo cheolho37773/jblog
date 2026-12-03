@@ -88,3 +88,32 @@ describe('computeReadingMinutes: 갤러리 표시 줄', () => {
     expect(computeReadingMinutes(md)).toBe(1);
   });
 });
+
+// Codex r1 재현 (오케스트레이터 판정 1·4·5·6): 괄호 주소·캡션, 이스케이프 `\{`, 탭 구분자.
+describe('Codex r1 재현: 읽기 시간의 이미지 범위와 배치 표시', () => {
+  it('괄호가 든 주소 이미지 뒤 배치 표시는 세지 않는다 (500자 경계, 판정 5)', () => {
+    const image = '![a](/a(b).png)';
+    expect(computeReadingMinutes(atLimit(image))).toBe(1);
+    expect(computeReadingMinutes(`${atLimit(image)}${MARKER}`)).toBe(1);
+  });
+
+  it('캡션 안 )가 든 이미지 뒤 배치 표시는 세지 않는다 (500자 경계, 판정 5)', () => {
+    const image = '![a](/a.png "caption )")';
+    expect(computeReadingMinutes(atLimit(image))).toBe(1);
+    expect(computeReadingMinutes(`${atLimit(image)}{width=50%}`)).toBe(1);
+  });
+
+  it('<…> 주소 이미지 뒤 배치 표시는 세지 않는다 (500자 경계, 판정 1·5)', () => {
+    const image = '![a](</a b).png>)';
+    expect(computeReadingMinutes(atLimit(image))).toBe(1);
+    expect(computeReadingMinutes(`${atLimit(image)}{width=50%}`)).toBe(1);
+  });
+
+  it('탭으로 구분한 배치 표시는 세지 않는다 (판정 6)', () => {
+    expect(computeReadingMinutes(`${atLimit(IMAGE)}{width=50%\talign=left}`)).toBe(1);
+  });
+
+  it('이스케이프한 \\{ 표시는 글자로 센다 (판정 4)', () => {
+    expect(computeReadingMinutes(`${atLimit(IMAGE)}\\{width=50%}`)).toBe(2);
+  });
+});

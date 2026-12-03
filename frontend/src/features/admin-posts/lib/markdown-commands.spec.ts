@@ -506,3 +506,102 @@ describe('applyImageLayout: 경계와 범위 (판정 5)', () => {
     expect(selectedText(result)).toBe('설명');
   });
 });
+
+describe('Codex r1 재현: 괄호가 든 이미지 주소·캡션 (판정 1)', () => {
+  const LAID = '{width=50% align=center}';
+
+  it.each([
+    ['괄호 든 주소', '![a](/a(b).png)'],
+    ['캡션 안 )', '![a](/a.png "cap )")'],
+    ['작은따옴표 캡션 안 )', "![a](/a.png 'cap )')"],
+    ['<…> 주소', '![a](</a b).png>)'],
+    ['이스케이프한 \\)', '![a](/a\\).png)'],
+  ])(
+    '%s: 주소 안에 커서가 있어도 이미지 끝 ) 바로 뒤에 표시를 붙이고 주소를 보존한다',
+    async (_name, image) => {
+      const apply = await loadApplyLayout();
+      const result = apply(
+        stateOf('앞 ![a](', '', image.slice('![a]('.length) + ' 뒤'),
+        DEFAULT_LAYOUT,
+      );
+
+      expect(result.text).toBe(`앞 ${image}${LAID} 뒤`);
+      expectValidRange(result);
+    },
+  );
+
+  it('괄호 든 주소 이미지의 기존 표시를 같은 자리에서 바꾼다', async () => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf('![a](/a(b).png){width=25% al', '', 'ign=left}'), {
+      width: '75%',
+      align: 'right',
+    });
+
+    expect(result.text).toBe('![a](/a(b).png){width=75% align=right}');
+  });
+
+  it.each([
+    ['괄호 든 주소', '![a](/a(b).png)'],
+    ['캡션 안 )', '![a](/a.png "cap )")'],
+    ['<…> 주소', '![a](</a b).png>)'],
+    ['이스케이프한 \\)', '![a](/a\\).png)'],
+  ])('[갤러리]는 %s 이미지 줄도 이미지 줄로 보고 감싼다', async (_name, image) => {
+    const apply = await loadApply();
+    const result = apply('gallery', stateOf('', `${image}\n![b](/b.png)`, ''));
+
+    expect(result.text).toBe(`:::gallery\n${image}\n![b](/b.png)\n:::`);
+  });
+});
+
+describe('Codex r1 재현: 이스케이프한 중괄호 (판정 4)', () => {
+  it('이미지 바로 뒤 \\{…} 는 기존 표시가 아니므로 닫는 ) 바로 뒤에 새 표시를 붙이고 글자는 남긴다', async () => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf('![a](/a', '', '.png)\\{width=25%}'), DEFAULT_LAYOUT);
+
+    expect(result.text).toBe('![a](/a.png){width=50% align=center}\\{width=25%}');
+  });
+});
+
+describe('Codex r1 재현: 상속 속성 이름 키 보존 (판정 7)', () => {
+  it.each(['constructor', '__proto__', 'toString', 'hasOwnProperty'])(
+    '{%s=keep} 는 보통 키로 그대로 두고 width·align만 더한다',
+    async (key) => {
+      const apply = await loadApplyLayout();
+      const result = apply(stateOf('![a](/a', '', `.png){${key}=keep}`), DEFAULT_LAYOUT);
+
+      expect(result.text.startsWith('![a](/a.png){')).toBe(true);
+      expect(result.text).toContain(`${key}=keep`);
+      expect(result.text).not.toContain('native code');
+      expect(result.text).toContain('width=50%');
+      expect(result.text).toContain('align=center');
+    },
+  );
+
+  it('{constructor=keep width=25%} 에서 width만 바꾸고 constructor 값은 보존한다', async () => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf('![a](/a.png){constructor=keep wi', '', 'dth=25%}'), {
+      width: '75%',
+      align: 'left',
+    });
+
+    expect(result.text).toContain('constructor=keep');
+    expect(result.text).toContain('width=75%');
+    expect(result.text).not.toContain('native code');
+  });
+});
+
+describe('Codex r1 재현: 탭 구분 표시 (판정 6)', () => {
+  it('탭으로 구분한 기존 표시의 width·align을 바꾸고 다른 키는 보존한다', async () => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf('![a](/a.png){float=left\twi', '', 'dth=25%\talign=left}'), {
+      width: '75%',
+      align: 'right',
+    });
+
+    expect(pairsOf(result.text.slice('![a](/a.png)'.length))).toEqual({
+      float: 'left',
+      width: '75%',
+      align: 'right',
+    });
+  });
+});

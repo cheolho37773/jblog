@@ -526,3 +526,85 @@ describe('회귀: 새 문법 옆에서도 기존 출력은 그대로다', () => 
     expect(container.querySelectorAll('table tbody tr')).toHaveLength(1);
   });
 });
+
+describe('Codex r1 재현: 값 안의 =, 이스케이프한 {, 갤러리 경계 (판정 2·3·4)', () => {
+  it.each(['width=50%=garbage', 'align=left=x'])(
+    '값 안에 = 가 더 있는 {%s} 는 허용 값이 아니므로 표시만 지우고 기본 이미지로 둔다(판정 2)',
+    async (inside) => {
+      const { container } = await renderMd(`앞 문단\n\n${img('a')}{${inside}}\n\n뒤 문단`);
+
+      expect(bodyText(container)).not.toContain('{');
+      expect(container.querySelector('figure')).toBeNull();
+      expect(container.querySelector('p img[alt="a"]')).not.toBeNull();
+      expect(container.querySelector('[class*="md-"]')).toBeNull();
+    },
+  );
+
+  it('값 안 = 가 있는 쌍은 무시하고 다른 쌍의 허용 값은 적용한다(판정 2)', async () => {
+    const { container } = await renderMd(`${img('a')}{width=50%=garbage align=left}`);
+
+    expect(classesOf(figureOf(container, 'a'))).toEqual(
+      sorted('md-figure', 'md-w-100', 'md-align-left'),
+    );
+  });
+
+  it('갤러리 앞뒤에 빈 줄 없이 문장이 붙어도 갤러리가 되고 앞뒤 문장은 각각 문단으로 남는다(판정 3)', async () => {
+    const md = `앞 문장\n:::gallery\n${img('a')}\n${img('b')}\n:::\n뒤 문장`;
+    const { container } = await renderMd(md);
+
+    const root = container.querySelector('div.md-gallery');
+    expect(classesOf(root)).toEqual(sorted('md-gallery', 'md-gallery-2'));
+    expect(root?.querySelectorAll('figure.md-gallery-item')).toHaveLength(2);
+    const paragraphs = [...container.querySelectorAll(':scope > div > p')].map(
+      (p) => p.textContent,
+    );
+    expect(paragraphs).toEqual(['앞 문장', '뒤 문장']);
+    expect(bodyText(container)).not.toContain(':::');
+  });
+
+  it('갤러리 뒤에만 문장이 붙어도 갤러리가 되고 뒤 문장은 문단으로 남는다(판정 3)', async () => {
+    const { container } = await renderMd(`:::gallery\n${img('a')}\n${img('b')}\n:::\n뒤 문장`);
+
+    expect(container.querySelector('div.md-gallery')).not.toBeNull();
+    expect(container.querySelector('p')).toHaveTextContent('뒤 문장');
+    expect(bodyText(container)).not.toContain(':::');
+  });
+
+  it('갤러리 앞에만 문장이 붙어도 갤러리가 되고 앞 문장은 문단으로 남는다(판정 3)', async () => {
+    const { container } = await renderMd(`앞 문장\n:::gallery\n${img('a')}\n${img('b')}\n:::`);
+
+    expect(container.querySelector('div.md-gallery')).not.toBeNull();
+    expect(container.querySelector('p')).toHaveTextContent('앞 문장');
+    expect(bodyText(container)).not.toContain(':::');
+  });
+
+  it('앞뒤 문장이 붙어 있어도 갤러리가 성립하지 않으면 그 문단 전체를 원문 그대로 둔다(판정 3)', async () => {
+    const { container } = await renderMd(`앞 문장\n:::gallery\n${img('a')}\n:::\n뒤 문장`);
+
+    expect(container.querySelector('.md-gallery')).toBeNull();
+    expect(bodyText(container)).toContain(':::gallery');
+    expect(bodyText(container)).toContain('앞 문장');
+    expect(bodyText(container)).toContain('뒤 문장');
+    expect(container.querySelectorAll('img')).toHaveLength(1);
+  });
+
+  it('이스케이프한 \\{width=50%} 는 배치 표시가 아니라 글자로 남는다(판정 4)', async () => {
+    const { container } = await renderMd(`${img('a')}\\{width=50%}`);
+
+    expect(container.querySelector('figure')).toBeNull();
+    expect(container.querySelector('[class*="md-"]')).toBeNull();
+    expect(container.querySelector('p img[alt="a"]')).not.toBeNull();
+    expect(bodyText(container)).toContain('{width=50%}');
+  });
+});
+
+describe('Codex r1 재현: 탭 구분자 (판정 6)', () => {
+  it('키·값 쌍을 탭으로 구분해도 둘 다 반영된다(렌더러는 이미 통과할 수 있는 회귀)', async () => {
+    const { container } = await renderMd(`${img('a')}{width=50%\talign=left}`);
+
+    expect(classesOf(figureOf(container, 'a'))).toEqual(
+      sorted('md-figure', 'md-w-50', 'md-align-left'),
+    );
+    expect(bodyText(container)).not.toContain('{');
+  });
+});
