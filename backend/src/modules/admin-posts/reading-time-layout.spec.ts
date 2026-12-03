@@ -127,7 +127,7 @@ describe('Codex r2 재현: 읽기 시간의 여러 줄 캡션 이미지', () => 
     expect(computeReadingMinutes(atLimit(MULTILINE_CAPTION))).toBe(1);
   });
 
-  it.failing('여러 줄 캡션 이미지 뒤 배치 표시는 세지 않는다 (500자 경계)', () => {
+  it('여러 줄 캡션 이미지 뒤 배치 표시는 세지 않는다 (500자 경계)', () => {
     expect(computeReadingMinutes(`${atLimit(MULTILINE_CAPTION)}{width=50%}`)).toBe(1);
   });
 });

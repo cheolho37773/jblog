@@ -11,6 +11,15 @@ export function parseMarkdown(contentMd: string): MarkdownToken[] {
   return markdown.parse(contentMd, {});
 }
 
+// 이스케이프(`\{`, `\:`)를 text_special 토큰으로 남겨야 "이스케이프 없는 글자"를 구분할 수 있다(M3-11b).
+// 기본 파서는 text_join 코어 규칙이 이를 일반 text로 합쳐 버리므로, 이 용도의 인스턴스에서만 그 규칙을 끈다.
+const markdownKeepingEscapes = new MarkdownIt('commonmark').enable('strikethrough');
+markdownKeepingEscapes.core.ruler.disable('text_join');
+
+export function parseMarkdownKeepingEscapes(contentMd: string): MarkdownToken[] {
+  return markdownKeepingEscapes.parse(contentMd, {});
+}
+
 // 코드로 취급하는 블록 토큰: 펜스(``` ~~~)와 4칸 들여쓴 코드
 export function isCodeBlock(token: MarkdownToken): boolean {
   return token.type === 'fence' || token.type === 'code_block';

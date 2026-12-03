@@ -143,15 +143,15 @@ describe('Codex r1 검증: 자동 요약의 여러 줄 alt와 인라인 코드',
 // Codex r2 재현 (오케스트레이터 판정 1): 원문을 고쳐 다시 파싱하지 않고 원래 파싱 결과에서 표시만 뺀다.
 // 현재 구현은 표시 줄을 빈 줄로 바꾼 뒤 재파싱해 문단·코드 구조가 바뀐다. 수정되면 it.failing을 it으로 바꾼다.
 describe('Codex r2 재현: 자동 요약은 문단·코드 구조를 바꾸지 않는다', () => {
-  it.failing('문단 연속 줄이 들여쓰기여도 표시 줄 뒤 글자는 요약에 남는다', () => {
+  it('문단 연속 줄이 들여쓰기여도 표시 줄 뒤 글자는 요약에 남는다', () => {
     expect(buildAutoExcerpt('앞\n:::gallery\n    보존할 문장')).toContain('보존할 문장');
   });
 
-  it.failing('여러 줄 인라인 코드 안의 ::: 줄은 지우지 않는다', () => {
+  it('여러 줄 인라인 코드 안의 ::: 줄은 지우지 않는다', () => {
     expect(buildAutoExcerpt('예시 `a\n:::\nb` 끝')).toContain(':::');
   });
 
-  it.failing('여러 줄 인라인 코드 안의 :::gallery 줄은 지우지 않는다', () => {
+  it('여러 줄 인라인 코드 안의 :::gallery 줄은 지우지 않는다', () => {
     expect(buildAutoExcerpt('예시 `a\n:::gallery\nb` 끝')).toContain(':::gallery');
   });
 });
@@ -173,7 +173,7 @@ describe('Codex r2 재현: 자동 요약의 이스케이프한 갤러리 표시 
 
 // Codex r2 재현 (판정 1): 여러 줄 캡션 이미지.
 describe('Codex r2 재현: 자동 요약의 여러 줄 캡션 이미지', () => {
-  it.failing('주소와 캡션 사이가 줄바꿈이고 캡션에 )가 있어도 뒤 배치 표시를 뺀다', () => {
+  it('주소와 캡션 사이가 줄바꿈이고 캡션에 )가 있어도 뒤 배치 표시를 뺀다', () => {
     expect(buildAutoExcerpt('앞 ![a](x\n"caption )"){width=50%} 뒤')).toBe('앞 뒤');
   });
 });
