@@ -1,0 +1,514 @@
+import { render } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { describe, expect, it } from 'vitest';
+
+/**
+ * M3-11b ① 선작성: Markdown 확장 문법(이미지 폭·정렬, 갤러리)의 렌더 결과 (지시서 동작 규약 1~8).
+ * `renderMarkdown` 결과 DOM만 본다(플러그인 내부 함수는 보지 않는다). 구현 전에는 새 클래스가 없어 단정이 실패한다.
+ * 배치 표시가 없는 이미지·캡션 figure의 기존 출력은 markdown.spec.tsx가 지킨다. 여기서는 같은 원문 옆에 새 문법을
+ * 두어도 바뀌지 않는지만 한 번 더 본다.
+ */
+
+interface MarkdownModule {
+  renderMarkdown: (md: string, options?: { siteOrigin?: string }) => Promise<ReactNode>;
+}
+
+const MODULE_PATH = './index';
+const loadModule = () => import(/* @vite-ignore */ MODULE_PATH) as Promise<MarkdownModule>;
+
+async function renderMd(md: string) {
+  const { renderMarkdown } = await loadModule();
+  const node = await renderMarkdown(md);
+  return render(<div data-testid="root">{node}</div>);
+}
+
+const WIDTH_CLASSES = ['md-w-25', 'md-w-33', 'md-w-50', 'md-w-75', 'md-w-100'];
+const ALIGN_CLASSES = ['md-align-left', 'md-align-center', 'md-align-right'];
+const ALLOWED_FIGURE_CLASSES = ['md-figure', ...WIDTH_CLASSES, ...ALIGN_CLASSES];
+
+const img = (alt: string, caption?: string) =>
+  caption === undefined
+    ? `![${alt}](/uploads/${alt}.png)`
+    : `![${alt}](/uploads/${alt}.png "${caption}")`;
+
+const classesOf = (element: Element | null) => [...(element?.classList ?? [])].sort();
+const sorted = (...names: string[]) => [...names].sort();
+
+/** alt로 이미지를 감싼 figure를 찾는다. */
+const figureOf = (container: HTMLElement, alt: string) =>
+  container.querySelector(`figure:has(img[alt="${alt}"])`);
+
+const bodyText = (container: HTMLElement) => container.textContent ?? '';
+
+describe('배치 표시: 폭·정렬 (규약 1~4)', () => {
+  it.each(['25%', '33%', '50%', '75%', '100%'])(
+    'width=%s 는 figure.md-figure.md-w-<폭>.md-align-center 안에 img를 둔다(정렬 기본 center)',
+    async (width) => {
+      const { container } = await renderMd(`${img('a')}{width=${width}}`);
+
+      const figure = figureOf(container, 'a');
+      expect(figure, 'figure').not.toBeNull();
+      expect(classesOf(figure)).toEqual(
+        sorted('md-figure', `md-w-${width.replace('%', '')}`, 'md-align-center'),
+      );
+      expect(figure?.querySelector('img')).toHaveAttribute('src', '/uploads/a.png');
+      expect(figure?.querySelector('figcaption')).toBeNull();
+      expect(bodyText(container)).not.toContain('{');
+    },
+  );
+
+  it.each(['left', 'center', 'right'])(
+    'align=%s 만 쓰면 폭은 100%이고 정렬 클래스가 붙는다',
+    async (align) => {
+      const { container } = await renderMd(`${img('a')}{align=${align}}`);
+
+      expect(classesOf(figureOf(container, 'a'))).toEqual(
+        sorted('md-figure', 'md-w-100', `md-align-${align}`),
+      );
+      expect(bodyText(container)).not.toContain('{');
+    },
+  );
+
+  it('width와 align을 함께 쓰면 둘 다 반영된다(순서 무관, 공백 여러 개 허용)', async () => {
+    const first = await renderMd(`${img('a')}{width=33% align=left}`);
+    expect(classesOf(figureOf(first.container, 'a'))).toEqual(
+      sorted('md-figure', 'md-w-33', 'md-align-left'),
+    );
+    first.unmount();
+
+    const second = await renderMd(`${img('b')}{align=right   width=75%}`);
+    expect(classesOf(figureOf(second.container, 'b'))).toEqual(
+      sorted('md-figure', 'md-w-75', 'md-align-right'),
+    );
+  });
+
+  it('같은 키가 두 번 나오면 마지막 값을 쓴다', async () => {
+    const { container } = await renderMd(`${img('a')}{width=25% align=left width=75%}`);
+
+    expect(classesOf(figureOf(container, 'a'))).toEqual(
+      sorted('md-figure', 'md-w-75', 'md-align-left'),
+    );
+  });
+
+  it('캡션이 있는 이미지는 figure 안에 img와 figcaption을 둔다', async () => {
+    const { container } = await renderMd(`${img('a', '그림 1. 캡션')}{width=50% align=right}`);
+
+    const figure = figureOf(container, 'a');
+    expect(classesOf(figure)).toEqual(sorted('md-figure', 'md-w-50', 'md-align-right'));
+    expect(figure?.querySelector('figcaption')).toHaveTextContent('그림 1. 캡션');
+    // 캡션은 화면에 보이므로 img의 title 속성(툴팁·중복 낭독)은 지금처럼 없다.
+    expect(figure?.querySelector('img')).not.toHaveAttribute('title');
+  });
+
+  it('이미지만 감싼 링크도 figure 안에서 링크를 유지한다', async () => {
+    const { container } = await renderMd(`[${img('a')}{width=50%}](https://example.com)`);
+
+    const figure = figureOf(container, 'a');
+    expect(classesOf(figure)).toEqual(sorted('md-figure', 'md-w-50', 'md-align-center'));
+    expect(figure?.querySelector('a[href="https://example.com"] img[alt="a"]')).not.toBeNull();
+    expect(bodyText(container)).not.toContain('{');
+  });
+
+  it('각각 따로 있는 문단의 이미지는 각자 자기 배치를 갖는다', async () => {
+    const { container } = await renderMd(
+      `${img('a')}{width=25% align=left}\n\n${img('b')}{width=75% align=right}`,
+    );
+
+    expect(classesOf(figureOf(container, 'a'))).toEqual(
+      sorted('md-figure', 'md-w-25', 'md-align-left'),
+    );
+    expect(classesOf(figureOf(container, 'b'))).toEqual(
+      sorted('md-figure', 'md-w-75', 'md-align-right'),
+    );
+  });
+
+  it('목록 항목 안에서 그 이미지만 있는 문단에도 적용되고 figure는 p 안에 들어가지 않는다', async () => {
+    const { container } = await renderMd(`- ${img('a')}{width=50%}\n`);
+
+    expect(container.querySelector('li figure.md-figure.md-w-50')).not.toBeNull();
+    expect(container.querySelectorAll('p figure')).toHaveLength(0);
+  });
+
+  it('figure의 이미지는 지연 로딩·비동기 디코딩을 유지한다', async () => {
+    const { container } = await renderMd(`${img('a')}{width=50%}`);
+
+    const image = figureOf(container, 'a')?.querySelector('img');
+    expect(image).toHaveAttribute('loading', 'lazy');
+    expect(image).toHaveAttribute('decoding', 'async');
+  });
+});
+
+describe('배치 표시: 허용 목록 밖 값은 무시하고 표시는 지운다 (규약 2)', () => {
+  it.each([
+    ['width=40% align=left', ['md-figure', 'md-w-100', 'md-align-left']],
+    ['width=50% align=justify', ['md-figure', 'md-w-50', 'md-align-center']],
+    ['width=50% float=left', ['md-figure', 'md-w-50', 'md-align-center']],
+    ['width=50% height=30%', ['md-figure', 'md-w-50', 'md-align-center']],
+  ])('{%s}', async (inside, expected) => {
+    const { container } = await renderMd(`${img('a')}{${inside}}`);
+
+    expect(classesOf(figureOf(container, 'a'))).toEqual(sorted(...expected));
+    expect(bodyText(container)).not.toContain('{');
+    expect(bodyText(container)).not.toContain('float');
+    expect(bodyText(container)).not.toContain('justify');
+  });
+
+  it.each(['width=40%', 'align=justify', 'float=left', 'width=100px'])(
+    '{%s} 만 있으면 표시는 글자로 남지 않고, 클래스는 허용 목록 안에서만 나온다',
+    async (inside) => {
+      const { container } = await renderMd(`앞 문단\n\n${img('a')}{${inside}}\n\n뒤 문단`);
+
+      // 이 경우를 figure(md-w-100·center)로 볼지 일반 img로 볼지는 규약이 정하지 않았다(판정 요청 1).
+      // 둘 중 어느 쪽이든 표시 글자가 남지 않고 허용 밖 클래스가 생기지 않으면 통과한다.
+      expect(bodyText(container)).not.toContain('{');
+      expect(bodyText(container)).not.toContain('}');
+      expect(container.querySelector('img[alt="a"]')).not.toBeNull();
+      for (const element of container.querySelectorAll('figure')) {
+        for (const name of element.classList) expect(ALLOWED_FIGURE_CLASSES).toContain(name);
+      }
+    },
+  );
+});
+
+describe('배치 표시가 아닌 {…}는 글자 그대로 남는다 (규약 1)', () => {
+  it.each([
+    ['{}'],
+    ['{ }'],
+    ['{width}'],
+    ['{width=}'],
+    ['{Width=50%}'],
+    ['{width=50%'],
+    ['{w1dth=50%}'],
+  ])('이미지 바로 뒤 %s', async (literal) => {
+    const { container } = await renderMd(`${img('a')}${literal}`);
+
+    expect(bodyText(container)).toContain(literal);
+    expect(container.querySelector('figure.md-figure')).toBeNull();
+    expect(container.querySelector('img[alt="a"]')).not.toBeNull();
+  });
+
+  it('이미지 뒤에 공백이 있으면 표시가 아니다', async () => {
+    const { container } = await renderMd(`${img('a')} {width=50%}`);
+
+    expect(bodyText(container)).toContain('{width=50%}');
+    expect(container.querySelector('figure.md-figure')).toBeNull();
+  });
+
+  it('줄바꿈으로 끊기면 표시가 아니다', async () => {
+    const { container } = await renderMd(`${img('a')}\n{width=50%}`);
+
+    expect(bodyText(container)).toContain('{width=50%}');
+    expect(container.querySelector('figure.md-figure')).toBeNull();
+  });
+
+  it('{ … }가 줄 안에서 닫히지 않으면 표시가 아니다', async () => {
+    const { container } = await renderMd(`${img('a')}{width=50%\n}`);
+
+    expect(bodyText(container)).toContain('{width=50%');
+    expect(container.querySelector('figure.md-figure')).toBeNull();
+  });
+
+  it('이미지와 상관없는 {…} 글은 지금처럼 남는다', async () => {
+    const { container } = await renderMd('설정은 {width=50%} 처럼 씁니다.');
+
+    expect(bodyText(container)).toContain('설정은 {width=50%} 처럼 씁니다.');
+  });
+});
+
+describe('적용 위치: 이미지 하나만 있는 문단에서만 (규약 3)', () => {
+  it('글자와 섞인 이미지는 표시만 지우고 적용하지 않는다', async () => {
+    const { container } = await renderMd(`앞 글자 ${img('a')}{width=50% align=left} 뒤 글자`);
+
+    expect(container.querySelector('figure')).toBeNull();
+    expect(container.querySelector('p img[alt="a"]')).not.toBeNull();
+    expect(bodyText(container)).toContain('앞 글자');
+    expect(bodyText(container)).toContain('뒤 글자');
+    expect(bodyText(container)).not.toContain('{');
+  });
+
+  it('한 문단에 이미지가 둘이면 둘 다 적용하지 않고 표시만 지운다', async () => {
+    const { container } = await renderMd(`${img('a')}{width=50%} ${img('b')}{width=25%}`);
+
+    expect(container.querySelector('figure.md-figure')).toBeNull();
+    expect(container.querySelectorAll('img')).toHaveLength(2);
+    expect(bodyText(container)).not.toContain('{');
+  });
+
+  it('표 셀 안 이미지는 표시만 지우고 적용하지 않는다', async () => {
+    const { container } = await renderMd(`| 열 |\n| --- |\n| ${img('a')}{width=50%} |\n`);
+
+    expect(container.querySelector('figure.md-figure')).toBeNull();
+    expect(container.querySelector('td img[alt="a"]')).not.toBeNull();
+    expect(bodyText(container)).not.toContain('{');
+  });
+
+  it('헤딩 안 이미지는 표시만 지우고 적용하지 않는다', async () => {
+    const { container } = await renderMd(`## 제목 ${img('a')}{width=50%}`);
+
+    expect(container.querySelector('figure.md-figure')).toBeNull();
+    expect(container.querySelector('h2 img[alt="a"]')).not.toBeNull();
+    expect(bodyText(container)).not.toContain('{');
+  });
+
+  it('코드 블록·인라인 코드 안의 표시는 그대로 글자다', async () => {
+    const { container } = await renderMd(
+      `\`\`\`\n${img('a')}{width=50%}\n\`\`\`\n\n인라인 \`${img('b')}{width=25%}\``,
+    );
+
+    expect(container.querySelector('figure.md-figure')).toBeNull();
+    expect(container.querySelector('img')).toBeNull();
+    expect(bodyText(container)).toContain('{width=50%}');
+    expect(bodyText(container)).toContain('{width=25%}');
+  });
+});
+
+describe('갤러리 (규약 6·8)', () => {
+  const gallery = (...lines: string[]) => [':::gallery', ...lines, ':::'].join('\n');
+
+  it('이미지 2장은 .md-gallery.md-gallery-2 안의 .md-gallery-item figure 2개다', async () => {
+    const { container } = await renderMd(gallery(img('a'), img('b')));
+
+    const root = container.querySelector('div.md-gallery');
+    expect(classesOf(root)).toEqual(sorted('md-gallery', 'md-gallery-2'));
+    const items = root?.querySelectorAll(':scope > figure.md-gallery-item') ?? [];
+    expect(items).toHaveLength(2);
+    expect(items[0]?.querySelector('img')).toHaveAttribute('alt', 'a');
+    expect(items[1]?.querySelector('img')).toHaveAttribute('alt', 'b');
+    expect(classesOf(items[0] ?? null)).toEqual(['md-gallery-item']);
+    expect(bodyText(container)).not.toContain(':::');
+  });
+
+  it('이미지 3장은 .md-gallery-3이고, 빈 줄·앞뒤 공백·캡션·링크 감싸기를 허용한다', async () => {
+    const md = [
+      '  :::gallery  ',
+      img('a', '첫째 캡션'),
+      '',
+      img('b'),
+      '',
+      `[${img('c')}](https://example.com)`,
+      '  :::  ',
+    ].join('\n');
+    const { container } = await renderMd(md);
+
+    const root = container.querySelector('div.md-gallery');
+    expect(classesOf(root)).toEqual(sorted('md-gallery', 'md-gallery-3'));
+    const items = root?.querySelectorAll(':scope > figure.md-gallery-item') ?? [];
+    expect(items).toHaveLength(3);
+    expect(items[0]?.querySelector('figcaption')).toHaveTextContent('첫째 캡션');
+    expect(items[1]?.querySelector('figcaption')).toBeNull();
+    expect(items[2]?.querySelector('a[href="https://example.com"] img[alt="c"]')).not.toBeNull();
+    expect(bodyText(container)).not.toContain(':::');
+  });
+
+  it('갤러리 안 이미지 뒤 배치 표시는 지우고 적용하지 않는다(폭은 갤러리가 정한다)', async () => {
+    const { container } = await renderMd(
+      gallery(`${img('a')}{width=25% align=left}`, `${img('b')}{width=75%}`),
+    );
+
+    expect(container.querySelector('div.md-gallery-2')).not.toBeNull();
+    expect(container.querySelector('figure.md-figure')).toBeNull();
+    for (const name of [...WIDTH_CLASSES, ...ALIGN_CLASSES]) {
+      expect(container.querySelector(`.${name}`), name).toBeNull();
+    }
+    expect(bodyText(container)).not.toContain('{');
+  });
+
+  it('앞뒤 문단과 섞이지 않고 블록으로 놓인다', async () => {
+    const { container } = await renderMd(`앞 문단\n\n${gallery(img('a'), img('b'))}\n\n뒤 문단`);
+
+    const root = container.querySelector('div.md-gallery');
+    expect(root?.previousElementSibling).toHaveTextContent('앞 문단');
+    expect(root?.previousElementSibling?.tagName).toBe('P');
+    expect(root?.nextElementSibling).toHaveTextContent('뒤 문단');
+    expect(root?.nextElementSibling?.tagName).toBe('P');
+    expect(container.querySelectorAll('p figure, p div.md-gallery')).toHaveLength(0);
+  });
+
+  it('갤러리 안 이미지도 지연 로딩이다', async () => {
+    const { container } = await renderMd(gallery(img('a'), img('b')));
+
+    const images = container.querySelectorAll('.md-gallery img');
+    expect(images).toHaveLength(2);
+    for (const image of images) {
+      expect(image).toHaveAttribute('loading', 'lazy');
+    }
+  });
+});
+
+describe('갤러리 실패: 바꾸지 않고 적은 그대로 일반 Markdown으로 (규약 7)', () => {
+  const expectPlain = (container: HTMLElement, markers: string[]) => {
+    expect(container.querySelector('.md-gallery'), '갤러리 div').toBeNull();
+    expect(container.querySelector('.md-gallery-item'), '갤러리 항목').toBeNull();
+    for (const marker of markers) expect(bodyText(container)).toContain(marker);
+  };
+
+  it('닫는 :::가 없으면 갤러리가 아니다', async () => {
+    const { container } = await renderMd(`:::gallery\n${img('a')}\n${img('b')}\n`);
+
+    expectPlain(container, [':::gallery']);
+    expect(container.querySelectorAll('img')).toHaveLength(2);
+  });
+
+  it('이미지가 1장이면 갤러리가 아니다', async () => {
+    const { container } = await renderMd(`:::gallery\n${img('a')}\n:::`);
+
+    expectPlain(container, [':::gallery']);
+    expect(bodyText(container)).toMatch(/:::gallery[\s\S]*:::$/);
+    expect(container.querySelectorAll('img')).toHaveLength(1);
+  });
+
+  it('이미지가 4장 이상이면 갤러리가 아니다', async () => {
+    const { container } = await renderMd(
+      `:::gallery\n${img('a')}\n${img('b')}\n${img('c')}\n${img('d')}\n:::`,
+    );
+
+    expectPlain(container, [':::gallery']);
+    expect(container.querySelectorAll('img')).toHaveLength(4);
+  });
+
+  it('이미지가 아닌 글자가 섞이면 갤러리가 아니다', async () => {
+    const { container } = await renderMd(`:::gallery\n${img('a')}\n사이 글자\n${img('b')}\n:::`);
+
+    expectPlain(container, [':::gallery', '사이 글자']);
+  });
+
+  it('목록·코드가 섞이면 갤러리가 아니다', async () => {
+    const withList = await renderMd(`:::gallery\n${img('a')}\n\n- 항목\n\n${img('b')}\n:::`);
+    expectPlain(withList.container, [':::gallery']);
+    expect(withList.container.querySelector('li')).toHaveTextContent('항목');
+    withList.unmount();
+
+    const withCode = await renderMd(
+      `:::gallery\n${img('a')}\n\n\`\`\`\ncode\n\`\`\`\n\n${img('b')}\n:::`,
+    );
+    expectPlain(withCode.container, [':::gallery']);
+    expect(withCode.container.querySelector('pre')).not.toBeNull();
+  });
+
+  it('한 줄 전체가 :::gallery가 아니면 시작 줄이 아니다', async () => {
+    const { container } = await renderMd(`:::gallery 설명\n${img('a')}\n${img('b')}\n:::`);
+
+    expectPlain(container, [':::gallery 설명']);
+  });
+
+  it('목록 안 갤러리는 바꾸지 않는다', async () => {
+    const { container } = await renderMd(`- :::gallery\n  ${img('a')}\n  ${img('b')}\n  :::\n`);
+
+    expectPlain(container, [':::gallery']);
+    expect(container.querySelector('li')).not.toBeNull();
+  });
+
+  it('인용 안 갤러리는 바꾸지 않는다', async () => {
+    const { container } = await renderMd(`> :::gallery\n> ${img('a')}\n> ${img('b')}\n> :::\n`);
+
+    expectPlain(container, [':::gallery']);
+    expect(container.querySelector('blockquote')).not.toBeNull();
+  });
+
+  it('콜아웃 안 갤러리는 바꾸지 않는다', async () => {
+    const { container } = await renderMd(
+      `> [!NOTE]\n> :::gallery\n> ${img('a')}\n> ${img('b')}\n> :::\n`,
+    );
+
+    expectPlain(container, [':::gallery']);
+    expect(container.querySelector('aside[role="note"]')).not.toBeNull();
+  });
+
+  it('코드 블록 안의 갤러리 문법은 코드 글자 그대로다', async () => {
+    const { container } = await renderMd(
+      `\`\`\`md\n:::gallery\n${img('a')}\n${img('b')}\n:::\n\`\`\``,
+    );
+
+    expectPlain(container, [':::gallery']);
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('pre')).not.toBeNull();
+  });
+
+  it('문장 중간의 :::는 글자 그대로다', async () => {
+    const { container } = await renderMd('값 a ::: 값 b');
+
+    expect(bodyText(container)).toContain('값 a ::: 값 b');
+  });
+});
+
+describe('sanitize: 원문이 다른 클래스·속성을 만들 수 없다 (규약 4)', () => {
+  const allowedTokens = [
+    ...ALLOWED_FIGURE_CLASSES,
+    'md-gallery',
+    'md-gallery-2',
+    'md-gallery-3',
+    'md-gallery-item',
+  ];
+
+  it('raw HTML로 쓴 md-* 클래스·임의 클래스·스크립트는 렌더되지 않는다', async () => {
+    const md = [
+      '<figure class="md-figure md-w-50 evil"><img class="evil" src="/uploads/x.png" onerror="window.hacked = 1"></figure>',
+      '',
+      '<div class="md-gallery md-gallery-2 evil"><script>window.hacked = 1</script></div>',
+      '',
+      '본문 문단',
+    ].join('\n');
+    const { container } = await renderMd(md);
+
+    expect(container.querySelector('script')).toBeNull();
+    expect(container.querySelector('.md-figure, .md-gallery, .evil')).toBeNull();
+    expect(container.querySelector('[onerror]')).toBeNull();
+    expect(bodyText(container)).toContain('본문 문단');
+  });
+
+  it('새 문법이 만든 요소의 클래스는 허용 목록 안에서만 나온다', async () => {
+    const md = [
+      `${img('a')}{width=50% align=left class=evil style=color:red}`,
+      '',
+      `${img('b', '캡션')}{width=75%}`,
+      '',
+      `:::gallery\n${img('c')}{width=25%}\n${img('d')}\n:::`,
+    ].join('\n');
+    const { container } = await renderMd(md);
+
+    for (const element of container.querySelectorAll('[class]')) {
+      for (const name of element.classList) expect(allowedTokens, name).toContain(name);
+    }
+    expect(container.querySelector('[style]')).toBeNull();
+    expect(container.querySelector('.evil')).toBeNull();
+    expect(bodyText(container)).not.toContain('evil');
+    // img에는 클래스·style을 붙이지 않는다. 배치는 figure가 정한다.
+    for (const image of container.querySelectorAll('figure img')) {
+      expect(image).not.toHaveAttribute('class');
+      expect(image).not.toHaveAttribute('style');
+    }
+  });
+});
+
+describe('회귀: 새 문법 옆에서도 기존 출력은 그대로다', () => {
+  it('배치 표시 없는 이미지는 figure 없이 img만, 캡션 이미지는 클래스 없는 figure다', async () => {
+    const { container } = await renderMd(
+      `${img('plain')}\n\n${img('cap', '캡션')}\n\n${img('laid')}{width=50%}`,
+    );
+
+    expect(container.querySelector('figure:has(img[alt="plain"])')).toBeNull();
+    expect(container.querySelector('p img[alt="plain"]')).not.toBeNull();
+    const captioned = figureOf(container, 'cap');
+    expect(captioned).not.toBeNull();
+    expect(captioned?.getAttribute('class') ?? '').toBe('');
+    expect(captioned?.querySelector('figcaption')).toHaveTextContent('캡션');
+    expect(figureOf(container, 'laid')).toHaveClass('md-figure');
+  });
+
+  it('콜아웃·코드 블록·표는 새 문법과 한 문서에 있어도 그대로 렌더된다', async () => {
+    const md = [
+      `${img('a')}{width=50%}`,
+      '',
+      '> [!TIP]\n> 콜아웃 내용',
+      '',
+      '```ts\nconst x = 1;\n```',
+      '',
+      '| 이름 | 값 |\n| --- | --- |\n| a | 1 |',
+    ].join('\n');
+    const { container } = await renderMd(md);
+
+    expect(container.querySelector('aside[role="note"]')).toHaveTextContent('콜아웃 내용');
+    expect(container.querySelector('pre code')).toHaveTextContent('const x = 1;');
+    expect(container.querySelectorAll('table tbody tr')).toHaveLength(1);
+  });
+});

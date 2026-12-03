@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
  */
 
 type MarkdownCommand =
-  'h2' | 'h3' | 'bold' | 'italic' | 'link' | 'code' | 'quote' | 'image' | 'table';
+  'h2' | 'h3' | 'bold' | 'italic' | 'link' | 'code' | 'quote' | 'image' | 'table' | 'gallery';
 interface EditState {
   text: string;
   from: number;
@@ -165,12 +165,265 @@ describe('applyMarkdownCommand: 순수 함수', () => {
     expect(second).toEqual(first);
   });
 
-  it.each(['h2', 'h3', 'bold', 'italic', 'link', 'code', 'quote', 'image', 'table'] as const)(
-    '%s: 결과 선택 범위는 늘 문서 안에 있다',
-    async (command) => {
-      const apply = await loadApply();
-      expectValidRange(apply(command, stateOf('', '', '')));
-      expectValidRange(apply(command, stateOf('a\nb', 'c', 'd\ne')));
-    },
-  );
+  it.each([
+    'h2',
+    'h3',
+    'bold',
+    'italic',
+    'link',
+    'code',
+    'quote',
+    'image',
+    'table',
+    'gallery',
+  ] as const)('%s: 결과 선택 범위는 늘 문서 안에 있다', async (command) => {
+    const apply = await loadApply();
+    expectValidRange(apply(command, stateOf('', '', '')));
+    expectValidRange(apply(command, stateOf('a\nb', 'c', 'd\ne')));
+  });
+});
+
+/**
+ * M3-11b ① 선작성: 이미지 배치 `applyImageLayout`과 `'gallery'` 명령 (지시서 동작 규약 11·12).
+ * 아직 없는 export는 동적 import로 불러 "그 테스트만" 실패하게 한다.
+ */
+
+type ImageWidth = '25%' | '33%' | '50%' | '75%' | '100%';
+type ImageAlign = 'left' | 'center' | 'right';
+type Layout = { width: ImageWidth; align: ImageAlign };
+type ApplyLayout = (state: EditState, layout: Layout) => EditState;
+
+async function loadApplyLayout(): Promise<ApplyLayout> {
+  const path = './markdown-commands';
+  const loaded = (await import(/* @vite-ignore */ path)) as { applyImageLayout?: ApplyLayout };
+  if (!loaded.applyImageLayout) throw new Error('applyImageLayout이 없다');
+  return loaded.applyImageLayout;
+}
+
+const DEFAULT_LAYOUT: Layout = { width: '50%', align: 'center' };
+
+/** `{키=값 …}` 안을 키-값 쌍으로 푼다(쌍 순서는 정하지 않았으므로 객체로 비교한다). */
+function pairsOf(marker: string): Record<string, string> {
+  const inside = marker.slice(1, -1).trim();
+  return Object.fromEntries(inside.split(/\s+/).map((pair) => pair.split('=') as [string, string]));
+}
+
+describe('applyImageLayout: 이미지 문법 안이나 바로 뒤 표시 안에 커서가 있을 때', () => {
+  it('표시가 없는 이미지는 닫는 ) 바로 뒤에 {width=… align=…}를 새로 붙인다', async () => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf('앞\n![설', '', '명](/a.png)\n뒤'), DEFAULT_LAYOUT);
+
+    expect(result.text).toBe('앞\n![설명](/a.png){width=50% align=center}\n뒤');
+    expectValidRange(result);
+  });
+
+  it('캡션이 있는 이미지도 닫는 ) 바로 뒤에 붙인다', async () => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf('![a](/a.png "캡', '', '션")'), { width: '25%', align: 'left' });
+
+    expect(result.text).toBe('![a](/a.png "캡션"){width=25% align=left}');
+  });
+
+  it('이미 있는 표시의 width·align을 바꾼다(커서가 표시 안)', async () => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf('![a](/a.png){width=25% al', '', 'ign=left}\n끝'), {
+      width: '75%',
+      align: 'right',
+    });
+
+    expect(result.text).toBe('![a](/a.png){width=75% align=right}\n끝');
+    expectValidRange(result);
+  });
+
+  it('표시에 width만 있으면 align을 더하고, align만 있으면 width를 더한다', async () => {
+    const apply = await loadApplyLayout();
+    const onlyWidth = apply(stateOf('![a](/a.png){wid', '', 'th=25%}'), DEFAULT_LAYOUT);
+    expect(pairsOf(/\{[^}]*\}/.exec(onlyWidth.text)![0])).toEqual({
+      width: '50%',
+      align: 'center',
+    });
+
+    const onlyAlign = apply(stateOf('![a](/a.png){ali', '', 'gn=left}'), DEFAULT_LAYOUT);
+    expect(pairsOf(/\{[^}]*\}/.exec(onlyAlign.text)![0])).toEqual({
+      width: '50%',
+      align: 'center',
+    });
+  });
+
+  it('다른 키는 그대로 두고 width·align만 바꾼다', async () => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf('![a](/a.png){float=left wi', '', 'dth=25%}'), {
+      width: '33%',
+      align: 'right',
+    });
+
+    expect(result.text.startsWith('![a](/a.png){')).toBe(true);
+    expect(result.text.endsWith('}')).toBe(true);
+    expect(pairsOf(result.text.slice('![a](/a.png)'.length))).toEqual({
+      float: 'left',
+      width: '33%',
+      align: 'right',
+    });
+  });
+
+  it('줄에 이미지가 둘이면 커서가 있는 이미지만 바꾼다', async () => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf('![a](/a.png){width=25%} ![b](/b', '', '.png)'), DEFAULT_LAYOUT);
+
+    expect(result.text).toBe('![a](/a.png){width=25%} ![b](/b.png){width=50% align=center}');
+  });
+
+  it('선택의 시작이 이미지 안이면 선택이 더 뻗어도 그 이미지를 바꾼다', async () => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf('![a](/', 'a.png)\n둘째 줄', ''), DEFAULT_LAYOUT);
+
+    expect(result.text).toBe('![a](/a.png){width=50% align=center}\n둘째 줄');
+  });
+
+  it('이미지 뒤에 공백을 두고 떨어진 {…}는 그 이미지의 표시가 아니다(닫는 ) 바로 뒤에 새로 붙인다)', async () => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf('![a](/a', '', '.png) {width=25%}'), DEFAULT_LAYOUT);
+
+    expect(result.text).toBe('![a](/a.png){width=50% align=center} {width=25%}');
+  });
+
+  it.each([
+    ['25%', 'left'],
+    ['33%', 'center'],
+    ['50%', 'right'],
+    ['75%', 'left'],
+    ['100%', 'center'],
+  ] as const)('폭 %s·정렬 %s 값을 그대로 쓴다', async (width, align) => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf('![a](/a', '', '.png)'), { width, align });
+
+    expect(result.text).toBe(`![a](/a.png){width=${width} align=${align}}`);
+  });
+});
+
+describe('applyImageLayout: 커서에 이미지가 없을 때', () => {
+  it('커서 위치에 ![설명](주소){width=… align=…} 틀을 넣고 "설명"을 선택한다', async () => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf('앞 ', '', ' 뒤'), { width: '75%', align: 'right' });
+
+    expect(result.text).toBe('앞 ![설명](주소){width=75% align=right} 뒤');
+    expect(selectedText(result)).toBe('설명');
+    expectValidRange(result);
+  });
+
+  it('다른 줄의 이미지는 건드리지 않는다', async () => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf('![a](/a.png)\n글', '', '자'), DEFAULT_LAYOUT);
+
+    expect(result.text.startsWith('![a](/a.png)\n글')).toBe(true);
+    expect(result.text).toContain('![설명](주소){width=50% align=center}');
+    expect(result.text.match(/\{width/g)).toHaveLength(1);
+    expect(result.text.indexOf('![a](/a.png){')).toBe(-1);
+  });
+});
+
+describe('applyImageLayout: 순수 함수', () => {
+  it('입력 상태를 바꾸지 않고 같은 입력에 같은 결과를 낸다', async () => {
+    const apply = await loadApplyLayout();
+    const input = stateOf('![a](/a', '', '.png)');
+    const snapshot = { ...input };
+
+    const first = apply(input, DEFAULT_LAYOUT);
+    const second = apply(input, DEFAULT_LAYOUT);
+
+    expect(input).toEqual(snapshot);
+    expect(second).toEqual(first);
+  });
+
+  it('결과 선택 범위는 늘 문서 안에 있다', async () => {
+    const apply = await loadApplyLayout();
+    expectValidRange(apply(stateOf('', '', ''), DEFAULT_LAYOUT));
+    expectValidRange(apply(stateOf('a\n![b](/b.png)', 'x', 'y'), DEFAULT_LAYOUT));
+  });
+});
+
+describe("applyMarkdownCommand('gallery')", () => {
+  const FRAME = ':::gallery\n![설명](주소)\n![설명](주소)\n:::';
+
+  it('선택한 줄이 이미지 줄 2개뿐이면 위에 :::gallery, 아래에 :::를 넣어 감싼다', async () => {
+    const apply = await loadApply();
+    const result = apply(
+      'gallery',
+      stateOf('앞 문단\n\n![a](/a.png)\n![', 'b](/b.png)', '\n\n뒤 문단'),
+    );
+
+    // 선택이 줄 일부여도 "선택한 줄들"을 감싼다.
+    expect(result.text).toBe('앞 문단\n\n:::gallery\n![a](/a.png)\n![b](/b.png)\n:::\n\n뒤 문단');
+    expectValidRange(result);
+  });
+
+  it('빈 줄을 빼고 이미지 줄 3개면 감싼다(빈 줄은 그대로)', async () => {
+    const apply = await loadApply();
+    const selected = '![a](/a.png)\n\n![b](/b.png "캡션")\n![c](/c.png)';
+    const result = apply('gallery', stateOf('', selected, ''));
+
+    expect(result.text).toBe(`:::gallery\n${selected}\n:::`);
+    expectValidRange(result);
+  });
+
+  it('감싸는 줄은 한 줄 전체가 :::gallery · ::: 이다', async () => {
+    const apply = await loadApply();
+    const lines = apply('gallery', stateOf('', '![a](/a.png)\n![b](/b.png)', '')).text.split('\n');
+
+    expect(lines.filter((line) => line === ':::gallery')).toHaveLength(1);
+    expect(lines.filter((line) => line === ':::')).toHaveLength(1);
+    expect(lines.indexOf(':::gallery')).toBeLessThan(lines.indexOf(':::'));
+  });
+
+  it('선택이 이미지 줄 1개이면 감싸지 않고 틀을 넣는다', async () => {
+    const apply = await loadApply();
+    const original = '![a](/a.png)';
+    const result = apply('gallery', stateOf('', original, ''));
+
+    expect(result.text).toContain(FRAME);
+    expect(result.text.replace(FRAME, '').replace(/\s+/g, '')).toBe(original.replace(/\s+/g, ''));
+  });
+
+  it('선택이 이미지 줄 4개이면 감싸지 않고 틀을 넣는다', async () => {
+    const apply = await loadApply();
+    const original = ['a', 'b', 'c', 'd'].map((n) => `![${n}](/${n}.png)`).join('\n');
+    const result = apply('gallery', stateOf('', original, ''));
+
+    expect(result.text).toContain(FRAME);
+    expect(result.text.replace(FRAME, '').replace(/\s+/g, '')).toBe(original.replace(/\s+/g, ''));
+  });
+
+  it('이미지가 아닌 줄이 섞인 선택은 감싸지 않고 틀을 넣는다', async () => {
+    const apply = await loadApply();
+    const original = '![a](/a.png)\n글자 줄\n![b](/b.png)';
+    const result = apply('gallery', stateOf('', original, ''));
+
+    expect(result.text).toContain(FRAME);
+    expect(result.text.replace(FRAME, '').replace(/\s+/g, '')).toBe(original.replace(/\s+/g, ''));
+  });
+
+  it('빈 문서에서는 틀만 넣고 첫 "설명"을 선택한다', async () => {
+    const apply = await loadApply();
+    const result = apply('gallery', stateOf('', '', ''));
+
+    expect(result.text.trim()).toBe(FRAME);
+    expect(selectedText(result)).toBe('설명');
+    expect(result.from).toBe(result.text.indexOf('설명'));
+  });
+
+  it('커서 줄 다음에 틀을 넣고, 앞뒤 내용과 붙지 않게 빈 줄을 하나씩 둔다', async () => {
+    const apply = await loadApply();
+    const result = apply('gallery', stateOf('문단 하', '', '나\n다음 문단'));
+
+    expect(result.text).toBe(`문단 하나\n\n${FRAME}\n\n다음 문단`);
+    expect(selectedText(result)).toBe('설명');
+    expect(result.from).toBe(result.text.indexOf('설명'));
+  });
+
+  it('이미 빈 줄이 있으면 빈 줄을 더 만들지 않는다', async () => {
+    const apply = await loadApply();
+    const result = apply('gallery', stateOf('문', '', '단\n\n다음 문단'));
+
+    expect(result.text).toBe(`문단\n\n${FRAME}\n\n다음 문단`);
+  });
 });

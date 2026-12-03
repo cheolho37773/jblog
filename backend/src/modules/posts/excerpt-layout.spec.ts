@@ -1,0 +1,97 @@
+import { buildAutoExcerpt } from './excerpt';
+
+// M3-11b ① 선작성 (지시서 동작 규약 9): 자동 요약은 이미지 배치 표시와 갤러리 표시 줄을 글자로 세지 않는다.
+// - 배치 표시: 이미지 토큰 바로 뒤 글자로 시작하는 `{키=값 …}`(규약 1 모양). 값이 허용 목록 밖이어도 모양이 맞으면 뺀다.
+// - 갤러리 표시: 한 줄 전체가 `:::gallery` 또는 `:::`인 줄. 갤러리가 성립하는지와 무관하게 뺀다.
+// - 그 밖의 글자(이미지와 상관없는 {…}, 줄 중간의 :::)는 지금처럼 센다.
+
+const IMAGE = '![설명](/uploads/a.webp)';
+
+describe('자동 요약: 이미지 배치 표시 {…}', () => {
+  it('이미지 바로 뒤 배치 표시는 요약에 들어가지 않는다', () => {
+    expect(buildAutoExcerpt(`앞 문장 ${IMAGE}{width=50% align=left} 뒤 문장`)).toBe(
+      '앞 문장 뒤 문장',
+    );
+  });
+
+  it('캡션 이미지 뒤 배치 표시도 뺀다', () => {
+    expect(buildAutoExcerpt(`앞 문장 ![설명](/uploads/a.webp "캡션"){width=25%} 뒤 문장`)).toBe(
+      '앞 문장 뒤 문장',
+    );
+  });
+
+  it('배치 표시만 있는 이미지 문단은 요약에 아무 글자도 보태지 않는다', () => {
+    expect(buildAutoExcerpt(`${IMAGE}{width=50%}\n\n본문 시작`)).toBe('본문 시작');
+  });
+
+  it('값이 허용 목록 밖이어도 모양이 규약 1과 같으면 뺀다', () => {
+    expect(buildAutoExcerpt(`${IMAGE}{width=40% float=left} 뒤 문장`)).toBe('뒤 문장');
+  });
+
+  it('링크로 감싼 이미지의 배치 표시도 뺀다', () => {
+    expect(buildAutoExcerpt(`[${IMAGE}{width=50%}](https://example.com) 뒤 문장`)).toBe('뒤 문장');
+  });
+
+  it.each([['{}'], ['{ }'], ['{width}'], ['{width=}'], ['{Width=50%}']])(
+    '이미지 뒤라도 규약 1 모양이 아닌 %s 는 글자로 센다',
+    (literal) => {
+      expect(buildAutoExcerpt(`앞 ${IMAGE}${literal} 뒤`)).toBe(`앞 ${literal} 뒤`);
+    },
+  );
+
+  it('이미지 뒤에 공백이 있으면 배치 표시가 아니라 글자로 센다', () => {
+    expect(buildAutoExcerpt(`앞 ${IMAGE} {width=50%} 뒤`)).toBe('앞 {width=50%} 뒤');
+  });
+
+  it('이미지와 상관없는 {…} 글은 지금처럼 센다', () => {
+    expect(buildAutoExcerpt('설정은 {width=50%} 처럼 씁니다')).toBe(
+      '설정은 {width=50%} 처럼 씁니다',
+    );
+  });
+});
+
+describe('자동 요약: 갤러리 표시 줄', () => {
+  it('성립하는 갤러리의 :::gallery · ::: 줄은 요약에 들어가지 않는다', () => {
+    const md = `앞 문장\n\n:::gallery\n${IMAGE}\n![둘](/uploads/b.webp)\n:::\n\n뒤 문장`;
+
+    expect(buildAutoExcerpt(md)).toBe('앞 문장 뒤 문장');
+  });
+
+  it('앞뒤 공백이 있는 표시 줄도 뺀다', () => {
+    const md = `앞 문장\n\n  :::gallery  \n${IMAGE}\n![둘](/uploads/b.webp)\n  :::  \n\n뒤 문장`;
+
+    expect(buildAutoExcerpt(md)).toBe('앞 문장 뒤 문장');
+  });
+
+  it('갤러리 안 이미지 뒤 배치 표시도 뺀다', () => {
+    const md = `:::gallery\n${IMAGE}{width=25%}\n![둘](/uploads/b.webp){align=left}\n:::\n\n본문`;
+
+    expect(buildAutoExcerpt(md)).toBe('본문');
+  });
+
+  it('닫는 :::가 없어 갤러리가 성립하지 않아도 표시 줄은 뺀다', () => {
+    expect(buildAutoExcerpt(`:::gallery\n${IMAGE}\n\n본문`)).toBe('본문');
+  });
+
+  it('이미지가 1장이어서 성립하지 않아도 표시 줄은 뺀다', () => {
+    expect(buildAutoExcerpt(`:::gallery\n${IMAGE}\n:::\n\n본문`)).toBe('본문');
+  });
+
+  it('갤러리 사이에 섞인 글자는 표시 줄이 아니므로 지금처럼 센다', () => {
+    expect(buildAutoExcerpt(`:::gallery\n사이 글자\n${IMAGE}\n:::`)).toBe('사이 글자');
+  });
+
+  it('한 줄 전체가 아닌 :::gallery 설명 줄은 글자로 센다', () => {
+    expect(buildAutoExcerpt(':::gallery 설명\n본문')).toBe(':::gallery 설명 본문');
+  });
+
+  it('줄 중간의 :::는 글자로 센다', () => {
+    expect(buildAutoExcerpt('값 a ::: 값 b')).toBe('값 a ::: 값 b');
+  });
+
+  it('코드 블록 안의 갤러리·배치 표시는 코드 블록 규칙(통째로 제외)을 따른다', () => {
+    const md = `앞 문장\n\n\`\`\`md\n:::gallery\n${IMAGE}{width=50%}\n:::\n\`\`\`\n\n뒤 문장`;
+
+    expect(buildAutoExcerpt(md)).toBe('앞 문장 뒤 문장');
+  });
+});

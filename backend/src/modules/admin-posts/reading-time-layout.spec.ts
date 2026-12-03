@@ -1,0 +1,90 @@
+// 구현이 바뀌어도 tsc 가 깨지지 않도록 reading-time 은 늦게 불러온다(기존 reading-time.spec.ts 와 같은 방식).
+const computeReadingMinutes = (contentMd: string): number =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require('./reading-time').computeReadingMinutes(contentMd);
+
+// M3-11b ① 선작성 (지시서 동작 규약 9): 읽기 시간은 이미지 배치 표시 {…}와 :::gallery · ::: 줄을 글자로 세지 않는다.
+// 한 분 경계(500자)에 딱 맞춘 본문에 표시를 더해, 표시가 세어지면 2분이 되고 세어지지 않으면 1분이 되게 한다.
+// 글자 수는 공백을 뺀 수이므로 길이는 코드로 계산해 맞춘다.
+const CHARS_PER_MINUTE = 500;
+const text = (length: number): string => '가'.repeat(length);
+const IMAGE = '![a](/a.png)';
+const IMAGE_B = '![b](/b.png)';
+const MARKER = '{width=50% align=left}';
+
+/** 뒤에 올 글자(inline)를 더해 정확히 500자가 되도록 맞춘 앞 글자. */
+const filler = (...inline: string[]): string =>
+  text(CHARS_PER_MINUTE - inline.join('').replace(/\s/g, '').length);
+
+/** 이미지 문법까지 합쳐 정확히 한 분 경계(500자)가 되도록 앞 글자 수를 맞춘 본문. */
+const atLimit = (...inline: string[]): string => `${filler(...inline)}\n\n${inline.join('\n')}`;
+
+describe('computeReadingMinutes: 이미지 배치 표시', () => {
+  it('기준: 경계에 맞춘 본문은 1분이다', () => {
+    expect(computeReadingMinutes(atLimit(IMAGE))).toBe(1);
+  });
+
+  it('이미지 바로 뒤 배치 표시는 글자로 세지 않는다', () => {
+    expect(computeReadingMinutes(`${atLimit(IMAGE)}${MARKER}`)).toBe(1);
+  });
+
+  it('캡션 이미지 뒤 배치 표시도 세지 않는다', () => {
+    const captioned = '![a](/a.png "캡션")';
+    expect(computeReadingMinutes(`${atLimit(captioned)}{width=25%}`)).toBe(1);
+  });
+
+  it('값이 허용 목록 밖이어도 모양이 규약 1과 같으면 세지 않는다', () => {
+    expect(computeReadingMinutes(`${atLimit(IMAGE)}{width=40% float=left}`)).toBe(1);
+  });
+
+  it('이미지 뒤라도 규약 1 모양이 아닌 {…}는 글자로 센다', () => {
+    expect(computeReadingMinutes(`${atLimit(IMAGE)}{width}`)).toBe(2);
+    expect(computeReadingMinutes(`${atLimit(IMAGE)}{}`)).toBe(2);
+  });
+
+  it('이미지 뒤에 공백이 있으면 배치 표시가 아니라 글자로 센다', () => {
+    expect(computeReadingMinutes(`${atLimit(IMAGE)} ${MARKER}`)).toBe(2);
+  });
+
+  it('이미지와 상관없는 {…} 글은 지금처럼 센다', () => {
+    expect(computeReadingMinutes(`${atLimit()}\n\n설정은 ${MARKER}`)).toBe(2);
+  });
+});
+
+describe('computeReadingMinutes: 갤러리 표시 줄', () => {
+  it('성립하는 갤러리의 :::gallery · ::: 줄은 세지 않는다', () => {
+    const md = `${filler(IMAGE, IMAGE_B)}\n\n:::gallery\n${IMAGE}\n${IMAGE_B}\n:::`;
+
+    expect(computeReadingMinutes(md)).toBe(1);
+  });
+
+  it('앞뒤 공백이 있는 표시 줄도 세지 않는다', () => {
+    const base = filler(IMAGE, IMAGE_B);
+    const md = `${base}\n\n  :::gallery  \n${IMAGE}\n${IMAGE_B}\n  :::  `;
+
+    expect(computeReadingMinutes(md)).toBe(1);
+  });
+
+  it('닫는 :::가 없어 성립하지 않아도 :::gallery 줄은 세지 않는다', () => {
+    const base = filler(IMAGE);
+    expect(computeReadingMinutes(`${base}\n\n:::gallery\n${IMAGE}`)).toBe(1);
+  });
+
+  it('한 줄 전체가 :::인 줄은 앞 줄에 붙어 있어도 세지 않는다', () => {
+    expect(computeReadingMinutes(`${text(CHARS_PER_MINUTE)}\n:::`)).toBe(1);
+  });
+
+  it('줄 중간의 :::는 글자로 센다', () => {
+    expect(computeReadingMinutes(`${text(CHARS_PER_MINUTE)} :::`)).toBe(2);
+  });
+
+  it('한 줄 전체가 아닌 :::gallery 설명 줄은 글자로 센다', () => {
+    expect(computeReadingMinutes(`${text(CHARS_PER_MINUTE)}\n:::gallery 설명`)).toBe(2);
+  });
+
+  it('코드 블록 안의 표시는 코드 블록 규칙(세지 않음)을 따른다', () => {
+    const md = `${text(CHARS_PER_MINUTE)}\n\n\`\`\`md\n:::gallery\n${IMAGE}${MARKER}\n:::\n\`\`\``;
+
+    expect(computeReadingMinutes(md)).toBe(1);
+  });
+});
