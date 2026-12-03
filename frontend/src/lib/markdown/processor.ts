@@ -75,5 +75,6 @@ let processorPromise: ReturnType<typeof createProcessor> | undefined;
 export async function markdownToSafeHast(markdown: string): Promise<HastRoot> {
   processorPromise ??= createProcessor();
   const processor = await processorPromise;
-  return processor.run(processor.parse(markdown)) as Promise<HastRoot>;
+  // 원문을 함께 넘긴다: 배치 표시 판정이 노드 위치로 원문 글자를 본다(이스케이프한 `\{` 구분).
+  return processor.run(processor.parse(markdown), markdown) as Promise<HastRoot>;
 }

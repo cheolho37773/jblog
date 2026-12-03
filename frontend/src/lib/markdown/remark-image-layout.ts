@@ -49,7 +49,10 @@ const layoutOf = new WeakMap<Image, Layout>();
 function parseLayout(inside: string): Layout {
   const layout: Layout = {};
   for (const pair of inside.split(/[ \t]+/)) {
-    const [key, value] = pair.split('=', 2) as [string, string];
+    // 값은 첫 `=` 뒤 전체다. 값 안의 `=`는 허용 값이 아니므로 아래 비교에서 걸러진다.
+    const separator = pair.indexOf('=');
+    const key = pair.slice(0, separator);
+    const value = pair.slice(separator + 1);
     if (key === 'width' && isWidth(value)) layout.width = value;
     if (key === 'align' && isAlign(value)) layout.align = value;
   }
@@ -58,13 +61,27 @@ function parseLayout(inside: string): Layout {
 
 const isParent = (node: { type: string }): node is Parent => 'children' in node;
 
+const startOffset = (node: { position?: { start: { offset?: number } } }) =>
+  node.position?.start.offset;
+const endOffset = (node: { position?: { end: { offset?: number } } }) => node.position?.end.offset;
+
+/**
+ * text 노드가 이미지 바로 뒤에서 원문의 `{`로 시작하는지 본다. `\{`는 파서가 `{`로 풀어 놓으므로 값이 아니라
+ * 원문 위치로 판정한다(이스케이프한 중괄호는 글자 그대로 둔다).
+ */
+function startsWithRawBrace(image: PhrasingContent, text: Text, source: string): boolean {
+  const textStart = startOffset(text);
+  return textStart !== undefined && textStart === endOffset(image) && source[textStart] === '{';
+}
+
 /** 이미지 바로 뒤의 표시를 글자에서 떼어 이미지에 묶는다. 글자가 남지 않으면 그 노드를 지운다. */
-function stripMarkers(parent: Parent) {
+function stripMarkers(parent: Parent, source: string) {
   const children = parent.children as PhrasingContent[];
   for (let index = 0; index < children.length - 1; index++) {
     const image = children[index];
     const next = children[index + 1];
     if (image?.type !== 'image' || next?.type !== 'text') continue;
+    if (!startsWithRawBrace(image, next, source)) continue;
     const match = MARKER.exec(next.value);
     if (!match) continue;
     layoutOf.set(image, parseLayout(match[1] ?? ''));
@@ -73,9 +90,9 @@ function stripMarkers(parent: Parent) {
   }
 }
 
-function stripAllMarkers(parent: Parent) {
-  for (const child of parent.children) if (isParent(child)) stripAllMarkers(child);
-  stripMarkers(parent);
+function stripAllMarkers(parent: Parent, source: string) {
+  for (const child of parent.children) if (isParent(child)) stripAllMarkers(child, source);
+  stripMarkers(parent, source);
 }
 
 // ───── 이미지(media) 다루기: 이미지 또는 이미지 하나만 감싼 링크 ─────
@@ -219,18 +236,81 @@ function galleryBlock(items: Media[]): Paragraph {
   };
 }
 
-/** 문서 최상위의 갤러리만 바꾼다(목록·인용·콜아웃 안은 건드리지 않는다). */
-function replaceGalleries(root: Root) {
-  for (let index = 0; index < root.children.length; index++) {
-    const gallery = readGallery(root.children, index);
-    if (!gallery) continue;
-    const count = gallery.end - index + 1;
-    root.children.splice(index, count, galleryBlock(gallery.items));
-  }
+/** 최상위 블록 하나와, 갤러리 판정을 위해 문단을 쪼갠 조각이 어느 원래 블록에서 나왔는지. */
+interface Segment {
+  block: RootContent;
+  origin: RootContent;
 }
 
-export const remarkImageLayout: Plugin<[], Root> = () => (tree) => {
-  stripAllMarkers(tree);
+/** 줄들을 다시 한 문단으로 묶는다(줄 사이는 줄바꿈 글자). */
+function paragraphOfLines(lines: PhrasingContent[][]): Paragraph {
+  const children = lines.flatMap((line, index) =>
+    index === 0 ? line : [{ type: 'text', value: '\n' } satisfies Text, ...line],
+  );
+  return { type: 'paragraph', children };
+}
+
+/**
+ * 문단 안에서 한 줄 전체가 `:::gallery`인 줄 앞과 `:::`인 줄 뒤를 경계로 쪼갠다(빈 줄 없이 붙은 경우).
+ * 경계가 없으면 문단 그대로 한 조각이다.
+ */
+function segmentsOf(paragraph: Paragraph): Segment[] {
+  const lines = splitLines(paragraph);
+  const kinds = lines.map((line) => classifyLine(line).kind);
+  const groups: PhrasingContent[][][] = [[]];
+  for (const [index, line] of lines.entries()) {
+    if (kinds[index] === 'open' && groups.at(-1)?.length) groups.push([]);
+    groups.at(-1)?.push(line);
+    if (kinds[index] === 'close') groups.push([]);
+  }
+  const nonEmpty = groups.filter((group) => group.length > 0);
+  if (nonEmpty.length <= 1) return [{ block: paragraph, origin: paragraph }];
+  return nonEmpty.map((group) => ({ block: paragraphOfLines(group), origin: paragraph }));
+}
+
+/** 갤러리가 되지 않아 남은 조각은, 한 블록의 조각이 모두 남았을 때 원래 문단으로 되돌린다(원문 그대로). */
+function restoreOrigins(segments: Segment[], original: Segment[]): RootContent[] {
+  const total = new Map<RootContent, number>();
+  for (const { origin } of original) total.set(origin, (total.get(origin) ?? 0) + 1);
+  const kept = new Map<RootContent, number>();
+  for (const { origin } of segments) kept.set(origin, (kept.get(origin) ?? 0) + 1);
+
+  const result: RootContent[] = [];
+  const restored = new Set<RootContent>();
+  for (const { block, origin } of segments) {
+    if (kept.get(origin) !== total.get(origin)) {
+      result.push(block);
+    } else if (!restored.has(origin)) {
+      restored.add(origin);
+      result.push(origin);
+    }
+  }
+  return result;
+}
+
+/** 문서 최상위의 갤러리만 바꾼다(목록·인용·콜아웃 안은 건드리지 않는다). */
+function replaceGalleries(root: Root) {
+  const original = root.children.flatMap((block): Segment[] =>
+    block.type === 'paragraph' ? segmentsOf(block) : [{ block, origin: block }],
+  );
+  const blocks = original.map((segment) => segment.block);
+  const result: Segment[] = [];
+  for (let index = 0; index < original.length;) {
+    const gallery = readGallery(blocks, index);
+    const segment = original[index];
+    if (!gallery && segment) result.push(segment);
+    if (gallery) {
+      const block = galleryBlock(gallery.items);
+      result.push({ block, origin: block });
+    }
+    index = gallery ? gallery.end + 1 : index + 1;
+  }
+  // 갤러리 블록은 original에 없으므로(총 0) 항상 그대로 남는다.
+  root.children = restoreOrigins(result, original);
+}
+
+export const remarkImageLayout: Plugin<[], Root> = () => (tree, file) => {
+  stripAllMarkers(tree, String(file.value));
   replaceGalleries(tree);
   layoutImages(tree);
 };

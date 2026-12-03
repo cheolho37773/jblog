@@ -48,14 +48,115 @@ const GALLERY_TEMPLATE = [
   GALLERY_CLOSE,
 ].join('\n');
 
-// 이미지 문법(캡션 안의 `)`는 따옴표 안이면 허용)과 그 바로 뒤 배치 표시. 렌더러 규약 1과 같은 모양이다.
-const IMAGE_SOURCE = String.raw`!\[[^\]\n]*\]\((?:[^)"\n]|"[^"\n]*")*\)`;
-const MARKER_SOURCE = String.raw`\{[a-z]+=[^\s{}]+(?:[ \t]+[a-z]+=[^\s{}]+)*\}`;
-const IMAGE_WITH_MARKER = new RegExp(`(${IMAGE_SOURCE})(${MARKER_SOURCE})?`, 'g');
-// 갤러리 줄: 이미지 하나(배치 표시·링크 감싸기 허용)만 있는 줄
-const GALLERY_IMAGE_LINE = new RegExp(
-  String.raw`^[ \t]*(?:${IMAGE_SOURCE}(?:${MARKER_SOURCE})?|\[${IMAGE_SOURCE}(?:${MARKER_SOURCE})?\]\([^)\n]*\))[ \t]*$`,
-);
+// 이미지 배치 표시 `{key=value …}`. 렌더러 규약 1과 같은 모양이다. 이미지 끝 바로 다음 글자가 `{`일 때만 표시다.
+const MARKER_AT_START = /^\{[a-z]+=[^\s{}]+(?:[ \t]+[a-z]+=[^\s{}]+)*\}/;
+const IMAGE_START = '![';
+
+const isSpace = (char: string | undefined) => char === ' ' || char === '\t';
+const isAsciiPunctuation = (char: string | undefined) => !!char && /[!-/:-@[-`{-~]/.test(char);
+
+/** `\x` 이스케이프를 한 덩어리로 보고, 다음 위치를 돌려준다. */
+const skipEscape = (line: string, index: number) =>
+  line[index] === '\\' && isAsciiPunctuation(line[index + 1]) ? index + 2 : index + 1;
+
+/** `![설명]`의 닫는 `]` 바로 다음 위치. 설명 안의 `[…]`와 이스케이프는 건너뛴다. 없으면 -1. */
+function skipImageAlt(line: string, start: number): number {
+  let depth = 0;
+  for (
+    let index = start + IMAGE_START.length - 1;
+    index < line.length;
+    index = skipEscape(line, index)
+  ) {
+    if (line[index] === '[') depth++;
+    if (line[index] === ']' && --depth === 0) return index + 1;
+  }
+  return -1;
+}
+
+/** `<…>` 주소의 다음 위치. `<`·`>`는 이스케이프하지 않으면 안에 올 수 없다. 닫히지 않으면 -1. */
+function skipAngleDestination(line: string, start: number): number {
+  for (let index = start + 1; index < line.length; index = skipEscape(line, index)) {
+    if (line[index] === '>') return index + 1;
+    if (line[index] === '<') return -1;
+  }
+  return -1;
+}
+
+/** 꺾쇠 없는 주소의 다음 위치. 공백 전까지이고 균형 잡힌 괄호는 주소의 일부다. */
+function skipBareDestination(line: string, start: number): number {
+  let depth = 0;
+  let index = start;
+  while (index < line.length && line[index] !== ' ' && line[index] !== '\t') {
+    if (line[index] === '(') depth++;
+    if (line[index] === ')' && depth-- === 0) return index;
+    index = skipEscape(line, index);
+  }
+  return depth === 0 ? index : -1;
+}
+
+const TITLE_CLOSERS: Record<string, string> = { '"': '"', "'": "'", '(': ')' };
+
+/** 캡션(`"…"`·`'…'`·`(…)`)의 다음 위치. 안의 `)`와 이스케이프한 따옴표는 끝이 아니다. 닫히지 않으면 -1. */
+function skipTitle(line: string, start: number): number {
+  const closer = TITLE_CLOSERS[line[start] ?? ''];
+  if (!closer) return -1;
+  for (let index = start + 1; index < line.length; index = skipEscape(line, index)) {
+    if (line[index] === closer) return index + 1;
+    if (line[index] === '(' && closer === ')') return -1;
+  }
+  return -1;
+}
+
+const skipSpaces = (line: string, from: number) => {
+  let index = from;
+  while (isSpace(line[index])) index++;
+  return index;
+};
+
+/** `start`의 `![`로 시작하는 이미지가 끝나는 위치(`)` 바로 뒤)를 CommonMark 규칙대로 찾는다. 이미지가 아니면 -1. */
+function findImageEnd(line: string, start: number): number {
+  const altEnd = skipImageAlt(line, start);
+  if (altEnd < 0 || line[altEnd] !== '(') return -1;
+  let index = skipSpaces(line, altEnd + 1);
+  if (line[index] !== ')') {
+    index =
+      line[index] === '<' ? skipAngleDestination(line, index) : skipBareDestination(line, index);
+    if (index < 0) return -1;
+    const afterDestination = skipSpaces(line, index);
+    if (afterDestination > index && line[afterDestination] !== ')') {
+      index = skipTitle(line, afterDestination);
+      if (index < 0) return -1;
+    }
+    index = skipSpaces(line, index);
+  }
+  return line[index] === ')' ? index + 1 : -1;
+}
+
+interface ImageSpan {
+  start: number;
+  imageEnd: number;
+  end: number;
+  marker: string | undefined;
+}
+
+/** `start`의 이미지와, 끝 바로 뒤에 붙은 배치 표시를 읽는다. 이미지가 아니면 null. */
+function readImageAt(line: string, start: number): ImageSpan | null {
+  if (!line.startsWith(IMAGE_START, start)) return null;
+  const imageEnd = findImageEnd(line, start);
+  if (imageEnd < 0) return null;
+  const marker = MARKER_AT_START.exec(line.slice(imageEnd))?.[0];
+  return { start, imageEnd, end: imageEnd + (marker?.length ?? 0), marker };
+}
+
+/** 갤러리 줄: 이미지 하나(배치 표시 허용) 또는 그것만 감싼 링크 `[![…](…){…}](주소)`만 있는 줄이다. */
+function isGalleryImageLine(rawLine: string): boolean {
+  const line = rawLine.trim();
+  const linked = line.startsWith('[');
+  const image = readImageAt(line, linked ? 1 : 0);
+  if (!image) return false;
+  if (!linked) return image.end === line.length;
+  return /^\]\([^)]*\)$/.test(line.slice(image.end));
+}
 
 const HEADING_PREFIX = /^#{1,6} /;
 const CODE_FENCE = '```';
@@ -194,14 +295,20 @@ function insertTable(state: EditState): EditState {
 }
 
 /** 선택 시작이 닿는 줄에서 이미지 범위(`!`부터 표시의 `}` 또는 `)` 바로 뒤까지, 경계 포함)를 찾는다. */
-function findImageAt(text: string, position: number) {
+function findImageAt(text: string, position: number): ImageSpan | null {
   const lineStart = lineStartOf(text, position);
   const line = text.slice(lineStart, lineEndOf(text, position));
-  for (const match of line.matchAll(IMAGE_WITH_MARKER)) {
-    const start = lineStart + match.index;
-    const end = start + match[0].length;
+  for (
+    let index = line.indexOf(IMAGE_START);
+    index >= 0;
+    index = line.indexOf(IMAGE_START, index + 1)
+  ) {
+    const image = readImageAt(line, index);
+    if (!image) continue;
+    const start = lineStart + image.start;
+    const end = lineStart + image.end;
     if (position < start || position > end) continue;
-    return { start, imageEnd: start + (match[1] ?? '').length, end, marker: match[2] };
+    return { ...image, start, imageEnd: lineStart + image.imageEnd, end };
   }
   return null;
 }
@@ -209,17 +316,22 @@ function findImageAt(text: string, position: number) {
 /** 표시 안의 width·align 값을 바꾸고, 없으면 덧붙인다. 다른 키와 그 순서는 그대로 둔다. */
 function updatedMarker(marker: string | undefined, { width, align }: ImageLayout): string {
   const pairs = marker ? marker.slice(1, -1).split(/[ \t]+/) : [];
-  const values: Record<string, string> = { width, align };
+  // Map이라 `constructor` 같은 상속 속성 이름도 보통 키로 다룬다.
+  const values = new Map([
+    ['width', width],
+    ['align', align],
+  ]);
   const written = new Set<string>();
   const replaced = pairs.map((pair) => {
     const key = pair.split('=')[0] ?? '';
-    if (!(key in values)) return pair;
+    const value = values.get(key);
+    if (value === undefined) return pair;
     written.add(key);
-    return `${key}=${values[key]}`;
+    return `${key}=${value}`;
   });
-  const missing = Object.keys(values)
-    .filter((key) => !written.has(key))
-    .map((key) => `${key}=${values[key]}`);
+  const missing = [...values]
+    .filter(([key]) => !written.has(key))
+    .map(([key, value]) => `${key}=${value}`);
   return `{${[...replaced, ...missing].join(' ')}}`;
 }
 
@@ -272,7 +384,7 @@ function wrapGallery(state: EditState): EditState | null {
   const lines = text.slice(blockStart, blockEnd).split('\n');
   const nonBlank = lines.filter((line) => !isBlankLine(line));
   const countOk = nonBlank.length >= GALLERY_MIN_IMAGES && nonBlank.length <= GALLERY_MAX_IMAGES;
-  if (!countOk || !nonBlank.every((line) => GALLERY_IMAGE_LINE.test(line))) return null;
+  if (!countOk || !nonBlank.every((line) => isGalleryImageLine(line))) return null;
 
   // 감싸는 범위는 첫·마지막 이미지 줄까지다. 양끝의 빈 줄은 블록 밖에 그대로 둔다.
   const firstIndex = lines.findIndex((line) => !isBlankLine(line));
