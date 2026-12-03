@@ -8,7 +8,8 @@ import type {
   RootContent,
   Text,
 } from 'mdast';
-import type { Plugin } from 'unified';
+import remarkParse from 'remark-parse';
+import { unified, type Plugin } from 'unified';
 import { figureBlock } from './remark-image-caption';
 
 // 이미지 배치 표시 `![설명](주소){width=50% align=left}`와 갤러리 `:::gallery … :::` (프론트엔드 §5.3 "확장 문법").
@@ -37,7 +38,7 @@ const GALLERY_OPEN = ':::gallery';
 const GALLERY_CLOSE = ':::';
 
 // 이미지 `)` 바로 뒤의 `{키=값 키=값}`. 공백 없이 붙어야 하고, 같은 줄에서 닫혀야 한다.
-const MARKER = /^\{([a-z]+=[^\s{}]+(?:[ \t]+[a-z]+=[^\s{}]+)*)\}/;
+const MARKER = /^\{[a-z]+=[^\s{}]+(?:[ \t]+[a-z]+=[^\s{}]+)*\}/;
 
 const isWidth = (value: string): value is Width => (WIDTHS as readonly string[]).includes(value);
 const isAlign = (value: string): value is Align => (ALIGNS as readonly string[]).includes(value);
@@ -65,13 +66,44 @@ const startOffset = (node: { position?: { start: { offset?: number } } }) =>
   node.position?.start.offset;
 const endOffset = (node: { position?: { end: { offset?: number } } }) => node.position?.end.offset;
 
+// 원문의 `\x` 이스케이프와 `&…;` 문자 참조. 파서가 풀어 놓은 글자와 원문 길이가 달라지는 곳이다.
+const ESCAPE = /^\\[!-/:-@[-`{-~]/;
+const CHARACTER_REFERENCE = /^&(?:#\d+|#[xX][\da-fA-F]+|[a-zA-Z][\da-zA-Z]*);/;
+const referenceParser = unified().use(remarkParse);
+
+/** 문자 참조 하나가 풀린 글자 수. 이름 있는 참조는 길이를 알 수 없어 파서에 한 번 풀어 보게 한다. */
+function decodedReferenceLength(reference: string): number {
+  const paragraph = referenceParser.parse(reference).children[0] as Paragraph | undefined;
+  const text = paragraph?.children[0];
+  return text?.type === 'text' ? text.value.length : reference.length;
+}
+
+/** 원문 글자 `raw`를 파서가 푼 뒤의 글자 수(이스케이프·문자 참조는 한 덩어리로 센다). */
+function decodedLength(raw: string): number {
+  let length = 0;
+  for (let index = 0; index < raw.length; length++) {
+    const rest = raw.slice(index);
+    const reference = CHARACTER_REFERENCE.exec(rest)?.[0];
+    if (reference) {
+      length += decodedReferenceLength(reference) - 1;
+      index += reference.length;
+    } else {
+      index += ESCAPE.test(rest) ? 2 : 1;
+    }
+  }
+  return length;
+}
+
 /**
- * text 노드가 이미지 바로 뒤에서 원문의 `{`로 시작하는지 본다. `\{`는 파서가 `{`로 풀어 놓으므로 값이 아니라
- * 원문 위치로 판정한다(이스케이프한 중괄호는 글자 그대로 둔다).
+ * 이미지 바로 뒤 text 노드의 원문에서 배치 표시를 찾는다. 표시는 원문의 `{`로 시작해야 하고(`\{`는 아님),
+ * 노드 안에서 닫혀야 한다. 값은 디코딩된 글자가 아니라 원문으로 읽는다.
  */
-function startsWithRawBrace(image: PhrasingContent, text: Text, source: string): boolean {
-  const textStart = startOffset(text);
-  return textStart !== undefined && textStart === endOffset(image) && source[textStart] === '{';
+function readRawMarker(image: PhrasingContent, text: Text, source: string): string | null {
+  const start = startOffset(text);
+  const end = endOffset(text);
+  if (start === undefined || end === undefined) return null;
+  if (start !== endOffset(image) || source[start] !== '{') return null;
+  return MARKER.exec(source.slice(start, end))?.[0] ?? null;
 }
 
 /** 이미지 바로 뒤의 표시를 글자에서 떼어 이미지에 묶는다. 글자가 남지 않으면 그 노드를 지운다. */
@@ -81,11 +113,12 @@ function stripMarkers(parent: Parent, source: string) {
     const image = children[index];
     const next = children[index + 1];
     if (image?.type !== 'image' || next?.type !== 'text') continue;
-    if (!startsWithRawBrace(image, next, source)) continue;
-    const match = MARKER.exec(next.value);
-    if (!match) continue;
-    layoutOf.set(image, parseLayout(match[1] ?? ''));
-    next.value = next.value.slice(match[0].length);
+    const marker = readRawMarker(image, next, source);
+    if (!marker) continue;
+    // 이스케이프·문자 참조가 든 값은 허용 값이 아니다: 표시만 지우고 배치는 적용하지 않는다.
+    const isPlain = !marker.includes('\\') && !marker.includes('&');
+    layoutOf.set(image, isPlain ? parseLayout(marker.slice(1, -1)) : {});
+    next.value = next.value.slice(decodedLength(marker));
     if (next.value === '') children.splice(index + 1, 1);
   }
 }
@@ -163,8 +196,23 @@ interface SourceLine {
 
 const SOFT_BREAK = (): Text => ({ type: 'text', value: '\n' });
 
+// 줄로 나눈 text 조각의 원문 글자. 파서가 `\:::`를 `:::`로 풀어 놓으므로, 갤러리 표시 줄은 원문으로 다시 확인한다.
+const rawOfPiece = new WeakMap<Text, string>();
+
+/** text 노드를 줄바꿈으로 나눈 조각마다의 원문. 원문 줄 수가 맞지 않으면(`&#10;` 등) 알 수 없다(null). */
+function rawPiecesOf(node: Text, source: string): (string | null)[] {
+  const pieces = node.value.split('\n');
+  const start = startOffset(node);
+  const end = endOffset(node);
+  const raw =
+    rawOfPiece.get(node) ??
+    (start === undefined || end === undefined ? undefined : source.slice(start, end));
+  const rawPieces = raw?.split('\n');
+  return rawPieces?.length === pieces.length ? rawPieces : pieces.map(() => null);
+}
+
 /** 줄바꿈(soft break는 text 안의 \n, 줄 끝 공백 둘은 break 노드)으로 문단 내용을 줄 단위로 나눈다. */
-function splitLines(paragraph: Paragraph): SourceLine[] {
+function splitLines(paragraph: Paragraph, source: string): SourceLine[] {
   const lines: SourceLine[] = [{ nodes: [], separator: null }];
   for (const node of paragraph.children) {
     if (node.type === 'break') {
@@ -175,9 +223,14 @@ function splitLines(paragraph: Paragraph): SourceLine[] {
       lines.at(-1)?.nodes.push(node);
       continue;
     }
+    const rawPieces = rawPiecesOf(node, source);
     node.value.split('\n').forEach((piece, pieceIndex) => {
       if (pieceIndex > 0) lines.push({ nodes: [], separator: SOFT_BREAK() });
-      if (piece !== '') lines.at(-1)?.nodes.push({ type: 'text', value: piece } satisfies Text);
+      if (piece === '') return;
+      const pieceNode: Text = { type: 'text', value: piece };
+      const raw = rawPieces[pieceIndex];
+      if (raw != null) rawOfPiece.set(pieceNode, raw);
+      lines.at(-1)?.nodes.push(pieceNode);
     });
   }
   return lines;
@@ -189,7 +242,8 @@ function classifyLine(nodes: PhrasingContent[]): Line {
   const [only] = content;
   if (content.length > 1 || !only) return { kind: 'other' };
   if (only.type === 'text') {
-    const text = only.value.trim();
+    // 원문 줄로 판정한다: 이스케이프한 `\:::`는 풀린 값이 `:::`여도 일반 글자다.
+    const text = (rawOfPiece.get(only) ?? only.value).trim();
     if (text === GALLERY_OPEN) return { kind: 'open' };
     return { kind: text === GALLERY_CLOSE ? 'close' : 'other' };
   }
@@ -200,8 +254,8 @@ function classifyLine(nodes: PhrasingContent[]): Line {
 type GalleryScan = { done: false } | { done: true; ok: boolean };
 
 /** 문단 한 개의 줄을 훑어 이미지를 모은다. 닫는 줄을 만나면 갤러리가 성립하는지와 함께 끝낸다. */
-function scanParagraph(paragraph: Paragraph, isStart: boolean, items: Media[]): GalleryScan {
-  const lines = splitLines(paragraph).map((line) => classifyLine(line.nodes));
+function scanParagraph(paragraph: SourceLine[], isStart: boolean, items: Media[]): GalleryScan {
+  const lines = paragraph.map((line) => classifyLine(line.nodes));
   for (const [lineIndex, line] of lines.entries()) {
     const isFirstLine = isStart && lineIndex === 0;
     // 시작 줄은 문단 맨 앞에만 있을 수 있고, 다른 줄은 시작 줄일 수 없다.
@@ -221,12 +275,16 @@ function scanParagraph(paragraph: Paragraph, isStart: boolean, items: Media[]): 
  * start 문단에서 시작하는 갤러리를 읽는다. 성립하지 않으면 null이다:
  * 닫는 줄이 없음, 이미지가 아닌 내용 섞임, 이미지 2~3장이 아님, 닫는 줄 뒤에 같은 문단 내용이 이어짐.
  */
-function readGallery(blocks: RootContent[], start: number): { items: Media[]; end: number } | null {
+function readGallery(
+  blocks: RootContent[],
+  start: number,
+  source: string,
+): { items: Media[]; end: number } | null {
   const items: Media[] = [];
   for (let index = start; index < blocks.length; index++) {
     const block = blocks[index];
     if (block?.type !== 'paragraph') return null;
-    const scan = scanParagraph(block, index === start, items);
+    const scan = scanParagraph(splitLines(block, source), index === start, items);
     if (scan.done) return scan.ok ? { items, end: index } : null;
   }
   return null;
@@ -262,8 +320,8 @@ function paragraphOfLines(lines: SourceLine[]): Paragraph {
  * 문단 안에서 한 줄 전체가 `:::gallery`인 줄 앞과 `:::`인 줄 뒤를 경계로 쪼갠다(빈 줄 없이 붙은 경우).
  * 경계가 없으면 문단 그대로 한 조각이다.
  */
-function segmentsOf(paragraph: Paragraph): Segment[] {
-  const lines = splitLines(paragraph);
+function segmentsOf(paragraph: Paragraph, source: string): Segment[] {
+  const lines = splitLines(paragraph, source);
   const kinds = lines.map((line) => classifyLine(line.nodes).kind);
   const groups: SourceLine[][] = [[]];
   for (const [index, line] of lines.entries()) {
@@ -297,14 +355,14 @@ function restoreOrigins(segments: Segment[], original: Segment[]): RootContent[]
 }
 
 /** 문서 최상위의 갤러리만 바꾼다(목록·인용·콜아웃 안은 건드리지 않는다). */
-function replaceGalleries(root: Root) {
+function replaceGalleries(root: Root, source: string) {
   const original = root.children.flatMap((block): Segment[] =>
-    block.type === 'paragraph' ? segmentsOf(block) : [{ block, origin: block }],
+    block.type === 'paragraph' ? segmentsOf(block, source) : [{ block, origin: block }],
   );
   const blocks = original.map((segment) => segment.block);
   const result: Segment[] = [];
   for (let index = 0; index < original.length;) {
-    const gallery = readGallery(blocks, index);
+    const gallery = readGallery(blocks, index, source);
     const segment = original[index];
     if (!gallery && segment) result.push(segment);
     if (gallery) {
@@ -318,7 +376,8 @@ function replaceGalleries(root: Root) {
 }
 
 export const remarkImageLayout: Plugin<[], Root> = () => (tree, file) => {
-  stripAllMarkers(tree, String(file.value));
-  replaceGalleries(tree);
+  const source = String(file.value);
+  stripAllMarkers(tree, source);
+  replaceGalleries(tree, source);
   layoutImages(tree);
 };

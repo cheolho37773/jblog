@@ -113,11 +113,10 @@ const skipSpaces = (line: string, from: number) => {
   return index;
 };
 
-/** `start`의 `![`로 시작하는 이미지가 끝나는 위치(`)` 바로 뒤)를 CommonMark 규칙대로 찾는다. 이미지가 아니면 -1. */
-function findImageEnd(line: string, start: number): number {
-  const altEnd = skipImageAlt(line, start);
-  if (altEnd < 0 || line[altEnd] !== '(') return -1;
-  let index = skipSpaces(line, altEnd + 1);
+/** `(`로 시작하는 링크 대상 `(주소 "캡션")`이 끝나는 위치(`)` 바로 뒤). 대상이 아니면 -1. */
+function findTargetEnd(line: string, open: number): number {
+  if (line[open] !== '(') return -1;
+  let index = skipSpaces(line, open + 1);
   if (line[index] !== ')') {
     index =
       line[index] === '<' ? skipAngleDestination(line, index) : skipBareDestination(line, index);
@@ -130,6 +129,12 @@ function findImageEnd(line: string, start: number): number {
     index = skipSpaces(line, index);
   }
   return line[index] === ')' ? index + 1 : -1;
+}
+
+/** `start`의 `![`로 시작하는 이미지가 끝나는 위치(`)` 바로 뒤)를 CommonMark 규칙대로 찾는다. 이미지가 아니면 -1. */
+function findImageEnd(line: string, start: number): number {
+  const altEnd = skipImageAlt(line, start);
+  return altEnd < 0 ? -1 : findTargetEnd(line, altEnd);
 }
 
 interface ImageSpan {
@@ -155,7 +160,9 @@ function isGalleryImageLine(rawLine: string): boolean {
   const image = readImageAt(line, linked ? 1 : 0);
   if (!image) return false;
   if (!linked) return image.end === line.length;
-  return /^\]\([^)]*\)$/.test(line.slice(image.end));
+  // 감싸는 링크의 `](주소)`도 이미지와 같은 괄호·이스케이프 규칙으로 끝을 찾는다.
+  const tail = line.slice(image.end);
+  return tail.startsWith(']') && findTargetEnd(tail, 1) === tail.length;
 }
 
 const HEADING_PREFIX = /^#{1,6} /;
