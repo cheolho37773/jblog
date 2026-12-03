@@ -262,3 +262,52 @@ test.describe('공개 번들에 미리보기 서버 액션 id가 없다 (④ 독
     expect(actionIds.some((actionId) => editorBodies.includes(actionId))).toBe(true);
   });
 });
+
+// Codex r1 판정 8: 작업본 폐기·발행 요청 중에는 실제 CodeMirror도 읽기 전용이다. 입력·서식 단축키(Cmd/Ctrl+B)가
+// 문서를 바꾸지 않는다(컴포넌트 테스트는 textarea 모의라 CodeMirror keymap을 여기서 본다).
+const SLOW_DISCARD_MS = 2_500;
+const DRAFT_ONLY_PARAGRAPH = '작업본에만 있는 문단입니다.';
+
+test.describe('작업본 폐기 중 편집 잠금 (Codex r1 판정 8)', () => {
+  test.beforeEach(async ({ context, baseURL }) => {
+    await signIn(context, baseURL!);
+  });
+
+  test('폐기 요청이 끝나기 전에는 제목·CodeMirror 입력과 Ctrl/Cmd+B가 문서를 바꾸지 않고 "작업본 폐기 중…"을 보인다', async ({
+    page,
+    request,
+  }) => {
+    const response = await request.post(`${FIXTURE_API_ORIGIN}${ADMIN_SEED_PATH}`, {
+      data: { state: 'PUBLISHED', withDraft: true },
+    });
+    expect(response.status(), '시험 글 만들기').toBe(201);
+    const postId = ((await response.json()) as { post: { id: number } }).post.id;
+    await page.route(
+      (url) => url.pathname === `${API_POSTS}/${postId}/draft`,
+      async (route) => {
+        if (route.request().method() !== 'DELETE') return route.continue();
+        await new Promise((resolve) => setTimeout(resolve, SLOW_DISCARD_MS));
+        return route.continue();
+      },
+    );
+    await page.goto(`${POSTS_PATH}/${postId}`);
+    await expect(sourceEditor(page)).toContainText(DRAFT_ONLY_PARAGRAPH);
+    const titleBefore = await titleBox(page).inputValue();
+    const sourceBefore = await sourceEditor(page).innerText();
+
+    await page.getByRole('button', { name: '작업본 폐기' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: '확인' }).click();
+    await expect(page.getByText('작업본 폐기 중…')).toBeVisible();
+
+    await expect(titleBox(page)).not.toBeEditable();
+    await sourceEditor(page).click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('ControlOrMeta+b');
+    await page.keyboard.insertText('잠금 중 입력');
+    expect(await sourceEditor(page).innerText()).toBe(sourceBefore);
+    expect(await titleBox(page).inputValue()).toBe(titleBefore);
+
+    await expect(sourceEditor(page)).not.toContainText(DRAFT_ONLY_PARAGRAPH);
+    await expect(titleBox(page)).toBeEditable();
+  });
+});

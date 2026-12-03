@@ -308,6 +308,8 @@ export interface MarkdownSourceInputProps {
   label: string;
   onSelectionChange?(from: number, to: number): void;
   inputRef?: Ref<MarkdownSourceHandle>;
+  /** 발행·작업본 폐기 요청 중 편집 잠금(Codex r1 판정 8). CodeMirror의 읽기 전용처럼 입력·치환을 받지 않는다. */
+  readOnly?: boolean;
 }
 
 /** 모의 입력 상자를 찾는 test id. 접근 가능한 이름은 구현이 넘긴 label이다. */
@@ -325,6 +327,7 @@ export function MockMarkdownSourceInput({
   label,
   onSelectionChange,
   inputRef,
+  readOnly = false,
 }: MarkdownSourceInputProps) {
   const textarea = useRef<HTMLTextAreaElement>(null);
   const pendingSelection = useRef<{ from: number; to: number } | null>(null);
@@ -335,6 +338,7 @@ export function MockMarkdownSourceInput({
       return { from: element?.selectionStart ?? 0, to: element?.selectionEnd ?? 0 };
     },
     replace(text, from, to) {
+      if (readOnly) return;
       pendingSelection.current = { from, to };
       if (textarea.current) textarea.current.value = text;
       onChange(text);
@@ -363,7 +367,11 @@ export function MockMarkdownSourceInput({
       aria-label={label}
       data-testid={SOURCE_TEST_ID}
       value={value}
-      onChange={(event) => onChange(event.target.value)}
+      readOnly={readOnly}
+      onChange={(event) => {
+        // 읽기 전용 CodeMirror는 문서 변경을 내보내지 않는다. fireEvent.change로 바꿔도 알리지 않는다.
+        if (!readOnly) onChange(event.target.value);
+      }}
       onSelect={reportSelection}
       onKeyUp={reportSelection}
       onMouseUp={reportSelection}
