@@ -49,10 +49,13 @@ const GALLERY_TEMPLATE = [
 ].join('\n');
 
 // 이미지 배치 표시 `{key=value …}`. 렌더러 규약 1과 같은 모양이다. 이미지 끝 바로 다음 글자가 `{`일 때만 표시다.
-const MARKER_AT_START = /^\{[a-z]+=[^\s{}]+(?:[ \t]+[a-z]+=[^\s{}]+)*\}/;
+// 값은 영문·숫자·`%`·`.`·`-`만 허용한다(렌더러와 같다). 문법 밖 `{…}`는 표시가 아니라 글자다.
+const MARKER_AT_START = /^\{[a-z]+=[A-Za-z0-9%.-]+(?:[ \t]+[a-z]+=[A-Za-z0-9%.-]+)*\}/;
+const BLANK_LINE = /\n[ \t]*\n/;
 const IMAGE_START = '![';
 
-const isSpace = (char: string | undefined) => char === ' ' || char === '\t';
+// 주소·캡션 사이의 공백은 줄바꿈 하나까지 허용한다(빈 줄은 이미지 전체를 검사할 때 거른다).
+const isSpace = (char: string | undefined) => char === ' ' || char === '\t' || char === '\n';
 const isAsciiPunctuation = (char: string | undefined) => !!char && /[!-/:-@[-`{-~]/.test(char);
 
 /** `\x` 이스케이프를 한 덩어리로 보고, 다음 위치를 돌려준다. */
@@ -77,7 +80,7 @@ function skipImageAlt(line: string, start: number): number {
 function skipAngleDestination(line: string, start: number): number {
   for (let index = start + 1; index < line.length; index = skipEscape(line, index)) {
     if (line[index] === '>') return index + 1;
-    if (line[index] === '<') return -1;
+    if (line[index] === '<' || line[index] === '\n') return -1;
   }
   return -1;
 }
@@ -86,7 +89,7 @@ function skipAngleDestination(line: string, start: number): number {
 function skipBareDestination(line: string, start: number): number {
   let depth = 0;
   let index = start;
-  while (index < line.length && line[index] !== ' ' && line[index] !== '\t') {
+  while (index < line.length && !isSpace(line[index])) {
     if (line[index] === '(') depth++;
     if (line[index] === ')' && depth-- === 0) return index;
     index = skipEscape(line, index);
@@ -134,7 +137,9 @@ function findTargetEnd(line: string, open: number): number {
 /** `start`의 `![`로 시작하는 이미지가 끝나는 위치(`)` 바로 뒤)를 CommonMark 규칙대로 찾는다. 이미지가 아니면 -1. */
 function findImageEnd(line: string, start: number): number {
   const altEnd = skipImageAlt(line, start);
-  return altEnd < 0 ? -1 : findTargetEnd(line, altEnd);
+  const end = altEnd < 0 ? -1 : findTargetEnd(line, altEnd);
+  // 이미지는 한 문단 안이다: 빈 줄을 건너뛰어 이어지면 이미지가 아니다.
+  return end < 0 || BLANK_LINE.test(line.slice(start, end)) ? -1 : end;
 }
 
 interface ImageSpan {
@@ -301,21 +306,29 @@ function insertTable(state: EditState): EditState {
   };
 }
 
-/** 선택 시작이 닿는 줄에서 이미지 범위(`!`부터 표시의 `}` 또는 `)` 바로 뒤까지, 경계 포함)를 찾는다. */
+/** 선택 시작이 닿는 문단에서 이미지 범위(`!`부터 표시의 `}` 또는 `)` 바로 뒤까지, 경계 포함)를 찾는다. */
 function findImageAt(text: string, position: number): ImageSpan | null {
-  const lineStart = lineStartOf(text, position);
-  const line = text.slice(lineStart, lineEndOf(text, position));
+  // 이미지는 여러 줄에 걸칠 수 있으므로 커서가 있는 문단(빈 줄 사이) 전체에서 찾는다.
+  let base = 0;
+  for (const blank of text.slice(0, position).matchAll(new RegExp(BLANK_LINE, 'g'))) {
+    base = blank.index + blank[0].length;
+  }
+  const paragraphEnd = text.slice(position).search(BLANK_LINE);
+  const paragraph = text.slice(base, paragraphEnd < 0 ? text.length : position + paragraphEnd);
+  const cursor = position - base;
   for (
-    let index = line.indexOf(IMAGE_START);
-    index >= 0;
-    index = line.indexOf(IMAGE_START, index + 1)
+    let index = paragraph.indexOf(IMAGE_START);
+    index >= 0 && index <= cursor;
+    index = paragraph.indexOf(IMAGE_START, index + 1)
   ) {
-    const image = readImageAt(line, index);
-    if (!image) continue;
-    const start = lineStart + image.start;
-    const end = lineStart + image.end;
-    if (position < start || position > end) continue;
-    return { ...image, start, imageEnd: lineStart + image.imageEnd, end };
+    const image = readImageAt(paragraph, index);
+    if (!image || cursor > image.end) continue;
+    return {
+      start: base + image.start,
+      imageEnd: base + image.imageEnd,
+      end: base + image.end,
+      marker: image.marker,
+    };
   }
   return null;
 }

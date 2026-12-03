@@ -8,8 +8,7 @@ import type {
   RootContent,
   Text,
 } from 'mdast';
-import remarkParse from 'remark-parse';
-import { unified, type Plugin } from 'unified';
+import type { Plugin } from 'unified';
 import { figureBlock } from './remark-image-caption';
 
 // 이미지 배치 표시 `![설명](주소){width=50% align=left}`와 갤러리 `:::gallery … :::` (프론트엔드 §5.3 "확장 문법").
@@ -38,7 +37,8 @@ const GALLERY_OPEN = ':::gallery';
 const GALLERY_CLOSE = ':::';
 
 // 이미지 `)` 바로 뒤의 `{키=값 키=값}`. 공백 없이 붙어야 하고, 같은 줄에서 닫혀야 한다.
-const MARKER = /^\{[a-z]+=[^\s{}]+(?:[ \t]+[a-z]+=[^\s{}]+)*\}/;
+// 값은 영문·숫자·`%`·`.`·`-`만 허용한다: 이스케이프·문자 참조·서식 기호가 낄 여지를 없애, 원문 글자와 디코딩된 글자가 같게 한다.
+const MARKER = /^\{[a-z]+=[A-Za-z0-9%.-]+(?:[ \t]+[a-z]+=[A-Za-z0-9%.-]+)*\}/;
 
 const isWidth = (value: string): value is Width => (WIDTHS as readonly string[]).includes(value);
 const isAlign = (value: string): value is Align => (ALIGNS as readonly string[]).includes(value);
@@ -46,17 +46,18 @@ const isAlign = (value: string): value is Align => (ALIGNS as readonly string[])
 // 표시에서 읽은 값을 이미지에 묶어 둔다(허용 값이 하나도 없으면 빈 객체).
 const layoutOf = new WeakMap<Image, Layout>();
 
-/** 표시 안의 쌍을 읽는다. 허용 목록 밖 키·값은 무시하고, 같은 키가 또 나오면 마지막 값을 쓴다. */
+/** 표시 안의 쌍을 읽는다. 키별 마지막 값을 먼저 정한 뒤 허용 목록을 검사한다(마지막 값이 허용 밖이면 그 키는 무시). */
 function parseLayout(inside: string): Layout {
-  const layout: Layout = {};
+  const lastValues = new Map<string, string>();
   for (const pair of inside.split(/[ \t]+/)) {
-    // 값은 첫 `=` 뒤 전체다. 값 안의 `=`는 허용 값이 아니므로 아래 비교에서 걸러진다.
     const separator = pair.indexOf('=');
-    const key = pair.slice(0, separator);
-    const value = pair.slice(separator + 1);
-    if (key === 'width' && isWidth(value)) layout.width = value;
-    if (key === 'align' && isAlign(value)) layout.align = value;
+    lastValues.set(pair.slice(0, separator), pair.slice(separator + 1));
   }
+  const layout: Layout = {};
+  const width = lastValues.get('width') ?? '';
+  const align = lastValues.get('align') ?? '';
+  if (isWidth(width)) layout.width = width;
+  if (isAlign(align)) layout.align = align;
   return layout;
 }
 
@@ -66,44 +67,16 @@ const startOffset = (node: { position?: { start: { offset?: number } } }) =>
   node.position?.start.offset;
 const endOffset = (node: { position?: { end: { offset?: number } } }) => node.position?.end.offset;
 
-// 원문의 `\x` 이스케이프와 `&…;` 문자 참조. 파서가 풀어 놓은 글자와 원문 길이가 달라지는 곳이다.
-const ESCAPE = /^\\[!-/:-@[-`{-~]/;
-const CHARACTER_REFERENCE = /^&(?:#\d+|#[xX][\da-fA-F]+|[a-zA-Z][\da-zA-Z]*);/;
-const referenceParser = unified().use(remarkParse);
-
-/** 문자 참조 하나가 풀린 글자 수. 이름 있는 참조는 길이를 알 수 없어 파서에 한 번 풀어 보게 한다. */
-function decodedReferenceLength(reference: string): number {
-  const paragraph = referenceParser.parse(reference).children[0] as Paragraph | undefined;
-  const text = paragraph?.children[0];
-  return text?.type === 'text' ? text.value.length : reference.length;
-}
-
-/** 원문 글자 `raw`를 파서가 푼 뒤의 글자 수(이스케이프·문자 참조는 한 덩어리로 센다). */
-function decodedLength(raw: string): number {
-  let length = 0;
-  for (let index = 0; index < raw.length; length++) {
-    const rest = raw.slice(index);
-    const reference = CHARACTER_REFERENCE.exec(rest)?.[0];
-    if (reference) {
-      length += decodedReferenceLength(reference) - 1;
-      index += reference.length;
-    } else {
-      index += ESCAPE.test(rest) ? 2 : 1;
-    }
-  }
-  return length;
-}
-
 /**
- * 이미지 바로 뒤 text 노드의 원문에서 배치 표시를 찾는다. 표시는 원문의 `{`로 시작해야 하고(`\{`는 아님),
- * 노드 안에서 닫혀야 한다. 값은 디코딩된 글자가 아니라 원문으로 읽는다.
+ * 이미지 바로 뒤 text 노드 맨 앞에서 배치 표시를 찾는다. 표시는 그 노드 안에서 닫혀야 하고, 원문 글자가 디코딩된
+ * 글자와 같아야 한다(`\{`·`\%`·`&#37;`처럼 파서가 푼 글자가 섞이면 표시가 아니다).
  */
-function readRawMarker(image: PhrasingContent, text: Text, source: string): string | null {
+function readMarker(image: PhrasingContent, text: Text, source: string): string | null {
   const start = startOffset(text);
-  const end = endOffset(text);
-  if (start === undefined || end === undefined) return null;
-  if (start !== endOffset(image) || source[start] !== '{') return null;
-  return MARKER.exec(source.slice(start, end))?.[0] ?? null;
+  if (start === undefined || start !== endOffset(image)) return null;
+  const marker = MARKER.exec(text.value)?.[0];
+  if (!marker || source.slice(start, start + marker.length) !== marker) return null;
+  return marker;
 }
 
 /** 이미지 바로 뒤의 표시를 글자에서 떼어 이미지에 묶는다. 글자가 남지 않으면 그 노드를 지운다. */
@@ -113,12 +86,10 @@ function stripMarkers(parent: Parent, source: string) {
     const image = children[index];
     const next = children[index + 1];
     if (image?.type !== 'image' || next?.type !== 'text') continue;
-    const marker = readRawMarker(image, next, source);
+    const marker = readMarker(image, next, source);
     if (!marker) continue;
-    // 이스케이프·문자 참조가 든 값은 허용 값이 아니다: 표시만 지우고 배치는 적용하지 않는다.
-    const isPlain = !marker.includes('\\') && !marker.includes('&');
-    layoutOf.set(image, isPlain ? parseLayout(marker.slice(1, -1)) : {});
-    next.value = next.value.slice(decodedLength(marker));
+    layoutOf.set(image, parseLayout(marker.slice(1, -1)));
+    next.value = next.value.slice(marker.length);
     if (next.value === '') children.splice(index + 1, 1);
   }
 }
@@ -242,8 +213,11 @@ function classifyLine(nodes: PhrasingContent[]): Line {
   const [only] = content;
   if (content.length > 1 || !only) return { kind: 'other' };
   if (only.type === 'text') {
-    // 원문 줄로 판정한다: 이스케이프한 `\:::`는 풀린 값이 `:::`여도 일반 글자다.
-    const text = (rawOfPiece.get(only) ?? only.value).trim();
+    // 원문 줄로 판정한다: 이스케이프한 `\:::`는 풀린 값이 `:::`여도 일반 글자이고,
+    // 원문 줄과 대응을 확인할 수 없는 조각(`&#10;` 등)은 경계로 인정하지 않는다.
+    const raw = rawOfPiece.get(only);
+    if (raw === undefined) return { kind: 'other' };
+    const text = raw.trim();
     if (text === GALLERY_OPEN) return { kind: 'open' };
     return { kind: text === GALLERY_CLOSE ? 'close' : 'other' };
   }
