@@ -1,3 +1,6 @@
+import request from 'supertest';
+import { CSRF_HEADER, CSRF_VALUE } from './fixtures/auth-http';
+import { withAccess } from './fixtures/auth-session';
 import {
   type AdminDetail,
   createHarness,
@@ -109,6 +112,39 @@ describe('JSON 본문 한도 1MB (실제 PostgreSQL)', () => {
       const stored = await h.prisma.post.findUniqueOrThrow({ where: { id: draft.id } });
       expect(stored.version).toBe(draft.version);
       expect(stored.contentMd).toBe('원래 본문');
+    });
+  });
+
+  // ④ 독립 검증: 한도 경계. '1mb'는 body-parser 기준 1,048,576바이트이고 같으면 받는다(초과만 413).
+  // 본문을 정확한 바이트 수의 JSON 글자로 만들어 그대로 보낸다(supertest가 다시 직렬화하지 않게 글자로 보낸다).
+  describe('경계 (④ 독립 검증)', () => {
+    const exactJson = (totalBytes: number): string => {
+      const head = '{"title":"경계 글","tags":[],"contentMd":"';
+      const tail = '"}';
+      const padding = totalBytes - bytesOf(head) - bytesOf(tail);
+      const json = `${head}${'c'.repeat(padding)}${tail}`;
+      expect(bytesOf(json)).toBe(totalBytes);
+      return json;
+    };
+    const postRaw = (json: string) =>
+      withAccess(request(h.app.getHttpServer()).post(POSTS_PATH), h.admin.access)
+        .set(CSRF_HEADER, CSRF_VALUE)
+        .set('Content-Type', 'application/json')
+        .send(json);
+
+    it('JSON 본문이 정확히 1MB(1,048,576바이트)면 201로 저장된다', async () => {
+      const response = await postRaw(exactJson(ONE_MB));
+
+      expect(response.status).toBe(CREATED);
+      expect(await h.prisma.post.count()).toBe(1);
+    });
+
+    it('JSON 본문이 1MB + 1바이트면 413 PAYLOAD_TOO_LARGE이고 글이 만들어지지 않는다', async () => {
+      const response = await postRaw(exactJson(ONE_MB + 1));
+
+      expect(response.status).toBe(PAYLOAD_TOO_LARGE);
+      expect(response.body.code).toBe('PAYLOAD_TOO_LARGE');
+      expect(await h.prisma.post.count()).toBe(0);
     });
   });
 });

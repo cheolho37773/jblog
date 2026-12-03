@@ -179,3 +179,32 @@ describe('/admin/preview/[id]', () => {
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
   });
 });
+
+describe('/admin/preview/[id] 렌더 실패 (M3-11 ④ 독립 검증)', () => {
+  // 미리보기 페이지도 에디터와 같은 서버 액션을 쓴다. 액션이 렌더를 거부하거나(쿠키 만료) 호출 자체가 실패해도
+  // 본문 자리에 원문·결과를 그리지 않고 상태 문구로 알린다.
+  const statusTexts = () =>
+    screen
+      .queryAllByRole('status')
+      .map((element) => element.textContent?.trim() ?? '')
+      .filter((text) => text !== '');
+
+  it.each([
+    ['unauthorized', async () => ({ ok: false as const, reason: 'unauthorized' as const })],
+    [
+      '호출 실패',
+      async (): Promise<PreviewResult> => {
+        throw new TypeError('Failed to fetch');
+      },
+    ],
+  ])('%s → 본문을 그리지 않고 role="status" 문구를 보인다', async (_label, reply) => {
+    preview.renderPreview.mockImplementation(reply);
+    respond({ post: publishedPost({ contentMd: '그리면 안 되는 본문' }), draft: null });
+    const { container } = await renderPreviewPage();
+
+    await screen.findByText(/미리보기\s*·\s*공개본/);
+    await waitFor(() => expect(statusTexts()).not.toEqual([]));
+    expect(container.querySelector('.prose-jblog')).toBeNull();
+    expect(screen.queryByText(/그리면 안 되는 본문/)).toBeNull();
+  });
+});

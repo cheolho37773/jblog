@@ -338,6 +338,62 @@ describe('adminApi: 요청 본문 전달 (M3-11 판정 6)', () => {
   });
 });
 
+describe('adminApi: 에디터 저장 PATCH·PUT의 401 재시도 (M3-11 ④ 독립 검증)', () => {
+  // 에디터 저장(규약 4)은 PATCH /api/admin/posts/{id}·PUT .../draft를 adminApi로 보낸다. 재시도도 같은 메서드·본문·헤더여야
+  // expectedVersion·draftId가 그대로 실려 서버의 버전 검사가 같은 기준으로 다시 일어난다.
+  type WriteClient = ApiClient & { PATCH: Method; PUT: Method };
+  const POST_PATH = '/api/admin/posts/12';
+  const DRAFT_PATH = '/api/admin/posts/12/draft';
+  const DETAIL_BODY = { post: {}, draft: null };
+
+  it.each([
+    { method: 'PATCH', path: POST_PATH, body: { contentMd: '본문 한글', expectedVersion: 3 } },
+    {
+      method: 'PUT',
+      path: DRAFT_PATH,
+      body: {
+        title: '제목',
+        contentMd: '작업본',
+        tags: [],
+        draftId: '0b6f3c1e-5d2a-4f7b-9c8d-1e2f3a4b5c6d',
+        expectedVersion: 2,
+      },
+    },
+  ] as const)(
+    '$method 401 → refresh → 같은 메서드·같은 JSON 본문·CSRF 헤더로 1번 재시도한다',
+    async ({ method, path, body }) => {
+      respondInSequence({
+        [`${method} ${path}`]: [
+          () => errorResponse(401, 'UNAUTHORIZED'),
+          () => jsonResponse(200, DETAIL_BODY),
+        ],
+        [`POST ${REFRESH_PATH}`]: [() => emptyResponse(204)],
+      });
+      const adminApi = (await loadAdminApi()) as WriteClient;
+      const pathTemplate =
+        method === 'PATCH' ? '/api/admin/posts/{id}' : '/api/admin/posts/{id}/draft';
+
+      const result = await adminApi[method](pathTemplate, {
+        params: { path: { id: 12 }, header: CSRF },
+        body,
+      });
+
+      expect(sequence()).toEqual([
+        `${method} ${path}`,
+        `POST ${REFRESH_PATH}`,
+        `${method} ${path}`,
+      ]);
+      const [first, , retried] = http.calls;
+      expect(JSON.parse(first!.body ?? '')).toEqual(body);
+      expect(retried!.body).toBe(first!.body);
+      expect(hasCsrfHeader(retried!)).toBe(true);
+      expect(retried!.credentials).toBe('include');
+      expect(result.data).toEqual(DETAIL_BODY);
+      expect(loginRedirects(location.visits)).toEqual([]);
+    },
+  );
+});
+
 describe('adminApi: 재시도도 실패하면 로그인으로 (무한 반복 없음)', () => {
   it('재시도도 401이면 /admin/login?next=<현재 경로+쿼리> 로 한 번 이동하고 더 부르지 않는다', async () => {
     respondInSequence({
