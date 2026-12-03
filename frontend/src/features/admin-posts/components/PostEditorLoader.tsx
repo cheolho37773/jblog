@@ -14,6 +14,10 @@ const PostEditor = dynamic(() => import('./PostEditor').then((loaded) => loaded.
   ),
 });
 
+// 글이 바뀌면 에디터를 새로 마운트한다(판정 14). 이전 글의 진행 상태(저장 중·발행 잠금)·ref·타이머가
+// 새 글에 남지 않고, 이전 글의 늦은 응답은 끝난 세션으로 무시된다(판정 12).
+// 새 글이 생성되면 /admin/posts/new → /admin/posts/{id}는 다른 라우트라 어차피 새로 마운트되고,
+// 백업은 생성 때 draft:<id>로 옮겨져 새 화면이 이어받는다.
 export function PostEditorLoader({ postId }: { postId: number | 'new' }) {
-  return <PostEditor postId={postId} />;
+  return <PostEditor key={postId} postId={postId} />;
 }
