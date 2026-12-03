@@ -1,4 +1,4 @@
-import { blankGalleryFenceLines, stripLeadingLayoutMarker } from './layout-syntax';
+import { blankGalleryFenceLines, stripLayoutMarkersOutsideCode } from './layout-syntax';
 import { isCodeBlock, type MarkdownToken, parseMarkdown } from './markdown-parser';
 
 // 저장된 excerpt가 없을 때 본문에서 만드는 요약 (백엔드 §3.2: 본문 앞 160자).
@@ -9,10 +9,7 @@ const CALLOUT_MARKER = /^\[![A-Z]+\]\s*/;
 
 // 요약에 글자를 보태는 블록 안 토큰. 이미지·HTML은 글자가 아니라 건너뛴다.
 function inlineText(inline: MarkdownToken, insideQuote: boolean): string {
-  const parts = (inline.children ?? []).map((child, index, children) => {
-    // 이미지 바로 뒤 글자가 배치 표시로 시작하면 그 표시는 글자로 세지 않는다(M3-11b 규약 9).
-    if (child.type === 'text' && children[index - 1]?.type === 'image')
-      return stripLeadingLayoutMarker(child.content);
+  const parts = (inline.children ?? []).map((child) => {
     if (child.type === 'text' || child.type === 'code_inline') return child.content;
     if (child.type === 'softbreak' || child.type === 'hardbreak') return ' ';
     return '';
@@ -34,7 +31,12 @@ function collectPlainText(tokens: MarkdownToken[]): string {
   return pieces.join(' ');
 }
 
+// 배치 표시는 파서가 `\{`를 `{`로 풀기 전, 원문 위치로 판정해야 이스케이프를 구분한다(M3-11b 규약 9, 판정 4).
+function withoutLayoutSyntax(contentMd: string): string {
+  return stripLayoutMarkersOutsideCode(blankGalleryFenceLines(contentMd));
+}
+
 export function buildAutoExcerpt(contentMd: string): string {
-  const plain = collectPlainText(parseMarkdown(blankGalleryFenceLines(contentMd)));
+  const plain = collectPlainText(parseMarkdown(withoutLayoutSyntax(contentMd)));
   return plain.replace(/\s+/g, ' ').trim().slice(0, AUTO_EXCERPT_LENGTH);
 }
