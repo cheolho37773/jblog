@@ -29,6 +29,9 @@ const ROBOTS_VALUE = 'noindex, nofollow';
 const NOT_ALLOWED_TEXT = '허용되지 않은 계정입니다.';
 const FAILED_TEXT = '로그인에 실패했습니다. 다시 시도해 주세요.';
 const OTHER_SIGNING_DUMMY = 'e2e-dummy-other-signing-0123456789abcdef';
+// M3-11 규약 1: 관리자 첫 화면은 글 목록이다. 목록 화면이 그려졌는지는 "새 글" 링크로 본다.
+const POSTS_PATH = '/admin/posts';
+const NEW_POST_LINK = '새 글';
 // 관리자 셸에만 있는 문구. 미인증 응답 HTML에 있으면 안 된다(접근 통제 04 §1.4).
 const SHELL_ONLY_TEXTS = ['로그아웃', '모든 기기에서 로그아웃'];
 
@@ -140,7 +143,8 @@ test.describe('1차 관문 proxy: 쿠키 없음·무효 → 로그인으로 307'
 });
 
 test.describe('1차 관문 proxy: 유효한 jb_at → 통과', () => {
-  for (const path of ['/admin', '/admin/settings/security']) {
+  // M3-11 규약 1: /admin 은 글 목록으로 서버 리다이렉트하므로 200 확인은 /admin/posts 로 한다.
+  for (const path of [POSTS_PATH, '/admin/settings/security']) {
     test(`${path} 는 200이고 noindex·no-store 헤더가 있다`, async ({ request }) => {
       const response = await getWithoutRedirect(request, path, validToken());
 
@@ -148,6 +152,19 @@ test.describe('1차 관문 proxy: 유효한 jb_at → 통과', () => {
       expectAdminHeaders(response);
     });
   }
+
+  test('/admin 은 글 목록(/admin/posts)으로 임시 리다이렉트하고 noindex·no-store 헤더가 있다 (M3-11 규약 1)', async ({
+    request,
+    baseURL,
+  }) => {
+    const response = await getWithoutRedirect(request, '/admin', validToken());
+
+    expect([307, 303, 302]).toContain(response.status());
+    const target = new URL(response.headers()['location'] ?? '', baseURL);
+    expect(target.pathname).toBe(POSTS_PATH);
+    expect(target.origin).toBe(new URL(baseURL!).origin);
+    expectAdminHeaders(response);
+  });
 });
 
 test.describe('/admin/login 응답', () => {
@@ -222,7 +239,7 @@ test.describe('로그인 페이지 화면', () => {
 });
 
 test.describe('유효한 jb_at으로 관리자 화면', () => {
-  test('/admin: 제목 "관리자", GitHub 로그인 이름, 현재 위치 "홈"', async ({
+  test('/admin → 글 목록: h1, GitHub 로그인 이름, 현재 위치 "글" (M3-11 규약 1)', async ({
     page,
     context,
     baseURL,
@@ -231,12 +248,14 @@ test.describe('유효한 jb_at으로 관리자 화면', () => {
 
     await page.goto('/admin');
 
-    expect(new URL(page.url()).pathname).toBe('/admin');
-    await expect(page.getByRole('heading', { level: 1, name: '관리자' })).toBeVisible();
+    await page.waitForURL((url) => url.pathname === POSTS_PATH);
+    await expect(page.getByRole('link', { name: NEW_POST_LINK, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByText(ADMIN_FIXTURE_ME.githubLogin).first()).toBeVisible();
     await expect(
-      page.getByRole('navigation').getByRole('link', { name: '홈' }).first(),
+      page.getByRole('navigation').getByRole('link', { name: '글', exact: true }).first(),
     ).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('navigation').getByRole('link', { name: '홈' })).toHaveCount(0);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
   });
 
@@ -262,8 +281,8 @@ test.describe('유효한 jb_at으로 관리자 화면', () => {
     const token = validToken();
     await addAccessCookie(context, baseURL!, token);
 
-    await page.goto('/admin');
-    await expect(page.getByRole('heading', { level: 1, name: '관리자' })).toBeVisible();
+    await page.goto(POSTS_PATH);
+    await expect(page.getByRole('link', { name: NEW_POST_LINK, exact: true })).toBeVisible();
 
     const exposed = await page.evaluate(() => ({
       cookie: document.cookie,
@@ -292,8 +311,8 @@ test.describe('JWT_ACCESS_SECRET은 브라우저에 보내지 않는다', () => 
     await page.goto(LOGIN_PATH);
     await page.waitForLoadState('networkidle');
     const loginHtml = await page.content();
-    await page.goto('/admin');
-    await expect(page.getByRole('heading', { level: 1, name: '관리자' })).toBeVisible();
+    await page.goto(POSTS_PATH);
+    await expect(page.getByRole('link', { name: NEW_POST_LINK, exact: true })).toBeVisible();
     await page.waitForLoadState('networkidle');
 
     const bodies = await Promise.all(scriptBodies);

@@ -1,40 +1,47 @@
-import { render, screen } from '@testing-library/react';
-import type { ComponentType } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 /**
- * M3-10 ① 선작성: 관리자 홈 /admin (지시서 동작 규약 10). OAuth 콜백 도착 지점이며
- * 제목 "관리자"와 보안 설정 링크만 둔다(대시보드는 M5).
+ * M3-11 ① 선작성: /admin 은 /admin/posts 로 서버 리다이렉트한다(지시서 동작 규약 1, M3 결정 5 "관리자 첫 화면 = 글 목록").
+ * M3-10의 관리자 홈(제목 "관리자"·보안 설정 링크)은 규약 1에 따라 없어진다.
+ * redirect는 Next처럼 던지게 모의하고, 어디로 보냈는지만 본다.
  */
 
+const navigation = vi.hoisted(() => {
+  const redirectSignal = new Error('NEXT_REDIRECT(mock)');
+  return {
+    redirectSignal,
+    redirect: vi.fn<(path: string) => never>(() => {
+      throw redirectSignal;
+    }),
+    permanentRedirect: vi.fn<(path: string) => never>(() => {
+      throw redirectSignal;
+    }),
+  };
+});
+
 vi.mock('next/navigation', () => ({
+  redirect: navigation.redirect,
+  permanentRedirect: navigation.permanentRedirect,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => '/admin',
   useSearchParams: () => new URLSearchParams(),
 }));
 
-async function loadAdminHome(): Promise<ComponentType> {
+async function loadAdminRoot(): Promise<() => unknown> {
   const path = './page';
-  const loaded = (await import(/* @vite-ignore */ path)) as { default?: ComponentType };
-  if (!loaded.default) throw new Error('관리자 홈(default export)이 없다');
+  const loaded = (await import(/* @vite-ignore */ path)) as { default?: () => unknown };
+  if (!loaded.default) throw new Error('/admin 페이지(default export)가 없다');
   return loaded.default;
 }
 
-describe('관리자 홈 /admin', () => {
-  it('h1 제목 "관리자"가 있다', async () => {
-    const AdminHome = await loadAdminHome();
-    render(<AdminHome />);
+describe('/admin', () => {
+  it('redirect("/admin/posts")로 글 목록에 보낸다(임시 리다이렉트)', async () => {
+    const AdminRoot = await loadAdminRoot();
 
-    expect(screen.getByRole('heading', { level: 1, name: '관리자' })).toBeInTheDocument();
-  });
+    await expect(Promise.resolve().then(() => AdminRoot())).rejects.toBe(navigation.redirectSignal);
 
-  it('보안 설정 링크(/admin/settings/security)가 있다', async () => {
-    const AdminHome = await loadAdminHome();
-    render(<AdminHome />);
-
-    expect(screen.getByRole('link', { name: /보안 설정/ })).toHaveAttribute(
-      'href',
-      '/admin/settings/security',
-    );
+    expect(navigation.redirect).toHaveBeenCalledTimes(1);
+    expect(navigation.redirect.mock.calls[0]?.[0]).toBe('/admin/posts');
+    expect(navigation.permanentRedirect).not.toHaveBeenCalled();
   });
 });
