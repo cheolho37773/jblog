@@ -153,21 +153,27 @@ describe('배치 표시: 허용 목록 밖 값은 무시하고 표시는 지운�
     expect(bodyText(container)).not.toContain('justify');
   });
 
-  it.each(['width=40%', 'align=justify', 'float=left', 'width=100px'])(
-    '{%s} 만 있으면 표시는 글자로 남지 않고, 클래스는 허용 목록 안에서만 나온다',
+  it.each(['width=40%', 'align=justify', 'float=left', 'width=100px', 'width=40% float=left'])(
+    '{%s} 처럼 허용 값이 하나도 없으면 표시만 지우고 표시 없는 이미지와 같게 출력한다(판정 1)',
     async (inside) => {
       const { container } = await renderMd(`앞 문단\n\n${img('a')}{${inside}}\n\n뒤 문단`);
 
-      // 이 경우를 figure(md-w-100·center)로 볼지 일반 img로 볼지는 규약이 정하지 않았다(판정 요청 1).
-      // 둘 중 어느 쪽이든 표시 글자가 남지 않고 허용 밖 클래스가 생기지 않으면 통과한다.
       expect(bodyText(container)).not.toContain('{');
-      expect(bodyText(container)).not.toContain('}');
-      expect(container.querySelector('img[alt="a"]')).not.toBeNull();
-      for (const element of container.querySelectorAll('figure')) {
-        for (const name of element.classList) expect(ALLOWED_FIGURE_CLASSES).toContain(name);
-      }
+      expect(container.querySelector('figure')).toBeNull();
+      expect(container.querySelector('p img[alt="a"]')).not.toBeNull();
+      expect(container.querySelector('[class*="md-"]')).toBeNull();
     },
   );
+
+  it('허용 값이 없는 표시가 캡션 이미지에 붙으면 기존 캡션 figure(md-* 클래스 없음)다(판정 1)', async () => {
+    const { container } = await renderMd(`${img('a', '캡션')}{width=40%}`);
+
+    const figure = figureOf(container, 'a');
+    expect(figure).not.toBeNull();
+    expect(figure?.getAttribute('class') ?? '').toBe('');
+    expect(figure?.querySelector('figcaption')).toHaveTextContent('캡션');
+    expect(bodyText(container)).not.toContain('{');
+  });
 });
 
 describe('배치 표시가 아닌 {…}는 글자 그대로 남는다 (규약 1)', () => {
@@ -185,6 +191,14 @@ describe('배치 표시가 아닌 {…}는 글자 그대로 남는다 (규약 1)
     expect(bodyText(container)).toContain(literal);
     expect(container.querySelector('figure.md-figure')).toBeNull();
     expect(container.querySelector('img[alt="a"]')).not.toBeNull();
+  });
+
+  it('링크 바깥 {…}는 이미지 `)` 바로 뒤가 아니므로 표시가 아니고 글자로 남는다(판정 2)', async () => {
+    const { container } = await renderMd(`[${img('a')}](https://example.com){width=50%}`);
+
+    expect(bodyText(container)).toContain('{width=50%}');
+    expect(container.querySelector('figure.md-figure')).toBeNull();
+    expect(container.querySelector('a[href="https://example.com"] img[alt="a"]')).not.toBeNull();
   });
 
   it('이미지 뒤에 공백이 있으면 표시가 아니다', async () => {

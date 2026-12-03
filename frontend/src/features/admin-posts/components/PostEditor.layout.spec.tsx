@@ -281,6 +281,61 @@ describe('[이미지 배치] 패널 (규약 11)', () => {
   });
 });
 
+describe('[적용] 뒤 상태 (판정 4)', () => {
+  const caret = async () => {
+    const box = (await sourceInput()) as HTMLTextAreaElement;
+    return { from: box.selectionStart, to: box.selectionEnd };
+  };
+
+  it('기존 이미지를 바꾸면 패널이 닫히고 포커스가 본문 입력으로 가며 커서는 } 바로 뒤(빈 선택)다', async () => {
+    await openEditor();
+    await setSource('![설명](/uploads/a.png) 뒤');
+    await selectSource(4, 4);
+    await openPanel();
+    await user().click(screen.getByRole('button', { name: '적용' }));
+
+    const laid = '![설명](/uploads/a.png){width=50% align=center}';
+    await waitFor(async () => expect(await sourceInput()).toHaveValue(`${laid} 뒤`));
+    expect(layoutButton()).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('radiogroup', { name: WIDTH_GROUP })).not.toBeInTheDocument();
+    expect(await sourceInput()).toHaveFocus();
+    expect(await caret()).toEqual({ from: laid.length, to: laid.length });
+  });
+
+  it('새 틀을 넣으면 패널이 닫히고 포커스가 본문 입력으로 가며 "설명"이 선택된다', async () => {
+    await openEditor();
+    await setSource('앞 뒤');
+    await selectSource(2, 2);
+    await openPanel();
+    await user().click(screen.getByRole('button', { name: '적용' }));
+
+    await waitFor(async () =>
+      expect(await sourceInput()).toHaveValue('앞 ![설명](주소){width=50% align=center}뒤'),
+    );
+    expect(layoutButton()).toHaveAttribute('aria-expanded', 'false');
+    expect(await sourceInput()).toHaveFocus();
+    expect(await caret()).toEqual({ from: '앞 !['.length, to: '앞 ![설명'.length });
+  });
+
+  it('[취소]·Esc는 본문을 바꾸지 않고 닫으며 포커스는 [이미지 배치] 버튼이다', async () => {
+    await openEditor();
+    await setSource('앞 뒤');
+    await selectSource(2, 2);
+
+    await openPanel();
+    await user().click(screen.getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(layoutButton()).toHaveAttribute('aria-expanded', 'false'));
+    expect(layoutButton()).toHaveFocus();
+    expect(await sourceInput()).toHaveValue('앞 뒤');
+
+    await openPanel();
+    await user().keyboard('{Escape}');
+    await waitFor(() => expect(layoutButton()).toHaveAttribute('aria-expanded', 'false'));
+    expect(layoutButton()).toHaveFocus();
+    expect(await sourceInput()).toHaveValue('앞 뒤');
+  });
+});
+
 describe('[갤러리] 버튼 (규약 12)', () => {
   it('이미지 줄 2개를 선택하고 누르면 :::gallery ~ :::로 감싼다', async () => {
     await openEditor();

@@ -427,3 +427,82 @@ describe("applyMarkdownCommand('gallery')", () => {
     expect(result.text).toBe(`문단\n\n${FRAME}\n\n다음 문단`);
   });
 });
+
+describe("applyMarkdownCommand('gallery'): 감싸기의 빈 줄과 선택 (판정 3)", () => {
+  const WRAPPED = ':::gallery\n![a](/a.png)\n![b](/b.png)\n:::';
+
+  it('앞뒤 줄이 비어 있지 않으면 위·아래에 빈 줄을 하나씩 넣는다', async () => {
+    const apply = await loadApply();
+    const result = apply(
+      'gallery',
+      stateOf('앞 문단\n', '![a](/a.png)\n![b](/b.png)', '\n뒤 문단'),
+    );
+
+    expect(result.text).toBe(`앞 문단\n\n${WRAPPED}\n\n뒤 문단`);
+  });
+
+  it('문서 처음·끝에는 빈 줄을 만들지 않는다', async () => {
+    const apply = await loadApply();
+    const result = apply('gallery', stateOf('', '![a](/a.png)\n![b](/b.png)', ''));
+
+    expect(result.text).toBe(WRAPPED);
+  });
+
+  it('이미 빈 줄이 있으면 더 만들지 않는다', async () => {
+    const apply = await loadApply();
+    const result = apply('gallery', stateOf('앞\n\n', '![a](/a.png)\n![b](/b.png)', '\n\n뒤'));
+
+    expect(result.text).toBe(`앞\n\n${WRAPPED}\n\n뒤`);
+  });
+
+  it('감싼 뒤 선택은 :::gallery부터 :::까지 블록 전체다', async () => {
+    const apply = await loadApply();
+    const result = apply('gallery', stateOf('앞\n', '![a](/a.png)\n![b](/b.png)', '\n뒤'));
+
+    expect(selectedText(result)).toBe(WRAPPED);
+  });
+});
+
+describe('applyImageLayout: 경계와 범위 (판정 5)', () => {
+  const LAID = '{width=50% align=center}';
+
+  it('커서가 ! 바로 앞이어도 그 이미지를 대상으로 한다', async () => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf('앞 ', '', '![a](/a.png) 뒤'), DEFAULT_LAYOUT);
+
+    expect(result.text).toBe(`앞 ![a](/a.png)${LAID} 뒤`);
+  });
+
+  it('커서가 닫는 ) 바로 뒤여도 그 이미지를 대상으로 한다', async () => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf('![a](/a.png)', '', ' 뒤'), DEFAULT_LAYOUT);
+
+    expect(result.text).toBe(`![a](/a.png)${LAID} 뒤`);
+  });
+
+  it('커서가 표시의 닫는 } 바로 뒤여도 그 이미지의 표시를 바꾼다', async () => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf('![a](/a.png){width=25%}', '', ' 뒤'), DEFAULT_LAYOUT);
+
+    expect(result.text).toBe(`![a](/a.png)${LAID} 뒤`);
+  });
+
+  it('한 줄에 이미지가 여럿이면 범위 안의 이미지만 바꾼다(경계 포함)', async () => {
+    const apply = await loadApplyLayout();
+    const first = apply(stateOf('![a](/a.png)', '', ' ![b](/b.png)'), DEFAULT_LAYOUT);
+    expect(first.text).toBe(`![a](/a.png)${LAID} ![b](/b.png)`);
+
+    const second = apply(stateOf('![a](/a.png) ', '', '![b](/b.png)'), DEFAULT_LAYOUT);
+    expect(second.text).toBe(`![a](/a.png) ![b](/b.png)${LAID}`);
+  });
+
+  it('어느 이미지 범위에도 없으면 새 틀을 넣는다(이미지 사이 공백 한가운데)', async () => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf('![a](/a.png)  ', '', ' ![b](/b.png)'), DEFAULT_LAYOUT);
+
+    expect(result.text).toContain(`![설명](주소)${LAID}`);
+    expect(result.text.match(/\{width/g)).toHaveLength(1);
+    expect(result.text.startsWith('![a](/a.png)  ')).toBe(true);
+    expect(selectedText(result)).toBe('설명');
+  });
+});
