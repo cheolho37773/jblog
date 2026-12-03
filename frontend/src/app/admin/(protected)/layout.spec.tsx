@@ -24,7 +24,8 @@ import {
 /**
  * M3-10 ① 선작성: 보호 레이아웃 /admin/(protected)/layout.tsx + AdminShell (지시서 동작 규약 8·9·12).
  * - GET /api/auth/me(adminApi)가 끝나기 전에는 내용(children)을 그리지 않고, 성공하면 AdminShell 안에 그린다.
- * - AdminShell: 내비게이션 "홈"(/admin)·"보안 설정"(/admin/settings/security), 현재 위치 aria-current="page",
+ * - AdminShell: 내비게이션 "글"(/admin/posts, 하위 경로 포함)·"보안 설정"(/admin/settings/security), 현재 위치 aria-current="page"
+ *   (M3-11 규약 1로 "홈"을 "글"로 바꿨다. /admin은 /admin/posts로 리다이렉트한다),
  *   GitHub 로그인 이름·아바타, 테마 토글, "로그아웃"(POST /api/auth/logout → /admin/login).
  * AdminShell의 props는 지시서가 정하지 않으므로 레이아웃을 통해 검증한다.
  */
@@ -40,7 +41,7 @@ const nav = vi.hoisted(() => ({
     back: vi.fn(),
     forward: vi.fn(),
   },
-  pathname: '/admin',
+  pathname: '/admin/posts',
 }));
 
 vi.mock('next/navigation', () => ({
@@ -67,7 +68,7 @@ const ME_BODY = {
   avatarUrl: null,
 };
 const NAV_ITEMS = [
-  { name: '홈', href: '/admin' },
+  { name: '글', href: '/admin/posts' },
   { name: '보안 설정', href: '/admin/settings/security' },
 ];
 const SETTLE_MS = 150;
@@ -83,7 +84,7 @@ async function loadLayout(): Promise<LayoutComponent> {
 
 let location: LocationMock;
 
-async function renderLayout(pathname = '/admin') {
+async function renderLayout(pathname = '/admin/posts') {
   nav.pathname = pathname;
   location = mockLocation(pathname);
   const [Layout, wrap] = await Promise.all([loadLayout(), createQueryWrapper()]);
@@ -195,7 +196,7 @@ describe('보호 레이아웃: 401이 아닌 me 실패 (④ 보강)', () => {
 });
 
 describe('AdminShell: 내비게이션', () => {
-  it('nav 랜드마크 안에 "홈"(/admin)과 "보안 설정"(/admin/settings/security) 링크가 있다', async () => {
+  it('nav 랜드마크 안에 "글"(/admin/posts)과 "보안 설정"(/admin/settings/security) 링크만 있다 (M3-11 규약 1)', async () => {
     meOk();
     await renderLayout();
     await screen.findByText(CHILD_TEXT);
@@ -208,11 +209,19 @@ describe('AdminShell: 내비게이션', () => {
       expect(links.length, `${item.name} 링크`).toBeGreaterThan(0);
       links.forEach((link) => expect(link).toHaveAttribute('href', item.href));
     }
+    const names = navs.flatMap((region) =>
+      within(region)
+        .queryAllByRole('link')
+        .map((link) => link.textContent?.trim()),
+    );
+    expect(new Set(names)).toEqual(new Set(NAV_ITEMS.map((item) => item.name)));
   });
 
   it.each([
-    ['/admin', '홈', '보안 설정'],
-    ['/admin/settings/security', '보안 설정', '홈'],
+    ['/admin/posts', '글', '보안 설정'],
+    ['/admin/posts/new', '글', '보안 설정'],
+    ['/admin/posts/12', '글', '보안 설정'],
+    ['/admin/settings/security', '보안 설정', '글'],
   ])('%s 에서는 "%s"만 aria-current="page"다', async (pathname, current, other) => {
     meOk();
     await renderLayout(pathname);

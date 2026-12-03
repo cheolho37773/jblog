@@ -21,6 +21,9 @@ import { CSRF_HEADERS, loginAsTestAdmin, ME_PATH, resetFullstackData } from './h
 // fullstack 프로젝트는 worker 1개·직렬이고, 테스트마다 reset으로 세션·로그인 기록을 비운다.
 
 const LOGIN_PATH = '/admin/login';
+// M3-11 규약 1: /admin 은 글 목록으로 리다이렉트한다. 목록이 그려졌는지는 "새 글" 링크로 본다.
+const POSTS_PATH = '/admin/posts';
+const NEW_POST_LINK = '새 글';
 const SECURITY_PAGE = '/admin/settings/security';
 const SECURITY_API = '/api/admin/security';
 const REFRESH_PATH = '/api/auth/refresh';
@@ -105,7 +108,7 @@ test.beforeEach(async ({ request, context }) => {
   await loginAsTestAdmin(context.request);
 });
 
-test('실제 세션으로 /admin 진입: 제목 "관리자", GitHub 로그인 이름, 현재 위치 "홈"', async ({
+test('실제 세션으로 /admin 진입 → 글 목록: GitHub 로그인 이름, 현재 위치 "글" (M3-11 규약 1)', async ({
   page,
   context,
 }) => {
@@ -113,11 +116,12 @@ test('실제 세션으로 /admin 진입: 제목 "관리자", GitHub 로그인 �
 
   await page.goto('/admin');
 
-  expect(pathOf(page.url())).toBe('/admin');
-  await expect(page.getByRole('heading', { level: 1, name: '관리자' })).toBeVisible();
+  await page.waitForURL((url) => url.pathname === POSTS_PATH, { timeout: FLOW_TIMEOUT_MS });
+  await expect(page.getByRole('link', { name: NEW_POST_LINK, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.getByText(me.githubLogin).first()).toBeVisible();
   await expect(
-    page.getByRole('navigation').getByRole('link', { name: '홈' }).first(),
+    page.getByRole('navigation').getByRole('link', { name: '글', exact: true }).first(),
   ).toHaveAttribute('aria-current', 'page');
 });
 
@@ -125,8 +129,8 @@ test('토큰은 document.cookie·localStorage·sessionStorage·HTML에 없다', 
   page,
   context,
 }) => {
-  await page.goto('/admin');
-  await expect(page.getByRole('heading', { level: 1, name: '관리자' })).toBeVisible();
+  await page.goto(POSTS_PATH);
+  await expect(page.getByRole('link', { name: NEW_POST_LINK, exact: true })).toBeVisible();
 
   const cookies = await context.cookies();
   const tokens = cookies.filter((cookie) => cookie.name.startsWith('jb_')).map((c) => c.value);
@@ -220,8 +224,8 @@ test('다른 세션 폐기: 확인창(포커스 이동·Esc 닫기) → 확인 �
 test('로그아웃 → /admin/login, 다시 /admin 으로 가면 로그인 페이지(next=/admin)', async ({
   page,
 }) => {
-  await page.goto('/admin');
-  await expect(page.getByRole('heading', { level: 1, name: '관리자' })).toBeVisible();
+  await page.goto(POSTS_PATH);
+  await expect(page.getByRole('link', { name: NEW_POST_LINK, exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: '로그아웃' }).first().click();
 
@@ -262,7 +266,8 @@ test('API가 거부한 access(tv 불일치, proxy는 통과)로 /admin 에 가�
   await page.goto('/admin');
 
   await expect(page.getByText(me.githubLogin).first()).toBeVisible({ timeout: FLOW_TIMEOUT_MS });
-  expect(pathOf(page.url())).toBe('/admin');
+  // M3-11 규약 1: /admin 은 글 목록으로 리다이렉트한다.
+  expect(pathOf(page.url())).toBe(POSTS_PATH);
   expect(refreshCount()).toBe(1);
 });
 

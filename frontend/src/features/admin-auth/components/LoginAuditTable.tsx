@@ -1,5 +1,5 @@
 import { Badge } from '@/components/ui/Badge';
-import { formatDateTime } from '../lib/format-date-time';
+import { formatDateTime } from '@/lib/format-date-time';
 import type { SecurityOverview } from '../lib/admin-queries';
 
 type LoginAudit = SecurityOverview['loginAudits'][number];

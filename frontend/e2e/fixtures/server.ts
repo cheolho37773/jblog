@@ -7,6 +7,7 @@
 // 실행: node --no-warnings e2e/fixtures/server.ts   (frontend/에서)
 //   FIXTURE_API_PORT      기본 4100
 //   FIXTURE_INTERNAL_KEY  기본 e2e-internal-key-not-secret (비밀이 아닌 테스트 값)
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -552,6 +553,8 @@ interface Exchange {
   searchCalls: Map<string, number>;
   /** 공개 글 목록(`/api/posts`) 쿼리 문자열별 호출 수. 피드·사이트맵의 데이터 캐시 검증용(M3-09). */
   listCalls: Map<string, number>;
+  /** 관리자 에디터용 글 저장소(M3-11, 서버 인스턴스마다 따로). */
+  adminPosts: AdminPostStore;
 }
 
 interface JsonReply {
@@ -956,6 +959,641 @@ function handleAdminAuth(exchange: Exchange, pathname: string): boolean {
   return false;
 }
 
+// ───────────────────────── 관리자 글 (M3-11) ─────────────────────────
+// 픽스처 E2E가 글 목록·에디터의 요청 모양을 확인할 수 있게 계약(openapi.json)과 같은 상태 코드·응답 모양을 흉내 낸다.
+// - 목록(GET /api/admin/posts)은 고정 행(ADMIN_LIST_ROWS)만 돌려준다. 병렬 테스트가 만든 글이 섞이지 않게 한다.
+//   고정 행의 발행·비공개·삭제는 저장하지 않고 결과만 돌려준다(목록이 늘 같다).
+// - 에디터용 글은 테스트마다 시험 도구(POST /__fixture/admin-posts)나 생성 API로 새로 만든다. 이 글은 서버 인스턴스의
+//   메모리에 저장되고 버전·작업본 규칙(백엔드 §5.1)을 따른다. 테스트끼리 같은 글을 쓰지 않으므로 병렬 실행에도 안전하다.
+// - 인증은 다른 관리자 경로처럼 jb_at이 "있는지"만 보고, GET이 아니면 CSRF 헤더를 요구한다.
+
+type AdminPost = Schemas['AdminPostDto'];
+type PostDraft = Schemas['PostDraftDto'];
+type AdminPostDetail = Schemas['AdminPostDetailDto'];
+type AdminPostSummary = Schemas['AdminPostSummaryDto'];
+type AdminPostList = Schemas['AdminPostListResponseDto'];
+type AdminPostState = AdminPost['state'];
+
+export const ADMIN_POSTS_PATH = '/api/admin/posts';
+export const ADMIN_CATEGORIES_PATH = '/api/admin/categories';
+/** 시험 도구: 에디터용 글을 새로 만든다. 본문 `{ state, withDraft?, title?, contentMd? }` → 201 AdminPostDetailDto. 계약에 없다. */
+export const ADMIN_SEED_PATH = '/__fixture/admin-posts';
+
+const ADMIN_LIST_DEFAULT_SIZE = 20;
+const ADMIN_LIST_STATUSES = ['all', 'published', 'draft', 'scheduled', 'editing'] as const;
+type AdminListStatus = (typeof ADMIN_LIST_STATUSES)[number];
+const MAX_TITLE_LENGTH = 200;
+const MAX_EXCERPT_LENGTH = 300;
+const SLUG_PATTERN = /^[a-z0-9-]+$/;
+const FIRST_STORED_POST_ID = 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const LIST_UPDATED_BASE = Date.parse('2026-12-01T09:00:00.000Z');
+
+export const ADMIN_CATEGORIES: Schemas['AdminCategoryDto'][] = CATEGORY_ORDER.map((ref, index) => ({
+  id: index + 1,
+  name: ref.name,
+  slug: ref.slug,
+}));
+
+/** 목록 고정 행 중 시험에 쓰는 글의 id. `conflict`는 발행·비공개·삭제가 항상 409다. */
+export const ADMIN_LIST_IDS = {
+  draft: 1,
+  published: 2,
+  editing: 3,
+  scheduled: 4,
+  conflict: 5,
+  searchable: 6,
+} as const;
+export const ADMIN_LIST_SEARCH_QUERY = '캐시';
+
+interface AdminListRow {
+  id: number;
+  title: string;
+  state: AdminPostState;
+  hasDraft: boolean;
+  version: number;
+  publishedAt: string | null;
+  categoryIndex: number | null;
+}
+
+const FILLER_ROW_COUNT = 19;
+const FILLER_STATES: AdminPostState[] = ['DRAFT', 'PUBLISHED', 'PUBLISHED', 'SCHEDULED'];
+
+const fillerRow = (offset: number): AdminListRow => {
+  const state = FILLER_STATES[offset % FILLER_STATES.length]!;
+  return {
+    id: ADMIN_LIST_IDS.searchable + 1 + offset,
+    title: `목록 채우기 글 ${offset + 1}`,
+    state,
+    hasDraft: state === 'PUBLISHED' && offset % 3 === 0,
+    version: 1 + (offset % 4),
+    publishedAt:
+      state === 'DRAFT'
+        ? null
+        : state === 'SCHEDULED'
+          ? '2027-01-15T00:00:00.000Z'
+          : '2026-11-20T09:00:00.000Z',
+    categoryIndex: offset % 2 === 0 ? offset % ADMIN_CATEGORIES.length : null,
+  };
+};
+
+// 최근 수정순(API 고정 순서). id가 작을수록 최근에 수정한 글이다. 모두 25개라 20개씩이면 2페이지다.
+export const ADMIN_LIST_ROWS: AdminListRow[] = [
+  {
+    id: ADMIN_LIST_IDS.draft,
+    title: '픽스처 초안 글',
+    state: 'DRAFT',
+    hasDraft: false,
+    version: 2,
+    publishedAt: null,
+    categoryIndex: 0,
+  },
+  {
+    id: ADMIN_LIST_IDS.published,
+    title: '픽스처 발행 글',
+    state: 'PUBLISHED',
+    hasDraft: false,
+    version: 3,
+    publishedAt: '2026-11-30T16:30:00.000Z',
+    categoryIndex: 1,
+  },
+  {
+    id: ADMIN_LIST_IDS.editing,
+    title: '픽스처 편집 중 글',
+    state: 'PUBLISHED',
+    hasDraft: true,
+    version: 4,
+    publishedAt: '2026-11-28T03:00:00.000Z',
+    categoryIndex: null,
+  },
+  {
+    id: ADMIN_LIST_IDS.scheduled,
+    title: '픽스처 예약 글',
+    state: 'SCHEDULED',
+    hasDraft: false,
+    version: 1,
+    publishedAt: '2027-01-01T00:00:00.000Z',
+    categoryIndex: 2,
+  },
+  {
+    id: ADMIN_LIST_IDS.conflict,
+    title: '충돌 재현 글',
+    state: 'DRAFT',
+    hasDraft: false,
+    version: 1,
+    publishedAt: null,
+    categoryIndex: null,
+  },
+  {
+    id: ADMIN_LIST_IDS.searchable,
+    title: '캐시 전략 메모',
+    state: 'DRAFT',
+    hasDraft: false,
+    version: 1,
+    publishedAt: null,
+    categoryIndex: 3,
+  },
+  ...Array.from({ length: FILLER_ROW_COUNT }, (_, offset) => fillerRow(offset)),
+];
+
+const updatedAtOf = (row: AdminListRow) =>
+  new Date(LIST_UPDATED_BASE - row.id * HOUR_MS).toISOString();
+const categoryAt = (index: number | null) => (index === null ? null : ADMIN_CATEGORIES[index]!);
+const slugOfRow = (row: AdminListRow) => `fixture-admin-post-${row.id}`;
+
+function toAdminSummary(row: AdminListRow): AdminPostSummary {
+  const category = categoryAt(row.categoryIndex);
+  return {
+    id: row.id,
+    slug: slugOfRow(row),
+    title: row.title,
+    state: row.state,
+    hasDraft: row.hasDraft,
+    isFeatured: false,
+    publishedAt: row.publishedAt,
+    updatedAt: updatedAtOf(row),
+    version: row.version,
+    category: category && { name: category.name, slug: category.slug },
+  };
+}
+
+const tagRefOf = (name: string) => ({
+  name,
+  slug: name.trim().toLowerCase().replace(/\s+/g, '-'),
+});
+
+function adminPostOfRow(row: AdminListRow): AdminPost {
+  return {
+    id: row.id,
+    slug: slugOfRow(row),
+    title: row.title,
+    excerpt: `${row.title} 요약`,
+    contentMd: `## ${row.title}\n\n픽스처 관리자 본문입니다.`,
+    coverImageUrl: null,
+    categoryId: categoryAt(row.categoryIndex)?.id ?? null,
+    tags: [tagRefOf('픽스처')],
+    isFeatured: false,
+    seoTitle: null,
+    seoDescription: null,
+    state: row.state,
+    publishedAt: row.publishedAt,
+    readingMinutes: 1,
+    version: row.version,
+    createdAt: updatedAtOf(row),
+    updatedAt: updatedAtOf(row),
+  };
+}
+
+function draftOf(post: AdminPost, overrides: Partial<PostDraft> = {}): PostDraft {
+  return {
+    draftId: randomUUID(),
+    baseVersion: post.version,
+    version: 1,
+    title: `${post.title} (작업본)`,
+    excerpt: post.excerpt,
+    contentMd: `${post.contentMd}\n\n작업본에만 있는 문단입니다.`,
+    coverImageUrl: post.coverImageUrl,
+    categoryId: post.categoryId,
+    tags: post.tags.map((tag) => tag.name),
+    seoTitle: post.seoTitle,
+    seoDescription: post.seoDescription,
+    updatedAt: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+function rowDetail(row: AdminListRow): AdminPostDetail {
+  const post = adminPostOfRow(row);
+  return { post, draft: row.hasDraft ? draftOf(post, { draftId: FIXED_ROW_DRAFT_ID }) : null };
+}
+const FIXED_ROW_DRAFT_ID = '3f0c9a5e-1b2d-4c3e-8f4a-5b6c7d8e9f01';
+
+interface StoredPost {
+  post: AdminPost;
+  draft: PostDraft | null;
+}
+
+export interface AdminPostStore {
+  posts: Map<number, StoredPost>;
+  nextId: number;
+}
+
+export const createAdminPostStore = (): AdminPostStore => ({
+  posts: new Map(),
+  nextId: FIRST_STORED_POST_ID,
+});
+
+const conflict = (code: string): Failure => ({ status: 409, code, message: code });
+const invalid = (message: string): Failure => ({ status: 400, code: 'VALIDATION_FAILED', message });
+
+type JsonBody = Record<string, unknown>;
+
+/** 응답 결과: 성공(상태·본문) 또는 실패. */
+type AdminResult = { status: number; body?: unknown } | { failure: Failure };
+
+const ok = (body: unknown, status = 200): AdminResult => ({ status, body });
+const fail = (failure: Failure): AdminResult => ({ failure });
+
+function listAdminPosts(query: URLSearchParams): AdminResult {
+  const page = positiveInt(query, { name: 'page', fallback: 1 });
+  const size = positiveInt(query, {
+    name: 'size',
+    fallback: ADMIN_LIST_DEFAULT_SIZE,
+    max: MAX_PAGE_SIZE,
+  });
+  const status = (query.get('status') ?? 'all') as AdminListStatus;
+  if (page === undefined || size === undefined || !ADMIN_LIST_STATUSES.includes(status)) {
+    return fail(INVALID_QUERY);
+  }
+  const q = (query.get('q') ?? '').trim().toLowerCase();
+  const matchesStatus: Record<AdminListStatus, (row: AdminListRow) => boolean> = {
+    all: () => true,
+    published: (row) => row.state === 'PUBLISHED',
+    draft: (row) => row.state === 'DRAFT',
+    scheduled: (row) => row.state === 'SCHEDULED',
+    editing: (row) => row.hasDraft,
+  };
+  const rows = ADMIN_LIST_ROWS.filter(
+    (row) => matchesStatus[status](row) && (q === '' || row.title.toLowerCase().includes(q)),
+  );
+  const start = (page - 1) * size;
+  const body: AdminPostList = {
+    items: rows.slice(start, start + size).map(toAdminSummary),
+    page,
+    size,
+    totalItems: rows.length,
+    totalPages: Math.ceil(rows.length / size),
+  };
+  return ok(body);
+}
+
+const NULLABLE_TEXT_FIELDS = ['excerpt', 'coverImageUrl', 'seoTitle', 'seoDescription'] as const;
+
+// 보낸 필드만 반영한다. null = 비우기(M3-11a).
+function validateTitle(title: unknown, requireTitle: boolean): Failure | undefined {
+  if (title === undefined) return requireTitle ? invalid('title is required') : undefined;
+  if (typeof title !== 'string' || title.length < 1) return invalid('title must not be empty');
+  return title.length > MAX_TITLE_LENGTH ? invalid('title too long') : undefined;
+}
+
+const isValidSlug = (slug: unknown) =>
+  slug === undefined || (typeof slug === 'string' && SLUG_PATTERN.test(slug));
+
+function validateContent(body: JsonBody, { requireTitle }: { requireTitle: boolean }) {
+  const titleFailure = validateTitle(body.title, requireTitle);
+  if (titleFailure) return titleFailure;
+  if (typeof body.excerpt === 'string' && body.excerpt.length > MAX_EXCERPT_LENGTH) {
+    return invalid('excerpt too long');
+  }
+  if (!isValidSlug(body.slug)) return invalid('slug must match ^[a-z0-9-]+$');
+  if (body.tags !== undefined && !Array.isArray(body.tags)) return invalid('tags must be an array');
+  return undefined;
+}
+
+function applyContent<T extends AdminPost | PostDraft>(
+  target: T,
+  body: JsonBody,
+  tagsAsRefs: boolean,
+): T {
+  const next: T = { ...target };
+  const writable = next as unknown as JsonBody;
+  if (typeof body.title === 'string') writable.title = body.title;
+  if (typeof body.contentMd === 'string') writable.contentMd = body.contentMd;
+  for (const field of NULLABLE_TEXT_FIELDS) {
+    if (field in body) writable[field] = (body[field] as string | null) ?? null;
+  }
+  if ('categoryId' in body) writable.categoryId = (body.categoryId as number | null) ?? null;
+  if (Array.isArray(body.tags)) {
+    const names = (body.tags as string[]).map(String);
+    writable.tags = tagsAsRefs ? names.map(tagRefOf) : names;
+  }
+  writable.updatedAt = new Date().toISOString();
+  return next;
+}
+
+function createStoredPost(store: AdminPostStore, body: JsonBody): AdminResult {
+  const invalidBody = validateContent(body, { requireTitle: true });
+  if (invalidBody) return fail(invalidBody);
+  const id = store.nextId++;
+  const now = new Date().toISOString();
+  const base: AdminPost = {
+    id,
+    slug: typeof body.slug === 'string' ? body.slug : `fixture-created-${id}`,
+    title: '',
+    excerpt: null,
+    contentMd: '',
+    coverImageUrl: null,
+    categoryId: null,
+    tags: [],
+    isFeatured: body.isFeatured === true,
+    seoTitle: null,
+    seoDescription: null,
+    state: 'DRAFT',
+    publishedAt: null,
+    readingMinutes: 1,
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const stored: StoredPost = { post: applyContent(base, body, true), draft: null };
+  store.posts.set(id, stored);
+  return ok(stored satisfies AdminPostDetail, 201);
+}
+
+function seedStoredPost(store: AdminPostStore, body: JsonBody): AdminResult {
+  const state = (body.state ?? 'DRAFT') as AdminPostState;
+  if (!['DRAFT', 'PUBLISHED', 'SCHEDULED'].includes(state)) return fail(invalid('unknown state'));
+  const id = store.nextId++;
+  const title = typeof body.title === 'string' ? body.title : `픽스처 에디터 글 ${id}`;
+  const now = new Date().toISOString();
+  const publishedAt = {
+    DRAFT: null,
+    PUBLISHED: '2026-11-30T16:30:00.000Z',
+    SCHEDULED: '2027-02-01T00:00:00.000Z',
+  }[state];
+  const post: AdminPost = {
+    id,
+    slug: `fixture-editor-${id}`,
+    title,
+    excerpt: `${title} 요약`,
+    contentMd:
+      typeof body.contentMd === 'string'
+        ? body.contentMd
+        : `## ${title}\n\n픽스처 에디터 본문입니다.`,
+    coverImageUrl: null,
+    categoryId: ADMIN_CATEGORIES[0]!.id,
+    tags: [tagRefOf('픽스처')],
+    isFeatured: false,
+    seoTitle: null,
+    seoDescription: null,
+    state,
+    publishedAt,
+    readingMinutes: 1,
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const stored: StoredPost = {
+    post,
+    draft: body.withDraft === true && state !== 'DRAFT' ? draftOf(post) : null,
+  };
+  store.posts.set(id, stored);
+  return ok(stored satisfies AdminPostDetail, 201);
+}
+
+const bump = (post: AdminPost, changes: Partial<AdminPost> = {}): AdminPost => ({
+  ...post,
+  ...changes,
+  version: post.version + 1,
+  updatedAt: new Date().toISOString(),
+});
+
+function patchDraftPost(stored: StoredPost, body: JsonBody): AdminResult {
+  if (stored.post.state !== 'DRAFT') return fail(conflict('POST_NOT_DRAFT'));
+  if (body.expectedVersion !== stored.post.version) return fail(conflict('VERSION_CONFLICT'));
+  const invalidBody = validateContent(body, { requireTitle: false });
+  if (invalidBody) return fail(invalidBody);
+  const changed = applyContent(stored.post, body, true);
+  stored.post = bump(changed, {
+    ...(typeof body.slug === 'string' && { slug: body.slug }),
+    ...(typeof body.isFeatured === 'boolean' && { isFeatured: body.isFeatured }),
+  });
+  return ok(stored satisfies AdminPostDetail);
+}
+
+function saveRevisionDraft(stored: StoredPost, body: JsonBody): AdminResult {
+  if (stored.post.state === 'DRAFT') return fail(conflict('POST_NOT_PUBLISHED'));
+  const invalidBody = validateContent(body, { requireTitle: true });
+  if (invalidBody) return fail(invalidBody);
+  const { draft } = stored;
+  if (!draft) {
+    if (body.draftId !== undefined) return fail(conflict('DRAFT_REPLACED'));
+    if (body.expectedPostVersion !== stored.post.version) return fail(conflict('POST_CHANGED'));
+    stored.draft = applyContent(draftOf(stored.post), body, false);
+    return ok(stored satisfies AdminPostDetail);
+  }
+  if (body.draftId === undefined) return fail(conflict('DRAFT_EXISTS'));
+  if (body.draftId !== draft.draftId) return fail(conflict('DRAFT_REPLACED'));
+  if (body.expectedVersion !== draft.version) return fail(conflict('VERSION_CONFLICT'));
+  stored.draft = { ...applyContent(draft, body, false), version: draft.version + 1 };
+  return ok(stored satisfies AdminPostDetail);
+}
+
+function discardRevisionDraft(stored: StoredPost, query: URLSearchParams): AdminResult {
+  const { draft } = stored;
+  if (!draft || query.get('draftId') !== draft.draftId) return fail(conflict('DRAFT_REPLACED'));
+  if (Number(query.get('expectedVersion')) !== draft.version) {
+    return fail(conflict('VERSION_CONFLICT'));
+  }
+  stored.draft = null;
+  return ok(stored satisfies AdminPostDetail);
+}
+
+function publishRevisionDraft(stored: StoredPost, body: JsonBody): AdminResult {
+  const { draft } = stored;
+  if (!draft || body.draftId !== draft.draftId) return fail(conflict('DRAFT_REPLACED'));
+  if (body.expectedVersion !== draft.version) return fail(conflict('VERSION_CONFLICT'));
+  if (draft.baseVersion !== stored.post.version) return fail(conflict('DRAFT_BASE_OUTDATED'));
+  const { title, excerpt, contentMd, coverImageUrl, categoryId, seoTitle, seoDescription } = draft;
+  stored.post = bump(stored.post, {
+    title,
+    excerpt,
+    contentMd,
+    coverImageUrl,
+    categoryId,
+    seoTitle,
+    seoDescription,
+    tags: draft.tags.map(tagRefOf),
+  });
+  stored.draft = null;
+  return ok(stored satisfies AdminPostDetail);
+}
+
+function publishPost(stored: StoredPost, body: JsonBody): AdminResult {
+  if (stored.post.state !== 'DRAFT') return fail(conflict('POST_ALREADY_PUBLISHED'));
+  if (body.expectedVersion !== stored.post.version) return fail(conflict('VERSION_CONFLICT'));
+  const requested = typeof body.publishedAt === 'string' ? Date.parse(body.publishedAt) : NaN;
+  const scheduled = Number.isFinite(requested) && requested > Date.now();
+  stored.post = bump(stored.post, {
+    state: scheduled ? 'SCHEDULED' : 'PUBLISHED',
+    publishedAt: scheduled ? new Date(requested).toISOString() : new Date().toISOString(),
+  });
+  return ok(stored satisfies AdminPostDetail);
+}
+
+function unpublishPost(stored: StoredPost, body: JsonBody): AdminResult {
+  if (stored.post.state === 'DRAFT') return fail(conflict('POST_NOT_PUBLISHED'));
+  if (stored.draft) return fail(conflict('DRAFT_EXISTS'));
+  if (body.expectedVersion !== stored.post.version) return fail(conflict('VERSION_CONFLICT'));
+  stored.post = bump(stored.post, { state: 'DRAFT', publishedAt: null });
+  return ok(stored satisfies AdminPostDetail);
+}
+
+// 고정 행의 발행·비공개·삭제: 저장하지 않고 결과만 돌려준다(목록은 늘 같다).
+function mutateListRow(row: AdminListRow, action: string, version: unknown): AdminResult {
+  if (row.id === ADMIN_LIST_IDS.conflict || version !== row.version) {
+    return fail(conflict('VERSION_CONFLICT'));
+  }
+  const { post } = rowDetail(row);
+  if (action === 'DELETE') return ok(undefined, 204);
+  if (action === 'publish' && row.state === 'DRAFT') {
+    const published = bump(post, { state: 'PUBLISHED', publishedAt: new Date().toISOString() });
+    return ok({ post: published, draft: null } satisfies AdminPostDetail);
+  }
+  if (action === 'unpublish' && row.state !== 'DRAFT' && !row.hasDraft) {
+    return ok({ post: bump(post, { state: 'DRAFT', publishedAt: null }), draft: null });
+  }
+  return fail(conflict('INVALID_STATE'));
+}
+
+/** 관리자 글 요청 하나(메서드·경로·쿼리·본문). */
+interface AdminRequest {
+  method: string;
+  pathname: string;
+  query: URLSearchParams;
+  body: JsonBody;
+}
+
+interface AdminRoute {
+  method: string;
+  id: number;
+  /** 글 id 뒤의 경로(`''`·`draft`·`draft/publish`·`publish`·`unpublish`). */
+  action: string;
+}
+
+function parseAdminPostRoute(method: string, pathname: string): AdminRoute | undefined {
+  const rest = pathname.slice(`${ADMIN_POSTS_PATH}/`.length);
+  const match = /^(\d+)(?:\/(draft\/publish|draft|publish|unpublish))?$/.exec(rest);
+  if (!match) return undefined;
+  return { method, id: Number(match[1]), action: match[2] ?? '' };
+}
+
+function routeStoredPost(stored: StoredPost, { action }: AdminRoute, request: AdminRequest) {
+  const { body, query } = request;
+  const key = `${request.method} ${action}`;
+  if (key === 'GET ') return ok(stored satisfies AdminPostDetail);
+  if (key === 'PATCH ') return patchDraftPost(stored, body);
+  if (key === 'PUT draft') return saveRevisionDraft(stored, body);
+  if (key === 'DELETE draft') return discardRevisionDraft(stored, query);
+  if (key === 'POST draft/publish') return publishRevisionDraft(stored, body);
+  if (key === 'POST publish') return publishPost(stored, body);
+  if (key === 'POST unpublish') return unpublishPost(stored, body);
+  return fail(NOT_FOUND);
+}
+
+function routeListRow(row: AdminListRow, { method, action }: AdminRoute, request: AdminRequest) {
+  if (method === 'GET' && action === '') return ok(rowDetail(row));
+  if (method === 'DELETE' && action === '') {
+    return mutateListRow(row, 'DELETE', Number(request.query.get('expectedVersion')));
+  }
+  if (method === 'POST' && (action === 'publish' || action === 'unpublish')) {
+    return mutateListRow(row, action, request.body.expectedVersion);
+  }
+  return fail(NOT_FOUND);
+}
+
+function routeCollection(store: AdminPostStore, request: AdminRequest): AdminResult | undefined {
+  if (request.pathname !== ADMIN_POSTS_PATH) return undefined;
+  if (request.method === 'GET') return listAdminPosts(request.query);
+  if (request.method === 'POST') return createStoredPost(store, request.body);
+  return fail(NOT_FOUND);
+}
+
+function routeOnePost(store: AdminPostStore, route: AdminRoute, request: AdminRequest) {
+  const isPostDelete = route.method === 'DELETE' && route.action === '';
+  if (isPostDelete && store.posts.has(route.id)) {
+    return deleteStoredPost(store, route.id, request.query);
+  }
+  const stored = store.posts.get(route.id);
+  if (stored) return routeStoredPost(stored, route, request);
+  const row = ADMIN_LIST_ROWS.find((candidate) => candidate.id === route.id);
+  return row ? routeListRow(row, route, request) : fail(POST_NOT_FOUND);
+}
+
+function routeAdminPosts(store: AdminPostStore, request: AdminRequest): AdminResult {
+  const collection = routeCollection(store, request);
+  if (collection) return collection;
+  const route = parseAdminPostRoute(request.method, request.pathname);
+  return route ? routeOnePost(store, route, request) : fail(NOT_FOUND);
+}
+
+function deleteStoredPost(store: AdminPostStore, id: number, query: URLSearchParams): AdminResult {
+  const stored = store.posts.get(id)!;
+  if (Number(query.get('expectedVersion')) !== stored.post.version) {
+    return fail(conflict('VERSION_CONFLICT'));
+  }
+  store.posts.delete(id);
+  return ok(undefined, 204);
+}
+
+function readJsonBody(req: http.IncomingMessage): Promise<JsonBody | undefined> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    req.on('error', reject);
+    req.on('end', () => {
+      const text = Buffer.concat(chunks).toString('utf8');
+      if (text.trim() === '') return resolve({});
+      try {
+        const parsed: unknown = JSON.parse(text);
+        const isObject = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed);
+        resolve(isObject ? (parsed as JsonBody) : undefined);
+      } catch {
+        resolve(undefined);
+      }
+    });
+  });
+}
+
+function sendAdminResult(exchange: Exchange, result: AdminResult) {
+  if ('failure' in result) return sendError(exchange, result.failure);
+  if (result.body === undefined) return sendNoContent(exchange.res);
+  return sendJson(exchange.res, {
+    status: result.status,
+    body: result.body,
+    cacheControl: CACHE_CONTROL.internal,
+  });
+}
+
+const isAdminPostsPath = (pathname: string) =>
+  pathname === ADMIN_POSTS_PATH || pathname.startsWith(`${ADMIN_POSTS_PATH}/`);
+
+async function respondSeed(exchange: Exchange) {
+  const body = await readJsonBody(exchange.req);
+  const result = body ? seedStoredPost(exchange.adminPosts, body) : fail(invalid('invalid json'));
+  return sendAdminResult(exchange, result);
+}
+
+/** 인증·CSRF 실패를 돌려준다. 통과하면 undefined. */
+function adminAccessFailure(req: http.IncomingMessage, method: string): Failure | undefined {
+  if (!hasAccessCookie(req)) return UNAUTHORIZED;
+  if (method !== 'GET' && !hasCsrfHeader(req)) return CSRF_REQUIRED;
+  return undefined;
+}
+
+async function respondAdminPosts(exchange: Exchange, url: URL) {
+  const { req } = exchange;
+  const method = req.method ?? 'GET';
+  if (url.pathname === ADMIN_SEED_PATH) return respondSeed(exchange);
+  const accessFailure = adminAccessFailure(req, method);
+  if (accessFailure) return sendError(exchange, accessFailure);
+  if (url.pathname === ADMIN_CATEGORIES_PATH) return sendPrivateJson(exchange, ADMIN_CATEGORIES);
+  const hasBody = method !== 'GET' && method !== 'DELETE';
+  const body = hasBody ? await readJsonBody(req) : {};
+  if (!body) return sendError(exchange, invalid('invalid json'));
+  const request: AdminRequest = { method, pathname: url.pathname, query: url.searchParams, body };
+  return sendAdminResult(exchange, routeAdminPosts(exchange.adminPosts, request));
+}
+
+/** 관리자 글·카테고리 경로(및 시험 도구)면 처리하고 true. 본문을 읽어야 해서 응답은 비동기로 보낸다. */
+function handleAdminPosts(exchange: Exchange, url: URL): boolean {
+  const { pathname } = url;
+  const isSeed = pathname === ADMIN_SEED_PATH && exchange.req.method === 'POST';
+  if (!isSeed && pathname !== ADMIN_CATEGORIES_PATH && !isAdminPostsPath(pathname)) return false;
+  respondAdminPosts(exchange, url).catch((error: unknown) => respondToFailure(exchange, error));
+  return true;
+}
+
 // 시험 도구 경로(호출 수 조회)별 처리 함수.
 const TOOL_HANDLERS: Record<string, (exchange: Exchange, query: URLSearchParams) => void> = {
   [CALLS_PATH]: handleCalls,
@@ -1004,12 +1642,14 @@ export function createFixtureServer(
   const calls = new Map<string, number>();
   const searchCalls = new Map<string, number>();
   const listCalls = new Map<string, number>();
+  const adminPosts = createAdminPostStore();
   return http.createServer((req, res) => {
-    const exchange: Exchange = { req, res, calls, searchCalls, listCalls };
+    const exchange: Exchange = { req, res, calls, searchCalls, listCalls, adminPosts };
     try {
-      // 관리자 인증 경로는 GET 외 메서드도 받으므로 공개 API의 메서드 검사보다 먼저 본다.
-      if (handleAdminAuth(exchange, new URL(req.url ?? '/', 'http://fixture.local').pathname))
-        return;
+      // 관리자 인증·글 경로는 GET 외 메서드도 받으므로 공개 API의 메서드 검사보다 먼저 본다.
+      const url = new URL(req.url ?? '/', 'http://fixture.local');
+      if (handleAdminAuth(exchange, url.pathname)) return;
+      if (handleAdminPosts(exchange, url)) return;
       routeOf(exchange, internalKey);
     } catch (error) {
       respondToFailure(exchange, error);

@@ -4,6 +4,11 @@ import type http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { components } from '../src/generated/api-types';
 import {
+  ADMIN_CATEGORIES,
+  ADMIN_LIST_IDS,
+  ADMIN_LIST_ROWS,
+  ADMIN_LIST_SEARCH_QUERY,
+  ADMIN_SEED_PATH,
   ADMIN_FIXTURE_ME,
   ADMIN_FIXTURE_SECURITY,
   ADMIN_FIXTURE_SESSION_IDS,
@@ -662,5 +667,201 @@ describe('관리자 인증 흉내 (M3-10)', () => {
 
   it('공개 API는 여전히 GET만 받는다', async () => {
     expect((await send('/api/posts', 'POST', CSRF)).status).toBe(405);
+  });
+});
+
+describe('관리자 글 흉내 (M3-11)', () => {
+  const ACCESS = { cookie: 'jb_at=fixture-dummy-access' };
+  const WRITE = { ...ACCESS, 'X-Requested-With': 'jblog', 'Content-Type': 'application/json' };
+  type Detail = Schemas['AdminPostDetailDto'];
+  type List = Schemas['AdminPostListResponseDto'];
+
+  const call = (path: string, method: string, body?: unknown) =>
+    fetch(`${base}${path}`, {
+      method,
+      headers: WRITE,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  const list = async (query: string) =>
+    (await (await get(`/api/admin/posts${query}`, ACCESS)).json()) as List;
+  const seed = async (body: object) => {
+    const res = await fetch(`${base}${ADMIN_SEED_PATH}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    expect(res.status).toBe(201);
+    return (await res.json()) as Detail;
+  };
+
+  it('GET /api/admin/posts: jb_at이 없으면 401, 기본 20개씩(전체 25개·2페이지), 최근 수정순', async () => {
+    expect((await get('/api/admin/posts')).status).toBe(401);
+
+    const first = await list('');
+    expect(first.items).toHaveLength(20);
+    expect(first.totalItems).toBe(ADMIN_LIST_ROWS.length);
+    expect(first.totalPages).toBe(2);
+    const updated = first.items.map((item) => Date.parse(item.updatedAt));
+    expect([...updated].sort((a, b) => b - a)).toEqual(updated);
+    expect((await list('?page=2')).items).toHaveLength(5);
+  });
+
+  it('GET /api/admin/posts: status·q로 거르고, 모르는 status는 400이다', async () => {
+    expect((await list('?status=draft')).items.every((item) => item.state === 'DRAFT')).toBe(true);
+    expect((await list('?status=editing')).items.every((item) => item.hasDraft)).toBe(true);
+    expect(
+      (await list('?status=scheduled')).items.every((item) => item.state === 'SCHEDULED'),
+    ).toBe(true);
+    const searched = await list(`?q=${encodeURIComponent(ADMIN_LIST_SEARCH_QUERY)}`);
+    expect(searched.items.map((item) => item.id)).toEqual([ADMIN_LIST_IDS.searchable]);
+    expect((await get('/api/admin/posts?status=unknown', ACCESS)).status).toBe(400);
+  });
+
+  it('GET /api/admin/categories: jb_at이 있으면 id가 있는 카테고리 목록', async () => {
+    expect((await get('/api/admin/categories')).status).toBe(401);
+    const res = await get('/api/admin/categories', ACCESS);
+    expect(await res.json()).toEqual(ADMIN_CATEGORIES);
+  });
+
+  it('목록 고정 행: 발행·비공개·삭제는 expectedVersion이 맞으면 성공, 충돌 재현 글은 409', async () => {
+    const row = (id: number) => ADMIN_LIST_ROWS.find((candidate) => candidate.id === id)!;
+    const draft = row(ADMIN_LIST_IDS.draft);
+    const published = row(ADMIN_LIST_IDS.published);
+
+    const publish = await call(`/api/admin/posts/${draft.id}/publish`, 'POST', {
+      expectedVersion: draft.version,
+    });
+    expect(publish.status).toBe(200);
+    expect(((await publish.json()) as Detail).post.state).toBe('PUBLISHED');
+    expect(
+      (
+        await call(`/api/admin/posts/${published.id}/unpublish`, 'POST', {
+          expectedVersion: published.version,
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await call(`/api/admin/posts/${draft.id}?expectedVersion=${draft.version}`, 'DELETE'))
+        .status,
+    ).toBe(204);
+    expect(
+      (
+        await call(`/api/admin/posts/${ADMIN_LIST_IDS.conflict}/publish`, 'POST', {
+          expectedVersion: row(ADMIN_LIST_IDS.conflict).version,
+        })
+      ).status,
+    ).toBe(409);
+    expect((await list('')).totalItems).toBe(ADMIN_LIST_ROWS.length);
+  });
+
+  it('새 글: CSRF가 없으면 403, 생성 201 → PATCH(버전·null 비우기) → 발행·예약', async () => {
+    const body = { title: '픽스처 새 글', contentMd: '본문', tags: ['a'], excerpt: '요약' };
+    const withoutCsrf = await fetch(`${base}/api/admin/posts`, {
+      method: 'POST',
+      headers: { ...ACCESS, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    expect(withoutCsrf.status).toBe(403);
+
+    const created = await call('/api/admin/posts', 'POST', body);
+    expect(created.status).toBe(201);
+    const { post } = (await created.json()) as Detail;
+    expect(post).toMatchObject({
+      state: 'DRAFT',
+      version: 1,
+      title: '픽스처 새 글',
+      excerpt: '요약',
+    });
+
+    expect(
+      (await call(`/api/admin/posts/${post.id}`, 'PATCH', { expectedVersion: 9, title: 'x' }))
+        .status,
+    ).toBe(409);
+    const patched = await call(`/api/admin/posts/${post.id}`, 'PATCH', {
+      expectedVersion: 1,
+      excerpt: null,
+    });
+    const afterPatch = ((await patched.json()) as Detail).post;
+    expect(afterPatch).toMatchObject({ version: 2, excerpt: null, title: '픽스처 새 글' });
+
+    const future = new Date(Date.now() + 86_400_000).toISOString();
+    const scheduled = await call(`/api/admin/posts/${post.id}/publish`, 'POST', {
+      expectedVersion: 2,
+      publishedAt: future,
+    });
+    expect(((await scheduled.json()) as Detail).post).toMatchObject({
+      state: 'SCHEDULED',
+      version: 3,
+    });
+  });
+
+  it('발행 글 작업본: 최초 expectedPostVersion → 재저장 draftId+expectedVersion → 수정사항 발행 → 폐기', async () => {
+    const { post } = await seed({ state: 'PUBLISHED' });
+    const content = { title: '작업본 제목', contentMd: '작업본 본문', tags: [] };
+
+    expect(
+      (
+        await call(`/api/admin/posts/${post.id}/draft`, 'PUT', {
+          ...content,
+          expectedPostVersion: 9,
+        })
+      ).status,
+    ).toBe(409);
+    const first = (await (
+      await call(`/api/admin/posts/${post.id}/draft`, 'PUT', {
+        ...content,
+        expectedPostVersion: post.version,
+      })
+    ).json()) as Detail;
+    expect(first.draft).toMatchObject({ version: 1, title: '작업본 제목' });
+    expect(first.post.title).toBe(post.title);
+    expect(
+      (
+        await call(`/api/admin/posts/${post.id}/draft`, 'PUT', {
+          ...content,
+          expectedPostVersion: 1,
+        })
+      ).status,
+    ).toBe(409);
+    const second = (await (
+      await call(`/api/admin/posts/${post.id}/draft`, 'PUT', {
+        ...content,
+        contentMd: '두 번째',
+        draftId: first.draft!.draftId,
+        expectedVersion: 1,
+      })
+    ).json()) as Detail;
+    expect(second.draft?.version).toBe(2);
+
+    const published = (await (
+      await call(`/api/admin/posts/${post.id}/draft/publish`, 'POST', {
+        draftId: first.draft!.draftId,
+        expectedVersion: 2,
+      })
+    ).json()) as Detail;
+    expect(published.draft).toBeNull();
+    expect(published.post).toMatchObject({
+      title: '작업본 제목',
+      contentMd: '두 번째',
+      version: 2,
+    });
+
+    const again = (await (
+      await call(`/api/admin/posts/${post.id}/draft`, 'PUT', { ...content, expectedPostVersion: 2 })
+    ).json()) as Detail;
+    const discarded = await call(
+      `/api/admin/posts/${post.id}/draft?draftId=${again.draft!.draftId}&expectedVersion=1`,
+      'DELETE',
+    );
+    expect(discarded.status).toBe(200);
+    expect(((await discarded.json()) as Detail).draft).toBeNull();
+  });
+
+  it('시험 도구는 작업본 있는 발행 글을 만들고, 없는 글은 404다', async () => {
+    const seeded = await seed({ state: 'SCHEDULED', withDraft: true });
+    expect(seeded.post.state).toBe('SCHEDULED');
+    expect(seeded.draft).not.toBeNull();
+    expect((await get(`/api/admin/posts/${seeded.post.id}`, ACCESS)).status).toBe(200);
+    expect((await get('/api/admin/posts/999999', ACCESS)).status).toBe(404);
   });
 });

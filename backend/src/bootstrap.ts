@@ -24,6 +24,10 @@ const SWAGGER_PATH = `${GLOBAL_PREFIX}/docs`;
 // 로그인 시도 제한·LoginAudit의 IP 해시가 이 값을 쓴다.
 const TRUSTED_PROXY_HOPS = 1;
 
+// JSON·urlencoded 본문 한도. 긴 글(contentMd 최대 200,000자, 한글 약 600KB)이 저장되도록 Express 기본 100KB를 올린다.
+// 멀티파트 업로드 한도(10MB, 백엔드 §5.5)는 이 설정과 별개로 업로드 인터셉터가 맡는다(백엔드 §9).
+const REQUEST_BODY_LIMIT = '1mb';
+
 const API_TITLE = 'jblog API';
 const API_VERSION = '1.0.0';
 
@@ -59,6 +63,8 @@ export function createHelmetOptions(env: AppEnv): HelmetOptions {
 
 function applyHttpSettings(app: NestExpressApplication, env: AppEnv): void {
   app.set('trust proxy', TRUSTED_PROXY_HOPS);
+  app.useBodyParser('json', { limit: REQUEST_BODY_LIMIT });
+  app.useBodyParser('urlencoded', { limit: REQUEST_BODY_LIMIT, extended: true });
   app.use(requestIdMiddleware);
   app.use(helmet(createHelmetOptions(env)));
   // 인증 쿠키(jb_at·jb_rt·jb_oauth_state)를 읽는다. 서명 쿠키는 쓰지 않아 서명 값을 넘기지 않는다.

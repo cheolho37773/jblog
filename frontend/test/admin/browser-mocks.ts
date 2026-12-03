@@ -16,6 +16,10 @@ export interface RecordedCall {
   method: string;
   credentials: string | undefined;
   headers: Headers;
+  /** 요청 본문 문자열(M3-11). 응답을 정하기 전에 채운다. 본문이 없으면 undefined. */
+  body?: string;
+  /** 요청 본문 바이트(M3-11 판정 6). 바이너리(멀티파트 파일)가 글자 변환으로 깨지지 않았는지 볼 때 쓴다. */
+  bodyBytes?: Uint8Array;
 }
 
 function mergedHeaders(fromRequest: Request | undefined, init?: RequestInit): Headers {
@@ -35,6 +39,21 @@ export function recordCall(input: RequestInfo | URL, init?: RequestInit): Record
     credentials: init?.credentials ?? fromRequest?.credentials,
     headers: mergedHeaders(fromRequest, init),
   };
+}
+
+/** 본문을 JSON으로 읽는다(M3-11). 본문이 없으면 undefined. */
+export function bodyJsonOf(call: RecordedCall): Record<string, unknown> | undefined {
+  return call.body === undefined || call.body === '' ? undefined : JSON.parse(call.body);
+}
+
+// Request로 오면 사본에서, init으로 오면 문자열 본문을 그대로 읽는다(원 Request의 본문은 소비하지 않는다).
+async function readBodyBytes(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<Uint8Array | undefined> {
+  if (typeof init?.body === 'string') return new TextEncoder().encode(init.body);
+  if (!(input instanceof Request) || input.body === null) return undefined;
+  return new Uint8Array(await input.clone().arrayBuffer());
 }
 
 export const hasCsrfHeader = (call: RecordedCall): boolean =>
@@ -92,6 +111,8 @@ export function installHttpMock(): HttpMock {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const call = recordCall(input, init);
     calls.push(call);
+    call.bodyBytes = await readBodyBytes(input, init);
+    call.body = call.bodyBytes && new TextDecoder().decode(call.bodyBytes);
     return responder(call);
   });
   vi.stubGlobal('fetch', fetchMock);
