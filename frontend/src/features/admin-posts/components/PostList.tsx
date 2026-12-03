@@ -176,6 +176,15 @@ function Pager({
   );
 }
 
+/**
+ * 응답 페이지가 마지막 페이지를 넘었으면 마지막 페이지 번호를, 아니면 undefined (판정 13).
+ * 마지막 페이지의 마지막 행을 삭제·발행·비공개했거나 큰 page로 들어온 경우다. 글이 하나도 없으면(totalPages 0) 보정하지 않는다.
+ */
+function lastPageIfBeyond(list: AdminPostList | undefined): number | undefined {
+  if (!list || list.totalPages < 1 || list.page <= list.totalPages) return undefined;
+  return list.totalPages;
+}
+
 /** 목록 영역: 불러오는 중·실패·빈 결과·표 중 하나를 그린다. */
 function ListBody({
   list,
@@ -186,7 +195,8 @@ function ListBody({
   searching: boolean;
   onAction: (action: RowAction, post: AdminPostSummary) => void;
 }) {
-  if (list.isPending) {
+  // 범위를 벗어난 페이지는 곧 마지막 페이지로 다시 조회하므로 빈 상태 대신 불러오는 중으로 보인다.
+  if (list.isPending || lastPageIfBeyond(list.data) !== undefined) {
     return (
       <p role="status" aria-live="polite" className="text-b4 text-muted">
         {MESSAGES.loading}
@@ -237,6 +247,14 @@ export function PostList() {
   });
 
   const moveTo = (next: Partial<ListQuery>) => router.push(listHref({ ...query, ...next }));
+
+  // 범위를 벗어난 페이지면 다른 조건은 그대로 두고 마지막 페이지로 주소를 바꾼다(기록을 남기지 않는 replace).
+  const lastPage = lastPageIfBeyond(list.data);
+  const listHrefOfLastPage =
+    lastPage !== undefined && query.page > lastPage ? listHref({ ...query, page: lastPage }) : null;
+  useEffect(() => {
+    if (listHrefOfLastPage) router.replace(listHrefOfLastPage);
+  }, [listHrefOfLastPage, router]);
 
   function confirmPending() {
     if (!pending) return;
