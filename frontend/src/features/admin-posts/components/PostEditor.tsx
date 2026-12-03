@@ -1,0 +1,389 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useId, useRef, useState } from 'react';
+import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
+import { Button } from '@/components/ui/Button';
+import { cn } from '@/lib/cn';
+import { formatClockTime } from '@/lib/format-date-time';
+import { usePostEditor, type PostEditorState } from '../hooks/use-post-editor';
+import { MAX_TITLE_LENGTH } from '../lib/editor-fields';
+import { applyMarkdownCommand, type MarkdownCommand } from '../lib/markdown-commands';
+import { fetchAdminCategories } from '../lib/post-api';
+import { EditorToolbar } from './EditorToolbar';
+import { MarkdownPreview } from './MarkdownPreview';
+import { MarkdownSourceInput, type MarkdownSourceHandle } from './MarkdownSourceInput';
+import { PublishDialog } from './PublishDialog';
+import { PublishPanel, REFLECT_ON_PUBLISH } from './PublishPanel';
+
+// 글 에디터 화면 (지시서 M3-11 규약 3~12, 프론트 §7.3). 저장·발행 흐름은 usePostEditor가, 이 파일은 배치와 입력 연결을 맡는다.
+
+const STATUS_TEXT = {
+  saving: '저장 중…',
+  failed: '저장 실패',
+  titleRequired: '제목을 입력하면 저장됩니다',
+  unsaved: '저장되지 않은 변경이 있습니다',
+} as const;
+
+const NO_DRAFT_BAR = '공개본을 편집합니다. 저장하면 작업본이 만들어집니다';
+const draftBar = (savedAt: string) =>
+  `공개본과 다른 작업본을 편집 중입니다 · 마지막 저장 ${formatClockTime(savedAt)}`;
+
+type PaneMode = 'edit' | 'split' | 'preview';
+type OpenDialog = 'publish' | 'publishRevision' | 'discardRevision' | null;
+
+const VIEW_TABS: ReadonlyArray<{ view: PaneMode; label: string }> = [
+  { view: 'edit', label: 'Edit' },
+  { view: 'split', label: 'Split' },
+  { view: 'preview', label: 'Preview' },
+];
+
+// 태블릿 폭(--breakpoint-tablet) 미만은 두 칸을 나란히 둘 자리가 없어 Edit·Preview만 둔다(규약 11).
+const TABLET_QUERY = '(min-width: 768px)';
+
+const CATEGORY_QUERY_KEY = ['admin', 'categories'] as const;
+const CATEGORY_STALE_MS = 5 * 60_000;
+
+function useTabletUp(): boolean {
+  const [matches, setMatches] = useState(
+    () => typeof window.matchMedia !== 'function' || window.matchMedia(TABLET_QUERY).matches,
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia(TABLET_QUERY);
+    const update = () => setMatches(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  return matches;
+}
+
+function saveStatusText(editor: PostEditorState): string {
+  const { saving, saveFailed, dirty, snapshot, fields, lastSavedAt } = editor;
+  if (saving) return STATUS_TEXT.saving;
+  if (saveFailed && dirty) return STATUS_TEXT.failed;
+  if (dirty && snapshot.mode === 'new' && fields.title.trim() === '') {
+    return STATUS_TEXT.titleRequired;
+  }
+  if (dirty) return STATUS_TEXT.unsaved;
+  return lastSavedAt ? `저장됨 · ${formatClockTime(lastSavedAt)}` : '';
+}
+
+/** 발행 글 편집 화면 위의 상태 바(규약 8): 공개본은 수정사항 발행 전까지 바뀌지 않는다는 것을 알린다. */
+function RevisionBar({ editor }: { editor: PostEditorState }) {
+  const { mode, draft } = editor.snapshot;
+  if (mode !== 'revision') return null;
+  return (
+    <p className="bg-primary-soft text-primary-text text-b5-medium rounded-md px-4 py-3">
+      {draft ? draftBar(draft.updatedAt) : NO_DRAFT_BAR}
+    </p>
+  );
+}
+
+function BackupNotice({ editor }: { editor: PostEditorState }) {
+  if (!editor.backupNotice) return null;
+  return (
+    <div className="border-border-strong bg-surface-2 flex flex-wrap items-center gap-3 rounded-md border px-4 py-3">
+      <p className="text-b5 text-body mr-auto">저장되지 않은 내용이 있습니다</p>
+      <Button variant="primary" className="px-3 py-1.5" onClick={editor.restoreBackup}>
+        복원
+      </Button>
+      <Button variant="outline" className="px-3 py-1.5" onClick={editor.discardBackup}>
+        버리기
+      </Button>
+    </div>
+  );
+}
+
+function ViewTabs({
+  view,
+  tabletUp,
+  onSelect,
+}: {
+  view: PaneMode;
+  tabletUp: boolean;
+  onSelect: (view: PaneMode) => void;
+}) {
+  const tabs = tabletUp ? VIEW_TABS : VIEW_TABS.filter((tab) => tab.view !== 'split');
+  return (
+    <div role="tablist" aria-label="편집 화면" className="bg-bg-subtle flex rounded-md p-1">
+      {tabs.map((tab) => (
+        <button
+          key={tab.view}
+          type="button"
+          role="tab"
+          aria-selected={view === tab.view}
+          onClick={() => onSelect(tab.view)}
+          className={cn(
+            'text-b5-medium min-h-9 rounded-sm px-3',
+            view === tab.view ? 'bg-surface text-strong' : 'text-muted hover:text-strong',
+          )}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function PrimaryActions({
+  editor,
+  onOpen,
+}: {
+  editor: PostEditorState;
+  onOpen: (dialog: OpenDialog) => void;
+}) {
+  const { mode, post, draft } = editor.snapshot;
+  const saveButton = (
+    <Button variant="outline" className="px-4 py-2" onClick={() => void editor.save('manual')}>
+      임시저장
+    </Button>
+  );
+  if (mode !== 'revision') {
+    return (
+      <>
+        {saveButton}
+        <Button
+          variant="primary"
+          className="px-4 py-2"
+          disabled={editor.busy}
+          onClick={() => onOpen('publish')}
+        >
+          발행
+        </Button>
+      </>
+    );
+  }
+  const publishLabel = post?.state === 'SCHEDULED' ? '수정사항 저장(예약 유지)' : '수정사항 발행';
+  return (
+    <>
+      {saveButton}
+      <Button
+        variant="primary"
+        className="px-4 py-2"
+        disabled={!draft || editor.busy}
+        onClick={() => onOpen('publishRevision')}
+      >
+        {publishLabel}
+      </Button>
+      <Button
+        variant="outline"
+        className="text-danger px-4 py-2"
+        disabled={!draft || editor.busy}
+        onClick={() => onOpen('discardRevision')}
+      >
+        작업본 폐기
+      </Button>
+    </>
+  );
+}
+
+function EditorDialogs({
+  editor,
+  open,
+  onClose,
+}: {
+  editor: PostEditorState;
+  open: OpenDialog;
+  onClose: () => void;
+}) {
+  const scheduled = editor.snapshot.post?.state === 'SCHEDULED';
+  if (open === 'publish') {
+    return (
+      <PublishDialog
+        onCancel={onClose}
+        onPublish={(publishedAt) => {
+          onClose();
+          void editor.publish(publishedAt);
+        }}
+      />
+    );
+  }
+  if (open === 'publishRevision') {
+    return (
+      <ConfirmDialog
+        title={scheduled ? '수정사항을 저장할까요?' : '수정사항을 발행할까요?'}
+        description={
+          scheduled
+            ? '작업본 내용을 예약된 글에 반영합니다. 예약 시각은 그대로입니다.'
+            : '작업본 내용을 공개본에 반영합니다. 공개 사이트에 바로 보입니다.'
+        }
+        onCancel={onClose}
+        onConfirm={() => {
+          onClose();
+          void editor.publishRevision();
+        }}
+      />
+    );
+  }
+  if (open === 'discardRevision') {
+    return (
+      <ConfirmDialog
+        title="작업본을 폐기할까요?"
+        description="작업본의 변경이 사라지고 공개본 내용으로 돌아갑니다. 되돌릴 수 없습니다."
+        onCancel={onClose}
+        onConfirm={() => {
+          onClose();
+          void editor.discardRevision();
+        }}
+      />
+    );
+  }
+  return null;
+}
+
+/** 에디터 어디서나 쓰는 단축키(규약 9·11): Cmd/Ctrl+S 저장, Cmd/Ctrl+Enter 발행 확인창. */
+function useEditorShortcuts(onSave: () => void, onPublish: () => void, enabled: boolean) {
+  const latest = useRef({ onSave, onPublish });
+  useEffect(() => {
+    latest.current = { onSave, onPublish };
+  });
+  useEffect(() => {
+    if (!enabled) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key !== 's' && key !== 'enter') return;
+      // 본문 입력(CodeMirror)보다 먼저 받아 브라우저 저장 대화상자·줄 추가를 막는다.
+      event.preventDefault();
+      event.stopPropagation();
+      if (key === 's') latest.current.onSave();
+      else latest.current.onPublish();
+    }
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
+  }, [enabled]);
+}
+
+function EditorBody({ editor }: { editor: PostEditorState }) {
+  const titleId = useId();
+  const sourceRef = useRef<MarkdownSourceHandle>(null);
+  const tabletUp = useTabletUp();
+  const [view, setView] = useState<PaneMode>('edit');
+  const shownView: PaneMode = view === 'split' && !tabletUp ? 'edit' : view;
+  const { fields, editFields, snapshot } = editor;
+
+  function runCommand(command: MarkdownCommand) {
+    const input = sourceRef.current;
+    if (!input) return;
+    const { from, to } = input.getSelection();
+    const result = applyMarkdownCommand(command, { text: fields.contentMd, from, to });
+    input.replace(result.text, result.from, result.to);
+    input.focus();
+  }
+
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        <label htmlFor={titleId} className="text-b5-medium text-strong">
+          제목
+        </label>
+        <input
+          id={titleId}
+          type="text"
+          value={fields.title}
+          maxLength={MAX_TITLE_LENGTH}
+          onChange={(event) => editFields({ title: event.target.value })}
+          className="text-h4 bg-input-bg text-strong placeholder:text-input-placeholder border-border-strong rounded-md border px-4 py-3"
+          placeholder="제목을 입력하세요"
+        />
+        {snapshot.mode === 'revision' && (
+          <p className="text-b5 text-muted">본문과 함께 {REFLECT_ON_PUBLISH}</p>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <EditorToolbar onCommand={runCommand} disabled={shownView === 'preview'} />
+        <ViewTabs view={shownView} tabletUp={tabletUp} onSelect={setView} />
+      </div>
+      <div className={cn('grid gap-4', shownView === 'split' && 'tablet:grid-cols-2')}>
+        {/* 미리보기만 볼 때도 입력은 남겨 두어 실행 취소 기록·선택을 잃지 않는다. */}
+        <div className={cn('min-w-0', shownView === 'preview' && 'hidden')}>
+          <MarkdownSourceInput
+            label="본문"
+            value={fields.contentMd}
+            onChange={(contentMd) => editFields({ contentMd })}
+            inputRef={sourceRef}
+          />
+        </div>
+        {shownView !== 'edit' && (
+          <div className="border-border min-w-0 rounded-md border p-4">
+            <MarkdownPreview markdown={fields.contentMd} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function PostEditor({ postId }: { postId: number | 'new' }) {
+  const editor = usePostEditor(postId);
+  const [openDialog, setOpenDialog] = useState<OpenDialog>(null);
+  const categories = useQuery({
+    queryKey: CATEGORY_QUERY_KEY,
+    queryFn: fetchAdminCategories,
+    staleTime: CATEGORY_STALE_MS,
+  });
+  const { snapshot, loadState } = editor;
+
+  function openPublishDialog() {
+    if (openDialog || editor.busy) return;
+    if (snapshot.mode !== 'revision') setOpenDialog('publish');
+    else if (snapshot.draft) setOpenDialog('publishRevision');
+  }
+
+  useEditorShortcuts(
+    () => void editor.save('manual'),
+    openPublishDialog,
+    loadState === 'ready' && openDialog === null,
+  );
+
+  const heading = postId === 'new' ? '새 글' : '글 편집';
+  if (loadState !== 'ready') {
+    return (
+      <section className="flex flex-col gap-4">
+        <h1 className="text-h1 text-strong">{heading}</h1>
+        {loadState === 'loading' && (
+          <p aria-live="polite" className="text-b4 text-muted">
+            글을 불러오고 있습니다…
+          </p>
+        )}
+        {loadState === 'missing' && <p className="text-b4 text-muted">글을 찾을 수 없습니다.</p>}
+        {loadState === 'failed' && (
+          <p role="alert" className="text-b4 text-danger">
+            글을 불러오지 못했습니다. 새로고침해 주세요.
+          </p>
+        )}
+      </section>
+    );
+  }
+
+  return (
+    <section className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-h1 text-strong">{heading}</h1>
+        <p aria-live="polite" className="text-b5 text-muted">
+          {saveStatusText(editor)}
+        </p>
+      </div>
+      <RevisionBar editor={editor} />
+      <BackupNotice editor={editor} />
+      {editor.alertMessage && (
+        <p role="alert" className="text-b5 text-danger">
+          {editor.alertMessage}
+        </p>
+      )}
+      <div className="grid gap-8 laptop:grid-cols-[minmax(0,1fr)_20rem]">
+        <EditorBody editor={editor} />
+        <PublishPanel
+          mode={snapshot.mode}
+          post={snapshot.post}
+          fields={editor.fields}
+          categories={categories.data ?? []}
+          onEdit={editor.editFields}
+          actions={<PrimaryActions editor={editor} onOpen={setOpenDialog} />}
+        />
+      </div>
+      <EditorDialogs editor={editor} open={openDialog} onClose={() => setOpenDialog(null)} />
+    </section>
+  );
+}

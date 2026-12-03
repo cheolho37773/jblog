@@ -9,19 +9,20 @@ import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { logoutAndLeave } from '@/lib/auth/logout';
 import { cn } from '@/lib/cn';
 
-// 관리자 메뉴. 이후 작업(글 목록·에디터 등)이 항목을 더한다.
+// 관리자 메뉴. 이후 작업(카테고리·미디어 등)이 항목을 더한다. 하위 경로(글 편집 등)에서도 현재 위치로 표시한다.
+// /admin은 글 목록으로 리다이렉트하므로 따로 두지 않는다(지시서 M3-11 규약 1).
 const ADMIN_MENUS = [
-  { label: '홈', href: '/admin', match: 'exact' },
-  { label: '보안 설정', href: '/admin/settings/security', match: 'prefix' },
+  { label: '글', href: '/admin/posts' },
+  { label: '보안 설정', href: '/admin/settings/security' },
 ] as const;
 
 type AdminMenu = (typeof ADMIN_MENUS)[number];
+const ADMIN_HOME_PATH = ADMIN_MENUS[0].href;
 
 const AVATAR_SIZE = 32;
 const LOGOUT_FAILED_MESSAGE = '로그아웃하지 못했습니다. 다시 시도해 주세요.';
 
 function isCurrentMenu(pathname: string, menu: AdminMenu): boolean {
-  if (menu.match === 'exact') return pathname === menu.href;
   // 경로 단위로 비교한다. 문자열 접두어로 비교하면 /admin/settings/securityx도 잡힌다.
   return pathname === menu.href || pathname.startsWith(`${menu.href}/`);
 }
@@ -83,7 +84,7 @@ function AdminHeader({ githubLogin, avatarUrl, className }: AdminUser & { classN
         className,
       )}
     >
-      <Link href="/admin" className="text-h4 text-strong mr-auto">
+      <Link href={ADMIN_HOME_PATH} className="text-h4 text-strong mr-auto">
         jblog 관리자
       </Link>
       <div className="flex items-center gap-2">
