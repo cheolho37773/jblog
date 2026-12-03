@@ -9,6 +9,10 @@ import { env } from '@/lib/env';
 
 const ACCESS_COOKIE_NAME = 'jb_at';
 const TEMPORARY_REDIRECT = 307;
+// 관리자 첫 화면은 글 목록이다 (지시서 M3-11 규약 1·판정 4). 보호 레이아웃이 me 확인 전에는 페이지를 그리지 않아
+// 페이지의 redirect()로는 HTTP 307이 나가지 않으므로 여기서 보낸다(페이지의 redirect()는 대비책으로 남는다).
+const ADMIN_ROOT_PATH = '/admin';
+const ADMIN_HOME_PATH = '/admin/posts';
 
 // /admin/** 응답(로그인 페이지·리다이렉트 포함)이 검색 색인·공유 캐시에 남지 않게 한다 (04 §1.4).
 // 페이지 응답의 Cache-Control은 Next가 렌더 뒤 다시 정하므로, 관리자 레이아웃은 요청 시 렌더로 고정해
@@ -37,6 +41,12 @@ function redirectToLogin(request: NextRequest): NextResponse {
   return NextResponse.redirect(loginUrl, TEMPORARY_REDIRECT);
 }
 
+// 쿼리는 그대로 넘긴다. 같은 오리진 주소로 만들어 Next가 상대 경로로 내보낸다(프록시 주소 유지).
+function redirectToAdminHome(request: NextRequest): NextResponse {
+  const homeUrl = new URL(`${ADMIN_HOME_PATH}${request.nextUrl.search}`, request.nextUrl.origin);
+  return NextResponse.redirect(homeUrl, TEMPORARY_REDIRECT);
+}
+
 export function proxy(request: NextRequest): NextResponse {
   // 로그인 페이지는 검사하지 않는다. 무효한 쿠키가 남아 있어도 리다이렉트가 반복되지 않게 한다.
   if (isLoginPage(request.nextUrl.pathname)) return withAdminHeaders(NextResponse.next());
@@ -45,6 +55,9 @@ export function proxy(request: NextRequest): NextResponse {
   const signingValue = env.server.JWT_ACCESS_SECRET;
   if (!verifyAccessToken(accessToken, signingValue)) {
     return withAdminHeaders(redirectToLogin(request));
+  }
+  if (request.nextUrl.pathname === ADMIN_ROOT_PATH) {
+    return withAdminHeaders(redirectToAdminHome(request));
   }
   return withAdminHeaders(NextResponse.next());
 }
