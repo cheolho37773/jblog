@@ -18,7 +18,10 @@ const REFLECT_TIMEOUT_MS = 15_000;
 const POLL_INTERVALS_MS = [250, 500, 1_000];
 // 업로드에 쓰는 이미지: 픽스처 PNG(코드로 만든 색 그라디언트, 외부 이미지 아님).
 const IMAGE_FILE = path.join(__dirname, '..', 'fixtures', 'assets', 'cover-solid.png');
-const SLUG = 'fs-m311b-markdown-layout';
+const SLUG_PREFIX = 'fs-m311b-markdown-layout';
+// 테스트마다 DB를 초기화해도 프론트 서버의 `post:<slug>` 캐시는 남으므로, 글마다 slug를 다르게 쓴다.
+let slugSeq = 0;
+const nextSlug = () => `${SLUG_PREFIX}-${++slugSeq}`;
 const EXCERPT_NEEDLES = ['{width', '{align', ':::'];
 
 interface UploadedMedia {
@@ -68,11 +71,12 @@ const layoutMarkdown = (urls: { single: string; captioned: string; a: string; b:
 
 async function createAndPublish(
   request: APIRequestContext,
+  slug: string,
   contentMd: string,
 ): Promise<CreatedPost> {
   const created = await request.post(POSTS_PATH, {
     headers: CSRF_HEADERS,
-    data: { slug: SLUG, title: '확장 문법 풀스택 확인 글', contentMd, tags: [] },
+    data: { slug, title: '확장 문법 풀스택 확인 글', contentMd, tags: [] },
   });
   expect(created.status(), '초안 생성').toBe(CREATED);
   const { post } = (await created.json()) as { post: CreatedPost };
@@ -93,8 +97,10 @@ async function publishLayoutPost(request: APIRequestContext) {
     ),
   );
   const media = { single: single!, captioned: captioned!, a: a!, b: b! };
+  const slug = nextSlug();
   const post = await createAndPublish(
     request,
+    slug,
     layoutMarkdown({
       single: media.single.url,
       captioned: media.captioned.url,
@@ -102,7 +108,7 @@ async function publishLayoutPost(request: APIRequestContext) {
       b: media.b.url,
     }),
   );
-  return { post, media };
+  return { post, media, slug };
 }
 
 const bodyOf = (page: Page) => page.getByTestId('post-body');
@@ -111,9 +117,9 @@ test('발행한 글의 공개 상세에 배치 이미지와 갤러리가 클래�
   page,
   request,
 }) => {
-  await publishLayoutPost(request);
+  const { slug } = await publishLayoutPost(request);
 
-  await page.goto(`/blog/${SLUG}`);
+  await page.goto(`/blog/${slug}`);
 
   const body = bodyOf(page);
   await expect(body.locator('figure.md-figure.md-w-50.md-align-left img[alt="단독"]')).toHaveCount(
@@ -130,9 +136,9 @@ test('발행한 글의 공개 상세에 배치 이미지와 갤러리가 클래�
 });
 
 test('업로드한 이미지가 배치된 figure 안에서 실제로 내려받아진다', async ({ page, request }) => {
-  const { media } = await publishLayoutPost(request);
+  const { media, slug } = await publishLayoutPost(request);
 
-  await page.goto(`/blog/${SLUG}`);
+  await page.goto(`/blog/${slug}`);
 
   const image = bodyOf(page).locator('figure.md-w-50 img[alt="단독"]');
   await expect(image).toHaveAttribute('src', media.single.url);
@@ -145,13 +151,13 @@ test('업로드한 이미지가 배치된 figure 안에서 실제로 내려받�
 });
 
 test('목록 요약과 RSS 설명에 배치 표시({width…})·갤러리 표시(:::)가 없다', async ({ request }) => {
-  await publishLayoutPost(request);
+  const { slug } = await publishLayoutPost(request);
   await runBackendJobs(request);
 
   const list = await request.get('/api/posts');
   expect(list.status()).toBe(OK);
   const { items } = (await list.json()) as { items: Array<{ slug: string; excerpt: string }> };
-  const excerpt = items.find((item) => item.slug === SLUG)?.excerpt ?? '';
+  const excerpt = items.find((item) => item.slug === slug)?.excerpt ?? '';
   expect(excerpt, '자동 요약').toContain('배치 확인용 첫 문단입니다.');
   for (const needle of EXCERPT_NEEDLES) expect(excerpt).not.toContain(needle);
 
@@ -161,7 +167,7 @@ test('목록 요약과 RSS 설명에 배치 표시({width…})·갤러리 표시
       intervals: POLL_INTERVALS_MS,
       message: '/feed.xml 에서 새 글이 보임',
     })
-    .toContain(`/blog/${SLUG}`);
+    .toContain(`/blog/${slug}`);
   const feed = await (await request.get('/feed.xml')).text();
   for (const needle of EXCERPT_NEEDLES) expect(feed).not.toContain(needle);
 });

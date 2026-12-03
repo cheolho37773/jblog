@@ -349,10 +349,10 @@ describe("applyMarkdownCommand('gallery')", () => {
     const apply = await loadApply();
     const result = apply(
       'gallery',
-      stateOf('앞 문단\n\n![a](/a.png)\n![', 'b](/b.png)', '\n\n뒤 문단'),
+      stateOf('앞 문단\n\n![a](/a', '.png)\n![b](/b', '.png)\n\n뒤 문단'),
     );
 
-    // 선택이 줄 일부여도 "선택한 줄들"을 감싼다.
+    // 선택이 두 이미지 줄에 걸치되 각 줄의 일부뿐이어도 "선택한 줄들" 전체를 감싼다.
     expect(result.text).toBe('앞 문단\n\n:::gallery\n![a](/a.png)\n![b](/b.png)\n:::\n\n뒤 문단');
     expectValidRange(result);
   });
