@@ -177,3 +177,31 @@ describe('Codex r2 재현: 자동 요약의 여러 줄 캡션 이미지', () => 
     expect(buildAutoExcerpt('앞 ![a](x\n"caption )"){width=50%} 뒤')).toBe('앞 뒤');
   });
 });
+
+// Codex r3 재현 (오케스트레이터 판정 1): 값에 \·&·* 가 있으면 배치 표시가 아니라 글자다.
+// 이전(r2 판정 3) 기대인 "표시만 지움"은 이 규칙으로 대체됐다.
+describe('Codex r3 재현: 자동 요약의 엄격한 표시 문법', () => {
+  it.each([
+    ['이스케이프한 \\%', '{width=50\\% align=left}', '{width=50% align=left}'],
+    ['서식 기호 *', '{width=50% foo=*bar*}', '{width=50% foo=bar}'],
+  ])('값에 %s 가 있으면 배치 표시가 아니므로 글자로 센다', (_name, marker, shown) => {
+    expect(buildAutoExcerpt(`앞 ${IMAGE}${marker} 뒤`)).toBe(`앞 ${shown} 뒤`);
+  });
+
+  it.failing.each([
+    ['&', '{width=50% foo=a&b}'],
+    ['값 안의 =', '{width=50%=garbage}'],
+  ])('값에 %s 가 있으면 배치 표시가 아니므로 글자 그대로 센다', (_name, marker) => {
+    expect(buildAutoExcerpt(`앞 ${IMAGE}${marker} 뒤`)).toBe(`앞 ${marker} 뒤`);
+  });
+
+  it('문법에 맞는 중복 키 표시는 값과 무관하게 뺀다', () => {
+    expect(buildAutoExcerpt(`앞 ${IMAGE}{width=50% width=40%} 뒤`)).toBe('앞 뒤');
+  });
+
+  it('원문 줄이 :::gallery 가 아니라 :::gallery&#10; 이면 갤러리 표시 줄이 아니라 글자다', () => {
+    const md = `:::gallery&#10;${IMAGE}\n![둘](/uploads/b.webp)\n:::`;
+
+    expect(buildAutoExcerpt(md)).toContain(':::gallery');
+  });
+});

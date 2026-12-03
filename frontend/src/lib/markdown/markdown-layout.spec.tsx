@@ -528,25 +528,30 @@ describe('회귀: 새 문법 옆에서도 기존 출력은 그대로다', () => 
 });
 
 describe('Codex r1 재현: 값 안의 =, 이스케이프한 {, 갤러리 경계 (판정 2·3·4)', () => {
-  it.each(['width=50%=garbage', 'align=left=x'])(
-    '값 안에 = 가 더 있는 {%s} 는 허용 값이 아니므로 표시만 지우고 기본 이미지로 둔다(판정 2)',
+  // r3 판정 1로 기대 변경: 값에 =가 더 있으면 표시 문법 밖이라 원문 글자 그대로 남는다.
+  it.fails.each(['width=50%=garbage', 'align=left=x'])(
+    '값 안에 = 가 더 있는 {%s} 는 배치 표시가 아니므로 글자 그대로 남고 기본 이미지로 둔다(r3 판정 1)',
     async (inside) => {
       const { container } = await renderMd(`앞 문단\n\n${img('a')}{${inside}}\n\n뒤 문단`);
 
-      expect(bodyText(container)).not.toContain('{');
+      expect(bodyText(container)).toContain(`{${inside}}`);
       expect(container.querySelector('figure')).toBeNull();
       expect(container.querySelector('p img[alt="a"]')).not.toBeNull();
       expect(container.querySelector('[class*="md-"]')).toBeNull();
     },
   );
 
-  it('값 안 = 가 있는 쌍은 무시하고 다른 쌍의 허용 값은 적용한다(판정 2)', async () => {
-    const { container } = await renderMd(`${img('a')}{width=50%=garbage align=left}`);
+  // r3 판정 1로 기대 변경: 한 쌍이라도 문법 밖이면 표시 전체가 글자이므로 다른 쌍도 적용하지 않는다.
+  it.fails(
+    '값 안 = 가 있는 쌍이 있으면 표시 전체가 글자로 남고 다른 쌍의 값도 적용하지 않는다(r3 판정 1)',
+    async () => {
+      const { container } = await renderMd(`${img('a')}{width=50%=garbage align=left}`);
 
-    expect(classesOf(figureOf(container, 'a'))).toEqual(
-      sorted('md-figure', 'md-w-100', 'md-align-left'),
-    );
-  });
+      expect(bodyText(container)).toContain('{width=50%=garbage align=left}');
+      expect(container.querySelector('figure')).toBeNull();
+      expect(container.querySelector('[class*="md-"]')).toBeNull();
+    },
+  );
 
   it('갤러리 앞뒤에 빈 줄 없이 문장이 붙어도 갤러리가 되고 앞뒤 문장은 각각 문단으로 남는다(판정 3)', async () => {
     const md = `앞 문장\n:::gallery\n${img('a')}\n${img('b')}\n:::\n뒤 문장`;
@@ -663,16 +668,20 @@ describe('Codex r1 검증: 갤러리 앞뒤 인라인 노드 보존', () => {
 });
 
 // Codex r2 재현 (오케스트레이터 판정 3·4): 값과 갤러리 표시 줄은 디코딩된 텍스트가 아니라 원문으로 판정한다.
-describe('Codex r2 재현: 배치 값은 원문 기준 (판정 3)', () => {
-  it.each([
-    ['이스케이프한 \\%', '{width=50\\%}'],
-    ['문자 참조 &#37;', '{width=50&#37;}'],
-  ])('%s 가 든 값은 허용 값이 아니므로 폭이 적용되지 않는다', async (_name, marker) => {
-    const { container } = await renderMd(`${img('a')}${marker}`);
+// r3 판정 1로 기대 변경: 값에 \·&가 있으면 배치 표시가 아니라 원문 글자 그대로 남는다(이전 기대: 표시만 지움).
+describe('Codex r2 재현: 배치 값은 원문 기준 (판정 3, r3 판정 1로 기대 변경)', () => {
+  it.fails.each([
+    ['이스케이프한 \\%', '{width=50\\%}', '{width=50%}'],
+    ['문자 참조 &#37;', '{width=50&#37;}', '{width=50%}'],
+  ])(
+    '%s 가 든 값은 배치 표시가 아니므로 폭이 적용되지 않고 글자가 남는다',
+    async (_name, marker, shown) => {
+      const { container } = await renderMd(`${img('a')}${marker}`);
 
-    expect(container.querySelector('[class*="md-w-"]')).toBeNull();
-    expect(bodyText(container)).not.toContain('{');
-  });
+      expect(container.querySelector('[class*="md-"]')).toBeNull();
+      expect(bodyText(container)).toContain(shown);
+    },
+  );
 });
 
 describe('Codex r2 재현: 이스케이프한 갤러리 표시 줄은 갤러리가 아니다 (판정 4)', () => {
@@ -692,5 +701,62 @@ describe('Codex r2 재현: 이스케이프한 갤러리 표시 줄은 갤러리�
     const { container } = await renderMd(`:::gallery\n${img('a')}\n${img('b')}\n:::`);
 
     expect(container.querySelector('.md-gallery')).not.toBeNull();
+  });
+});
+
+// Codex r3 재현 (오케스트레이터 판정 1~3). 수정되면 it.fails를 it으로 바꾼다.
+describe('Codex r3 재현: 엄격한 표시 문법 (판정 1)', () => {
+  it.fails.each([
+    ['&', '{width=50% foo=a&b}', '{width=50% foo=a&b}'],
+    ['이스케이프한 \\%', '{width=50\\% align=left}', '{width=50% align=left}'],
+  ])(
+    '값에 %s 가 있으면 배치 표시가 아니므로 글자가 남고 배치 클래스가 없다',
+    async (_name, marker, shown) => {
+      const { container } = await renderMd(`${img('a')}${marker}`);
+
+      expect(container.querySelector('figure')).toBeNull();
+      expect(container.querySelector('[class*="md-"]')).toBeNull();
+      expect(bodyText(container)).toContain(shown);
+    },
+  );
+});
+
+describe('Codex r3 회귀 보호: 서식 기호가 든 값', () => {
+  it('값에 * 가 있으면 글자가 남고 배치 클래스가 없다(지금도 통과, 수정 뒤 유지)', async () => {
+    const { container } = await renderMd(`${img('a')}{width=50% foo=*bar*}`);
+
+    expect(container.querySelector('[class*="md-"]')).toBeNull();
+    expect(bodyText(container)).toContain('{width=50% foo=bar}');
+  });
+});
+
+describe('Codex r3 재현: 중복 키는 마지막 값 기준 (판정 2)', () => {
+  it.fails(
+    '{width=50% width=40%} 는 마지막 값 40%가 허용 밖이므로 폭을 적용하지 않고 표시는 지운다',
+    async () => {
+      const { container } = await renderMd(
+        `앞 문단\n\n${img('a')}{width=50% width=40%}\n\n뒤 문단`,
+      );
+
+      expect(container.querySelector('[class*="md-w-"]')).toBeNull();
+      expect(container.querySelector('[class*="md-"]')).toBeNull();
+      expect(bodyText(container)).not.toContain('{');
+    },
+  );
+
+  it('{width=40% width=50%} 는 마지막 값 50%를 적용한다(회귀 보호)', async () => {
+    const { container } = await renderMd(`${img('a')}{width=40% width=50%}`);
+
+    expect(classesOf(figureOf(container, 'a'))).toEqual(
+      sorted('md-figure', 'md-w-50', 'md-align-center'),
+    );
+  });
+});
+
+describe('Codex r3 재현: 문자 참조로 만든 가짜 갤러리 경계 (판정 3)', () => {
+  it.fails('시작 줄이 :::gallery&#10; 이면 갤러리가 아니다', async () => {
+    const { container } = await renderMd(`:::gallery&#10;${img('a')}\n${img('b')}\n:::`);
+
+    expect(container.querySelector('.md-gallery')).toBeNull();
   });
 });

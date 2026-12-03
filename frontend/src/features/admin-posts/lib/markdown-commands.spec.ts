@@ -625,3 +625,36 @@ describe('Codex r2 재현: 링크로 감싼 이미지 줄의 괄호 주소 (판�
     expect(result.text).toBe(':::gallery\n[![a](x)](/a)\n![b](y)\n:::');
   });
 });
+
+// Codex r3 재현 (오케스트레이터 판정 4): 여러 줄 alt·주소·캡션 이미지는 어느 줄에 커서가 있어도 그 이미지를 고친다.
+// 수정되면 it.fails를 it으로 바꾼다.
+describe('Codex r3 재현: 여러 줄 이미지의 applyImageLayout (판정 4)', () => {
+  const NEW_LAYOUT: Layout = { width: '50%', align: 'center' };
+  const NEW_MARKER = '{width=50% align=center}';
+
+  // 커서를 둘 줄별로 (앞, 뒤)로 나눈 원문. 모두 같은 이미지 `![첫\n둘](x\n"caption"){width=25%}` 이다.
+  const CURSORS: Array<[string, string, string]> = [
+    ['alt 첫 줄', '![', '첫\n둘](x\n"caption")'],
+    ['alt 둘째 줄', '![첫\n', '둘](x\n"caption")'],
+    ['캡션 줄', '![첫\n둘](x\n"cap', 'tion")'],
+  ];
+
+  it.fails.each(CURSORS)('%s 에 커서가 있으면 기존 표시를 바꾼다', async (_name, before, rest) => {
+    const apply = await loadApplyLayout();
+    const result = apply(stateOf(before, '', `${rest}{width=25%} 뒤`), NEW_LAYOUT);
+
+    expect(result.text).toBe(`![첫\n둘](x\n"caption")${NEW_MARKER} 뒤`);
+    expectValidRange(result);
+  });
+
+  it.fails.each(CURSORS)(
+    '%s 에 커서가 있으면 표시 없는 이미지 뒤에 새 표시를 붙인다',
+    async (_name, before, rest) => {
+      const apply = await loadApplyLayout();
+      const result = apply(stateOf(before, '', `${rest} 뒤`), NEW_LAYOUT);
+
+      expect(result.text).toBe(`![첫\n둘](x\n"caption")${NEW_MARKER} 뒤`);
+      expectValidRange(result);
+    },
+  );
+});

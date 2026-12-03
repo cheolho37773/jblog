@@ -131,3 +131,21 @@ describe('Codex r2 재현: 읽기 시간의 여러 줄 캡션 이미지', () => 
     expect(computeReadingMinutes(`${atLimit(MULTILINE_CAPTION)}{width=50%}`)).toBe(1);
   });
 });
+
+// Codex r3 재현 (오케스트레이터 판정 1): 값에 \·& 가 있으면 배치 표시가 아니라 글자이므로 센다.
+describe('Codex r3 재현: 읽기 시간의 엄격한 표시 문법', () => {
+  it('값에 이스케이프한 \\% 가 있으면 글자로 센다 (500자 경계, 지금도 통과)', () => {
+    expect(computeReadingMinutes(`${atLimit(IMAGE)}{width=50\\% align=left}`)).toBe(2);
+  });
+
+  it.failing.each([
+    ['&', '{width=50% foo=a&b}'],
+    ['값 안의 =', '{width=50%=garbage}'],
+  ])('값에 %s 가 있으면 배치 표시가 아니므로 글자로 센다 (500자 경계)', (_name, marker) => {
+    expect(computeReadingMinutes(`${atLimit(IMAGE)}${marker}`)).toBe(2);
+  });
+
+  it('문법에 맞는 중복 키 표시는 세지 않는다 (500자 경계)', () => {
+    expect(computeReadingMinutes(`${atLimit(IMAGE)}{width=50% width=40%}`)).toBe(1);
+  });
+});
