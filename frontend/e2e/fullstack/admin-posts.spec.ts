@@ -17,6 +17,9 @@ const FLOW_TIMEOUT_MS = 15_000;
 const REFLECT_TIMEOUT_MS = 15_000;
 const POLL_INTERVALS_MS = [250, 500, 1_000];
 const SEED_BODY_TEXT = '풀스택 E2E 시드 본문입니다.';
+// reset 시드(backend test-support.seed.ts)의 카테고리 이름.
+const SEED_CATEGORY_NAME = 'FS 개발';
+const OTHER_SEED_CATEGORY_NAME = 'FS 일상';
 const NO_DRAFT_BAR = '공개본을 편집합니다. 저장하면 작업본이 만들어집니다';
 
 const sourceEditor = (page: Page) => page.locator('.cm-content');
@@ -55,6 +58,15 @@ async function postIdByTitle(api: APIRequestContext, title: string): Promise<num
   const found = items.find((item) => item.title === title);
   expect(found, `${title} 글`).toBeDefined();
   return found!.id;
+}
+
+/** 관리자 카테고리 목록(에디터 카테고리 선택의 원천). */
+async function adminCategories(
+  api: APIRequestContext,
+): Promise<Array<{ id: number; name: string; slug: string }>> {
+  const response = await api.get('/api/admin/categories');
+  expect(response.status(), '관리자 카테고리 응답').toBe(OK);
+  return (await response.json()) as Array<{ id: number; name: string; slug: string }>;
 }
 
 async function openEditor(page: Page, id: number | 'new') {
@@ -97,9 +109,10 @@ test.beforeEach(async ({ request, context }) => {
   await loginAsTestAdmin(context.request);
 });
 
-test('① 새 글: 제목·본문 → 자동저장으로 생성 → 목록 "초안"에 보임 → 발행 → 공개 상세에 보임', async ({
+test('① 새 글: 제목·본문·카테고리 → 자동저장으로 생성 → 목록 "초안"에 보임 → 발행 → 공개 상세에 보임', async ({
   page,
   request,
+  context,
 }) => {
   const title = 'FS M3-11 새 글';
   const slug = 'fs-m311-new-post';
@@ -107,9 +120,21 @@ test('① 새 글: 제목·본문 → 자동저장으로 생성 → 목록 "초�
   await page.clock.install();
   await openEditor(page, 'new');
 
+  // 카테고리는 관리자 카테고리 API(GET /api/admin/categories, 판정 1·3)의 id로 고른다. 시드 "FS 개발"·"FS 일상".
+  const categories = await adminCategories(context.request);
+  const category = categories.find((item) => item.name === SEED_CATEGORY_NAME);
+  expect(category, `${SEED_CATEGORY_NAME} 카테고리`).toBeDefined();
   await titleBox(page).fill(title);
   await page.getByRole('textbox', { name: '주소(slug)' }).fill(slug);
+  const categorySelect = page.getByRole('combobox', { name: '카테고리' });
+  await expect(categorySelect.getByRole('option', { name: OTHER_SEED_CATEGORY_NAME })).toHaveCount(
+    1,
+  );
+  await categorySelect.selectOption({ label: SEED_CATEGORY_NAME });
   await appendToSource(page, `## 본문\n\n${marker}`);
+  const createRequest = page.waitForRequest(
+    (sent) => sent.method() === 'POST' && new URL(sent.url()).pathname === API_POSTS,
+  );
   const created = page.waitForResponse((response) =>
     isApi(response, { method: 'POST', path: API_POSTS, status: CREATED }),
   );
@@ -119,6 +144,7 @@ test('① 새 글: 제목·본문 → 자동저장으로 생성 → 목록 "초�
     timeout: FLOW_TIMEOUT_MS,
   });
   const id = Number(new URL(page.url()).pathname.split('/').at(-1));
+  expect((await createRequest).postDataJSON()).toMatchObject({ categoryId: category!.id });
 
   await page.goto(POSTS_PATH);
   await page.getByRole('tab', { name: '초안' }).click();
@@ -134,7 +160,9 @@ test('① 새 글: 제목·본문 → 자동저장으로 생성 → 목록 "초�
   await published;
 
   await expectReflected(request, { path: `/blog/${slug}`, needle: marker, visible: true });
-  expect(await textOf(request, `/blog/${slug}`)).toContain(title);
+  const detail = await textOf(request, `/blog/${slug}`);
+  expect(detail).toContain(title);
+  expect(detail).toContain(SEED_CATEGORY_NAME);
 });
 
 test('② 발행 글 편집: 작업본 자동저장 → 이벤트 처리 뒤에도 공개 상세·목록 불변 → 수정사항 발행 뒤 새 내용', async ({
