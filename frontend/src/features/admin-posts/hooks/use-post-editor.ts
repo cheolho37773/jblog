@@ -279,6 +279,10 @@ export function usePostEditor(postId: number | 'new') {
 
       const saved = await runExclusive(() => sendSave(trigger), true);
       if (saved === undefined) return false;
+      // 응답을 받으면 타이머를 모두 정리하고 결과로만 정한다(판정 11). 요청 중에 들어온 입력은 남은 변경일 뿐이라
+      // 실패 뒤 재시도 근거가 되지 않고, 성공 뒤에는 응답 시점부터 다시 30초를 센다.
+      clearTimeout(autosaveTimer.current);
+      autosaveTimer.current = undefined;
       // 저장하는 동안 들어온 변경은 다시 30초 뒤 저장한다. 실패했으면 다음 변경 때 다시 시도한다.
       if (saved && isDirty()) scheduleAutosaveRef.current();
       return saved;
@@ -288,6 +292,8 @@ export function usePostEditor(postId: number | 'new') {
 
   const scheduleAutosave = useCallback(() => {
     if (autosaveTimer.current !== undefined || stoppedRef.current) return;
+    // 서버 요청이 진행 중이면 예약하지 않는다(판정 11). 그 변경은 응답 뒤 결과에 따라 처리한다.
+    if (operationRef.current) return;
     autosaveTimer.current = setTimeout(() => {
       autosaveTimer.current = undefined;
       void save('auto');
