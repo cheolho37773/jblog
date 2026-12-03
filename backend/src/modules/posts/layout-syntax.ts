@@ -94,20 +94,50 @@ function markerLengthAt(text: string, position: number): number {
 // 한 줄 전체가 `:::gallery` 또는 `:::`인 줄. 갤러리가 성립하는지는 따지지 않는다.
 const GALLERY_FENCE_LINE = /^\s*:::(?:gallery)?\s*$/;
 
-/** 원문에서 이미지 바로 뒤의 배치 표시를 지운다. 이미지 끝은 CommonMark 규칙으로 찾는다. */
+// `start`에서 시작하는 백틱 묶음의 길이.
+function backtickRunLength(text: string, start: number): number {
+  let end = start;
+  while (text[end] === '`') end += 1;
+  return end - start;
+}
+
+// `start`의 백틱 묶음이 여는 인라인 코드가 끝나는 다음 위치. 같은 길이의 묶음으로 닫혀야 하며, 닫히지 않으면 `start` 뒤 묶음 끝을 돌려준다(그냥 글자).
+function skipInlineCode(text: string, start: number): number {
+  const length = backtickRunLength(text, start);
+  let index = start + length;
+  while (index < text.length) {
+    if (text[index] !== '`') {
+      index += 1;
+      continue;
+    }
+    const closeLength = backtickRunLength(text, index);
+    if (closeLength === length) return index + length;
+    index += closeLength;
+  }
+  return start + length;
+}
+
+/** 원문에서 이미지 바로 뒤의 배치 표시를 지운다. 이미지 끝은 CommonMark 규칙으로 찾고, 인라인 코드 안은 건드리지 않는다. */
 export function stripLayoutMarkers(text: string): string {
   let result = '';
   let cursor = 0;
-  let search = text.indexOf(IMAGE_START);
-  while (search !== -1) {
-    const imageEnd = isEscaped(text, search) ? -1 : findImageEnd(text, search);
+  let index = 0;
+  while (index < text.length) {
+    if (text[index] === '`' && !isEscaped(text, index)) {
+      index = skipInlineCode(text, index);
+      continue;
+    }
+    const imageEnd =
+      text.startsWith(IMAGE_START, index) && !isEscaped(text, index)
+        ? findImageEnd(text, index)
+        : -1;
     if (imageEnd === -1) {
-      search = text.indexOf(IMAGE_START, search + IMAGE_START.length);
+      index += 1;
       continue;
     }
     result += text.slice(cursor, imageEnd);
     cursor = imageEnd + markerLengthAt(text, imageEnd);
-    search = text.indexOf(IMAGE_START, cursor);
+    index = cursor;
   }
   return result + text.slice(cursor);
 }
@@ -130,11 +160,24 @@ export function blankGalleryFenceLines(contentMd: string): string {
     .join('\n');
 }
 
-/** 코드 블록 밖 줄에서만 이미지 뒤 배치 표시를 지운다(줄 수는 그대로). */
+/** 코드 블록 밖 구간에서만 이미지 뒤 배치 표시를 지운다(줄 수는 그대로). 구간 안에서는 여러 줄 이미지도 한꺼번에 본다. */
 export function stripLayoutMarkersOutsideCode(contentMd: string): string {
   const codeLines = findCodeLines(contentMd);
-  return contentMd
-    .split('\n')
-    .map((line, index) => (codeLines.has(index) ? line : stripLayoutMarkers(line)))
-    .join('\n');
+  const lines = contentMd.split('\n');
+  const output: string[] = [];
+  let segment: string[] = [];
+  const flushSegment = (): void => {
+    if (segment.length > 0) output.push(stripLayoutMarkers(segment.join('\n')));
+    segment = [];
+  };
+  lines.forEach((line, index) => {
+    if (!codeLines.has(index)) {
+      segment.push(line);
+      return;
+    }
+    flushSegment();
+    output.push(line);
+  });
+  flushSegment();
+  return output.join('\n');
 }

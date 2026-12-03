@@ -126,12 +126,12 @@ describe('Codex r1 재현: 자동 요약의 이스케이프 `\\{`와 탭 구분 
 // Codex r1 수정 검증: 여러 줄 alt 이미지와 인라인 코드 속 표시 글자.
 describe('Codex r1 검증: 자동 요약의 여러 줄 alt와 인라인 코드', () => {
   // 구현 결함 재현: 현재 `앞 {width=50%} 뒤`가 나온다. 수정되면 it.failing을 it으로 바꾼다.
-  it.failing('alt가 여러 줄에 걸친 이미지 뒤 배치 표시도 요약에서 뺀다', () => {
+  it('alt가 여러 줄에 걸친 이미지 뒤 배치 표시도 요약에서 뺀다', () => {
     expect(buildAutoExcerpt('앞 ![첫 줄\n둘째 줄](/uploads/a.webp){width=50%} 뒤')).toBe('앞 뒤');
   });
 
   // 구현 결함 재현: 현재 `예시 ![a](x) 끝`(코드 안 표시가 지워짐). 수정되면 it.failing을 it으로 바꾼다.
-  it.failing('인라인 코드 안에 쓴 배치 표시 글자는 요약에서 지우지 않는다', () => {
+  it('인라인 코드 안에 쓴 배치 표시 글자는 요약에서 지우지 않는다', () => {
     expect(buildAutoExcerpt('예시 `![a](x){width=50%}` 끝')).toContain('![a](x){width=50%}');
   });
 
