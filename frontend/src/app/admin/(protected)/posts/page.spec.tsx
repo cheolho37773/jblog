@@ -159,27 +159,26 @@ async function rowOf(title: string) {
 }
 
 // Next 라우터(push·replace) 또는 브라우저 history(pushState·replaceState) 어느 쪽으로 URL을 바꿔도 같은 기록으로 모은다.
-const historyUrls: string[] = [];
-const navigatedQueries = () =>
-  [
-    ...[...nav.router.push.mock.calls, ...nav.router.replace.mock.calls].map(([href]) =>
-      String(href),
-    ),
-    ...historyUrls,
-  ].map((href) => new URL(href, ORIGIN));
+// 기록은 일어난 순서대로 한 목록에 쌓는다. 판정 13(범위 밖 page 보정, router.replace)이 먼저 일어나도 .at(-1)은 마지막 이동이다.
+const navigations: string[] = [];
+const navigatedQueries = () => navigations.map((href) => new URL(href, ORIGIN));
+
+function recordAndFollow(href: unknown) {
+  navigations.push(String(href));
+  followRouter(href);
+}
 
 beforeEach(() => {
   http.reset();
   polyfillDialog();
   nav.pathname = '/admin/posts';
-  nav.router.push.mockImplementation(followRouter);
-  nav.router.replace.mockImplementation(followRouter);
-  historyUrls.length = 0;
+  nav.router.push.mockImplementation(recordAndFollow);
+  nav.router.replace.mockImplementation(recordAndFollow);
+  navigations.length = 0;
   for (const method of ['pushState', 'replaceState'] as const) {
     vi.spyOn(window.history, method).mockImplementation((_state, _title, url) => {
       if (url === undefined || url === null) return;
-      historyUrls.push(String(url));
-      followRouter(url);
+      recordAndFollow(url);
     });
   }
   respondWithRows();
