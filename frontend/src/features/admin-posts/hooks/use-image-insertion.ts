@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useImageUploader } from '@/lib/media/use-image-uploader';
 import { checkImageFile } from '@/lib/media/media-api';
 import { MEDIA_MESSAGES, precheckMessage, uploadErrorMessage } from '@/lib/media/media-messages';
@@ -98,7 +98,9 @@ export function useImageInsertion({ sourceRef, contentMd, locked, onPickCover }:
 
   // 본문 선택 창이 닫힌 뒤(고르기·닫기·Esc 모두) 본문으로 포커스를 옮긴다. 창 안(inert)에서는 옮길 수 없다.
   // 입력 요소에 직접 focus()하면 캐럿이 처음으로 가므로 CodeMirror의 focus()로 선택을 되살린다.
-  useEffect(() => {
+  // 창이 사라질 때 브라우저가 포커스를 본문에 돌려주며 캐럿을 맨 앞에 두므로, 화면에 그려지기 전(레이아웃 효과)에 바로잡는다.
+  // 일반 효과로 하면 그 사이에 입력이 들어와 맨 앞에 붙는 경우가 있다.
+  useLayoutEffect(() => {
     if (picker !== null) {
       lastPicker.current = picker;
       return;
