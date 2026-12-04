@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsIn, IsOptional } from 'class-validator';
 import { AdminPageQueryDto } from '../../../common/dto/admin-page-query.dto';
+import { toBoolean } from '../../../common/dto/query-transforms';
 import { ErrorResponseDto } from '../../../common/errors/error-response.dto';
 
 // 요청의 kind는 소문자, 응답의 kind는 DB enum(MediaKind)과 같은 대문자다.
@@ -32,6 +34,12 @@ export class MediaListQueryDto extends AdminPageQueryDto {
   @IsOptional()
   @IsIn(MEDIA_KIND_REQUEST_VALUES)
   kind?: MediaKindRequest;
+
+  @ApiPropertyOptional({ type: Boolean, description: 'true면 사용처 0건만' })
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  unused?: boolean;
 }
 
 export class MediaDto {

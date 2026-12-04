@@ -1,18 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { IsBoolean, IsInt, IsOptional, IsString, Max, Min, MinLength } from 'class-validator';
+import { toBoolean } from '../../../common/dto/query-transforms';
 
 export const DEFAULT_PAGE = 1;
 export const DEFAULT_PAGE_SIZE = 9;
 export const MAX_PAGE_SIZE = 50;
 export const MIN_SEARCH_QUERY_LENGTH = 2;
-
-// 쿼리스트링의 'true'/'false'만 boolean으로 바꾼다. 그 밖의 값은 그대로 두어 검증에서 거절된다.
-function toBoolean({ value }: { value: unknown }): unknown {
-  if (value === 'true') return true;
-  if (value === 'false') return false;
-  return value;
-}
 
 export class PageQueryDto {
   @ApiPropertyOptional({ type: 'integer', default: DEFAULT_PAGE, minimum: 1 })

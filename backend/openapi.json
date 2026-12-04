@@ -1768,6 +1768,15 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "description": "true면 사용처 0건만",
+            "in": "query",
+            "name": "unused",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

@@ -1,16 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsOptional } from 'class-validator';
+import { toBoolean } from '../../../common/dto/query-transforms';
 
 export const LOGIN_AUDIT_RESULTS = ['SUCCESS', 'DENIED', 'ERROR'] as const;
 export type LoginAuditResult = (typeof LOGIN_AUDIT_RESULTS)[number];
-
-// 쿼리스트링의 'true'/'false'만 boolean으로 바꾼다. 그 밖의 값은 그대로 두어 검증에서 거절된다.
-function toBoolean({ value }: { value: unknown }): unknown {
-  if (value === 'true') return true;
-  if (value === 'false') return false;
-  return value;
-}
 
 // POST /auth/logout?all=true (백엔드 §4.3)
 export class LogoutQueryDto {
