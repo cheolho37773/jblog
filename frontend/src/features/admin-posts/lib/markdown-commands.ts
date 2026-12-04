@@ -476,3 +476,43 @@ const COMMANDS: Record<MarkdownCommand, (state: EditState) => EditState> = {
 export function applyMarkdownCommand(command: MarkdownCommand, input: EditState): EditState {
   return COMMANDS[command](normalized(input));
 }
+
+// ───────────────────────── 업로드한 이미지 넣기 (지시서 M3-12a 규약 9·10) ─────────────────────────
+
+const FALLBACK_ALT = 'image';
+// `\`·`[`·`]`는 alt 글자가 아니라 Markdown 문법으로 읽히지 않게 앞에 `\`를 붙인다.
+const ALT_ESCAPE = /[\\[\]]/g;
+// 줄바꿈·탭을 포함한 제어 문자(C0·DEL). alt는 한 줄이어야 문법이 깨지지 않는다.
+// eslint-disable-next-line no-control-regex -- 제어 문자를 찾는 것이 목적이다
+const ALT_CONTROL = /[\u0000-\u001f\u007f]/g;
+
+/** 업로드한 이미지를 본문에 넣는 글자. alt는 원래 파일 이름(확장자 포함)이다. */
+export function imageMarkdown(originalName: string, url: string): string {
+  const alt = originalName.replace(ALT_CONTROL, ' ').replace(ALT_ESCAPE, '\\$&');
+  return `![${alt || FALLBACK_ALT}](${url})`;
+}
+
+/** 업로드가 끝나기 전에 그 자리를 잡아 두는 글자. n은 편집 화면에서 장마다 늘어난다. */
+export function uploadPlaceholder(n: number): string {
+  return `![업로드 중...](uploading-${n})`;
+}
+
+/**
+ * 본문의 [change.from, change.to) 구간이 insertLength 글자로 바뀌었을 때, 그 전에 잡아 둔 범위를 맞춘다
+ * (선택 창이 열린 사이 끝난 업로드의 치환). change는 바뀌기 전 본문 기준이다. 규칙은 위에서부터 먼저 맞는 것을 쓴다.
+ */
+export function shiftRange(
+  range: { from: number; to: number },
+  change: { from: number; to: number; insertLength: number },
+): { from: number; to: number } {
+  const { from, to } = range;
+  const delta = change.insertLength - (change.to - change.from);
+  // 빈 선택(커서)에서 바뀐 구간이 커서 자리에서 시작하면 커서 뒤의 변경이다(placeholder는 커서 뒤에 있다).
+  if (from === to && change.from === from) return range;
+  if (change.to <= from) return { from: from + delta, to: to + delta };
+  if (change.from >= to) return range;
+  if (from <= change.from && change.to <= to) return { from, to: to + delta };
+  // 바뀐 구간이 범위 경계에 걸치는 경우는 생기지 않는다(placeholder는 통째로 바뀐다). 생기면 바뀐 구간 끝으로 접는다.
+  const folded = change.from + change.insertLength;
+  return { from: folded, to: folded };
+}

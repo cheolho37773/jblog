@@ -279,14 +279,16 @@ describe('툴바 (규약 11)', () => {
     await waitFor(async () => expect(await sourceInput()).toHaveValue('첫 줄\n## 소제목'));
   });
 
-  it('"이미지": 커서 자리에 ![설명](주소) 틀을 넣는다(업로드는 M3-12)', async () => {
+  // M3-12a 규약 8로 갱신: 예전에는 빈 틀 `![설명](주소)`을 넣었다. 이제는 이미지 선택 창을 열고, 고르기 전에는 본문을 바꾸지 않는다.
+  it('"이미지": 빈 틀을 넣지 않고 이미지 선택 창을 연다(본문 불변, 업로드 요청 없음)', async () => {
     await openEditor();
     await setSource('앞 뒤');
     await selectSource(2, 2);
 
     await user().click(screen.getByRole('button', { name: '이미지' }));
 
-    await waitFor(async () => expect(await sourceInput()).toHaveValue('앞 ![설명](주소)뒤'));
+    expect(await screen.findByRole('dialog', { name: '이미지 선택' })).toBeInTheDocument();
+    expect(await sourceInput()).toHaveValue('앞 뒤');
     expect(http.calls.filter((call) => call.path.startsWith('/api/admin/media'))).toEqual([]);
   });
 });

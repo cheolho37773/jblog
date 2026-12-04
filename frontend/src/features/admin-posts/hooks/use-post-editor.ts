@@ -260,14 +260,19 @@ export function usePostEditor(postId: number | 'new') {
     [setFields, setSnapshot],
   );
 
-  /** 새 글이 만들어졌다. 백업을 새 id로 옮기고, 화면 주소를 편집 주소로 바꾼다(발행 흐름은 발행 뒤에 바꾼다). */
-  const handleCreated = useCallback(
-    (createdId: number, navigateNow: boolean) => {
-      moveBackup('new', createdId);
-      if (navigateNow) routerRef.current.replace(`/admin/posts/${createdId}`);
-    },
-    [routerRef],
-  );
+  /**
+   * 새 글이 만들어졌다. 백업을 새 id로 옮기고, 화면 주소를 편집 주소로 바꾼다(발행 흐름은 발행 뒤에 바꾼다).
+   * 주소만 바꾸고 화면은 다시 그리지 않는다: router.replace는 라우트가 달라 에디터를 새로 마운트하므로,
+   * 진행 중인 이미지 업로드·열린 선택 창의 결과가 버려진다(M3-12a Codex r7). Next App Router는 네이티브
+   * history.replaceState를 감지해 usePathname 등을 새 주소에 맞춘다. 새로고침하면 생성된 글의 편집 화면이 뜬다.
+   */
+  const handleCreated = useCallback((createdId: number, navigateNow: boolean) => {
+    moveBackup('new', createdId);
+    if (navigateNow) {
+      // 첫 인자를 null로 둔다: Next의 내부 표식(__NA)이 든 state를 넘기면 Next가 경로 동기화를 건너뛴다.
+      window.history.replaceState(null, '', `/admin/posts/${createdId}`);
+    }
+  }, []);
 
   const sendSave = useCallback(
     async (trigger: SaveTrigger): Promise<boolean> => {

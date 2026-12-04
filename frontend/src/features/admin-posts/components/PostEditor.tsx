@@ -1,11 +1,13 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 import { formatClockTime } from '@/lib/format-date-time';
+import { ImagePickerDialog } from '@/components/admin/ImagePickerDialog';
+import { useImageInsertion, type ImageInsertion } from '../hooks/use-image-insertion';
 import { usePostEditor, type PostEditorState } from '../hooks/use-post-editor';
 import { MAX_TITLE_LENGTH } from '../lib/editor-fields';
 import {
@@ -134,12 +136,25 @@ function ViewTabs({
   );
 }
 
+const UPLOAD_PENDING_NOTICE = '이미지 업로드가 끝나면 발행할 수 있습니다.';
+
+/** 이미지 업로드 중이면 발행류 버튼을 막는 이유를 알린다(자리 표시가 공개 본문에 남지 않게). 영역은 늘 두어 변화를 읽게 한다. */
+function UploadPendingNotice({ pending }: { pending: boolean }) {
+  return (
+    <p aria-live="polite" className="text-b5 text-muted w-full">
+      {pending ? UPLOAD_PENDING_NOTICE : ''}
+    </p>
+  );
+}
+
 function PrimaryActions({
   editor,
   onOpen,
+  uploadPending,
 }: {
   editor: PostEditorState;
   onOpen: (dialog: OpenDialog) => void;
+  uploadPending: boolean;
 }) {
   const { mode, post, draft } = editor.snapshot;
   const saveButton = (
@@ -159,11 +174,12 @@ function PrimaryActions({
         <Button
           variant="primary"
           className="px-4 py-2"
-          disabled={editor.busy}
+          disabled={editor.busy || uploadPending}
           onClick={() => onOpen('publish')}
         >
           발행
         </Button>
+        <UploadPendingNotice pending={uploadPending} />
       </>
     );
   }
@@ -174,7 +190,7 @@ function PrimaryActions({
       <Button
         variant="primary"
         className="px-4 py-2"
-        disabled={!draft || editor.busy}
+        disabled={!draft || editor.busy || uploadPending}
         onClick={() => onOpen('publishRevision')}
       >
         {publishLabel}
@@ -187,6 +203,7 @@ function PrimaryActions({
       >
         작업본 폐기
       </Button>
+      <UploadPendingNotice pending={uploadPending} />
     </>
   );
 }
@@ -268,9 +285,16 @@ function useEditorShortcuts(onSave: () => void, onPublish: () => void, enabled: 
   }, [enabled]);
 }
 
-function EditorBody({ editor }: { editor: PostEditorState }) {
+function EditorBody({
+  editor,
+  sourceRef,
+  images,
+}: {
+  editor: PostEditorState;
+  sourceRef: RefObject<MarkdownSourceHandle | null>;
+  images: ImageInsertion;
+}) {
   const titleId = useId();
-  const sourceRef = useRef<MarkdownSourceHandle>(null);
   const tabletUp = useTabletUp();
   const [view, setView] = useState<PaneMode>('edit');
   const shownView: PaneMode = view === 'split' && !tabletUp ? 'edit' : view;
@@ -281,6 +305,11 @@ function EditorBody({ editor }: { editor: PostEditorState }) {
   function runCommand(command: MarkdownCommand) {
     const input = sourceRef.current;
     if (!input || locked) return;
+    // [이미지]는 빈 틀 대신 이미지 선택 창을 연다(M3-12a 규약 8).
+    if (command === 'image') {
+      images.openBodyPicker();
+      return;
+    }
     const { from, to } = input.getSelection();
     const result = applyMarkdownCommand(command, { text: fields.contentMd, from, to });
     input.replace(result.text, result.from, result.to);
@@ -331,8 +360,12 @@ function EditorBody({ editor }: { editor: PostEditorState }) {
             label="본문"
             value={fields.contentMd}
             readOnly={locked}
-            onChange={(contentMd) => editFields({ contentMd })}
+            onChange={(contentMd) => {
+              images.noteText(contentMd);
+              editFields({ contentMd });
+            }}
             inputRef={sourceRef}
+            onFiles={images.insertFiles}
           />
         </div>
         {shownView !== 'edit' && (
@@ -341,12 +374,38 @@ function EditorBody({ editor }: { editor: PostEditorState }) {
           </div>
         )}
       </div>
+      {/* 입력 영역은 Preview에서 숨겨지므로, 업로드 실패 안내는 보기 모드와 관계없이 보이는 이 자리에 둔다. */}
+      {images.uploadMessage && (
+        <p role="alert" className="text-b5 text-danger">
+          {images.uploadMessage}
+        </p>
+      )}
     </div>
+  );
+}
+
+/** 커버·본문 이미지 버튼이 함께 쓰는 이미지 선택 창. 열려 있을 때만 그린다. */
+function ImageDialog({ images }: { images: ImageInsertion }) {
+  if (!images.picker) return null;
+  return (
+    <ImagePickerDialog
+      onSelect={images.selectImage}
+      onClose={images.closePicker}
+      // 본문 이미지는 창이 닫힌 뒤 에디터가 본문 포커스를 정한다(선택 범위를 지키려고).
+      returnFocus={images.picker.kind !== 'body'}
+    />
   );
 }
 
 export function PostEditor({ postId }: { postId: number | 'new' }) {
   const editor = usePostEditor(postId);
+  const sourceRef = useRef<MarkdownSourceHandle>(null);
+  const images = useImageInsertion({
+    sourceRef,
+    contentMd: editor.fields.contentMd,
+    locked: editor.lockingPhase !== null,
+    onPickCover: (coverImageUrl) => editor.editFields({ coverImageUrl }),
+  });
   const [openDialog, setOpenDialog] = useState<OpenDialog>(null);
   const categories = useQuery({
     queryKey: CATEGORY_QUERY_KEY,
@@ -356,7 +415,8 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
   const { snapshot, loadState } = editor;
 
   function openPublishDialog() {
-    if (openDialog || editor.busy) return;
+    // 이미지 선택 창이 열려 있으면(업로드 중일 수 있다) 발행으로 들어가지 않는다. 닫으면 다시 가능하다.
+    if (openDialog || editor.busy || images.pendingUploads > 0 || images.picker) return;
     if (snapshot.mode !== 'revision') setOpenDialog('publish');
     else if (snapshot.draft) setOpenDialog('publishRevision');
   }
@@ -403,7 +463,7 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
         </p>
       )}
       <div className="grid gap-8 laptop:grid-cols-[minmax(0,1fr)_20rem]">
-        <EditorBody editor={editor} />
+        <EditorBody editor={editor} sourceRef={sourceRef} images={images} />
         <PublishPanel
           mode={snapshot.mode}
           post={snapshot.post}
@@ -411,10 +471,18 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
           categories={categories.data ?? []}
           onEdit={editor.editFields}
           locked={editor.lockingPhase !== null}
-          actions={<PrimaryActions editor={editor} onOpen={setOpenDialog} />}
+          onPickCover={images.openCoverPicker}
+          actions={
+            <PrimaryActions
+              editor={editor}
+              onOpen={setOpenDialog}
+              uploadPending={images.pendingUploads > 0}
+            />
+          }
         />
       </div>
       <EditorDialogs editor={editor} open={openDialog} onClose={() => setOpenDialog(null)} />
+      <ImageDialog images={images} />
     </section>
   );
 }

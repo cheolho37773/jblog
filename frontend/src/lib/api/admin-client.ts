@@ -26,22 +26,18 @@ function goToLogin(): void {
   window.location.assign(`${ADMIN_LOGIN_PATH}?next=${next}`);
 }
 
-// 글자로 다시 만들어도 바이트가 바뀌지 않는 본문 형식. multipart(파일 업로드)·바이너리는 글자로 풀면 깨진다(판정 6).
-const TEXT_BODY_TYPES = [/^application\/json\b/i, /^application\/[\w.+-]+\+json\b/i, /^text\//i];
-
-function hasTextBody(request: Request): boolean {
-  const contentType = request.headers.get('Content-Type') ?? '';
-  return TEXT_BODY_TYPES.some((pattern) => pattern.test(contentType));
-}
-
 /**
- * 본문을 글자로 읽어, 같은 요청을 글자 본문으로 두 벌 만든다(보낼 것과 재시도용 사본).
+ * 본문을 바이트로 읽어, 같은 요청을 바이트 본문으로 두 벌 만든다(보낼 것과 재시도용 사본).
  * Request.clone()은 본문을 스트림으로 나눠(tee) 브라우저가 스트림 업로드로 보내게 되므로, 개발자 도구·E2E에서
- * 요청 본문이 보이지 않는다(M3-11). JSON·text 본문만 글자로 다시 만들면 일반 요청처럼 보내진다.
+ * 요청 본문이 보이지 않는다(M3-11 JSON, M3-12a multipart). 바이트로 다시 만들면 일반 요청처럼 보내진다.
+ * 글자가 아닌 바이트 그대로라 multipart(파일 업로드)·바이너리도 깨지지 않고, Content-Type(boundary)은 원 요청 것을 쓴다.
  */
-async function withTextBody(request: Request): Promise<{ sent: Request; copy: Request }> {
-  const text = await request.clone().text();
-  return { sent: new Request(request, { body: text }), copy: new Request(request, { body: text }) };
+async function withBufferedBody(request: Request): Promise<{ sent: Request; copy: Request }> {
+  const bytes = await request.clone().arrayBuffer();
+  return {
+    sent: new Request(request, { body: bytes }),
+    copy: new Request(request, { body: bytes }),
+  };
 }
 
 // 401 → refresh → 원 요청 1회 재시도. 재시도에 쓸 사본은 본문이 소비되기 전(onRequest)에 만들어 둔다.
@@ -51,12 +47,12 @@ function createSessionRetry(): Middleware {
   return {
     async onRequest({ request, id }) {
       if (skipsRefresh(request)) return undefined;
-      // 본문이 없거나 글자가 아닌 본문(multipart 등)은 원래 바이트를 그대로 두고 사본만 만든다.
-      if (request.body === null || !hasTextBody(request)) {
+      // 본문이 없으면 그대로 두고 사본만 만든다.
+      if (request.body === null) {
         retryCopies.set(id, request.clone());
         return undefined;
       }
-      const { sent, copy } = await withTextBody(request);
+      const { sent, copy } = await withBufferedBody(request);
       retryCopies.set(id, copy);
       return sent;
     },

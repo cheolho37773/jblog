@@ -621,6 +621,8 @@ interface Exchange {
   listCalls: Map<string, number>;
   /** 관리자 에디터용 글 저장소(M3-11, 서버 인스턴스마다 따로). */
   adminPosts: AdminPostStore;
+  /** 관리자 이미지 저장소(M3-12a, 서버 인스턴스마다 따로). */
+  adminMedia: AdminMediaStore;
 }
 
 interface JsonReply {
@@ -1651,6 +1653,144 @@ async function respondAdminPosts(exchange: Exchange, url: URL) {
   return sendAdminResult(exchange, routeAdminPosts(exchange.adminPosts, request));
 }
 
+// ───────────────────────── 관리자 이미지 (M3-12a) ─────────────────────────
+// 이미지 선택 창 E2E용 흉내. 계약은 backend/openapi.json의 POST·GET /api/admin/media와 같다.
+// - POST(multipart `file`·`kind=image`): 파일이 있으면 201 MediaDto. 파일 이름에 `too-large`가 들어가면 413 MEDIA_TOO_LARGE,
+//   `invalid`면 400 MEDIA_INVALID(서버 판정 거부 흉내). 파일 내용은 보지 않는다. 응답 url은 픽스처가 서빙하는 커버 이미지 중 하나다.
+// - GET(?kind=image&page&size): 서버 메모리 목록(최신순). 병렬 테스트가 함께 올리므로 테스트는 자기 파일 이름으로 찾는다.
+// - 인증은 다른 관리자 경로처럼 jb_at이 "있는지"만 보고, GET이 아니면 CSRF 헤더를 요구한다.
+// - 시험 도구 POST /__fixture/admin-media `{ count, prefix }`: `<prefix>-01.png`…를 count장 더한다(쪽 넘김 확인용). 계약에 없다.
+
+type MediaDto = Schemas['MediaDto'];
+type MediaListItem = Schemas['MediaListItemDto'];
+export const ADMIN_MEDIA_PATH = '/api/admin/media';
+export const ADMIN_MEDIA_SEED_PATH = '/__fixture/admin-media';
+const MEDIA_LIST_DEFAULT_SIZE = 20;
+const MEDIA_LIST_MAX_SIZE = 50;
+const MEDIA_TOO_LARGE_MARK = 'too-large';
+const MEDIA_INVALID_MARK = 'invalid';
+const MEDIA_TOO_LARGE: Failure = {
+  status: 413,
+  code: 'MEDIA_TOO_LARGE',
+  message: 'File too large',
+};
+const MEDIA_INVALID: Failure = { status: 400, code: 'MEDIA_INVALID', message: 'Invalid media' };
+
+interface AdminMediaStore {
+  /** 최신순(맨 앞이 가장 최근). */
+  items: MediaListItem[];
+  seq: number;
+}
+
+const createAdminMediaStore = (): AdminMediaStore => ({ items: [], seq: 0 });
+
+function addStoredMedia(store: AdminMediaStore, originalName: string): MediaListItem {
+  store.seq += 1;
+  const item: MediaListItem = {
+    id: `00000000-0000-4000-8000-${String(store.seq).padStart(12, '0')}`,
+    kind: 'IMAGE',
+    mimeType: 'image/png',
+    originalName,
+    sizeBytes: 2048,
+    url: coverUrlAt(store.seq),
+    usageCount: 0,
+    width: 640,
+    height: 360,
+    createdAt: new Date().toISOString(),
+  };
+  store.items.unshift(item);
+  return item;
+}
+
+function mediaDtoOf(item: MediaListItem): MediaDto {
+  const { id, kind, mimeType, originalName, sizeBytes, url, width, height, createdAt } = item;
+  return { id, kind, mimeType, originalName, sizeBytes, url, width, height, createdAt };
+}
+
+function readRawBody(req: http.IncomingMessage): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    req.on('error', reject);
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+  });
+}
+
+/** multipart 본문에서 `file` 파트의 파일 이름을 읽는다(내용은 보지 않는다). 없으면 undefined. */
+function uploadedFileName(contentType: string | undefined, raw: Buffer): string | undefined {
+  if (!contentType?.startsWith('multipart/form-data')) return undefined;
+  const name = /name="file"; filename="([^"]*)"/.exec(raw.toString('utf8'))?.[1];
+  return name === undefined || name === '' ? undefined : name;
+}
+
+function uploadStoredMedia(store: AdminMediaStore, fileName: string | undefined): AdminResult {
+  if (fileName === undefined) return fail(MEDIA_INVALID);
+  if (fileName.includes(MEDIA_TOO_LARGE_MARK)) return fail(MEDIA_TOO_LARGE);
+  if (fileName.includes(MEDIA_INVALID_MARK)) return fail(MEDIA_INVALID);
+  return ok(mediaDtoOf(addStoredMedia(store, fileName)), 201);
+}
+
+function listStoredMedia(store: AdminMediaStore, query: URLSearchParams): AdminResult {
+  const page = positiveInt(query, { name: 'page', fallback: 1 });
+  const size = positiveInt(query, {
+    name: 'size',
+    fallback: MEDIA_LIST_DEFAULT_SIZE,
+    max: MEDIA_LIST_MAX_SIZE,
+  });
+  if (page === undefined || size === undefined) return fail(INVALID_QUERY);
+  const body: Schemas['MediaListResponseDto'] = {
+    items: store.items.slice((page - 1) * size, page * size),
+    page,
+    size,
+    totalItems: store.items.length,
+    totalPages: Math.ceil(store.items.length / size),
+  };
+  return ok(body);
+}
+
+function seedStoredMedia(store: AdminMediaStore, body: JsonBody): AdminResult {
+  const { count, prefix } = body;
+  if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > 200) {
+    return fail(invalid('count must be 1..200'));
+  }
+  if (typeof prefix !== 'string' || !/^[a-z0-9-]+$/.test(prefix)) {
+    return fail(invalid('prefix must match ^[a-z0-9-]+$'));
+  }
+  for (let index = 1; index <= count; index += 1) {
+    addStoredMedia(store, `${prefix}-${String(index).padStart(2, '0')}.png`);
+  }
+  return ok({ created: count }, 201);
+}
+
+async function respondAdminMedia(exchange: Exchange, url: URL) {
+  const { req } = exchange;
+  const method = req.method ?? 'GET';
+  if (url.pathname === ADMIN_MEDIA_SEED_PATH) {
+    const body = await readJsonBody(req);
+    const result = body
+      ? seedStoredMedia(exchange.adminMedia, body)
+      : fail(invalid('invalid json'));
+    return sendAdminResult(exchange, result);
+  }
+  const accessFailure = adminAccessFailure(req, method);
+  if (accessFailure) return sendError(exchange, accessFailure);
+  if (method === 'GET') {
+    return sendAdminResult(exchange, listStoredMedia(exchange.adminMedia, url.searchParams));
+  }
+  if (method !== 'POST') return sendError(exchange, NOT_FOUND);
+  const raw = await readRawBody(req);
+  const fileName = uploadedFileName(req.headers['content-type'], raw);
+  return sendAdminResult(exchange, uploadStoredMedia(exchange.adminMedia, fileName));
+}
+
+/** 관리자 이미지 경로(및 시험 도구)면 처리하고 true. 본문을 읽어야 해서 응답은 비동기로 보낸다. */
+function handleAdminMedia(exchange: Exchange, url: URL): boolean {
+  const isSeed = url.pathname === ADMIN_MEDIA_SEED_PATH && exchange.req.method === 'POST';
+  if (!isSeed && url.pathname !== ADMIN_MEDIA_PATH) return false;
+  respondAdminMedia(exchange, url).catch((error: unknown) => respondToFailure(exchange, error));
+  return true;
+}
+
 /** 관리자 글·카테고리 경로(및 시험 도구)면 처리하고 true. 본문을 읽어야 해서 응답은 비동기로 보낸다. */
 function handleAdminPosts(exchange: Exchange, url: URL): boolean {
   const { pathname } = url;
@@ -1709,12 +1849,14 @@ export function createFixtureServer(
   const searchCalls = new Map<string, number>();
   const listCalls = new Map<string, number>();
   const adminPosts = createAdminPostStore();
+  const adminMedia = createAdminMediaStore();
   return http.createServer((req, res) => {
-    const exchange: Exchange = { req, res, calls, searchCalls, listCalls, adminPosts };
+    const exchange: Exchange = { req, res, calls, searchCalls, listCalls, adminPosts, adminMedia };
     try {
       // 관리자 인증·글 경로는 GET 외 메서드도 받으므로 공개 API의 메서드 검사보다 먼저 본다.
       const url = new URL(req.url ?? '/', 'http://fixture.local');
       if (handleAdminAuth(exchange, url.pathname)) return;
+      if (handleAdminMedia(exchange, url)) return;
       if (handleAdminPosts(exchange, url)) return;
       routeOf(exchange, internalKey);
     } catch (error) {

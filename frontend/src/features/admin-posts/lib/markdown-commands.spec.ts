@@ -723,3 +723,159 @@ describe('Codex r4 회귀 보호: alt 안 이스케이프·중첩 대괄호 (판
     expect(result.text).toBe(`:::gallery\n${image}\n![b](/b.png)\n:::`);
   });
 });
+
+/**
+ * M3-12a ① 선작성: 업로드한 이미지를 본문에 넣는 글자 (지시서 규약 8~10).
+ * - imageMarkdown(originalName, url): `![<alt>](<url>)`. alt는 originalName 그대로(확장자 유지),
+ *   `\`·`[`·`]` 앞에 `\`를 붙이고, 줄바꿈·제어 문자는 공백으로 바꾼다. 비면 `image`.
+ * - uploadPlaceholder(n): `![업로드 중...](uploading-<n>)`.
+ */
+type ImageMarkdown = (originalName: string, url: string) => string;
+type UploadPlaceholder = (n: number) => string;
+
+async function loadImageHelpers(): Promise<{
+  imageMarkdown: ImageMarkdown;
+  uploadPlaceholder: UploadPlaceholder;
+}> {
+  const path = './markdown-commands';
+  const loaded = (await import(/* @vite-ignore */ path)) as {
+    imageMarkdown?: ImageMarkdown;
+    uploadPlaceholder?: UploadPlaceholder;
+  };
+  if (!loaded.imageMarkdown) throw new Error('imageMarkdown이 없다');
+  if (!loaded.uploadPlaceholder) throw new Error('uploadPlaceholder가 없다');
+  return { imageMarkdown: loaded.imageMarkdown, uploadPlaceholder: loaded.uploadPlaceholder };
+}
+
+const UPLOAD_URL = '/uploads/2026/12/0b3f.webp';
+
+describe('imageMarkdown: alt 만들기 (규약 9)', () => {
+  it('originalName을 확장자까지 그대로 alt로 쓴다', async () => {
+    const { imageMarkdown } = await loadImageHelpers();
+
+    expect(imageMarkdown('cat.png', UPLOAD_URL)).toBe(`![cat.png](${UPLOAD_URL})`);
+    expect(imageMarkdown('고양이 사진.JPG', UPLOAD_URL)).toBe(`![고양이 사진.JPG](${UPLOAD_URL})`);
+  });
+
+  it.each([
+    ['대괄호', 'a[1].png', 'a\\[1\\].png'],
+    ['역슬래시', 'a\\b.png', 'a\\\\b.png'],
+    ['역슬래시 뒤 대괄호', 'a\\[b.png', 'a\\\\\\[b.png'],
+  ])('%s는 앞에 \\를 붙인다', async (_name, originalName, alt) => {
+    const { imageMarkdown } = await loadImageHelpers();
+
+    expect(imageMarkdown(originalName, UPLOAD_URL)).toBe(`![${alt}](${UPLOAD_URL})`);
+  });
+
+  it.each([
+    ['줄바꿈', 'a\nb.png', 'a b.png'],
+    ['탭', 'a\tb.png', 'a b.png'],
+    ['캐리지 리턴', 'a\rb.png', 'a b.png'],
+    ['널 문자', 'a\u0000b.png', 'a b.png'],
+  ])('%s·제어 문자는 공백으로 바꾼다', async (_name, originalName, alt) => {
+    const { imageMarkdown } = await loadImageHelpers();
+
+    expect(imageMarkdown(originalName, UPLOAD_URL)).toBe(`![${alt}](${UPLOAD_URL})`);
+  });
+
+  it('이름이 비면 image를 쓴다', async () => {
+    const { imageMarkdown } = await loadImageHelpers();
+
+    expect(imageMarkdown('', UPLOAD_URL)).toBe(`![image](${UPLOAD_URL})`);
+  });
+});
+
+describe('uploadPlaceholder (규약 10)', () => {
+  it('![업로드 중...](uploading-<n>) 형식이다', async () => {
+    const { uploadPlaceholder } = await loadImageHelpers();
+
+    expect(uploadPlaceholder(1)).toBe('![업로드 중...](uploading-1)');
+    expect(uploadPlaceholder(12)).toBe('![업로드 중...](uploading-12)');
+  });
+});
+
+/**
+ * M3-12a Codex r2 재현: shiftRange(range, change) — 비동기 치환으로 본문이 바뀐 뒤 저장해 둔 선택 범위를 보정한다.
+ * change는 원래 본문 기준 바뀐 구간 [from, to)과 새로 들어간 글자 수(insertLength). d = insertLength - (to - from).
+ * 규칙: 바뀐 구간이 범위 앞(e <= from)이면 from·to에 d를 더한다 / 범위 뒤(s >= to)면 그대로 /
+ * 범위 안에 완전히 포함(from <= s, e <= to)이면 to += d / 빈 선택(커서)에서 s == from이면 커서는 그대로(앞의 변경으로 보지 않는다).
+ */
+type Range = { from: number; to: number };
+type Change = { from: number; to: number; insertLength: number };
+type ShiftRange = (range: Range, change: Change) => Range;
+
+async function loadShiftRange(): Promise<ShiftRange> {
+  const path = './markdown-commands';
+  const loaded = (await import(/* @vite-ignore */ path)) as { shiftRange?: ShiftRange };
+  if (!loaded.shiftRange) throw new Error('shiftRange가 없다');
+  return loaded.shiftRange;
+}
+
+describe('shiftRange (Codex r2)', () => {
+  const RANGE = { from: 10, to: 16 };
+
+  it.each([
+    ['앞에서 글이 늘어남', { from: 0, to: 4, insertLength: 9 }, { from: 15, to: 21 }],
+    ['앞에서 글이 줄어듦', { from: 0, to: 8, insertLength: 2 }, { from: 4, to: 10 }],
+    ['앞에서 길이 변화 없음', { from: 0, to: 4, insertLength: 4 }, RANGE],
+    ['바로 앞(e == from)에서 늘어남', { from: 5, to: 10, insertLength: 12 }, { from: 17, to: 23 }],
+    ['바로 앞(e == from)에서 줄어듦', { from: 5, to: 10, insertLength: 0 }, { from: 5, to: 11 }],
+  ])('바뀐 구간이 범위 앞: %s', async (_name, change, expected) => {
+    const shiftRange = await loadShiftRange();
+
+    expect(shiftRange(RANGE, change)).toEqual(expected);
+  });
+
+  it.each([
+    ['뒤에서 늘어남', { from: 20, to: 22, insertLength: 30 }],
+    ['바로 뒤(s == to)에서 늘어남', { from: 16, to: 18, insertLength: 30 }],
+    ['뒤에서 줄어듦', { from: 20, to: 30, insertLength: 0 }],
+  ])('바뀐 구간이 범위 뒤: %s 이면 그대로다', async (_name, change) => {
+    const shiftRange = await loadShiftRange();
+
+    expect(shiftRange(RANGE, change)).toEqual(RANGE);
+  });
+
+  it.each([
+    ['범위 안 늘어남', { from: 11, to: 14, insertLength: 10 }, { from: 10, to: 23 }],
+    ['범위 안 줄어듦', { from: 11, to: 14, insertLength: 0 }, { from: 10, to: 13 }],
+    ['범위와 정확히 같은 구간', { from: 10, to: 16, insertLength: 20 }, { from: 10, to: 30 }],
+    ['범위 시작과 같은 곳에서 시작', { from: 10, to: 13, insertLength: 8 }, { from: 10, to: 21 }],
+    ['범위 끝과 같은 곳에서 끝남', { from: 13, to: 16, insertLength: 8 }, { from: 10, to: 21 }],
+  ])(
+    '바뀐 구간이 범위 안에 포함: %s 이면 끝(to)만 d만큼 움직인다',
+    async (_name, change, expected) => {
+      const shiftRange = await loadShiftRange();
+
+      expect(shiftRange(RANGE, change)).toEqual(expected);
+    },
+  );
+
+  describe('빈 선택(커서)', () => {
+    const CURSOR = { from: 10, to: 10 };
+
+    it('s == from에서 시작하는 변경은 커서 앞의 변경으로 보지 않는다(그대로)', async () => {
+      const shiftRange = await loadShiftRange();
+
+      expect(shiftRange(CURSOR, { from: 10, to: 14, insertLength: 30 })).toEqual(CURSOR);
+      expect(shiftRange(CURSOR, { from: 10, to: 14, insertLength: 0 })).toEqual(CURSOR);
+    });
+
+    it('e == from에서 끝나는(s < from) 변경은 커서 앞의 변경이라 d만큼 움직인다', async () => {
+      const shiftRange = await loadShiftRange();
+
+      expect(shiftRange(CURSOR, { from: 4, to: 10, insertLength: 20 })).toEqual({
+        from: 24,
+        to: 24,
+      });
+      expect(shiftRange(CURSOR, { from: 4, to: 10, insertLength: 0 })).toEqual({ from: 4, to: 4 });
+    });
+
+    it('커서 앞·뒤의 변경은 일반 규칙을 따른다', async () => {
+      const shiftRange = await loadShiftRange();
+
+      expect(shiftRange(CURSOR, { from: 0, to: 2, insertLength: 5 })).toEqual({ from: 13, to: 13 });
+      expect(shiftRange(CURSOR, { from: 12, to: 14, insertLength: 5 })).toEqual(CURSOR);
+    });
+  });
+});

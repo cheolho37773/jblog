@@ -33,13 +33,13 @@ import {
   sourceInput,
   useEditorFakeTimers,
 } from '../../../../test/admin/post-editor-harness';
-import { createQueryWrapper, replacedPaths } from '../../../../test/admin/render-admin';
+import { createQueryWrapper } from '../../../../test/admin/render-admin';
 
 /**
  * M3-11 ① 선작성: 에디터 저장 (지시서 동작 규약 3·4·5·7·8, 프론트 §7.3).
  * - 모드: new(서버에 없음)·draft(post.state DRAFT)·revision(PUBLISHED·SCHEDULED, 작업본 있으면 작업본 내용으로 시작)
  * - 자동저장: 변경이 생긴 때부터 30초 뒤(입력이 계속돼도 미루지 않음). Ctrl+S·[임시저장]은 즉시. 저장은 겹치지 않는다.
- * - new는 제목이 없으면 저장하지 않는다. 생성은 1번만, 성공하면 router.replace('/admin/posts/{id}').
+ * - new는 제목이 없으면 저장하지 않는다. 생성은 1번만, 성공하면 history.replaceState로 주소만 /admin/posts/{id}로 바꾼다(router.replace 없음, M3-12a Codex r7).
  * - 409는 자동저장을 멈추고 role="alert"(재시도·덮어쓰기 없음). 400·413·5xx·네트워크 오류는 알림 후 다음 변경 때 다시.
  * - beforeunload: 저장 안 된 변경·저장 중이면 preventDefault.
  * MarkdownSourceInput은 <textarea>로, 미리보기 서버 액션은 vi.fn으로 모의한다. 네트워크는 전역 fetch 모의(adminApi 그대로).
@@ -362,7 +362,8 @@ describe('new: 첫 저장으로 생성 (규약 4·5)', () => {
     expect(politeText()).toContain(TITLE_REQUIRED_TEXT);
   });
 
-  it('제목을 쓰면 30초 뒤 POST /api/admin/posts 로 1번 생성하고 편집 주소로 replace 한다', async () => {
+  it('제목을 쓰면 30초 뒤 POST /api/admin/posts 로 1번 생성하고 history.replaceState로 편집 주소만 바꾼다(router.replace 없음)', async () => {
+    const replaceState = vi.spyOn(window.history, 'replaceState');
     await openEditor('new', '');
 
     await typeTitle('새 글 제목');
@@ -378,9 +379,14 @@ describe('new: 첫 저장으로 생성 (규약 4·5)', () => {
       expect(body?.[field], field).toBeNull();
     }
     expect(hasCsrfHeader(createCalls()[0]!)).toBe(true);
+    // M3-12a Codex r7 판정: 주소만 history.replaceState로 바꾸고 에디터는 다시 마운트하지 않는다.
     await waitFor(() =>
-      expect(replacedPaths(nav.router, [])).toContain(`/admin/posts/${CREATED_POST_ID}`),
+      expect(replaceState.mock.calls.map((call) => String(call[2]))).toContain(
+        `/admin/posts/${CREATED_POST_ID}`,
+      ),
     );
+    expect(nav.router.replace).not.toHaveBeenCalled();
+    replaceState.mockRestore();
   });
 
   it('생성 요청이 진행 중이면 [임시저장]·Ctrl+S·자동저장 모두 두 번째 생성 요청을 보내지 않는다', async () => {
