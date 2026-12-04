@@ -723,3 +723,73 @@ describe('Codex r4 회귀 보호: alt 안 이스케이프·중첩 대괄호 (판
     expect(result.text).toBe(`:::gallery\n${image}\n![b](/b.png)\n:::`);
   });
 });
+
+/**
+ * M3-12a ① 선작성: 업로드한 이미지를 본문에 넣는 글자 (지시서 규약 8~10).
+ * - imageMarkdown(originalName, url): `![<alt>](<url>)`. alt는 originalName 그대로(확장자 유지),
+ *   `\`·`[`·`]` 앞에 `\`를 붙이고, 줄바꿈·제어 문자는 공백으로 바꾼다. 비면 `image`.
+ * - uploadPlaceholder(n): `![업로드 중...](uploading-<n>)`.
+ */
+type ImageMarkdown = (originalName: string, url: string) => string;
+type UploadPlaceholder = (n: number) => string;
+
+async function loadImageHelpers(): Promise<{
+  imageMarkdown: ImageMarkdown;
+  uploadPlaceholder: UploadPlaceholder;
+}> {
+  const path = './markdown-commands';
+  const loaded = (await import(/* @vite-ignore */ path)) as {
+    imageMarkdown?: ImageMarkdown;
+    uploadPlaceholder?: UploadPlaceholder;
+  };
+  if (!loaded.imageMarkdown) throw new Error('imageMarkdown이 없다');
+  if (!loaded.uploadPlaceholder) throw new Error('uploadPlaceholder가 없다');
+  return { imageMarkdown: loaded.imageMarkdown, uploadPlaceholder: loaded.uploadPlaceholder };
+}
+
+const UPLOAD_URL = '/uploads/2026/12/0b3f.webp';
+
+describe('imageMarkdown: alt 만들기 (규약 9)', () => {
+  it('originalName을 확장자까지 그대로 alt로 쓴다', async () => {
+    const { imageMarkdown } = await loadImageHelpers();
+
+    expect(imageMarkdown('cat.png', UPLOAD_URL)).toBe(`![cat.png](${UPLOAD_URL})`);
+    expect(imageMarkdown('고양이 사진.JPG', UPLOAD_URL)).toBe(`![고양이 사진.JPG](${UPLOAD_URL})`);
+  });
+
+  it.each([
+    ['대괄호', 'a[1].png', 'a\\[1\\].png'],
+    ['역슬래시', 'a\\b.png', 'a\\\\b.png'],
+    ['역슬래시 뒤 대괄호', 'a\\[b.png', 'a\\\\\\[b.png'],
+  ])('%s는 앞에 \\를 붙인다', async (_name, originalName, alt) => {
+    const { imageMarkdown } = await loadImageHelpers();
+
+    expect(imageMarkdown(originalName, UPLOAD_URL)).toBe(`![${alt}](${UPLOAD_URL})`);
+  });
+
+  it.each([
+    ['줄바꿈', 'a\nb.png', 'a b.png'],
+    ['탭', 'a\tb.png', 'a b.png'],
+    ['캐리지 리턴', 'a\rb.png', 'a b.png'],
+    ['널 문자', 'a\u0000b.png', 'a b.png'],
+  ])('%s·제어 문자는 공백으로 바꾼다', async (_name, originalName, alt) => {
+    const { imageMarkdown } = await loadImageHelpers();
+
+    expect(imageMarkdown(originalName, UPLOAD_URL)).toBe(`![${alt}](${UPLOAD_URL})`);
+  });
+
+  it('이름이 비면 image를 쓴다', async () => {
+    const { imageMarkdown } = await loadImageHelpers();
+
+    expect(imageMarkdown('', UPLOAD_URL)).toBe(`![image](${UPLOAD_URL})`);
+  });
+});
+
+describe('uploadPlaceholder (규약 10)', () => {
+  it('![업로드 중...](uploading-<n>) 형식이다', async () => {
+    const { uploadPlaceholder } = await loadImageHelpers();
+
+    expect(uploadPlaceholder(1)).toBe('![업로드 중...](uploading-1)');
+    expect(uploadPlaceholder(12)).toBe('![업로드 중...](uploading-12)');
+  });
+});

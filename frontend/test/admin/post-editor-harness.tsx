@@ -3,6 +3,7 @@
 // - MarkdownSourceInput(CodeMirror를 감싼 유일한 지점) 대신 쓰는 <textarea> 모의 컴포넌트.
 // - 가짜 타이머·창 크기(matchMedia)·beforeunload 확인 도구.
 // vi.mock은 각 spec 파일에 둔다(호이스팅은 파일 단위). 여기서는 모의에 쓸 구현만 내보낸다.
+import { File as NodeFile } from 'node:buffer';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import {
   createElement,
@@ -289,6 +290,143 @@ export class FakePostApi {
   };
 }
 
+// ───────────────────────── 미디어 API (M3-12a) ─────────────────────────
+
+type MediaSchemas = components['schemas'];
+export type MediaDtoT = MediaSchemas['MediaDto'];
+export type MediaListItem = MediaSchemas['MediaListItemDto'];
+export const MEDIA_PATH = '/api/admin/media';
+/** 업로드한 이미지 목록 한 쪽 크기(지시서 규약 6). */
+export const MEDIA_PAGE_SIZE = 24;
+
+let mediaSeq = 0;
+
+/** 목록 항목. 같은 이름의 항목이 겹치지 않게 id·url은 호출마다 다르다. */
+export function mediaItem(overrides: Partial<MediaListItem> = {}): MediaListItem {
+  mediaSeq += 1;
+  const name = overrides.originalName ?? `image-${mediaSeq}.png`;
+  return {
+    id: `00000000-0000-4000-8000-${String(mediaSeq).padStart(12, '0')}`,
+    kind: 'IMAGE',
+    mimeType: 'image/png',
+    originalName: name,
+    sizeBytes: 2048,
+    url: `/uploads/2026/12/${mediaSeq}-${name}`,
+    usageCount: 0,
+    width: 640,
+    height: 480,
+    createdAt: '2026-12-03T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+export const mediaItems = (count: number) =>
+  Array.from({ length: count }, (_, index) =>
+    mediaItem({ originalName: `photo-${String(index + 1).padStart(2, '0')}.png` }),
+  );
+
+/** 백엔드 미디어 API(§5)를 흉내 내는 가짜. 업로드하면 목록 맨 앞(최신순)에 더한다. 요청 기록은 http가 한다. */
+export class FakeMediaApi {
+  items: MediaListItem[];
+  private readonly overrides: Array<{ method: string; reply: Reply }> = [];
+
+  constructor(items: MediaListItem[] = []) {
+    this.items = [...items];
+  }
+
+  /** 다음 `method` 요청 하나의 응답을 바꾼다(413·400·지연 등). */
+  once(method: 'GET' | 'POST', reply: Reply): void {
+    this.overrides.push({ method, reply });
+  }
+
+  matches(call: RecordedCall): boolean {
+    return call.path.split('?')[0] === MEDIA_PATH;
+  }
+
+  handle(call: RecordedCall): Response | Promise<Response> {
+    const index = this.overrides.findIndex((item) => item.method === call.method);
+    if (index >= 0) return this.overrides.splice(index, 1)[0]!.reply(call);
+    if (call.method === 'POST') return this.upload(call);
+    if (call.method === 'GET') return this.list(call);
+    return errorResponse(405, 'METHOD_NOT_ALLOWED');
+  }
+
+  private upload(call: RecordedCall): Response {
+    const name = /filename="([^"]*)"/.exec(call.body ?? '')?.[1];
+    if (!name) return errorResponse(400, 'MEDIA_INVALID');
+    const item = mediaItem({ originalName: name });
+    this.items = [item, ...this.items];
+    const dto: MediaDtoT = {
+      id: item.id,
+      kind: item.kind,
+      mimeType: item.mimeType,
+      originalName: item.originalName,
+      sizeBytes: item.sizeBytes,
+      url: item.url,
+      width: item.width,
+      height: item.height,
+      createdAt: item.createdAt,
+    };
+    return jsonResponse(201, dto);
+  }
+
+  private list(call: RecordedCall): Response {
+    const query = new URL(call.path, 'http://localhost').searchParams;
+    const page = Number(query.get('page') ?? 1);
+    const size = Number(query.get('size') ?? MEDIA_PAGE_SIZE);
+    const body: MediaSchemas['MediaListResponseDto'] = {
+      items: this.items.slice((page - 1) * size, page * size),
+      page,
+      size,
+      totalItems: this.items.length,
+      totalPages: Math.ceil(this.items.length / size),
+    };
+    return jsonResponse(200, body);
+  }
+}
+
+/** 글 API와 미디어 API를 한 fetch 모의에 함께 건다(미디어 경로는 media, 나머지는 post). */
+export function installApis(http: HttpMock, post: FakePostApi, media: FakeMediaApi): void {
+  http.respondWith((call) => (media.matches(call) ? media.handle(call) : post.handle(call)));
+}
+
+/** 다음 업로드(POST) 응답을 테스트가 풀 때까지 늦춘다. 풀면 가짜 API의 정상 응답(또는 reply)을 준다. */
+export function holdNextUpload(media: FakeMediaApi, reply?: (call: RecordedCall) => Response) {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((done) => (release = done));
+  media.once('POST', async (call) => {
+    await gate;
+    return reply ? reply(call) : media.handle(call);
+  });
+  return () => release();
+}
+
+/**
+ * 업로드 테스트용 파일. jsdom의 File·FormData는 Node(undici) Request가 읽지 못해 본문이 비므로
+ * Node의 File(node:buffer)을 쓴다. size를 주면 file.size가 그 값으로 보인다(10MB 초과 검사용, 실제 바이트는 작다).
+ */
+export function imageFile(name = 'photo.png', type = 'image/png', size?: number): File {
+  const file = new NodeFile([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe])], name, {
+    type,
+  });
+  if (size !== undefined) Object.defineProperty(file, 'size', { value: size });
+  return file as unknown as File;
+}
+
+/**
+ * 전역 FormData를 Node의 것으로 바꿔 multipart 본문(파일 바이트 포함)이 실제로 실리게 한다(client.spec.ts와 같은 방식).
+ * 돌려주는 함수로 되돌린다. beforeEach에서 await 하고 afterEach에서 되돌린다.
+ */
+export async function installNodeFormData(): Promise<() => void> {
+  const original = globalThis.FormData;
+  const nodeFormData = (await new Response(new URLSearchParams('probe=1')).formData())
+    .constructor as typeof FormData;
+  globalThis.FormData = nodeFormData;
+  return () => {
+    globalThis.FormData = original;
+  };
+}
+
 const CATEGORY_REPLIES: Record<string, unknown> = {
   '/api/admin/categories': ADMIN_CATEGORIES,
   '/api/categories': PUBLIC_CATEGORIES,
@@ -310,10 +448,18 @@ export interface MarkdownSourceInputProps {
   inputRef?: Ref<MarkdownSourceHandle>;
   /** 발행·작업본 폐기 요청 중 편집 잠금(Codex r1 판정 8). CodeMirror의 읽기 전용처럼 입력·치환을 받지 않는다. */
   readOnly?: boolean;
+  /** M3-12a: 파일 붙여넣기·드롭. 기본 동작을 막고 파일과 넣을 위치(붙여넣기=선택 시작, 드롭=놓은 위치)를 알린다. 텍스트만이면 부르지 않는다. */
+  onFiles?(files: File[], at: number): void;
 }
 
 /** 모의 입력 상자를 찾는 test id. 접근 가능한 이름은 구현이 넘긴 label이다. */
 export const SOURCE_TEST_ID = 'markdown-source-mock';
+
+/**
+ * 모의 입력 상자의 replace() 호출 기록(M3-12a). "한 번에 되돌아간다"는 CodeMirror에서 한 번의 replace(=트랜잭션 한 번)이므로
+ * 화면이 선택·치환을 replace 한 번으로 처리하는지 본다. 테스트마다 `sourceReplaceCalls.length = 0`으로 비운다.
+ */
+export const sourceReplaceCalls: Array<{ text: string; from: number; to: number }> = [];
 
 /**
  * CodeMirror 대신 쓰는 <textarea>. 핸들 계약(테스트 쪽 해석, 인계 노트 가정):
@@ -328,6 +474,7 @@ export function MockMarkdownSourceInput({
   onSelectionChange,
   inputRef,
   readOnly = false,
+  onFiles,
 }: MarkdownSourceInputProps) {
   const textarea = useRef<HTMLTextAreaElement>(null);
   const pendingSelection = useRef<{ from: number; to: number } | null>(null);
@@ -339,6 +486,7 @@ export function MockMarkdownSourceInput({
     },
     replace(text, from, to) {
       if (readOnly) return;
+      sourceReplaceCalls.push({ text, from, to });
       pendingSelection.current = { from, to };
       if (textarea.current) textarea.current.value = text;
       onChange(text);
@@ -375,8 +523,37 @@ export function MockMarkdownSourceInput({
       onSelect={reportSelection}
       onKeyUp={reportSelection}
       onMouseUp={reportSelection}
+      onPaste={(event) => {
+        const files = Array.from(event.clipboardData?.files ?? []);
+        if (files.length === 0) return;
+        event.preventDefault();
+        onFiles?.(files, event.currentTarget.selectionStart);
+      }}
+      onDrop={(event) => {
+        const files = Array.from(event.dataTransfer?.files ?? []);
+        if (files.length === 0) return;
+        event.preventDefault();
+        // 놓은 위치는 jsdom에서 알 수 없어 테스트가 dataTransfer.dropAt으로 준다. 없으면 선택 시작.
+        const dropAt = (event.dataTransfer as unknown as { dropAt?: number }).dropAt;
+        onFiles?.(files, dropAt ?? event.currentTarget.selectionStart);
+      }}
     />
   );
+}
+
+/**
+ * 이미지·파일을 붙여넣는다. 돌려주는 값은 dispatchEvent 결과다(false면 기본 동작이 막힌 것).
+ * files가 비면 텍스트 붙여넣기다.
+ */
+export async function pasteFiles(files: File[]): Promise<boolean> {
+  const textarea = await sourceInput();
+  return fireEvent.paste(textarea, { clipboardData: { files, types: ['Files'] } });
+}
+
+/** 파일을 at 위치에 끌어 놓는다. 돌려주는 값은 dispatchEvent 결과(false면 기본 동작이 막힘). */
+export async function dropFiles(files: File[], at: number): Promise<boolean> {
+  const textarea = await sourceInput();
+  return fireEvent.drop(textarea, { dataTransfer: { files, types: ['Files'], dropAt: at } });
 }
 
 /** 모의 본문 입력 상자. */
