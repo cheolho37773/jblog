@@ -1,4 +1,4 @@
-import type { MarkdownToken } from './markdown-parser';
+import { BACKSLASH_BREAK_MARKUP, type MarkdownToken } from './markdown-parser';
 
 // 이미지 배치·갤러리 확장 문법(M3-11b 규약 1·6·9)에서 요약·읽기 시간이 글자로 세지 않을 부분을 가려낸다.
 // 원문은 고치지 않고 파서가 만든 인라인 토큰만 보므로 문단·코드 구조는 파서가 처리한 그대로다.
@@ -54,69 +54,10 @@ function isGalleryFenceLine(line: InlineLine): boolean {
   return GALLERY_FENCE_LINE.test(line.tokens.map((token) => token.content).join(''));
 }
 
-// `start`에서 시작하는 백틱 묶음의 길이.
-function backtickRunLength(text: string, start: number): number {
-  let end = start;
-  while (text[end] === '`') end += 1;
-  return end - start;
-}
-
-// `start`의 백틱 묶음이 여는 인라인 코드가 끝나는 다음 위치. 같은 길이의 묶음으로 닫혀야 하며,
-// 닫히지 않으면 그 묶음은 그냥 글자이므로 묶음 끝을 돌려준다.
-function skipInlineCode(text: string, start: number): number {
-  const length = backtickRunLength(text, start);
-  let index = start + length;
-  while (index < text.length) {
-    if (text[index] !== '`') {
-      index += 1;
-      continue;
-    }
-    const closeLength = backtickRunLength(text, index);
-    if (closeLength === length) return index + length;
-    index += closeLength;
-  }
-  return start + length;
-}
-
-// 인라인 원문을 줄로 나눈다. 인라인 코드 안의 줄바꿈은 파서도 줄바꿈 토큰으로 내지 않으므로 경계로 치지 않는다.
-// 그래서 결과의 i번째 줄은 토큰의 i번째 줄(splitLines)과 1:1로 대응한다.
-function splitSourceLines(inlineSource: string): string[] {
-  const lines: string[] = [];
-  let lineStart = 0;
-  let index = 0;
-  while (index < inlineSource.length) {
-    const char = inlineSource[index];
-    if (char === '\\' && inlineSource[index + 1] !== '\n') index += 2;
-    else if (char === '`') index = skipInlineCode(inlineSource, index);
-    else if (char === '\n') {
-      lines.push(inlineSource.slice(lineStart, index));
-      lineStart = index + 1;
-      index += 1;
-    } else index += 1;
-  }
-  lines.push(inlineSource.slice(lineStart));
-  return lines;
-}
-
-// 줄 끝의 백슬래시가 홀수 개이면 마지막 하나가 줄바꿈을 만든다(짝수 개면 서로 이스케이프한 글자).
-function endsWithBackslashBreak(sourceLine: string): boolean {
-  const trailing = sourceLine.length - sourceLine.replace(/\\+$/, '').length;
-  return trailing % 2 === 1;
-}
-
-// 토큰만으로는 백슬래시 줄바꿈과 공백 두 칸 줄바꿈이 둘 다 hardbreak라 구분되지 않아 인라인 원문의 같은 줄을 본다.
 // 줄 뒤 줄바꿈이 백슬래시로 만든 강제 줄바꿈이면 그 줄은 표시 줄이 아니라 일반 글자다(M3-11b r5 판정 1).
-function findGalleryFenceLines(lines: InlineLine[], inlineSource: string): Set<InlineLine> {
-  const sourceLines = splitSourceLines(inlineSource);
-  const fenceLines = new Set<InlineLine>();
-  lines.forEach((line, index) => {
-    if (!isGalleryFenceLine(line)) return;
-    const isBackslashBreak =
-      line.breakAfter?.type === 'hardbreak' && endsWithBackslashBreak(sourceLines[index] ?? '');
-    if (!isBackslashBreak) fenceLines.add(line);
-  });
-  return fenceLines;
-}
+// 공백 두 칸으로 만든 강제 줄바꿈은 줄 끝 공백 허용 규칙대로 표시 줄로 인정한다.
+const endsWithBackslashBreak = (line: InlineLine): boolean =>
+  line.breakAfter?.type === 'hardbreak' && line.breakAfter.markup === BACKSLASH_BREAK_MARKUP;
 
 // 이미지 토큰 바로 다음 일반 글자 토큰 하나 안에서 배치 표시가 완결되면 그 표시를 뗀다.
 // 이스케이프(text_special)나 다른 토큰이 끼면 한 토큰 안에서 완결되지 않으므로 표시가 아니다.
@@ -139,12 +80,13 @@ function stripMarkersAfterImages(tokens: MarkdownToken[]): StrippedInline {
 }
 
 /** 한 인라인 토큰의 자식에서 갤러리 표시 줄과 이미지 뒤 배치 표시를 뺀다. */
-export function stripLayoutSyntax(inline: MarkdownToken): StrippedInline {
-  const lines = splitLines(inline.children ?? []);
-  const fenceLines = findGalleryFenceLines(lines, inline.content);
-  const keptLines = lines.filter((line) => !fenceLines.has(line));
+export function stripLayoutSyntax(children: MarkdownToken[]): StrippedInline {
+  const lines = splitLines(children);
+  const isFenceLine = (line: InlineLine): boolean =>
+    isGalleryFenceLine(line) && !endsWithBackslashBreak(line);
+  const keptLines = lines.filter((line) => !isFenceLine(line));
   let removedText = lines
-    .filter((line) => fenceLines.has(line))
+    .filter(isFenceLine)
     .map((line) => line.tokens.map((token) => token.content).join(''))
     .join('');
   const kept: KeptToken[] = [];

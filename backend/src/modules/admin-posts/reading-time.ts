@@ -17,7 +17,7 @@ function countReadableChars(contentMd: string): number {
       const [startLine, endLine] = token.map;
       lines.fill('', startLine, endLine);
     } else if (token.type === 'inline') {
-      layoutChars += countNonWhitespace(stripLayoutSyntax(token).removedText);
+      layoutChars += countNonWhitespace(stripLayoutSyntax(token.children ?? []).removedText);
     }
   }
   return countNonWhitespace(lines.join('\n')) - layoutChars;

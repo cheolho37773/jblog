@@ -1,5 +1,7 @@
 import MarkdownIt from 'markdown-it';
 
+type InlineRule = Parameters<InstanceType<typeof MarkdownIt>['inline']['ruler']['push']>[1];
+
 // 코드 블록 판정(요약·읽는 시간)은 정규식 대신 CommonMark 파서에 맡긴다(Issue #60).
 // 들여쓴 펜스, 긴 펜스 안의 짧은 펜스, ~~~, 닫히지 않은 펜스를 규격대로 처리한다.
 // html 옵션을 켜지 않으므로 원문의 HTML은 해석되지 않고, 이 파서는 HTML을 만들지도 않는다(토큰만 쓴다).
@@ -15,6 +17,21 @@ export function parseMarkdown(contentMd: string): MarkdownToken[] {
 // 기본 파서는 text_join 코어 규칙이 이를 일반 text로 합쳐 버리므로, 이 용도의 인스턴스에서만 그 규칙을 끈다.
 const markdownKeepingEscapes = new MarkdownIt('commonmark').enable('strikethrough');
 markdownKeepingEscapes.core.ruler.disable('text_join');
+
+// 백슬래시 바로 뒤 줄바꿈(`\` + 줄바꿈)이 만드는 강제 줄바꿈에 markup `\`를 달아, 공백 두 칸 줄바꿈과 구분한다.
+// markdown-it의 escape 규칙이 이 경우를 처리하는 방식(hardbreak 추가, 다음 줄 앞 공백·탭 건너뜀)을 그대로 옮기고 표시만 더했다.
+export const BACKSLASH_BREAK_MARKUP = '\\';
+const backslashBreak: InlineRule = (state, silent) => {
+  const backslashPos = state.pos;
+  if (state.src[backslashPos] !== '\\' || state.src[backslashPos + 1] !== '\n') return false;
+  if (backslashPos + 1 >= state.posMax) return false;
+  if (!silent) state.push('hardbreak', 'br', 0).markup = BACKSLASH_BREAK_MARKUP;
+  let next = backslashPos + 2;
+  while (next < state.posMax && (state.src[next] === ' ' || state.src[next] === '\t')) next += 1;
+  state.pos = next;
+  return true;
+};
+markdownKeepingEscapes.inline.ruler.before('escape', 'backslash_break', backslashBreak);
 
 export function parseMarkdownKeepingEscapes(contentMd: string): MarkdownToken[] {
   return markdownKeepingEscapes.parse(contentMd, {});

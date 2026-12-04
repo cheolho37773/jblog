@@ -10,7 +10,7 @@ const CALLOUT_MARKER = /^\[![A-Z]+\]\s*/;
 // 요약에 글자를 보태는 블록 안 토큰. 이미지·HTML은 글자가 아니라 건너뛴다.
 // 이미지 뒤 배치 표시와 갤러리 표시 줄은 글자로 세지 않는다(M3-11b 규약 9).
 function inlineText(inline: MarkdownToken, insideQuote: boolean): string {
-  const parts = stripLayoutSyntax(inline).kept.map(({ token, content }) => {
+  const parts = stripLayoutSyntax(inline.children ?? []).kept.map(({ token, content }) => {
     if (token.type === 'text' || token.type === 'text_special' || token.type === 'code_inline')
       return content;
     if (token.type === 'softbreak' || token.type === 'hardbreak') return ' ';
