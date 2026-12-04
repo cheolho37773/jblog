@@ -763,3 +763,38 @@ describe('Codex r3 재현: 문자 참조로 만든 가짜 갤러리 경계 (판�
     expect(container.querySelector('.md-gallery')).toBeNull();
   });
 });
+
+// Codex r4 재현 (오케스트레이터 판정 1·2). 수정되면 it.fails를 it으로 바꾼다.
+describe('Codex r4 재현: 각주 정의 안은 건드리지 않는다 (판정 1)', () => {
+  it.fails('각주 정의 안 이미지의 {width=50%} 는 글자 그대로 남고 배치 클래스가 없다', async () => {
+    const { container } = await renderMd(`본문[^a]\n\n[^a]: ${img('b')}{width=50%}`);
+
+    expect(bodyText(container)).toContain('{width=50%}');
+    expect(container.querySelector('[class*="md-"]')).toBeNull();
+  });
+
+  it('각주 정의 안 :::gallery 줄은 갤러리가 되지 않는다(지금도 통과, 수정 뒤 유지)', async () => {
+    const md = `본문[^a]\n\n[^a]: :::gallery\n    ${img('a')}\n    ${img('b')}\n    :::`;
+    const { container } = await renderMd(md);
+
+    expect(container.querySelector('.md-gallery')).toBeNull();
+  });
+});
+
+describe('Codex r4 재현: 갤러리 항목은 원문 한 줄 안에서 완결된다 (판정 2)', () => {
+  it.fails.each([
+    ['여러 줄 alt', '![a\nb](/uploads/a.png)'],
+    ['여러 줄 캡션', '![a](/uploads/a.png "첫 줄\n둘째 줄")'],
+    ['여러 줄 링크', '[![a](/uploads/a.png)](https://example.com "첫 줄\n둘째 줄")'],
+  ])('%s 항목이 있으면 갤러리가 아니다', async (_name, item) => {
+    const { container } = await renderMd(`:::gallery\n${item}\n${img('c')}\n:::`);
+
+    expect(container.querySelector('.md-gallery')).toBeNull();
+  });
+
+  it('한 줄짜리 항목 둘은 갤러리가 된다(회귀 보호)', async () => {
+    const { container } = await renderMd(`:::gallery\n${img('a')}\n${img('c')}\n:::`);
+
+    expect(container.querySelector('.md-gallery')).not.toBeNull();
+  });
+});
