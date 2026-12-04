@@ -168,6 +168,8 @@ type Line = { kind: 'media'; media: Media } | { kind: 'blank' | 'open' | 'close'
 interface SourceLine {
   nodes: PhrasingContent[];
   separator: PhrasingContent | null;
+  // 줄 끝이 백슬래시 줄바꿈이거나 원문을 확인할 수 없는 줄바꿈이면 true. 이런 줄은 갤러리 표시 줄이 아니다.
+  endsWithBackslashBreak?: boolean;
 }
 
 const SOFT_BREAK = (): Text => ({ type: 'text', value: '\n' });
@@ -187,11 +189,19 @@ function rawPiecesOf(node: Text, source: string): (string | null)[] {
   return rawPieces?.length === pieces.length ? rawPieces : pieces.map(() => null);
 }
 
+/** 줄 끝 공백 둘로 만든 강제 줄바꿈인지(원문 글자로 확인). 백슬래시이거나 위치를 알 수 없으면 아니다. */
+function isTrailingSpaceBreak(node: PhrasingContent, source: string): boolean {
+  const start = startOffset(node);
+  return start !== undefined && source[start] === ' ';
+}
+
 /** 줄바꿈(soft break는 text 안의 \n, 줄 끝 공백 둘은 break 노드)으로 문단 내용을 줄 단위로 나눈다. */
 function splitLines(paragraph: Paragraph, source: string): SourceLine[] {
   const lines: SourceLine[] = [{ nodes: [], separator: null }];
   for (const node of paragraph.children) {
     if (node.type === 'break') {
+      const previous = lines.at(-1);
+      if (previous) previous.endsWithBackslashBreak = !isTrailingSpaceBreak(node, source);
       lines.push({ nodes: [], separator: node });
       continue;
     }
@@ -218,7 +228,7 @@ function oneLineMedia(node: PhrasingContent): Media | null {
   return media?.position?.start.line === media?.position?.end.line ? media : null;
 }
 
-function classifyLine(nodes: PhrasingContent[]): Line {
+function classifyLine({ nodes, endsWithBackslashBreak }: SourceLine): Line {
   const content = nodes.filter((node) => node.type !== 'text' || node.value.trim() !== '');
   if (content.length === 0) return { kind: 'blank' };
   const [only] = content;
@@ -227,7 +237,8 @@ function classifyLine(nodes: PhrasingContent[]): Line {
     // 원문 줄로 판정한다: 이스케이프한 `\:::`는 풀린 값이 `:::`여도 일반 글자이고,
     // 원문 줄과 대응을 확인할 수 없는 조각(`&#10;` 등)은 경계로 인정하지 않는다.
     const raw = rawOfPiece.get(only);
-    if (raw === undefined) return { kind: 'other' };
+    // 줄 끝 백슬래시는 원문 줄의 일부이므로(`:::gallery\\`) 표시 줄이 아니다.
+    if (raw === undefined || endsWithBackslashBreak) return { kind: 'other' };
     const text = raw.trim();
     if (text === GALLERY_OPEN) return { kind: 'open' };
     return { kind: text === GALLERY_CLOSE ? 'close' : 'other' };
@@ -240,7 +251,7 @@ type GalleryScan = { done: false } | { done: true; ok: boolean };
 
 /** 문단 한 개의 줄을 훑어 이미지를 모은다. 닫는 줄을 만나면 갤러리가 성립하는지와 함께 끝낸다. */
 function scanParagraph(paragraph: SourceLine[], isStart: boolean, items: Media[]): GalleryScan {
-  const lines = paragraph.map((line) => classifyLine(line.nodes));
+  const lines = paragraph.map(classifyLine);
   for (const [lineIndex, line] of lines.entries()) {
     const isFirstLine = isStart && lineIndex === 0;
     // 시작 줄은 문단 맨 앞에만 있을 수 있고, 다른 줄은 시작 줄일 수 없다.
@@ -307,7 +318,7 @@ function paragraphOfLines(lines: SourceLine[]): Paragraph {
  */
 function segmentsOf(paragraph: Paragraph, source: string): Segment[] {
   const lines = splitLines(paragraph, source);
-  const kinds = lines.map((line) => classifyLine(line.nodes).kind);
+  const kinds = lines.map((line) => classifyLine(line).kind);
   const groups: SourceLine[][] = [[]];
   for (const [index, line] of lines.entries()) {
     if (kinds[index] === 'open' && groups.at(-1)?.length) groups.push([]);
