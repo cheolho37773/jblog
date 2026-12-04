@@ -670,3 +670,44 @@ test.describe('붙여넣기·드롭', () => {
     expect(uploads(calls)).toHaveLength(0);
   });
 });
+
+test.describe('Codex r1 지적 2: 미리보기의 업로드 중 표시', () => {
+  test('업로드 응답을 붙잡아 둔 동안 Split 미리보기에 "업로드 중…" 상자가 보이고 uploading- 주소로 요청이 가지 않는다', async ({
+    page,
+    request,
+  }) => {
+    const { id } = await seedDraftPost(request);
+    const name = uniqueName('preview');
+    const requested: string[] = [];
+    page.on('request', (sent) => requested.push(sent.url()));
+    let release: () => void = () => {};
+    const gate = new Promise<void>((done) => (release = done));
+    await page.route(`**${ADMIN_MEDIA_PATH}`, async (route) => {
+      if (route.request().method() === 'POST') await gate;
+      await route.continue();
+    });
+    await openEditor(page, id);
+    await page.getByRole('tab', { name: 'Split' }).click();
+    await setSourceText(page, 'before after');
+    await page.keyboard.press('ControlOrMeta+End');
+
+    await pasteFile(
+      sourceEditor(page),
+      { name: `${name}.png`, type: 'image/png', bytes: 'png' },
+      PNG_BASE64,
+    );
+
+    await expect(sourceEditor(page)).toContainText(PLACEHOLDER_TEXT);
+    const box = page.locator('.md-upload-placeholder');
+    await expect(box).toHaveText('업로드 중…');
+    await expect(page.locator('img[src^="uploading-"]')).toHaveCount(0);
+    // 상자가 그려진 뒤에도 uploading- 주소를 요청한 적이 없다.
+    expect(requested.filter((url) => url.includes('uploading-'))).toEqual([]);
+
+    release();
+
+    await expect(box).toHaveCount(0, { timeout: 10_000 });
+    await expect(page.locator(`img[alt="${name}.png"]`)).toBeVisible();
+    expect(requested.filter((url) => url.includes('uploading-'))).toEqual([]);
+  });
+});
