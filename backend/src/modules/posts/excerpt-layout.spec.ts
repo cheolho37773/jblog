@@ -205,3 +205,18 @@ describe('Codex r3 재현: 자동 요약의 엄격한 표시 문법', () => {
     expect(buildAutoExcerpt(md)).toContain(':::gallery');
   });
 });
+
+// Codex r5 재현 (오케스트레이터 판정 1): 줄 끝 백슬래시 줄은 표시 줄이 아니라 글자다. 수정되면 it.failing을 it으로 바꾼다.
+describe('Codex r5 재현: 자동 요약의 줄 끝 백슬래시 갤러리 표시 줄', () => {
+  it.failing(':::gallery\\ 줄은 글자로 남는다', () => {
+    const md = `:::gallery\\\n${IMAGE}\n![둘](/uploads/b.webp)\n:::`;
+
+    expect(buildAutoExcerpt(md)).toContain(':::gallery');
+  });
+
+  it('줄 끝 공백 두 칸이 있는 :::gallery 줄은 표시 줄로 뺀다(회귀 보호)', () => {
+    expect(buildAutoExcerpt(`:::gallery  \n${IMAGE}\n![둘](/uploads/b.webp)\n:::\n\n본문`)).toBe(
+      '본문',
+    );
+  });
+});

@@ -798,3 +798,25 @@ describe('Codex r4 재현: 갤러리 항목은 원문 한 줄 안에서 완결�
     expect(container.querySelector('.md-gallery')).not.toBeNull();
   });
 });
+
+// Codex r5 재현 (오케스트레이터 판정 1): 줄 끝 백슬래시로 강제 줄바꿈이 된 줄은 갤러리 표시 줄이 아니다.
+// 수정되면 it.fails를 it으로 바꾼다.
+describe('Codex r5 재현: 줄 끝 백슬래시 갤러리 표시 줄', () => {
+  it.fails('시작 줄이 :::gallery\\ 이면 갤러리가 아니다', async () => {
+    const { container } = await renderMd(`:::gallery\\\n${img('a')}\n${img('b')}\n:::`);
+
+    expect(container.querySelector('.md-gallery')).toBeNull();
+  });
+
+  it.fails('닫는 줄이 :::\\ 이고 다음 줄에 본문이 이어지면 갤러리가 아니다', async () => {
+    const { container } = await renderMd(`:::gallery\n${img('a')}\n${img('b')}\n:::\\\n본문`);
+
+    expect(container.querySelector('.md-gallery')).toBeNull();
+  });
+
+  it('줄 끝 공백 두 칸이 있는 :::gallery 는 지금처럼 갤러리로 인정한다(회귀 보호)', async () => {
+    const { container } = await renderMd(`:::gallery  \n${img('a')}\n${img('b')}\n:::`);
+
+    expect(container.querySelector('.md-gallery')).not.toBeNull();
+  });
+});
