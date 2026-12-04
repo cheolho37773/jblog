@@ -30,6 +30,14 @@ interface UploadOutcome {
   message: string | null;
 }
 
+const PLACEHOLDER_NUMBER = /\]\(uploading-(\d+)\)/g;
+
+/** 본문에 남아 있는 업로드 자리 표시의 가장 큰 번호(없으면 0). */
+function highestPlaceholderNumber(text: string): number {
+  const numbers = [...text.matchAll(PLACEHOLDER_NUMBER)].map((match) => Number(match[1]));
+  return Math.max(0, ...numbers);
+}
+
 const clamp = (value: number, max: number) => Math.min(Math.max(value, 0), max);
 
 export function useImageInsertion({ sourceRef, contentMd, locked, onPickCover }: Options) {
@@ -151,9 +159,11 @@ export function useImageInsertion({ sourceRef, contentMd, locked, onPickCover }:
       setUploadMessage(MEDIA_MESSAGES.invalidType);
       return;
     }
+    const text = textRef.current;
+    // 저장본·백업에서 돌아온 옛 표시와 번호가 겹치면 치환이 엉뚱한 자리를 고르므로, 본문의 최대 번호 뒤에서 이어 센다.
+    placeholderCount.current = Math.max(placeholderCount.current, highestPlaceholderNumber(text));
     const placeholders = images.map(() => uploadPlaceholder(++placeholderCount.current));
     const inserted = placeholders.join(PLACEHOLDER_SEPARATOR);
-    const text = textRef.current;
     const position = clamp(at, text.length);
     const end = position + inserted.length;
     input.replace(text.slice(0, position) + inserted + text.slice(position), end, end);

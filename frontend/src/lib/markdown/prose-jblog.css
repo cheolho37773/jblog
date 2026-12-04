@@ -112,6 +112,10 @@
   width: 100%;
   height: auto;
 }
+.prose-jblog .md-upload-placeholder {
+  @apply bg-bg-subtle text-b5 text-muted border-border-strong rounded-md border border-dashed px-3 py-1;
+  display: inline-block;
+}
 .prose-jblog figcaption {
   @apply text-b5 text-muted text-center;
   margin-top: 12px;
