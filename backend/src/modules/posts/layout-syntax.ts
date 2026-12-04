@@ -54,29 +54,67 @@ function isGalleryFenceLine(line: InlineLine): boolean {
   return GALLERY_FENCE_LINE.test(line.tokens.map((token) => token.content).join(''));
 }
 
-// 원문에서 `:::gallery`·`:::` 뒤에 강제 줄바꿈이 붙은 줄을 차례로 모아, 백슬래시(`\`)로 만든 것인지 적는다.
-// 토큰만으로는 백슬래시 줄바꿈과 공백 두 칸 줄바꿈이 둘 다 hardbreak라 구분되지 않아 인라인 원문을 참고한다.
-const FENCE_WITH_HARD_BREAK = /^\s*:::(?:gallery)?(\\| {2,})$/;
-
-function fenceHardBreakIsBackslash(inlineSource: string): boolean[] {
-  return inlineSource
-    .split('\n')
-    .map((line) => FENCE_WITH_HARD_BREAK.exec(line)?.[1])
-    .filter((ending): ending is string => ending !== undefined)
-    .map((ending) => ending === '\\');
+// `start`에서 시작하는 백틱 묶음의 길이.
+function backtickRunLength(text: string, start: number): number {
+  let end = start;
+  while (text[end] === '`') end += 1;
+  return end - start;
 }
 
+// `start`의 백틱 묶음이 여는 인라인 코드가 끝나는 다음 위치. 같은 길이의 묶음으로 닫혀야 하며,
+// 닫히지 않으면 그 묶음은 그냥 글자이므로 묶음 끝을 돌려준다.
+function skipInlineCode(text: string, start: number): number {
+  const length = backtickRunLength(text, start);
+  let index = start + length;
+  while (index < text.length) {
+    if (text[index] !== '`') {
+      index += 1;
+      continue;
+    }
+    const closeLength = backtickRunLength(text, index);
+    if (closeLength === length) return index + length;
+    index += closeLength;
+  }
+  return start + length;
+}
+
+// 인라인 원문을 줄로 나눈다. 인라인 코드 안의 줄바꿈은 파서도 줄바꿈 토큰으로 내지 않으므로 경계로 치지 않는다.
+// 그래서 결과의 i번째 줄은 토큰의 i번째 줄(splitLines)과 1:1로 대응한다.
+function splitSourceLines(inlineSource: string): string[] {
+  const lines: string[] = [];
+  let lineStart = 0;
+  let index = 0;
+  while (index < inlineSource.length) {
+    const char = inlineSource[index];
+    if (char === '\\' && inlineSource[index + 1] !== '\n') index += 2;
+    else if (char === '`') index = skipInlineCode(inlineSource, index);
+    else if (char === '\n') {
+      lines.push(inlineSource.slice(lineStart, index));
+      lineStart = index + 1;
+      index += 1;
+    } else index += 1;
+  }
+  lines.push(inlineSource.slice(lineStart));
+  return lines;
+}
+
+// 줄 끝의 백슬래시가 홀수 개이면 마지막 하나가 줄바꿈을 만든다(짝수 개면 서로 이스케이프한 글자).
+function endsWithBackslashBreak(sourceLine: string): boolean {
+  const trailing = sourceLine.length - sourceLine.replace(/\\+$/, '').length;
+  return trailing % 2 === 1;
+}
+
+// 토큰만으로는 백슬래시 줄바꿈과 공백 두 칸 줄바꿈이 둘 다 hardbreak라 구분되지 않아 인라인 원문의 같은 줄을 본다.
 // 줄 뒤 줄바꿈이 백슬래시로 만든 강제 줄바꿈이면 그 줄은 표시 줄이 아니라 일반 글자다(M3-11b r5 판정 1).
 function findGalleryFenceLines(lines: InlineLine[], inlineSource: string): Set<InlineLine> {
-  const backslashBreaks = fenceHardBreakIsBackslash(inlineSource);
-  let hardBreakFenceIndex = 0;
+  const sourceLines = splitSourceLines(inlineSource);
   const fenceLines = new Set<InlineLine>();
-  for (const line of lines) {
-    if (!isGalleryFenceLine(line)) continue;
+  lines.forEach((line, index) => {
+    if (!isGalleryFenceLine(line)) return;
     const isBackslashBreak =
-      line.breakAfter?.type === 'hardbreak' && backslashBreaks[hardBreakFenceIndex++] === true;
+      line.breakAfter?.type === 'hardbreak' && endsWithBackslashBreak(sourceLines[index] ?? '');
     if (!isBackslashBreak) fenceLines.add(line);
-  }
+  });
   return fenceLines;
 }
 
