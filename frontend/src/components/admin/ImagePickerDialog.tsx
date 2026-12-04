@@ -19,6 +19,7 @@ import {
   IMAGE_LIST_QUERY_KEY,
   IMAGE_UPLOAD_MIME_TYPES,
   listImages,
+  MediaApiError,
   type MediaDto,
 } from '@/lib/media/media-api';
 import { MEDIA_MESSAGES, precheckMessage, uploadErrorMessage } from '@/lib/media/media-messages';
@@ -295,6 +296,51 @@ function LocalUploadPanel({
   );
 }
 
+/** 목록 조회 실패 안내. 401이면 로그인 페이지로 이동하는 중이라 띄우지 않는다. */
+function ListFailure({ error }: { error: unknown }) {
+  if (error instanceof MediaApiError && error.isSignedOut) return null;
+  return (
+    <p role="alert" className="text-b5 text-danger">
+      {MEDIA_MESSAGES.listFailed}
+    </p>
+  );
+}
+
+function PageControls({
+  page,
+  totalPages,
+  busy,
+  onPage,
+}: {
+  page: number;
+  totalPages: number;
+  /** 다른 쪽을 불러오는 중이면 쪽 이동을 막는다. */
+  busy: boolean;
+  onPage: (page: number) => void;
+}) {
+  return (
+    <div className="flex items-center justify-center gap-3">
+      <Button
+        variant="outline"
+        className="px-4 py-2"
+        disabled={page <= 1 || busy}
+        onClick={() => onPage(page - 1)}
+      >
+        이전
+      </Button>
+      <span className="text-b5 text-body">{`${page} / ${totalPages}`}</span>
+      <Button
+        variant="outline"
+        className="px-4 py-2"
+        disabled={page >= totalPages || busy}
+        onClick={() => onPage(page + 1)}
+      >
+        다음
+      </Button>
+    </div>
+  );
+}
+
 function UploadedImagesPanel({ onSelect }: { onSelect: (media: PickedImage) => void }) {
   const [page, setPage] = useState(1);
   const list = useQuery({
@@ -304,18 +350,15 @@ function UploadedImagesPanel({ onSelect }: { onSelect: (media: PickedImage) => v
     placeholderData: keepPreviousData,
   });
   const listPage = list.data;
-  const loading = list.isPending;
+  // 첫 조회뿐 아니라 쪽을 넘기는 조회(이전 쪽을 보여 주는 중)도 불러오는 중이다.
+  const loading = list.isPending || list.isPlaceholderData;
 
   return (
     <div className="flex flex-col gap-4">
       <p aria-live="polite" className="text-b5 text-muted">
         {loading ? LOADING_LIST_TEXT : ''}
       </p>
-      {list.isError && (
-        <p role="alert" className="text-b5 text-danger">
-          {MEDIA_MESSAGES.listFailed}
-        </p>
-      )}
+      {list.isError && <ListFailure error={list.error} />}
       {listPage && listPage.items.length === 0 && (
         <p className="text-b4 text-muted">{MEDIA_MESSAGES.listEmpty}</p>
       )}
@@ -337,25 +380,12 @@ function UploadedImagesPanel({ onSelect }: { onSelect: (media: PickedImage) => v
               </li>
             ))}
           </ul>
-          <div className="flex items-center justify-center gap-3">
-            <Button
-              variant="outline"
-              className="px-4 py-2"
-              disabled={listPage.page <= 1 || list.isPlaceholderData}
-              onClick={() => setPage(listPage.page - 1)}
-            >
-              이전
-            </Button>
-            <span className="text-b5 text-body">{`${listPage.page} / ${listPage.totalPages}`}</span>
-            <Button
-              variant="outline"
-              className="px-4 py-2"
-              disabled={listPage.page >= listPage.totalPages || list.isPlaceholderData}
-              onClick={() => setPage(listPage.page + 1)}
-            >
-              다음
-            </Button>
-          </div>
+          <PageControls
+            page={listPage.page}
+            totalPages={listPage.totalPages}
+            busy={list.isPlaceholderData}
+            onPage={setPage}
+          />
         </>
       )}
     </div>
