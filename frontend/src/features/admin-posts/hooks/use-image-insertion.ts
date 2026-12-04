@@ -25,6 +25,12 @@ interface Options {
   onPickCover: (url: string) => void;
 }
 
+interface HeldOutcome {
+  placeholder: string;
+  replacement: string;
+  message: string | null;
+}
+
 interface UploadOutcome {
   replacement: string;
   message: string | null;
@@ -53,10 +59,42 @@ export function useImageInsertion({ sourceRef, contentMd, locked, onPickCover }:
   // 본문 선택 창이 열려 있는 동안의 대상 범위. 열린 사이 끝난 업로드가 본문을 바꾸므로 치환마다 보정한다(ref라 비동기 치환과 경합하지 않는다).
   const bodyRange = useRef<{ from: number; to: number } | null>(null);
   const selectionOnCancel = useRef<{ from: number; to: number } | null>(null);
+  // 본문 업로드(붙여넣기·끌어 놓기) 중인 장 수. 0이 아니면 발행을 막는다(공개 본문에 자리 표시가 남지 않게).
+  const [pendingUploads, setPendingUploads] = useState(0);
+  // 입력이 잠긴 동안 끝난 업로드 결과. 순서대로 보관했다가 잠금이 풀리면 반영한다(잠긴 입력은 치환을 무시하므로).
+  const heldOutcomes = useRef<HeldOutcome[]>([]);
+  const lockedRef = useRef(locked);
+  const mounted = useRef(false);
 
   useEffect(() => {
-    textRef.current = contentMd;
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    lockedRef.current = locked;
   });
+
+  useEffect(() => {
+    // 입력으로 알린 적 없는 본문 변경(작업본 폐기·글 불러오기·백업 복원)이면 보관 결과는 다른 글의 것이다. 버린다.
+    if (textRef.current !== contentMd && heldOutcomes.current.length > 0) {
+      const dropped = heldOutcomes.current.length;
+      heldOutcomes.current = [];
+      setPendingUploads((count) => Math.max(0, count - dropped));
+    }
+    textRef.current = contentMd;
+  }, [contentMd]);
+
+  // 잠금이 풀리면 보관한 결과를 순서대로 반영한다. 현재 본문에 그 자리 표시가 남아 있을 때만 바꾼다.
+  useEffect(() => {
+    if (locked || heldOutcomes.current.length === 0) return;
+    const held = heldOutcomes.current;
+    heldOutcomes.current = [];
+    for (const outcome of held) settleOutcome(outcome, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 잠금이 풀리는 순간에만 돈다
+  }, [locked]);
 
   // 본문 선택 창이 닫힌 뒤(고르기·닫기·Esc 모두) 본문으로 포커스를 옮긴다. 창 안(inert)에서는 옮길 수 없다.
   // 입력 요소에 직접 focus()하면 캐럿이 처음으로 가므로 CodeMirror의 focus()로 선택을 되살린다.
@@ -117,12 +155,12 @@ export function useImageInsertion({ sourceRef, contentMd, locked, onPickCover }:
   }
 
   /** text 안의 placeholder를 replacement로 바꾼다. 사용자가 이미 지웠으면 아무것도 하지 않는다. */
-  function swapPlaceholder(placeholder: string, replacement: string) {
+  function swapPlaceholder(placeholder: string, replacement: string): boolean {
     const input = sourceRef.current;
-    if (!input) return;
+    if (!input) return false;
     const text = textRef.current;
     const start = text.indexOf(placeholder);
-    if (start < 0) return;
+    if (start < 0) return false;
     const end = start + placeholder.length;
     const shift = replacement.length - placeholder.length;
     // 커서·선택은 바뀐 글자 뒤라면 같이 밀고, 바뀐 글자 안이라면 그 뒤로 둔다.
@@ -134,6 +172,7 @@ export function useImageInsertion({ sourceRef, contentMd, locked, onPickCover }:
       const change = { from: start, to: end, insertLength: replacement.length };
       bodyRange.current = shiftRange(bodyRange.current, change);
     }
+    return true;
   }
 
   /** 올린 결과: placeholder를 바꿀 글자(실패면 빈 글자)와 알릴 안내. 던지지 않는다. */
@@ -148,16 +187,27 @@ export function useImageInsertion({ sourceRef, contentMd, locked, onPickCover }:
     }
   }
 
+  /** 끝난 업로드 하나를 본문에 반영한다. 보관했던 결과(held)는 자리 표시가 남아 있을 때만 안내까지 한다. */
+  function settleOutcome({ placeholder, replacement, message }: HeldOutcome, held: boolean) {
+    const swapped = swapPlaceholder(placeholder, replacement);
+    if (message && (swapped || !held)) setUploadMessage(message);
+    setPendingUploads((count) => Math.max(0, count - 1));
+  }
+
   /**
    * 파일은 한꺼번에 올리되, 결과는 붙여넣은 순서대로 본문에 반영한다.
    * 먼저 끝난 뒤쪽 이미지가 앞쪽 자리 표시보다 먼저 바뀌어 순서가 흔들리는 일이 없게 한다.
+   * 입력이 잠겨 있으면(발행·폐기 요청 중) 바로 바꾸지 않고 보관한다.
    */
   async function settleInOrder(files: File[], placeholders: string[]) {
     const outcomes = files.map(uploadOutcome);
-    for (const [index, outcome] of outcomes.entries()) {
-      const { replacement, message } = await outcome;
-      swapPlaceholder(placeholders[index]!, replacement);
-      if (message) setUploadMessage(message);
+    for (const [index, pending] of outcomes.entries()) {
+      const { replacement, message } = await pending;
+      if (!mounted.current) return;
+      const outcome = { placeholder: placeholders[index]!, replacement, message };
+      // 먼저 보관된 결과가 있으면 뒤따르는 결과도 같이 보관해 순서를 지킨다.
+      if (lockedRef.current || heldOutcomes.current.length > 0) heldOutcomes.current.push(outcome);
+      else settleOutcome(outcome, false);
     }
   }
 
@@ -178,12 +228,14 @@ export function useImageInsertion({ sourceRef, contentMd, locked, onPickCover }:
     const position = clamp(at, text.length);
     const end = position + inserted.length;
     input.replace(text.slice(0, position) + inserted + text.slice(position), end, end);
+    setPendingUploads((count) => count + images.length);
     void settleInOrder(images, placeholders);
   }
 
   return {
     picker,
     uploadMessage,
+    pendingUploads,
     noteText,
     openBodyPicker,
     openCoverPicker,

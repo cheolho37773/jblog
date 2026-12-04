@@ -136,12 +136,25 @@ function ViewTabs({
   );
 }
 
+const UPLOAD_PENDING_NOTICE = '이미지 업로드가 끝나면 발행할 수 있습니다.';
+
+/** 이미지 업로드 중이면 발행류 버튼을 막는 이유를 알린다(자리 표시가 공개 본문에 남지 않게). 영역은 늘 두어 변화를 읽게 한다. */
+function UploadPendingNotice({ pending }: { pending: boolean }) {
+  return (
+    <p aria-live="polite" className="text-b5 text-muted w-full">
+      {pending ? UPLOAD_PENDING_NOTICE : ''}
+    </p>
+  );
+}
+
 function PrimaryActions({
   editor,
   onOpen,
+  uploadPending,
 }: {
   editor: PostEditorState;
   onOpen: (dialog: OpenDialog) => void;
+  uploadPending: boolean;
 }) {
   const { mode, post, draft } = editor.snapshot;
   const saveButton = (
@@ -161,11 +174,12 @@ function PrimaryActions({
         <Button
           variant="primary"
           className="px-4 py-2"
-          disabled={editor.busy}
+          disabled={editor.busy || uploadPending}
           onClick={() => onOpen('publish')}
         >
           발행
         </Button>
+        <UploadPendingNotice pending={uploadPending} />
       </>
     );
   }
@@ -176,7 +190,7 @@ function PrimaryActions({
       <Button
         variant="primary"
         className="px-4 py-2"
-        disabled={!draft || editor.busy}
+        disabled={!draft || editor.busy || uploadPending}
         onClick={() => onOpen('publishRevision')}
       >
         {publishLabel}
@@ -189,6 +203,7 @@ function PrimaryActions({
       >
         작업본 폐기
       </Button>
+      <UploadPendingNotice pending={uploadPending} />
     </>
   );
 }
@@ -399,7 +414,7 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
   const { snapshot, loadState } = editor;
 
   function openPublishDialog() {
-    if (openDialog || editor.busy) return;
+    if (openDialog || editor.busy || images.pendingUploads > 0) return;
     if (snapshot.mode !== 'revision') setOpenDialog('publish');
     else if (snapshot.draft) setOpenDialog('publishRevision');
   }
@@ -455,7 +470,13 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
           onEdit={editor.editFields}
           locked={editor.lockingPhase !== null}
           onPickCover={images.openCoverPicker}
-          actions={<PrimaryActions editor={editor} onOpen={setOpenDialog} />}
+          actions={
+            <PrimaryActions
+              editor={editor}
+              onOpen={setOpenDialog}
+              uploadPending={images.pendingUploads > 0}
+            />
+          }
         />
       </div>
       <EditorDialogs editor={editor} open={openDialog} onClose={() => setOpenDialog(null)} />
