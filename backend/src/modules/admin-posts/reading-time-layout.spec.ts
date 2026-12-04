@@ -152,7 +152,7 @@ describe('Codex r3 재현: 읽기 시간의 엄격한 표시 문법', () => {
 
 // Codex r5 재현 (오케스트레이터 판정 1): 줄 끝 백슬래시 줄은 표시가 아니므로 센다. 수정되면 it.failing을 it으로 바꾼다.
 describe('Codex r5 재현: 읽기 시간의 줄 끝 백슬래시 갤러리 표시 줄', () => {
-  it.failing(':::gallery\\ 줄은 글자로 세어 500자 경계에서 2분이다', () => {
+  it(':::gallery\\ 줄은 글자로 세어 500자 경계에서 2분이다', () => {
     expect(computeReadingMinutes(`${text(498)}\n:::gallery\\\n끝`)).toBe(2);
   });
 });

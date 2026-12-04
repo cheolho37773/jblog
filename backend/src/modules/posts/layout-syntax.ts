@@ -54,6 +54,32 @@ function isGalleryFenceLine(line: InlineLine): boolean {
   return GALLERY_FENCE_LINE.test(line.tokens.map((token) => token.content).join(''));
 }
 
+// 원문에서 `:::gallery`·`:::` 뒤에 강제 줄바꿈이 붙은 줄을 차례로 모아, 백슬래시(`\`)로 만든 것인지 적는다.
+// 토큰만으로는 백슬래시 줄바꿈과 공백 두 칸 줄바꿈이 둘 다 hardbreak라 구분되지 않아 인라인 원문을 참고한다.
+const FENCE_WITH_HARD_BREAK = /^\s*:::(?:gallery)?(\\| {2,})$/;
+
+function fenceHardBreakIsBackslash(inlineSource: string): boolean[] {
+  return inlineSource
+    .split('\n')
+    .map((line) => FENCE_WITH_HARD_BREAK.exec(line)?.[1])
+    .filter((ending): ending is string => ending !== undefined)
+    .map((ending) => ending === '\\');
+}
+
+// 줄 뒤 줄바꿈이 백슬래시로 만든 강제 줄바꿈이면 그 줄은 표시 줄이 아니라 일반 글자다(M3-11b r5 판정 1).
+function findGalleryFenceLines(lines: InlineLine[], inlineSource: string): Set<InlineLine> {
+  const backslashBreaks = fenceHardBreakIsBackslash(inlineSource);
+  let hardBreakFenceIndex = 0;
+  const fenceLines = new Set<InlineLine>();
+  for (const line of lines) {
+    if (!isGalleryFenceLine(line)) continue;
+    const isBackslashBreak =
+      line.breakAfter?.type === 'hardbreak' && backslashBreaks[hardBreakFenceIndex++] === true;
+    if (!isBackslashBreak) fenceLines.add(line);
+  }
+  return fenceLines;
+}
+
 // 이미지 토큰 바로 다음 일반 글자 토큰 하나 안에서 배치 표시가 완결되면 그 표시를 뗀다.
 // 이스케이프(text_special)나 다른 토큰이 끼면 한 토큰 안에서 완결되지 않으므로 표시가 아니다.
 function stripMarkersAfterImages(tokens: MarkdownToken[]): StrippedInline {
@@ -75,11 +101,12 @@ function stripMarkersAfterImages(tokens: MarkdownToken[]): StrippedInline {
 }
 
 /** 한 인라인 토큰의 자식에서 갤러리 표시 줄과 이미지 뒤 배치 표시를 뺀다. */
-export function stripLayoutSyntax(children: MarkdownToken[]): StrippedInline {
-  const lines = splitLines(children);
-  const keptLines = lines.filter((line) => !isGalleryFenceLine(line));
+export function stripLayoutSyntax(inline: MarkdownToken): StrippedInline {
+  const lines = splitLines(inline.children ?? []);
+  const fenceLines = findGalleryFenceLines(lines, inline.content);
+  const keptLines = lines.filter((line) => !fenceLines.has(line));
   let removedText = lines
-    .filter(isGalleryFenceLine)
+    .filter((line) => fenceLines.has(line))
     .map((line) => line.tokens.map((token) => token.content).join(''))
     .join('');
   const kept: KeptToken[] = [];
