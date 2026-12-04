@@ -277,6 +277,8 @@ export const LONG_SEO_TITLE = '긴 글 SEO 제목';
 export const LONG_SEO_DESCRIPTION = '긴 글 SEO 설명입니다.';
 /** M2-11 디자인 검수 전용: 원본 상세 화면(문단·h2·인용문·본문 이미지)과 같은 순서로 쌓은 글. 목록·검색에 나오지 않는다. */
 export const DESIGN_ARTICLE_SLUG = 'fixture-design-article';
+/** M3-11b 확장 문법(이미지 폭·정렬, 갤러리) 확인용 글. 시각 회귀가 쓰지 않는 slug·본문이다(기준 이미지와 무관). */
+export const LAYOUT_ARTICLE_SLUG = 'fixture-markdown-layout';
 export const SCRIPT_TITLE_SLUG = 'fixture-script-title'; // 제목에 `</script>`가 들어 있다(JSON-LD 탈출 방지)
 export const SCRIPT_TITLE = '</script><script>window.__pwned = 1</script> 위험한 제목';
 /** 이 접두사로 시작하는 slug는 어떤 값이든 같은 글(첫 글 복제)로 열린다. 호출 수를 세는 테스트가 재시도마다 새 slug를 쓰려는 용도다. */
@@ -332,6 +334,59 @@ ${designParagraph('일정 단계의 문단입니다.')}
 ${designParagraph('마지막 문단입니다.')}
 `;
 
+// 확장 문법 확인용 본문(M3-11b). 이미지는 alt로 구분한다. 폭·정렬 값마다 한 장, 캡션 한 장, 표시 없는 한 장,
+// 성립하는 갤러리 2·3장, 성립하지 않는 갤러리(4장, 닫는 줄 없음), 글자로 남아야 하는 {…}를 담는다.
+const layoutImage = (alt: string, file: string, { caption = '', marker = '' } = {}) =>
+  `![${alt}](${UPLOADS_PREFIX}${file}${caption && ` "${caption}"`})${marker}`;
+
+export const LAYOUT_ARTICLE_MD = `## 이미지 배치
+
+${layoutImage('w50-center', 'cover-indigo.png', { marker: '{width=50%}' })}
+
+${layoutImage('w25-left', 'cover-emerald.png', { marker: '{width=25% align=left}' })}
+
+${layoutImage('w75-right', 'cover-amber.png', { marker: '{width=75% align=right}' })}
+
+${layoutImage('w33-caption', 'cover-rose.png', { caption: '캡션 33', marker: '{width=33% align=center}' })}
+
+${layoutImage('plain', 'cover-slate.png')}
+
+${layoutImage('literal', 'cover-solid.png')} {width=50%}
+
+## 갤러리
+
+갤러리 앞 문단 하나입니다.
+
+갤러리 앞 문단 둘입니다.
+
+:::gallery
+${layoutImage('g2-a', 'cover-indigo.png')}
+${layoutImage('g2-b', 'cover-emerald.png')}
+:::
+
+갤러리 뒤 문단입니다.
+
+:::gallery
+${layoutImage('g3-a', 'cover-amber.png', { caption: '갤러리 캡션' })}
+
+${layoutImage('g3-b', 'cover-rose.png')}
+${layoutImage('g3-c', 'cover-slate.png')}
+:::
+
+## 성립하지 않는 갤러리
+
+:::gallery
+${layoutImage('f4-a', 'cover-indigo.png')}
+${layoutImage('f4-b', 'cover-emerald.png')}
+${layoutImage('f4-c', 'cover-amber.png')}
+${layoutImage('f4-d', 'cover-rose.png')}
+:::
+
+:::gallery
+${layoutImage('fu-a', 'cover-indigo.png')}
+${layoutImage('fu-b', 'cover-emerald.png')}
+`;
+
 const detailOnlyRows: Array<{ row: PostRow; patch: Partial<InternalPost> }> = [
   {
     row: {
@@ -382,6 +437,17 @@ const detailOnlyRows: Array<{ row: PostRow; patch: Partial<InternalPost> }> = [
       publishedAt: '2026-06-10T09:00:00.000Z',
     },
     patch: { seoTitle: null, seoDescription: null },
+  },
+  // 기존 글의 순서(index)가 바뀌지 않도록 새 글은 맨 끝에 둔다.
+  {
+    row: {
+      slug: LAYOUT_ARTICLE_SLUG,
+      title: '확장 문법 이미지 배치와 갤러리',
+      category: CATEGORIES.frontend,
+      tags: [],
+      publishedAt: '2026-06-05T09:00:00.000Z',
+    },
+    patch: { contentMd: LAYOUT_ARTICLE_MD, seoTitle: null, seoDescription: null },
   },
 ];
 

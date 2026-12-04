@@ -13,11 +13,12 @@ import { codeTitleTransformer, parseCodeMeta } from './code-title';
 import { rehypeTaskLabels } from './rehype-task-labels';
 import { remarkCallout } from './remark-callout';
 import { remarkImageCaption } from './remark-image-caption';
+import { remarkImageLayout } from './remark-image-layout';
 import { sanitizeSchema } from './sanitize-schema';
 import { loadCodeThemes } from './shiki-themes';
 
 // 파이프라인 순서 (프론트엔드 §5.3, 지시서 규약 2). sanitize는 shiki 뒤, React 변환 앞이다.
-//   parse -> gfm -> 콜아웃·이미지 캡션 -> rehype -> slug -> 헤딩 앵커 -> shiki -> 체크박스 라벨 -> sanitize
+//   parse -> gfm -> 콜아웃·이미지 배치·이미지 캡션 -> rehype -> slug -> 헤딩 앵커 -> shiki -> 체크박스 라벨 -> sanitize
 // raw HTML은 remark-rehype가 html 노드를 버리므로(allowDangerousHtml 미사용) 애초에 트리에 들어오지 않는다.
 
 const HEADING_ANCHOR_LABEL = '섹션 링크';
@@ -35,6 +36,7 @@ async function createProcessor() {
     .use(remarkParse)
     .use(remarkGfm)
     .use(remarkCallout)
+    .use(remarkImageLayout)
     .use(remarkImageCaption)
     .use(remarkRehype)
     .use(rehypeSlug)
@@ -73,5 +75,6 @@ let processorPromise: ReturnType<typeof createProcessor> | undefined;
 export async function markdownToSafeHast(markdown: string): Promise<HastRoot> {
   processorPromise ??= createProcessor();
   const processor = await processorPromise;
-  return processor.run(processor.parse(markdown)) as Promise<HastRoot>;
+  // 원문을 함께 넘긴다: 배치 표시 판정이 노드 위치로 원문 글자를 본다(이스케이프한 `\{` 구분).
+  return processor.run(processor.parse(markdown), markdown) as Promise<HastRoot>;
 }

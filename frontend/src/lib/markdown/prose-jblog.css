@@ -117,6 +117,54 @@
   margin-top: 12px;
 }
 
+/* 이미지 폭·정렬 (UI §7.3, 확장 문법 `{width=… align=…}`). 폭은 본문 폭 기준 비율이고 float는 쓰지 않는다.
+   tablet 미만은 폭 100%다(기본값). 정렬은 블록 margin으로 한다. 이미지 radius·캡션 스타일은 위 규칙 그대로다. */
+.prose-jblog .md-figure {
+  width: 100%;
+}
+.prose-jblog .md-align-left {
+  margin-inline: 0 auto;
+}
+.prose-jblog .md-align-center {
+  margin-inline: auto;
+}
+.prose-jblog .md-align-right {
+  margin-inline: auto 0;
+}
+@variant tablet {
+  .prose-jblog .md-w-25 {
+    width: 25%;
+  }
+  .prose-jblog .md-w-33 {
+    width: 33%;
+  }
+  .prose-jblog .md-w-50 {
+    width: 50%;
+  }
+  .prose-jblog .md-w-75 {
+    width: 75%;
+  }
+}
+
+/* 갤러리: tablet 미만은 세로로 쌓고, tablet 이상은 같은 폭으로 가로 배치한다. 간격 16, 위쪽 맞춤, 이미지 비율 유지 */
+.prose-jblog .md-gallery {
+  @apply grid grid-cols-1 gap-4;
+}
+.prose-jblog .md-gallery-item {
+  min-width: 0;
+}
+@variant tablet {
+  .prose-jblog .md-gallery {
+    align-items: start;
+  }
+  .prose-jblog .md-gallery-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .prose-jblog .md-gallery-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 /* ───── 목록 ───── */
 .prose-jblog :is(ul, ol) {
   @apply type-article;
