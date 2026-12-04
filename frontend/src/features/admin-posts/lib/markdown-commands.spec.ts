@@ -793,3 +793,89 @@ describe('uploadPlaceholder (규약 10)', () => {
     expect(uploadPlaceholder(12)).toBe('![업로드 중...](uploading-12)');
   });
 });
+
+/**
+ * M3-12a Codex r2 재현: shiftRange(range, change) — 비동기 치환으로 본문이 바뀐 뒤 저장해 둔 선택 범위를 보정한다.
+ * change는 원래 본문 기준 바뀐 구간 [from, to)과 새로 들어간 글자 수(insertLength). d = insertLength - (to - from).
+ * 규칙: 바뀐 구간이 범위 앞(e <= from)이면 from·to에 d를 더한다 / 범위 뒤(s >= to)면 그대로 /
+ * 범위 안에 완전히 포함(from <= s, e <= to)이면 to += d / 빈 선택(커서)에서 s == from이면 커서는 그대로(앞의 변경으로 보지 않는다).
+ */
+type Range = { from: number; to: number };
+type Change = { from: number; to: number; insertLength: number };
+type ShiftRange = (range: Range, change: Change) => Range;
+
+async function loadShiftRange(): Promise<ShiftRange> {
+  const path = './markdown-commands';
+  const loaded = (await import(/* @vite-ignore */ path)) as { shiftRange?: ShiftRange };
+  if (!loaded.shiftRange) throw new Error('shiftRange가 없다');
+  return loaded.shiftRange;
+}
+
+describe('shiftRange (Codex r2)', () => {
+  const RANGE = { from: 10, to: 16 };
+
+  it.each([
+    ['앞에서 글이 늘어남', { from: 0, to: 4, insertLength: 9 }, { from: 15, to: 21 }],
+    ['앞에서 글이 줄어듦', { from: 0, to: 8, insertLength: 2 }, { from: 4, to: 10 }],
+    ['앞에서 길이 변화 없음', { from: 0, to: 4, insertLength: 4 }, RANGE],
+    ['바로 앞(e == from)에서 늘어남', { from: 5, to: 10, insertLength: 12 }, { from: 17, to: 23 }],
+    ['바로 앞(e == from)에서 줄어듦', { from: 5, to: 10, insertLength: 0 }, { from: 5, to: 11 }],
+  ])('바뀐 구간이 범위 앞: %s', async (_name, change, expected) => {
+    const shiftRange = await loadShiftRange();
+
+    expect(shiftRange(RANGE, change)).toEqual(expected);
+  });
+
+  it.each([
+    ['뒤에서 늘어남', { from: 20, to: 22, insertLength: 30 }],
+    ['바로 뒤(s == to)에서 늘어남', { from: 16, to: 18, insertLength: 30 }],
+    ['뒤에서 줄어듦', { from: 20, to: 30, insertLength: 0 }],
+  ])('바뀐 구간이 범위 뒤: %s 이면 그대로다', async (_name, change) => {
+    const shiftRange = await loadShiftRange();
+
+    expect(shiftRange(RANGE, change)).toEqual(RANGE);
+  });
+
+  it.each([
+    ['범위 안 늘어남', { from: 11, to: 14, insertLength: 10 }, { from: 10, to: 23 }],
+    ['범위 안 줄어듦', { from: 11, to: 14, insertLength: 0 }, { from: 10, to: 13 }],
+    ['범위와 정확히 같은 구간', { from: 10, to: 16, insertLength: 20 }, { from: 10, to: 30 }],
+    ['범위 시작과 같은 곳에서 시작', { from: 10, to: 13, insertLength: 8 }, { from: 10, to: 21 }],
+    ['범위 끝과 같은 곳에서 끝남', { from: 13, to: 16, insertLength: 8 }, { from: 10, to: 21 }],
+  ])(
+    '바뀐 구간이 범위 안에 포함: %s 이면 끝(to)만 d만큼 움직인다',
+    async (_name, change, expected) => {
+      const shiftRange = await loadShiftRange();
+
+      expect(shiftRange(RANGE, change)).toEqual(expected);
+    },
+  );
+
+  describe('빈 선택(커서)', () => {
+    const CURSOR = { from: 10, to: 10 };
+
+    it('s == from에서 시작하는 변경은 커서 앞의 변경으로 보지 않는다(그대로)', async () => {
+      const shiftRange = await loadShiftRange();
+
+      expect(shiftRange(CURSOR, { from: 10, to: 14, insertLength: 30 })).toEqual(CURSOR);
+      expect(shiftRange(CURSOR, { from: 10, to: 14, insertLength: 0 })).toEqual(CURSOR);
+    });
+
+    it('e == from에서 끝나는(s < from) 변경은 커서 앞의 변경이라 d만큼 움직인다', async () => {
+      const shiftRange = await loadShiftRange();
+
+      expect(shiftRange(CURSOR, { from: 4, to: 10, insertLength: 20 })).toEqual({
+        from: 24,
+        to: 24,
+      });
+      expect(shiftRange(CURSOR, { from: 4, to: 10, insertLength: 0 })).toEqual({ from: 4, to: 4 });
+    });
+
+    it('커서 앞·뒤의 변경은 일반 규칙을 따른다', async () => {
+      const shiftRange = await loadShiftRange();
+
+      expect(shiftRange(CURSOR, { from: 0, to: 2, insertLength: 5 })).toEqual({ from: 13, to: 13 });
+      expect(shiftRange(CURSOR, { from: 12, to: 14, insertLength: 5 })).toEqual(CURSOR);
+    });
+  });
+});
