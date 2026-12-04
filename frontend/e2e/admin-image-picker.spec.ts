@@ -711,3 +711,97 @@ test.describe('Codex r1 지적 2: 미리보기의 업로드 중 표시', () => {
     expect(requested.filter((url) => url.includes('uploading-'))).toEqual([]);
   });
 });
+
+test.describe('Codex r6: 새 글 첫 저장 중 업로드 (실제 재마운트 경로)', () => {
+  const NEW_PATH = '/admin/posts/new';
+  const EDIT_URL = /\/admin\/posts\/\d+$/;
+  const titleBox = (page: Page) => page.getByRole('textbox', { name: '제목', exact: true });
+
+  /** 업로드 응답을 붙잡는 라우트. 돌려주는 함수로 푼다. */
+  async function holdUploads(page: Page, reply?: 'fail') {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((done) => (release = done));
+    await page.route(`**${ADMIN_MEDIA_PATH}`, async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      await gate;
+      if (reply === 'fail') return route.fulfill({ status: 500, json: { code: 'INTERNAL_ERROR' } });
+      return route.continue();
+    });
+    return () => release();
+  }
+
+  async function startNewPostWithUpload(page: Page, name: string) {
+    const posts: string[] = [];
+    page.on('request', (sent) => {
+      const url = new URL(sent.url());
+      if (sent.method() === 'POST' && url.pathname === '/api/admin/posts') posts.push(url.pathname);
+    });
+    await page.goto(NEW_PATH);
+    await expect(sourceEditor(page)).toBeVisible();
+    await titleBox(page).fill('업로드 중 첫 저장');
+    await setSourceText(page, 'body');
+    await page.keyboard.press('ControlOrMeta+End');
+    await pasteFile(
+      sourceEditor(page),
+      { name: `${name}.png`, type: 'image/png', bytes: 'png' },
+      PNG_BASE64,
+    );
+    await expect(sourceEditor(page)).toContainText(PLACEHOLDER_TEXT);
+    return posts;
+  }
+
+  test('첫 임시저장이 성공해도 업로드가 끝날 때까지 /admin/posts/new에 머물고, 끝나면 치환된 본문으로 편집 주소로 바뀐다(생성 POST 1번)', async ({
+    page,
+  }) => {
+    const name = uniqueName('first-save');
+    const release = await holdUploads(page);
+    const posts = await startNewPostWithUpload(page, name);
+
+    const created = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === '/api/admin/posts',
+    );
+    await page.getByRole('button', { name: '임시저장' }).click();
+    await created;
+    await page.waitForTimeout(1_000);
+
+    expect(new URL(page.url()).pathname).toBe(NEW_PATH);
+    await expect(sourceEditor(page)).toContainText(PLACEHOLDER_TEXT);
+    await expect(page.getByRole('button', { name: '발행', exact: true })).toBeDisabled();
+
+    release();
+
+    await expect(sourceEditor(page)).toContainText(`![${name}.png](/uploads/fixtures/`);
+    await page.waitForURL(EDIT_URL);
+    await expect(sourceEditor(page)).toBeVisible();
+    await expect(sourceEditor(page)).toContainText(`![${name}.png](/uploads/fixtures/`);
+    expect(await sourceText(page)).not.toContain('uploading-');
+    expect(posts).toHaveLength(1);
+  });
+
+  test('업로드가 실패하면 placeholder가 지워진 뒤 편집 주소로 바뀌고 본문에 uploading-이 없다', async ({
+    page,
+  }) => {
+    const release = await holdUploads(page, 'fail');
+    const posts = await startNewPostWithUpload(page, uniqueName('first-fail'));
+
+    const created = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === '/api/admin/posts',
+    );
+    await page.getByRole('button', { name: '임시저장' }).click();
+    await created;
+    await page.waitForTimeout(1_000);
+    expect(new URL(page.url()).pathname).toBe(NEW_PATH);
+
+    release();
+
+    await page.waitForURL(EDIT_URL);
+    await expect(sourceEditor(page)).toBeVisible();
+    await expect(sourceEditor(page)).toHaveText('body');
+    expect(await sourceText(page)).not.toContain('uploading-');
+    expect(posts).toHaveLength(1);
+  });
+});
