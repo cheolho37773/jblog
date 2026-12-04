@@ -886,3 +886,40 @@ test.describe('Codex r6 → r7: 새 글 첫 저장 중 업로드 (주소만 바�
     expect(posts).toHaveLength(1);
   });
 });
+
+test.describe('Codex r8 지적 2: Preview에서도 업로드 실패 안내가 보인다', () => {
+  for (const [label, status, code, message] of [
+    ['413', 413, 'MEDIA_TOO_LARGE', SIZE_MESSAGE],
+    ['500', 500, 'INTERNAL_ERROR', '이미지를 올리지 못했습니다. 다시 시도해 주세요.'],
+  ] as const) {
+    test(`업로드를 붙잡고 Preview로 바꾼 뒤 서버 ${label}: 안내(role=alert)가 화면에 보이고 Edit로 돌아가면 placeholder가 없다`, async ({
+      page,
+      request,
+    }) => {
+      const { id } = await seedDraftPost(request);
+      let release: () => void = () => {};
+      const gate = new Promise<void>((done) => (release = done));
+      await page.route(`**${ADMIN_MEDIA_PATH}`, async (route) => {
+        if (route.request().method() !== 'POST') return route.continue();
+        await gate;
+        return route.fulfill({ status, json: { statusCode: status, code } });
+      });
+      await openEditor(page, id);
+      await setSourceText(page, 'body');
+      await page.keyboard.press('ControlOrMeta+End');
+      await pasteFile(
+        sourceEditor(page),
+        { name: `${uniqueName('prev-fail')}.png`, type: 'image/png', bytes: 'png' },
+        PNG_BASE64,
+      );
+      await expect(sourceEditor(page)).toContainText(PLACEHOLDER_TEXT);
+      await page.getByRole('tab', { name: 'Preview' }).click();
+
+      release();
+
+      await expect(page.getByRole('alert').filter({ hasText: message })).toBeVisible();
+      await page.getByRole('tab', { name: 'Edit' }).click();
+      await expect(sourceEditor(page)).toHaveText('body');
+    });
+  }
+});
