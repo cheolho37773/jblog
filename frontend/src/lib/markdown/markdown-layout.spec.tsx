@@ -819,3 +819,20 @@ describe('Codex r5 재현: 줄 끝 백슬래시 갤러리 표시 줄', () => {
     expect(container.querySelector('.md-gallery')).not.toBeNull();
   });
 });
+
+// Codex r5 회귀 보호: 백슬래시 줄바꿈 판정은 여러 줄 alt·인라인 코드에서도 같은 원칙이다.
+describe('Codex r5 회귀: 백슬래시 줄바꿈 줄과 갤러리', () => {
+  it('여러 줄 alt 이미지 뒤 :::gallery\\ 줄은 갤러리가 아니다', async () => {
+    const md = `![첫\n둘](/uploads/a.png)\n:::gallery\\\n${img('b')}\n${img('c')}\n:::`;
+    const { container } = await renderMd(md);
+
+    expect(container.querySelector('.md-gallery')).toBeNull();
+  });
+
+  it('인라인 코드 안의 :::gallery\\ 줄은 코드 그대로 남는다', async () => {
+    const { container } = await renderMd('앞 `a\n:::gallery\\\nb` 뒤');
+
+    expect(container.querySelector('code')?.textContent).toBe('a :::gallery\\ b');
+    expect(container.querySelector('.md-gallery')).toBeNull();
+  });
+});

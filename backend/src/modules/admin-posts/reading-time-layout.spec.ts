@@ -156,3 +156,25 @@ describe('Codex r5 재현: 읽기 시간의 줄 끝 백슬래시 갤러리 표�
     expect(computeReadingMinutes(`${text(498)}\n:::gallery\\\n끝`)).toBe(2);
   });
 });
+
+// Codex r5 회귀 보호: 같은 입력 형태의 500자 경계. 글자로 남는 입력은 2분(501자), 표시 줄로 빠지는 입력은 1분(500자).
+describe('Codex r5 회귀: 읽기 시간의 백슬래시 줄바꿈 갤러리 표시 줄', () => {
+  const count = (value: string): number => value.replace(/\s/g, '').length;
+  /** 뺄 글자를 뺀 뒤 정확히 `target`자가 되도록 앞 글자를 맞춘다. */
+  const withTarget = (rest: string, removed: string, target: number): string =>
+    `${text(target - (count(rest) - count(removed)))}\n\n${rest}`;
+
+  it.each([
+    ['코드 안·밖 모두 :::gallery\\ 줄은 글자', '앞 `a\n:::gallery\\\nb` 중\n:::gallery\\\n끝', ''],
+    ['여러 줄 alt 이미지 뒤 :::gallery\\ 줄', '앞 ![첫\n둘](/a.png)\n:::gallery\\\n끝', ''],
+    ['들여쓴 연속 줄', '앞\n:::gallery\\\n   뒤', ''],
+  ])('%s 은 세어 501자면 2분이다', (_name, rest, removed) => {
+    expect(computeReadingMinutes(withTarget(rest, removed, 501))).toBe(2);
+  });
+
+  it('공백 두 칸 줄은 코드 밖에서만 빠져 500자면 1분이다', () => {
+    const rest = '앞 `a\n:::gallery  \nb` 중\n:::gallery  \n끝';
+    expect(computeReadingMinutes(withTarget(rest, ':::gallery', 500))).toBe(1);
+    expect(computeReadingMinutes(withTarget(rest, ':::gallery', 501))).toBe(2);
+  });
+});

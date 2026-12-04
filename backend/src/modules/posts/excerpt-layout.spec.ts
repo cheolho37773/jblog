@@ -220,3 +220,27 @@ describe('Codex r5 재현: 자동 요약의 줄 끝 백슬래시 갤러리 표�
     );
   });
 });
+
+// Codex r5 회귀 보호: 백슬래시 줄바꿈 줄 판정은 인라인 코드·여러 줄 alt·들여쓴 연속 줄에서도 어긋나지 않는다.
+describe('Codex r5 회귀: 자동 요약의 백슬래시 줄바꿈 갤러리 표시 줄', () => {
+  it.each([
+    [
+      '코드 안·밖 모두 :::gallery\\ 줄은 글자',
+      '앞 `a\n:::gallery\\\nb` 중\n:::gallery\\\n끝',
+      '앞 a :::gallery\\ b 중 :::gallery 끝',
+    ],
+    [
+      '공백 두 칸 줄은 코드 밖에서만 표시 줄',
+      '앞 `a\n:::gallery  \nb` 중\n:::gallery  \n끝',
+      '앞 a :::gallery b 중 끝',
+    ],
+    [
+      '여러 줄 alt 이미지 뒤 :::gallery\\ 줄',
+      '앞 ![첫\n둘](/a.png)\n:::gallery\\\n끝',
+      '앞 :::gallery 끝',
+    ],
+    ['들여쓴 연속 줄', '앞\n:::gallery\\\n   뒤', '앞 :::gallery 뒤'],
+  ])('%s', (_name, md, expected) => {
+    expect(buildAutoExcerpt(md)).toBe(expected);
+  });
+});
