@@ -260,39 +260,18 @@ export function usePostEditor(postId: number | 'new') {
     [setFields, setSnapshot],
   );
 
-  // 본문 이미지 업로드 중에 새 글이 처음 저장되면 주소 이동을 미룬다. 이동하면 에디터가 새로 마운트되어
-  // 진행 중인 업로드의 결과(치환·제거)가 버려지기 때문이다(M3-12a Codex r6). 업로드가 끝나고 본문이 저장되면 이동한다.
-  const uploadsPendingRef = useRef(false);
-  const deferredNavigationId = useRef<number | null>(null);
-  const disposedRef = useRef(false);
-
-  useEffect(() => {
-    disposedRef.current = false;
-    return () => {
-      disposedRef.current = true;
-      deferredNavigationId.current = null;
-    };
+  /**
+   * 새 글이 만들어졌다. 백업을 새 id로 옮기고, 화면 주소를 편집 주소로 바꾼다(발행 흐름은 발행 뒤에 바꾼다).
+   * 주소만 바꾸고 화면은 다시 그리지 않는다: router.replace는 라우트가 달라 에디터를 새로 마운트하므로,
+   * 진행 중인 이미지 업로드·열린 선택 창의 결과가 버려진다(M3-12a Codex r7). Next App Router는 네이티브
+   * history.replaceState를 감지해 usePathname 등을 새 주소에 맞춘다. 새로고침하면 생성된 글의 편집 화면이 뜬다.
+   */
+  const handleCreated = useCallback((createdId: number, navigateNow: boolean) => {
+    moveBackup('new', createdId);
+    if (navigateNow) {
+      window.history.replaceState(window.history.state, '', `/admin/posts/${createdId}`);
+    }
   }, []);
-
-  /** 미뤄 둔 이동을 할 수 있으면(업로드가 끝났고 저장할 변경이 없으면) 이동한다. */
-  const navigateIfSettled = useCallback(() => {
-    const createdId = deferredNavigationId.current;
-    if (createdId === null || uploadsPendingRef.current || disposedRef.current) return;
-    if (!sameFields(fieldsRef.current, snapshotRef.current.saved)) return;
-    deferredNavigationId.current = null;
-    routerRef.current.replace(`/admin/posts/${createdId}`);
-  }, [routerRef]);
-
-  /** 새 글이 만들어졌다. 백업을 새 id로 옮기고, 화면 주소를 편집 주소로 바꾼다(발행 흐름은 발행 뒤에 바꾼다). */
-  const handleCreated = useCallback(
-    (createdId: number, navigateNow: boolean) => {
-      moveBackup('new', createdId);
-      if (!navigateNow) return;
-      if (uploadsPendingRef.current) deferredNavigationId.current = createdId;
-      else routerRef.current.replace(`/admin/posts/${createdId}`);
-    },
-    [routerRef],
-  );
 
   const sendSave = useCallback(
     async (trigger: SaveTrigger): Promise<boolean> => {
@@ -315,7 +294,6 @@ export function usePostEditor(postId: number | 'new') {
         const after = applySaved(detail, sent);
         if (before.mode === 'new') handleCreated(detail.post.id, trigger !== 'publish');
         dropBackupIfSaved(backupIdOf(after), [sent, after.saved]);
-        navigateIfSettled();
         return true;
       } catch (error) {
         if (ended()) return false;
@@ -324,7 +302,7 @@ export function usePostEditor(postId: number | 'new') {
         return false;
       }
     },
-    [applySaved, beginSession, dropBackupIfSaved, handleCreated, navigateIfSettled, reportFailure],
+    [applySaved, beginSession, dropBackupIfSaved, handleCreated, reportFailure],
   );
 
   /** 지금 내용을 서버에 저장한다. 저장할 것이 없으면 true, 저장하지 못했으면 false. */
@@ -351,20 +329,6 @@ export function usePostEditor(postId: number | 'new') {
       return saved;
     },
     [beginSession, isDirty, runExclusive, sendSave],
-  );
-
-  /**
-   * 본문 이미지 업로드가 진행 중인지 알린다. 끝나면(성공·실패 무관) 미뤄 둔 주소 이동을 한다.
-   * 치환·제거로 본문이 바뀌었으면 먼저 저장하고(저장 성공 뒤 이동), 저장할 것이 없으면 바로 이동한다.
-   */
-  const noteUploadsPending = useCallback(
-    (pending: boolean) => {
-      uploadsPendingRef.current = pending;
-      if (pending || deferredNavigationId.current === null) return;
-      if (sameFields(fieldsRef.current, snapshotRef.current.saved)) navigateIfSettled();
-      else void save('manual');
-    },
-    [navigateIfSettled, save],
   );
 
   const scheduleAutosave = useCallback(() => {
@@ -619,7 +583,6 @@ export function usePostEditor(postId: number | 'new') {
     lastSavedAt,
     backupNotice,
     editFields,
-    noteUploadsPending,
     save,
     publish,
     publishRevision,
