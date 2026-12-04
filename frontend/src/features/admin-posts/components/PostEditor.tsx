@@ -414,7 +414,8 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
   const { snapshot, loadState } = editor;
 
   function openPublishDialog() {
-    if (openDialog || editor.busy || images.pendingUploads > 0) return;
+    // 이미지 선택 창이 열려 있으면(업로드 중일 수 있다) 발행으로 들어가지 않는다. 닫으면 다시 가능하다.
+    if (openDialog || editor.busy || images.pendingUploads > 0 || images.picker) return;
     if (snapshot.mode !== 'revision') setOpenDialog('publish');
     else if (snapshot.draft) setOpenDialog('publishRevision');
   }
