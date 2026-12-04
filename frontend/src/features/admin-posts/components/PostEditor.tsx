@@ -367,11 +367,6 @@ function EditorBody({
             inputRef={sourceRef}
             onFiles={images.insertFiles}
           />
-          {images.uploadMessage && (
-            <p role="alert" className="text-b5 text-danger mt-2">
-              {images.uploadMessage}
-            </p>
-          )}
         </div>
         {shownView !== 'edit' && (
           <div className="border-border min-w-0 rounded-md border p-4">
@@ -379,6 +374,12 @@ function EditorBody({
           </div>
         )}
       </div>
+      {/* 입력 영역은 Preview에서 숨겨지므로, 업로드 실패 안내는 보기 모드와 관계없이 보이는 이 자리에 둔다. */}
+      {images.uploadMessage && (
+        <p role="alert" className="text-b5 text-danger">
+          {images.uploadMessage}
+        </p>
+      )}
     </div>
   );
 }

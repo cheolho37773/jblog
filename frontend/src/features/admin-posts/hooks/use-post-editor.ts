@@ -269,7 +269,8 @@ export function usePostEditor(postId: number | 'new') {
   const handleCreated = useCallback((createdId: number, navigateNow: boolean) => {
     moveBackup('new', createdId);
     if (navigateNow) {
-      window.history.replaceState(window.history.state, '', `/admin/posts/${createdId}`);
+      // 첫 인자를 null로 둔다: Next의 내부 표식(__NA)이 든 state를 넘기면 Next가 경로 동기화를 건너뛴다.
+      window.history.replaceState(null, '', `/admin/posts/${createdId}`);
     }
   }, []);
 
