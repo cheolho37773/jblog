@@ -336,6 +336,36 @@ test.describe('에디터: 저장 요청', () => {
     });
   });
 
+  test('새 글 첫 저장 뒤 관리자 내비게이션: 글 목록으로 갔다가 뒤로 가면 생성된 글 편집 화면이 정상으로 열린다 (M3-12a Codex r7)', async ({
+    page,
+  }) => {
+    const calls = recordAdminApi(page);
+    await openEditor(page, 'new');
+    await titleBox(page).fill('내비게이션 확인 글');
+    await appendToSource(page, '내비게이션 본문');
+    await page.getByRole('button', { name: '임시저장' }).click();
+    await page.waitForURL((url) => /^\/admin\/posts\/\d+$/.test(url.pathname));
+    const editUrl = page.url();
+    await expect(page.getByRole('textbox', { name: '제목', exact: true })).toHaveValue(
+      '내비게이션 확인 글',
+    );
+
+    await page
+      .getByRole('navigation', { name: '관리자 메뉴' })
+      .getByRole('link', { name: '글' })
+      .click();
+    await page.waitForURL((url) => url.pathname === POSTS_PATH);
+    await page.goBack();
+
+    await page.waitForURL(editUrl);
+    await expect(sourceEditor(page)).toBeVisible();
+    await expect(page.getByRole('textbox', { name: '제목', exact: true })).toHaveValue(
+      '내비게이션 확인 글',
+    );
+    await expect(sourceEditor(page)).toContainText('내비게이션 본문');
+    expect(callsTo(calls, 'POST', API_POSTS)).toHaveLength(1);
+  });
+
   test('발행 글: 작업본 첫 저장(expectedPostVersion) → 재저장(draftId+expectedVersion) → 수정사항 발행', async ({
     page,
     request,
