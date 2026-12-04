@@ -13,10 +13,13 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled])';
  * 모달 dialog 안에서 Tab이 맨 끝에서 맨 앞으로(Shift+Tab은 반대로) 돌게 한다.
  * 브라우저 기본 동작은 끝에서 주소창 같은 브라우저 UI로 포커스가 빠져나갈 수 있다.
  */
-function trapTabFocus(event: KeyboardEvent) {
+export function trapTabFocus(event: KeyboardEvent) {
   if (event.key !== 'Tab') return;
   const dialog = event.currentTarget as HTMLDialogElement;
-  const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE));
+  // tabindex=-1(탭 순서 밖: 숨긴 파일 입력, 방향키로만 이동하는 탭 등)은 끝·처음 판정에서 뺀다.
+  const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (element) => element.tabIndex >= 0,
+  );
   const first = focusable[0];
   const last = focusable[focusable.length - 1];
   if (!first || !last) return;

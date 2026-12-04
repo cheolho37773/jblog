@@ -476,3 +476,23 @@ const COMMANDS: Record<MarkdownCommand, (state: EditState) => EditState> = {
 export function applyMarkdownCommand(command: MarkdownCommand, input: EditState): EditState {
   return COMMANDS[command](normalized(input));
 }
+
+// ───────────────────────── 업로드한 이미지 넣기 (지시서 M3-12a 규약 9·10) ─────────────────────────
+
+const FALLBACK_ALT = 'image';
+// `\`·`[`·`]`는 alt 글자가 아니라 Markdown 문법으로 읽히지 않게 앞에 `\`를 붙인다.
+const ALT_ESCAPE = /[\\[\]]/g;
+// 줄바꿈·탭을 포함한 제어 문자(C0·DEL). alt는 한 줄이어야 문법이 깨지지 않는다.
+// eslint-disable-next-line no-control-regex -- 제어 문자를 찾는 것이 목적이다
+const ALT_CONTROL = /[\u0000-\u001f\u007f]/g;
+
+/** 업로드한 이미지를 본문에 넣는 글자. alt는 원래 파일 이름(확장자 포함)이다. */
+export function imageMarkdown(originalName: string, url: string): string {
+  const alt = originalName.replace(ALT_CONTROL, ' ').replace(ALT_ESCAPE, '\\$&');
+  return `![${alt || FALLBACK_ALT}](${url})`;
+}
+
+/** 업로드가 끝나기 전에 그 자리를 잡아 두는 글자. n은 편집 화면에서 장마다 늘어난다. */
+export function uploadPlaceholder(n: number): string {
+  return `![업로드 중...](uploading-${n})`;
+}

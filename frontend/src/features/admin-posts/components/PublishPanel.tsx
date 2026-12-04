@@ -168,19 +168,46 @@ function FeaturedField({
   );
 }
 
-function CoverField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+function CoverField({
+  value,
+  onChange,
+  onPick,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  /** [이미지 선택]: 이미지 선택 창을 연다. 창은 에디터가 하나만 둔다. */
+  onPick: () => void;
+}) {
   const locked = useContext(LockedContext);
   return (
     <div className="flex flex-col gap-2">
+      {value && (
+        // eslint-disable-next-line @next/next/no-img-element -- 직접 입력한 주소일 수 있어 최적화 대상이 아니다
+        <img
+          src={value}
+          alt="커버 미리보기"
+          className="border-border aspect-video w-full rounded-md border object-cover"
+        />
+      )}
       <TextField label="커버 이미지 URL" value={value} onChange={onChange} />
-      <Button
-        variant="outline"
-        className="text-b5-medium self-start px-3 py-1.5"
-        disabled={locked}
-        onClick={() => onChange('')}
-      >
-        커버 없음
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="outline"
+          className="text-b5-medium px-3 py-1.5"
+          disabled={locked}
+          onClick={onPick}
+        >
+          이미지 선택
+        </Button>
+        <Button
+          variant="outline"
+          className="text-b5-medium px-3 py-1.5"
+          disabled={locked}
+          onClick={() => onChange('')}
+        >
+          커버 없음
+        </Button>
+      </div>
     </div>
   );
 }
@@ -207,6 +234,8 @@ export interface PublishPanelProps {
   actions: ReactNode;
   /** 발행·폐기 요청 중이면 true. 모든 입력을 잠근다. */
   locked: boolean;
+  /** 커버의 [이미지 선택]을 눌렀을 때. */
+  onPickCover: () => void;
 }
 
 export function PublishPanel({
@@ -217,6 +246,7 @@ export function PublishPanel({
   onEdit,
   actions,
   locked,
+  onPickCover,
 }: PublishPanelProps) {
   const reflectHint =
     mode === 'revision' ? <p className={HINT_CLASS}>{REFLECT_ON_PUBLISH}</p> : undefined;
@@ -257,6 +287,7 @@ export function PublishPanel({
         <CoverField
           value={fields.coverImageUrl}
           onChange={(coverImageUrl) => onEdit({ coverImageUrl })}
+          onPick={onPickCover}
         />
         <FeaturedField
           mode={mode}

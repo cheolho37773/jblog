@@ -1,11 +1,13 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 import { formatClockTime } from '@/lib/format-date-time';
+import { ImagePickerDialog } from '@/components/admin/ImagePickerDialog';
+import { useImageInsertion, type ImageInsertion } from '../hooks/use-image-insertion';
 import { usePostEditor, type PostEditorState } from '../hooks/use-post-editor';
 import { MAX_TITLE_LENGTH } from '../lib/editor-fields';
 import {
@@ -268,9 +270,16 @@ function useEditorShortcuts(onSave: () => void, onPublish: () => void, enabled: 
   }, [enabled]);
 }
 
-function EditorBody({ editor }: { editor: PostEditorState }) {
+function EditorBody({
+  editor,
+  sourceRef,
+  images,
+}: {
+  editor: PostEditorState;
+  sourceRef: RefObject<MarkdownSourceHandle | null>;
+  images: ImageInsertion;
+}) {
   const titleId = useId();
-  const sourceRef = useRef<MarkdownSourceHandle>(null);
   const tabletUp = useTabletUp();
   const [view, setView] = useState<PaneMode>('edit');
   const shownView: PaneMode = view === 'split' && !tabletUp ? 'edit' : view;
@@ -281,6 +290,11 @@ function EditorBody({ editor }: { editor: PostEditorState }) {
   function runCommand(command: MarkdownCommand) {
     const input = sourceRef.current;
     if (!input || locked) return;
+    // [이미지]는 빈 틀 대신 이미지 선택 창을 연다(M3-12a 규약 8).
+    if (command === 'image') {
+      images.openBodyPicker();
+      return;
+    }
     const { from, to } = input.getSelection();
     const result = applyMarkdownCommand(command, { text: fields.contentMd, from, to });
     input.replace(result.text, result.from, result.to);
@@ -331,9 +345,18 @@ function EditorBody({ editor }: { editor: PostEditorState }) {
             label="본문"
             value={fields.contentMd}
             readOnly={locked}
-            onChange={(contentMd) => editFields({ contentMd })}
+            onChange={(contentMd) => {
+              images.noteText(contentMd);
+              editFields({ contentMd });
+            }}
             inputRef={sourceRef}
+            onFiles={images.insertFiles}
           />
+          {images.uploadMessage && (
+            <p role="alert" className="text-b5 text-danger mt-2">
+              {images.uploadMessage}
+            </p>
+          )}
         </div>
         {shownView !== 'edit' && (
           <div className="border-border min-w-0 rounded-md border p-4">
@@ -345,8 +368,28 @@ function EditorBody({ editor }: { editor: PostEditorState }) {
   );
 }
 
+/** 커버·본문 이미지 버튼이 함께 쓰는 이미지 선택 창. 열려 있을 때만 그린다. */
+function ImageDialog({ images }: { images: ImageInsertion }) {
+  if (!images.picker) return null;
+  return (
+    <ImagePickerDialog
+      onSelect={images.selectImage}
+      onClose={images.closePicker}
+      // 본문 이미지는 창이 닫힌 뒤 에디터가 본문 포커스를 정한다(선택 범위를 지키려고).
+      returnFocus={images.picker.kind !== 'body'}
+    />
+  );
+}
+
 export function PostEditor({ postId }: { postId: number | 'new' }) {
   const editor = usePostEditor(postId);
+  const sourceRef = useRef<MarkdownSourceHandle>(null);
+  const images = useImageInsertion({
+    sourceRef,
+    contentMd: editor.fields.contentMd,
+    locked: editor.lockingPhase !== null,
+    onPickCover: (coverImageUrl) => editor.editFields({ coverImageUrl }),
+  });
   const [openDialog, setOpenDialog] = useState<OpenDialog>(null);
   const categories = useQuery({
     queryKey: CATEGORY_QUERY_KEY,
@@ -403,7 +446,7 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
         </p>
       )}
       <div className="grid gap-8 laptop:grid-cols-[minmax(0,1fr)_20rem]">
-        <EditorBody editor={editor} />
+        <EditorBody editor={editor} sourceRef={sourceRef} images={images} />
         <PublishPanel
           mode={snapshot.mode}
           post={snapshot.post}
@@ -411,10 +454,12 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
           categories={categories.data ?? []}
           onEdit={editor.editFields}
           locked={editor.lockingPhase !== null}
+          onPickCover={images.openCoverPicker}
           actions={<PrimaryActions editor={editor} onOpen={setOpenDialog} />}
         />
       </div>
       <EditorDialogs editor={editor} open={openDialog} onClose={() => setOpenDialog(null)} />
+      <ImageDialog images={images} />
     </section>
   );
 }
