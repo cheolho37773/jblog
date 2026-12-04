@@ -62,16 +62,33 @@ const isAsciiPunctuation = (char: string | undefined) => !!char && /[!-/:-@[-`{-
 const skipEscape = (line: string, index: number) =>
   line[index] === '\\' && isAsciiPunctuation(line[index + 1]) ? index + 2 : index + 1;
 
-/** `![설명]`의 닫는 `]` 바로 다음 위치. 설명 안의 `[…]`와 이스케이프는 건너뛴다. 없으면 -1. */
+/** `index`의 백틱 덩어리와 같은 길이로 닫히는 코드 구간 뒤 위치. 닫히지 않으면 백틱은 글자이므로 덩어리 뒤를 돌려준다. */
+function skipCodeSpan(line: string, index: number): number {
+  const fence = /^`+/.exec(line.slice(index))?.[0] ?? '`';
+  const afterFence = index + fence.length;
+  for (
+    let close = line.indexOf(fence, afterFence);
+    close >= 0;
+    close = line.indexOf(fence, close + 1)
+  ) {
+    const isExactRun = line[close - 1] !== '`' && line[close + fence.length] !== '`';
+    if (isExactRun) return close + fence.length;
+  }
+  return afterFence;
+}
+
+/** `![설명]`의 닫는 `]` 바로 다음 위치. 설명 안의 `[…]`·이스케이프·코드 구간(`` `]` ``)은 끝이 아니다. 없으면 -1. */
 function skipImageAlt(line: string, start: number): number {
   let depth = 0;
-  for (
-    let index = start + IMAGE_START.length - 1;
-    index < line.length;
-    index = skipEscape(line, index)
-  ) {
+  let index = start + IMAGE_START.length - 1;
+  while (index < line.length) {
+    if (line[index] === '`') {
+      index = skipCodeSpan(line, index);
+      continue;
+    }
     if (line[index] === '[') depth++;
     if (line[index] === ']' && --depth === 0) return index + 1;
+    index = skipEscape(line, index);
   }
   return -1;
 }

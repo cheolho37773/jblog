@@ -764,9 +764,9 @@ describe('Codex r3 재현: 문자 참조로 만든 가짜 갤러리 경계 (판�
   });
 });
 
-// Codex r4 재현 (오케스트레이터 판정 1·2). 수정되면 it.fails를 it으로 바꾼다.
+// Codex r4 재현 (오케스트레이터 판정 1·2).
 describe('Codex r4 재현: 각주 정의 안은 건드리지 않는다 (판정 1)', () => {
-  it.fails('각주 정의 안 이미지의 {width=50%} 는 글자 그대로 남고 배치 클래스가 없다', async () => {
+  it('각주 정의 안 이미지의 {width=50%} 는 글자 그대로 남고 배치 클래스가 없다', async () => {
     const { container } = await renderMd(`본문[^a]\n\n[^a]: ${img('b')}{width=50%}`);
 
     expect(bodyText(container)).toContain('{width=50%}');
@@ -782,7 +782,7 @@ describe('Codex r4 재현: 각주 정의 안은 건드리지 않는다 (판정 1
 });
 
 describe('Codex r4 재현: 갤러리 항목은 원문 한 줄 안에서 완결된다 (판정 2)', () => {
-  it.fails.each([
+  it.each([
     ['여러 줄 alt', '![a\nb](/uploads/a.png)'],
     ['여러 줄 캡션', '![a](/uploads/a.png "첫 줄\n둘째 줄")'],
     ['여러 줄 링크', '[![a](/uploads/a.png)](https://example.com "첫 줄\n둘째 줄")'],

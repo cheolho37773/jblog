@@ -63,6 +63,9 @@ function parseLayout(inside: string): Layout {
 
 const isParent = (node: { type: string }): node is Parent => 'children' in node;
 
+// 각주 정의 안은 기존 출력 그대로 둔다(표시 제거·배치·갤러리 모두 하지 않는다).
+const isUntouched = (node: { type: string }) => node.type === 'footnoteDefinition';
+
 const startOffset = (node: { position?: { start: { offset?: number } } }) =>
   node.position?.start.offset;
 const endOffset = (node: { position?: { end: { offset?: number } } }) => node.position?.end.offset;
@@ -95,7 +98,9 @@ function stripMarkers(parent: Parent, source: string) {
 }
 
 function stripAllMarkers(parent: Parent, source: string) {
-  for (const child of parent.children) if (isParent(child)) stripAllMarkers(child, source);
+  for (const child of parent.children) {
+    if (isParent(child) && !isUntouched(child)) stripAllMarkers(child, source);
+  }
   stripMarkers(parent, source);
 }
 
@@ -148,7 +153,7 @@ function layoutParagraph(paragraph: Paragraph): Paragraph {
 
 function layoutImages(parent: Parent) {
   parent.children = parent.children.map((child) => {
-    if (!isParent(child)) return child;
+    if (!isParent(child) || isUntouched(child)) return child;
     layoutImages(child);
     return child.type === 'paragraph' ? layoutParagraph(child) : child;
   }) as typeof parent.children;
@@ -207,6 +212,12 @@ function splitLines(paragraph: Paragraph, source: string): SourceLine[] {
   return lines;
 }
 
+/** 갤러리 항목은 원문 한 줄 안에서 끝나야 한다(여러 줄 alt·캡션·링크는 항목이 아니다). */
+function oneLineMedia(node: PhrasingContent): Media | null {
+  const media = asMedia(node);
+  return media?.position?.start.line === media?.position?.end.line ? media : null;
+}
+
 function classifyLine(nodes: PhrasingContent[]): Line {
   const content = nodes.filter((node) => node.type !== 'text' || node.value.trim() !== '');
   if (content.length === 0) return { kind: 'blank' };
@@ -221,7 +232,7 @@ function classifyLine(nodes: PhrasingContent[]): Line {
     if (text === GALLERY_OPEN) return { kind: 'open' };
     return { kind: text === GALLERY_CLOSE ? 'close' : 'other' };
   }
-  const media = asMedia(only);
+  const media = oneLineMedia(only);
   return media ? { kind: 'media', media } : { kind: 'other' };
 }
 

@@ -669,7 +669,7 @@ describe('applyImageLayout: 문법 밖 {…}가 붙은 이미지', () => {
   });
 });
 
-// Codex r4 재현 (오케스트레이터 판정 3): alt의 ] 는 CommonMark 규칙을 따른다. 수정되면 it.fails를 it으로 바꾼다.
+// Codex r4 재현 (오케스트레이터 판정 3): alt의 ] 는 CommonMark 규칙을 따른다.
 describe('Codex r4 재현: alt 안 대괄호 (판정 3)', () => {
   const ALTS: Array<[string, string]> = [
     ['코드 구간 안 ]', '![`]`](x)'],
@@ -678,7 +678,7 @@ describe('Codex r4 재현: alt 안 대괄호 (판정 3)', () => {
   ];
   const LAID = '{width=50% align=center}';
 
-  it.fails.each(ALTS.slice(0, 1))(
+  it.each(ALTS.slice(0, 1))(
     '%s: alt 안에 커서가 있으면 그 이미지 뒤에 표시를 붙인다',
     async (_name, image) => {
       const apply = await loadApplyLayout();
@@ -689,7 +689,7 @@ describe('Codex r4 재현: alt 안 대괄호 (판정 3)', () => {
     },
   );
 
-  it.fails.each(ALTS.slice(0, 1))(
+  it.each(ALTS.slice(0, 1))(
     '[갤러리]는 %s 이미지 줄도 이미지 줄로 보고 감싼다',
     async (_name, image) => {
       const apply = await loadApply();
