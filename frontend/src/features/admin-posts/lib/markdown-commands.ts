@@ -496,3 +496,23 @@ export function imageMarkdown(originalName: string, url: string): string {
 export function uploadPlaceholder(n: number): string {
   return `![업로드 중...](uploading-${n})`;
 }
+
+/**
+ * 본문의 [change.from, change.to) 구간이 insertLength 글자로 바뀌었을 때, 그 전에 잡아 둔 범위를 맞춘다
+ * (선택 창이 열린 사이 끝난 업로드의 치환). change는 바뀌기 전 본문 기준이다. 규칙은 위에서부터 먼저 맞는 것을 쓴다.
+ */
+export function shiftRange(
+  range: { from: number; to: number },
+  change: { from: number; to: number; insertLength: number },
+): { from: number; to: number } {
+  const { from, to } = range;
+  const delta = change.insertLength - (change.to - change.from);
+  // 빈 선택(커서)에서 바뀐 구간이 커서 자리에서 시작하면 커서 뒤의 변경이다(placeholder는 커서 뒤에 있다).
+  if (from === to && change.from === from) return range;
+  if (change.to <= from) return { from: from + delta, to: to + delta };
+  if (change.from >= to) return range;
+  if (from <= change.from && change.to <= to) return { from, to: to + delta };
+  // 바뀐 구간이 범위 경계에 걸치는 경우는 생기지 않는다(placeholder는 통째로 바뀐다). 생기면 바뀐 구간 끝으로 접는다.
+  const folded = change.from + change.insertLength;
+  return { from: folded, to: folded };
+}

@@ -5,7 +5,7 @@ import { useImageUploader } from '@/lib/media/use-image-uploader';
 import { checkImageFile } from '@/lib/media/media-api';
 import { MEDIA_MESSAGES, precheckMessage, uploadErrorMessage } from '@/lib/media/media-messages';
 import type { PickedImage } from '@/components/admin/ImagePickerDialog';
-import { imageMarkdown, uploadPlaceholder } from '../lib/markdown-commands';
+import { imageMarkdown, shiftRange, uploadPlaceholder } from '../lib/markdown-commands';
 import type { MarkdownSourceHandle } from '../components/MarkdownSourceInput';
 
 // 에디터의 이미지 넣기 (지시서 M3-12a 규약 7·8·10): 선택 창의 고른 이미지를 커버·본문에 넣고,
@@ -50,6 +50,8 @@ export function useImageInsertion({ sourceRef, contentMd, locked, onPickCover }:
   // 마지막으로 열린 선택 창의 대상. 본문 선택 창이 닫히면 본문으로 포커스를 돌려준다.
   const lastPicker = useRef<PickerTarget | null>(null);
   // 고르지 않고 닫았을 때 되돌릴 본문 선택 범위(고르면 삽입 결과의 끝에 커서를 둔다).
+  // 본문 선택 창이 열려 있는 동안의 대상 범위. 열린 사이 끝난 업로드가 본문을 바꾸므로 치환마다 보정한다(ref라 비동기 치환과 경합하지 않는다).
+  const bodyRange = useRef<{ from: number; to: number } | null>(null);
   const selectionOnCancel = useRef<{ from: number; to: number } | null>(null);
 
   useEffect(() => {
@@ -78,7 +80,9 @@ export function useImageInsertion({ sourceRef, contentMd, locked, onPickCover }:
   const openBodyPicker = () => {
     const input = sourceRef.current;
     if (locked || !input) return;
-    setPicker({ kind: 'body', ...input.getSelection() });
+    const range = input.getSelection();
+    bodyRange.current = range;
+    setPicker({ kind: 'body', ...range });
   };
 
   const openCoverPicker = () => {
@@ -86,7 +90,8 @@ export function useImageInsertion({ sourceRef, contentMd, locked, onPickCover }:
   };
 
   function closePicker() {
-    if (picker?.kind === 'body') selectionOnCancel.current = { from: picker.from, to: picker.to };
+    if (picker?.kind === 'body') selectionOnCancel.current = bodyRange.current;
+    bodyRange.current = null;
     setPicker(null);
   }
 
@@ -103,10 +108,12 @@ export function useImageInsertion({ sourceRef, contentMd, locked, onPickCover }:
 
   function selectImage(media: PickedImage) {
     const target = picker;
+    const range = bodyRange.current;
+    bodyRange.current = null;
     setPicker(null);
     if (!target || locked) return;
     if (target.kind === 'cover') onPickCover(media.url);
-    else insertIntoBody(target, media);
+    else insertIntoBody(range ?? target, media);
   }
 
   /** text 안의 placeholder를 replacement로 바꾼다. 사용자가 이미 지웠으면 아무것도 하지 않는다. */
@@ -123,6 +130,10 @@ export function useImageInsertion({ sourceRef, contentMd, locked, onPickCover }:
       pos <= start ? pos : pos >= end ? pos + shift : start + replacement.length;
     const { from, to } = input.getSelection();
     input.replace(text.slice(0, start) + replacement + text.slice(end), follow(from), follow(to));
+    if (bodyRange.current) {
+      const change = { from: start, to: end, insertLength: replacement.length };
+      bodyRange.current = shiftRange(bodyRange.current, change);
+    }
   }
 
   /** 올린 결과: placeholder를 바꿀 글자(실패면 빈 글자)와 알릴 안내. 던지지 않는다. */
