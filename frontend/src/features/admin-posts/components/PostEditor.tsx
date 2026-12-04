@@ -405,6 +405,12 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
     locked: editor.lockingPhase !== null,
     onPickCover: (coverImageUrl) => editor.editFields({ coverImageUrl }),
   });
+  // 본문 이미지 업로드 중에는 새 글 첫 저장 뒤의 주소 이동을 미룬다(에디터가 다시 마운트되면 업로드 결과가 버려진다).
+  const { noteUploadsPending } = editor;
+  const uploading = images.pendingUploads > 0;
+  useEffect(() => {
+    noteUploadsPending(uploading);
+  }, [noteUploadsPending, uploading]);
   const [openDialog, setOpenDialog] = useState<OpenDialog>(null);
   const categories = useQuery({
     queryKey: CATEGORY_QUERY_KEY,
