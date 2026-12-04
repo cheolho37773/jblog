@@ -712,10 +712,14 @@ test.describe('Codex r1 지적 2: 미리보기의 업로드 중 표시', () => {
   });
 });
 
-test.describe('Codex r6: 새 글 첫 저장 중 업로드 (실제 재마운트 경로)', () => {
+// r6의 "첫 저장 뒤 업로드가 끝날 때까지 /admin/posts/new에 머문다"는 r7 판정("다시 그리지 않기")과 충돌해 아래처럼 고쳤다:
+// 첫 저장 직후 주소는 바로 /admin/posts/<id>가 되지만 에디터는 그대로(DOM 요소 유지)이고, 업로드 결과는 같은 에디터에서 치환·저장된다.
+test.describe('Codex r6 → r7: 새 글 첫 저장 중 업로드 (주소만 바뀌고 에디터 유지)', () => {
   const NEW_PATH = '/admin/posts/new';
   const EDIT_URL = /\/admin\/posts\/\d+$/;
   const titleBox = (page: Page) => page.getByRole('textbox', { name: '제목', exact: true });
+  const isCreate = (method: string, url: string) =>
+    method === 'POST' && new URL(url).pathname === '/api/admin/posts';
 
   /** 업로드 응답을 붙잡는 라우트. 돌려주는 함수로 푼다. */
   async function holdUploads(page: Page, reply?: 'fail') {
@@ -730,16 +734,35 @@ test.describe('Codex r6: 새 글 첫 저장 중 업로드 (실제 재마운트 �
     return () => release();
   }
 
-  async function startNewPostWithUpload(page: Page, name: string) {
+  /** 생성 응답(POST /api/admin/posts)을 붙잡는 라우트. */
+  async function holdCreate(page: Page) {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((done) => (release = done));
+    await page.route('**/api/admin/posts', async (route) => {
+      if (route.request().method() === 'POST') await gate;
+      await route.continue();
+    });
+    return () => release();
+  }
+
+  function countCreates(page: Page): string[] {
     const posts: string[] = [];
     page.on('request', (sent) => {
-      const url = new URL(sent.url());
-      if (sent.method() === 'POST' && url.pathname === '/api/admin/posts') posts.push(url.pathname);
+      if (isCreate(sent.method(), sent.url())) posts.push(sent.url());
     });
+    return posts;
+  }
+
+  async function openNewPost(page: Page) {
     await page.goto(NEW_PATH);
     await expect(sourceEditor(page)).toBeVisible();
     await titleBox(page).fill('업로드 중 첫 저장');
     await setSourceText(page, 'body');
+    // 다시 마운트되면 사라지는 표시(요소가 그대로인지 본다).
+    await sourceEditor(page).evaluate((element) => element.setAttribute('data-same-editor', '1'));
+  }
+
+  async function pasteImage(page: Page, name: string) {
     await page.keyboard.press('ControlOrMeta+End');
     await pasteFile(
       sourceEditor(page),
@@ -747,61 +770,119 @@ test.describe('Codex r6: 새 글 첫 저장 중 업로드 (실제 재마운트 �
       PNG_BASE64,
     );
     await expect(sourceEditor(page)).toContainText(PLACEHOLDER_TEXT);
-    return posts;
   }
 
-  test('첫 임시저장이 성공해도 업로드가 끝날 때까지 /admin/posts/new에 머물고, 끝나면 치환된 본문으로 편집 주소로 바뀐다(생성 POST 1번)', async ({
+  const sameEditor = (page: Page) => page.locator('.cm-content[data-same-editor="1"]');
+
+  /** [임시저장]을 눌러 PATCH 응답(200)까지 기다린다. */
+  async function saveAgain(page: Page) {
+    const saved = page.waitForResponse(
+      (response) => response.request().method() === 'PATCH' && response.status() === 200,
+    );
+    await page.getByRole('button', { name: '임시저장' }).click();
+    await saved;
+  }
+
+  test('첫 임시저장 뒤 주소는 편집 주소가 되지만 에디터는 그대로이고, 업로드가 끝나면 치환·저장되어 새로고침해도 이미지 본문이다(생성 POST 1번)', async ({
     page,
   }) => {
     const name = uniqueName('first-save');
     const release = await holdUploads(page);
-    const posts = await startNewPostWithUpload(page, name);
+    const posts = countCreates(page);
+    await openNewPost(page);
+    await pasteImage(page, name);
 
-    const created = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'POST' &&
-        new URL(response.url()).pathname === '/api/admin/posts',
-    );
     await page.getByRole('button', { name: '임시저장' }).click();
-    await created;
-    await page.waitForTimeout(1_000);
+    await page.waitForURL(EDIT_URL);
 
-    expect(new URL(page.url()).pathname).toBe(NEW_PATH);
+    await expect(sameEditor(page)).toBeVisible();
     await expect(sourceEditor(page)).toContainText(PLACEHOLDER_TEXT);
     await expect(page.getByRole('button', { name: '발행', exact: true })).toBeDisabled();
 
     release();
 
     await expect(sourceEditor(page)).toContainText(`![${name}.png](/uploads/fixtures/`);
-    await page.waitForURL(EDIT_URL);
-    await expect(sourceEditor(page)).toBeVisible();
+    await expect(sameEditor(page)).toBeVisible();
+    expect(await sourceText(page)).not.toContain('uploading-');
+    await saveAgain(page);
+    await page.reload();
     await expect(sourceEditor(page)).toContainText(`![${name}.png](/uploads/fixtures/`);
     expect(await sourceText(page)).not.toContain('uploading-');
     expect(posts).toHaveLength(1);
   });
 
-  test('업로드가 실패하면 placeholder가 지워진 뒤 편집 주소로 바뀌고 본문에 uploading-이 없다', async ({
+  test('업로드가 실패하면 placeholder가 지워지고 편집 주소·에디터는 그대로이며 새로고침해도 본문에 uploading-이 없다', async ({
     page,
   }) => {
     const release = await holdUploads(page, 'fail');
-    const posts = await startNewPostWithUpload(page, uniqueName('first-fail'));
-
-    const created = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'POST' &&
-        new URL(response.url()).pathname === '/api/admin/posts',
-    );
+    const posts = countCreates(page);
+    await openNewPost(page);
+    await pasteImage(page, uniqueName('first-fail'));
     await page.getByRole('button', { name: '임시저장' }).click();
-    await created;
-    await page.waitForTimeout(1_000);
-    expect(new URL(page.url()).pathname).toBe(NEW_PATH);
+    await page.waitForURL(EDIT_URL);
 
     release();
 
-    await page.waitForURL(EDIT_URL);
-    await expect(sourceEditor(page)).toBeVisible();
     await expect(sourceEditor(page)).toHaveText('body');
+    await expect(sameEditor(page)).toBeVisible();
+    await saveAgain(page);
+    await page.reload();
+    await expect(sourceEditor(page)).toHaveText('body');
+    expect(posts).toHaveLength(1);
+  });
+
+  test('r7 ①: 업로드 응답이 생성 응답보다 먼저 와도 이미지 본문이 유지되고 저장된다(생성 POST 1번)', async ({
+    page,
+  }) => {
+    const name = uniqueName('order');
+    const releaseUpload = await holdUploads(page);
+    const releaseCreate = await holdCreate(page);
+    const posts = countCreates(page);
+    await openNewPost(page);
+    await pasteImage(page, name);
+    await page.getByRole('button', { name: '임시저장' }).click();
+    await expect.poll(() => posts.length).toBe(1);
+
+    releaseUpload();
+    await expect(sourceEditor(page)).toContainText(`![${name}.png](/uploads/fixtures/`);
+    releaseCreate();
+    await page.waitForURL(EDIT_URL);
+
+    await expect(sameEditor(page)).toBeVisible();
+    await expect(sourceEditor(page)).toContainText(`![${name}.png](/uploads/fixtures/`);
     expect(await sourceText(page)).not.toContain('uploading-');
+    await saveAgain(page);
+    await page.reload();
+    await expect(sourceEditor(page)).toContainText(`![${name}.png](/uploads/fixtures/`);
+    expect(await sourceText(page)).not.toContain('uploading-');
+    expect(posts).toHaveLength(1);
+  });
+
+  test('r7 ③: 본문 선택 창에서 올리던 중 Ctrl/Cmd+S 첫 저장 → 업로드가 끝나면 이미지가 본문에 들어가고 새로고침해도 유지된다', async ({
+    page,
+  }) => {
+    const name = uniqueName('picker-save');
+    const release = await holdUploads(page);
+    const posts = countCreates(page);
+    await openNewPost(page);
+    await page.keyboard.press('ControlOrMeta+End');
+    await toolbarImage(page).click();
+    await expect(picker(page)).toBeVisible();
+    await chooseFile(page, pngFile(name));
+    await expect(picker(page).getByText(UPLOADING_TEXT)).toBeVisible();
+
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.waitForURL(EDIT_URL);
+    await expect(picker(page)).toBeVisible();
+
+    release();
+
+    await expect(picker(page)).toHaveCount(0);
+    await expect(sourceEditor(page)).toContainText(`![${name}.png](/uploads/fixtures/`);
+    await expect(sameEditor(page)).toBeVisible();
+    await saveAgain(page);
+    await page.reload();
+    await expect(sourceEditor(page)).toContainText(`![${name}.png](/uploads/fixtures/`);
     expect(posts).toHaveLength(1);
   });
 });
