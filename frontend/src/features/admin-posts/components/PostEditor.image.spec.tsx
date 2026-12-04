@@ -527,6 +527,37 @@ describe('붙여넣기·드롭 (규약 10)', () => {
     expect(mediaPosts()).toHaveLength(2);
   });
 
+  it('여러 장 중 앞 장이 실패하면 그 placeholder만 지우고 뒤 장은 자기 자리에 치환한다', async () => {
+    let releaseFirst: () => void = () => {};
+    const firstGate = new Promise<void>((done) => (releaseFirst = done));
+    http.respondWith(async (call: RecordedCall) => {
+      if (!media.matches(call)) return api.handle(call);
+      if (call.method === 'POST' && call.body?.includes('filename="a.png"')) {
+        await firstGate;
+        return errorResponse(500, 'INTERNAL_ERROR');
+      }
+      return media.handle(call);
+    });
+    await openEditor();
+    await setSource('앞 뒤');
+    await selectSource(2, 2);
+
+    await pasteFiles([imageFile('a.png'), imageFile('b.png')]);
+    expect(placeholdersIn(await text())).toHaveLength(2);
+    await waitFor(() =>
+      expect(media.items.some((item) => item.originalName === 'b.png')).toBe(true),
+    );
+    releaseFirst();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(FAILED_MESSAGE);
+    // 지운 placeholder 자리에 줄 구분(\n)이 남는 것은 허용한다.
+    await waitFor(async () =>
+      expect((await sourceInput()).value).toMatch(
+        new RegExp(`^앞 \\n?!\\[b\\.png\\]\\(${media.items[0]!.url.replace(/[.]/g, '\\.')}\\)뒤$`),
+      ),
+    );
+  });
+
   it('업로드하는 동안 앞부분 본문이 바뀌어도 placeholder가 있던 자리를 치환한다', async () => {
     const release = holdNextUpload(media);
     await openEditor();

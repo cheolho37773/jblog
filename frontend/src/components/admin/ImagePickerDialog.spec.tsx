@@ -12,7 +12,7 @@ import {
   polyfillDialog,
   type LocationMock,
   type RecordedCall,
-} from '../../../../test/admin/browser-mocks';
+} from '../../../test/admin/browser-mocks';
 import {
   FakeMediaApi,
   holdNextUpload,
@@ -24,7 +24,7 @@ import {
   mediaItem,
   mediaItems,
   politeText,
-} from '../../../../test/admin/post-editor-harness';
+} from '../../../test/admin/post-editor-harness';
 
 /**
  * M3-12a ① 선작성: 이미지 선택 창 ImagePickerDialog (지시서 규약 3~6, 필수 검증 "선택 창"·"접근성").

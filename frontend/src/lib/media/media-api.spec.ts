@@ -8,12 +8,8 @@ import {
   mockLocation,
   type LocationMock,
   type RecordedCall,
-} from '../../../../test/admin/browser-mocks';
-import {
-  imageFile,
-  installNodeFormData,
-  mediaItem,
-} from '../../../../test/admin/post-editor-harness';
+} from '../../../test/admin/browser-mocks';
+import { imageFile, installNodeFormData, mediaItem } from '../../../test/admin/post-editor-harness';
 
 /**
  * M3-12a ① 선작성: 미디어 API 호출 (지시서 규약 1·2, "테스트 대상 인터페이스").
