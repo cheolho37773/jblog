@@ -384,7 +384,11 @@ test.describe('에디터 저장 충돌 확인창', () => {
         '편집을 시작한 뒤 공개된 글이 바뀌었습니다. 최신 공개본에 내 변경을 다시 적용할지 고르세요.',
       ),
     ).toBeVisible();
-    await expect(compareRegion(dialog)).toContainText('Featured');
+    // 발행 글의 즉시 반영 필드(Featured)는 서버 값이라 비교 목록에 나오지 않는다(자체 검사 1 판정). 제목·본문 차이는 그대로 나온다.
+    await expect(compareRegion(dialog)).not.toContainText('Featured');
+    await expect(compareRegion(dialog)).not.toContainText('주소');
+    await expect(compareRegion(dialog)).toContainText('내 작업본 제목');
+    await expect(compareRegion(dialog)).toContainText('A-마커');
     await expect(dialog.getByRole('button', { name: '그래도 발행' })).toHaveCount(0);
     await dialog.getByRole('button', { name: '내 버전 적용' }).click();
     await dialogNamed(page, TITLE.CONFIRM).getByRole('button', { name: '확인' }).click();
@@ -397,6 +401,8 @@ test.describe('에디터 저장 충돌 확인창', () => {
     });
     expect(applied).not.toHaveProperty('draftId');
     await expect(page.getByText(SAVED_PATTERN)).toBeVisible();
+    // 적용 뒤에도 Featured는 서버 값(예)이다.
+    await expect(page.getByRole('checkbox', { name: 'Featured' })).toBeChecked();
   });
 
   test('DRAFT_REPLACED: 작업본이 폐기·재생성되면 확인창이 뜬다', async ({
@@ -471,6 +477,7 @@ test.describe('에디터 저장 충돌 확인창', () => {
     ).toBeVisible();
     await expect(dialog.getByRole('button', { name: '그래도 발행' })).toBeFocused();
     await expect(compareRegion(dialog)).toContainText(seeded.post.title);
+    await expect(compareRegion(dialog)).not.toContainText('Featured');
     expect(callsTo(calls, 'POST', publishPath)).toHaveLength(1);
     expect(callsTo(calls, 'POST', publishPath)[0]!.body).not.toHaveProperty('force');
 

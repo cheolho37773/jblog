@@ -834,6 +834,168 @@ describe('강제 발행 DRAFT_BASE_OUTDATED (규약 9)', () => {
   });
 });
 
+// ───────────────────────── 발행 글 충돌의 즉시 반영 필드(slug·Featured)는 서버 값 (자체 검사 1 판정) ─────────────────────────
+
+const SERVER_SLUG = 'server-new-slug';
+const IMMEDIATE_FIELDS = /주소|Featured|slug/;
+
+/** 서버(latest)에서 즉시 반영 필드가 내 화면과 다르게 바뀐 상태. */
+const withServerImmediateFields = (latest: AdminPostDetail): AdminPostDetail => ({
+  ...latest,
+  post: { ...latest.post, slug: SERVER_SLUG, isFeatured: true },
+});
+
+const REVISION_SCENARIOS = SCENARIOS.filter(
+  (scenario) => scenario.initial.post.state === 'PUBLISHED',
+);
+
+describe.each(REVISION_SCENARIOS)('발행 글 충돌 $code · $name: slug·Featured는 서버 값', (base) => {
+  const scenario: Scenario = { ...base, latest: withServerImmediateFields(base.latest) };
+  const copy = COPY[scenario.code];
+
+  it('변경 비교 목록에 주소·Featured가 나오지 않고 제목·본문 차이는 그대로 나온다', async () => {
+    const dialog = await conflictOpened(scenario);
+
+    expect(compareText(dialog)).not.toMatch(IMMEDIATE_FIELDS);
+    expect(compareText(dialog)).toMatch(/제목:?\s*다른 탭 제목\s*→\s*내 제목/);
+    expect(preText(dialog)).toContain('- 다른 탭 문단');
+    expect(preText(dialog)).toContain('+ 내 문단');
+  });
+
+  it('[서버 버전 불러오기] 뒤 화면의 주소·Featured는 서버 값이다', async () => {
+    await conflictOpened(scenario);
+
+    await user().click(button('서버 버전 불러오기'));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByText(`/blog/${SERVER_SLUG}`)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Featured' })).toBeChecked();
+  });
+
+  it('[내 버전 적용] 요청 본문은 지금과 같고(slug·isFeatured 없음), 적용 뒤 화면의 주소·Featured는 서버 값이다', async () => {
+    await conflictOpened(scenario);
+
+    await user().click(button('내 버전 적용'));
+    await user().click(
+      within(await dialogNamed(CONFIRM_TITLE)).getByRole('button', { name: '확인' }),
+    );
+
+    await waitFor(() => expect(nonGetCalls()).toHaveLength(2));
+    const body = bodyJsonOf(nonGetCalls()[1]!)!;
+    expect(body).toMatchObject(scenario.apply.has);
+    for (const key of [...scenario.apply.absent, 'slug', 'isFeatured']) {
+      expect(body).not.toHaveProperty(key);
+    }
+    await flush();
+    expect(titleInput()).toHaveValue(MINE_TITLE);
+    expect(screen.getByText(`/blog/${SERVER_SLUG}`)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Featured' })).toBeChecked();
+  });
+
+  it('[나중에] 뒤 [충돌 다시 보기]로 다시 열어도 주소·Featured는 비교에 나오지 않는다', async () => {
+    await conflictOpened(scenario);
+    await user().click(button('나중에'));
+    await user().click(await screen.findByRole('button', { name: '충돌 다시 보기' }));
+
+    const reopened = await dialogNamed(copy.title);
+
+    expect(compareText(reopened)).not.toMatch(IMMEDIATE_FIELDS);
+  });
+});
+
+describe('발행 글 강제 발행 확인창: slug·Featured는 비교에 나오지 않는다', () => {
+  it('최신 공개본의 주소·Featured가 작업본(내 화면)과 달라도 비교 목록에는 제목 차이만 나온다', async () => {
+    const publishPath = postPath(POST_ID, '/draft/publish');
+    api = new FakePostApi({
+      post: publishedPost({ version: 3 }),
+      draft: postDraft({ version: 2 }),
+    });
+    api.install(http);
+    injectConflict(api, {
+      method: 'POST',
+      path: publishPath,
+      code: 'DRAFT_BASE_OUTDATED',
+      latest: withServerImmediateFields({
+        post: publishedPost({ version: 5, title: '최신 공개본 제목' }),
+        draft: postDraft({ version: 2 }),
+      }),
+    });
+    await openEditor('작업본 제목');
+    await user().click(button('수정사항 발행'));
+    await confirmIfAsked();
+
+    const dialog = await dialogNamed(FORCE_TITLE);
+
+    expect(compareText(dialog)).not.toMatch(IMMEDIATE_FIELDS);
+    expect(compareText(dialog)).toMatch(/제목:?\s*최신 공개본 제목\s*→\s*작업본 제목/);
+    await user().click(within(dialog).getByRole('button', { name: '그래도 발행' }));
+    await waitFor(() => expect(callsOf(http, 'POST', publishPath)).toHaveLength(2));
+    expect(bodyJsonOf(callsOf(http, 'POST', publishPath)[1]!)).toEqual({
+      draftId: DRAFT_ID,
+      expectedVersion: 2,
+      force: true,
+      confirmedPostVersion: 5,
+    });
+  });
+});
+
+describe('초안 충돌(PATCH VERSION_CONFLICT): slug·Featured는 지금처럼 비교하고 적용한다 (회귀)', () => {
+  const draftScenario: Scenario = {
+    ...SCENARIOS[0]!,
+    latest: {
+      post: adminPost({
+        version: 5,
+        title: SERVER_TITLE,
+        contentMd: SERVER_BODY,
+        slug: SERVER_SLUG,
+        isFeatured: false,
+      }),
+      draft: null,
+    },
+  };
+  const MY_SLUG = 'my-own-slug';
+
+  async function openWithMyImmediateFields() {
+    await prepare(draftScenario);
+    await editAsMine();
+    const actor = user();
+    const slugBox = screen.getByRole('textbox', { name: '주소(slug)' });
+    await actor.clear(slugBox);
+    await actor.type(slugBox, MY_SLUG);
+    await actor.click(screen.getByRole('checkbox', { name: 'Featured' }));
+    await saveNow();
+    return dialogNamed(COPY.VERSION_CONFLICT.title);
+  }
+
+  it('비교 목록에 주소·Featured 차이가 서버 값 → 내 값으로 나온다', async () => {
+    const dialog = await openWithMyImmediateFields();
+
+    expect(compareText(dialog)).toMatch(new RegExp(`주소:?\\s*${SERVER_SLUG}\\s*→\\s*${MY_SLUG}`));
+    expect(compareText(dialog)).toMatch(/Featured:?\s*아니오\s*→\s*예/);
+  });
+
+  it('[내 버전 적용]은 PATCH에 slug·isFeatured를 싣고 화면 값도 내 값이다', async () => {
+    await openWithMyImmediateFields();
+
+    await user().click(button('내 버전 적용'));
+    await user().click(
+      within(await dialogNamed(CONFIRM_TITLE)).getByRole('button', { name: '확인' }),
+    );
+
+    await waitFor(() => expect(nonGetCalls()).toHaveLength(2));
+    expect(bodyJsonOf(nonGetCalls()[1]!)).toEqual({
+      title: MINE_TITLE,
+      contentMd: MINE_BODY,
+      slug: MY_SLUG,
+      isFeatured: true,
+      expectedVersion: 5,
+    });
+    await flush();
+    expect(screen.getByRole('textbox', { name: '주소(slug)' })).toHaveValue(MY_SLUG);
+    expect(screen.getByRole('checkbox', { name: 'Featured' })).toBeChecked();
+  });
+});
+
 // ───────────────────────── 거부: latest 없음·401 ─────────────────────────
 
 describe('409인데 latest가 없다 (규약 1)', () => {
