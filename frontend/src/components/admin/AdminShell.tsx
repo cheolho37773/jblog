@@ -9,10 +9,11 @@ import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { logoutAndLeave } from '@/lib/auth/logout';
 import { cn } from '@/lib/cn';
 
-// 관리자 메뉴. 이후 작업(카테고리·미디어 등)이 항목을 더한다. 하위 경로(글 편집 등)에서도 현재 위치로 표시한다.
+// 관리자 메뉴. 이후 작업(카테고리 등)이 항목을 더한다. 하위 경로(글 편집 등)에서도 현재 위치로 표시한다.
 // /admin은 글 목록으로 리다이렉트하므로 따로 두지 않는다(지시서 M3-11 규약 1).
 const ADMIN_MENUS = [
   { label: '글', href: '/admin/posts' },
+  { label: '미디어', href: '/admin/media' },
   { label: '보안 설정', href: '/admin/settings/security' },
 ] as const;
 
@@ -49,7 +50,7 @@ function AdminNav({ className }: { className?: string }) {
                 aria-current={current ? 'page' : undefined}
                 className={cn(
                   'text-b5 text-body hover:text-primary-text flex min-h-11 items-center rounded-md px-3',
-                  current && 'bg-primary-soft text-primary-text font-medium',
+                  current && 'bg-primary-soft text-strong font-medium',
                 )}
               >
                 {menu.label}

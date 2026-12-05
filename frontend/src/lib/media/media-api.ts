@@ -8,6 +8,9 @@ import { CSRF_HEADERS } from '@/lib/auth/refresh-session';
 type Schemas = components['schemas'];
 export type MediaDto = Schemas['MediaDto'];
 export type MediaListResponse = Schemas['MediaListResponseDto'];
+export type MediaListItem = Schemas['MediaListItemDto'];
+export type MediaUsage = Schemas['MediaUsageDto'];
+export type MediaKind = 'image' | 'document';
 
 export const IMAGE_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
 // 서버(media-file-inspector)가 받는 형식과 같다. 판정은 서버가 내용으로 하므로 이 목록은 안내용이다.
@@ -18,10 +21,15 @@ export const IMAGE_UPLOAD_MIME_TYPES: readonly string[] = [
   'image/gif',
 ];
 
+/** 관리자 미디어 쿼리 키의 공통 접두. 삭제가 성공하면 이 아래(이미지 선택 창 목록 포함)를 모두 무효화한다. */
+export const MEDIA_QUERY_KEY = ['admin', 'media'] as const;
+
 /** 업로드한 이미지 목록 쿼리 키의 공통 접두. 업로드가 성공하면 이 아래를 모두 무효화한다. */
-export const IMAGE_LIST_QUERY_KEY = ['admin', 'media', 'image'] as const;
+export const IMAGE_LIST_QUERY_KEY = [...MEDIA_QUERY_KEY, 'image'] as const;
 
 const HTTP_UNAUTHORIZED = 401;
+const HTTP_CONFLICT = 409;
+const MEDIA_IN_USE_CODE = 'MEDIA_IN_USE';
 const IMAGE_KIND = 'image';
 
 /** 미디어 API 실패. 401이면 adminApi가 이미 로그인 페이지로 보내는 중이다. */
@@ -29,6 +37,8 @@ export class MediaApiError extends Error {
   constructor(
     readonly status: number,
     readonly code?: string,
+    /** 삭제가 사용 중이라 거부됐을 때(409) 서버가 알려 준 사용처 */
+    readonly usages: MediaUsage[] = [],
   ) {
     super(`관리자 미디어 API 요청 실패: ${status}${code ? ` ${code}` : ''}`);
     this.name = 'MediaApiError';
@@ -36,6 +46,10 @@ export class MediaApiError extends Error {
 
   get isSignedOut(): boolean {
     return this.status === HTTP_UNAUTHORIZED;
+  }
+
+  get isInUse(): boolean {
+    return this.status === HTTP_CONFLICT && this.code === MEDIA_IN_USE_CODE;
   }
 }
 
@@ -47,10 +61,19 @@ function errorCodeOf(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
-function dataOrThrow<T>({ data: body, error, response }: ApiResult<T>): T {
-  if (!response.ok || body === undefined)
-    throw new MediaApiError(response.status, errorCodeOf(error));
-  return body;
+function usagesOf(error: unknown): MediaUsage[] {
+  if (typeof error !== 'object' || error === null) return [];
+  const { usages } = error as { usages?: unknown };
+  return Array.isArray(usages) ? (usages as MediaUsage[]) : [];
+}
+
+function failureOf({ error, response }: ApiResult<unknown>): MediaApiError {
+  return new MediaApiError(response.status, errorCodeOf(error), usagesOf(error));
+}
+
+function dataOrThrow<T>(result: ApiResult<T>): T {
+  if (!result.response.ok || result.data === undefined) throw failureOf(result);
+  return result.data;
 }
 
 /** 올리기 전에 형식·용량을 본다. 서버가 최종 판정하므로 통과해도 서버가 거부할 수 있다. */
@@ -87,4 +110,33 @@ export async function listImages(page: number, size?: number): Promise<MediaList
       params: { query: { kind: IMAGE_KIND, page, ...(size ? { size } : {}) } },
     }),
   );
+}
+
+export interface MediaListQuery {
+  kind: MediaKind;
+  unused: boolean;
+  page: number;
+  size?: number;
+}
+
+/** 관리자 미디어 화면의 목록. unused가 false면 쿼리에서 뺀다(서버 기본값과 같다). */
+export async function listMedia({
+  kind,
+  unused,
+  page,
+  size,
+}: MediaListQuery): Promise<MediaListResponse> {
+  return dataOrThrow(
+    await adminApi.GET('/api/admin/media', {
+      params: { query: { kind, page, ...(size ? { size } : {}), ...(unused ? { unused } : {}) } },
+    }),
+  );
+}
+
+/** 삭제. 사용 중이면 409(MEDIA_IN_USE)와 사용처가 MediaApiError로 온다. */
+export async function deleteMedia(id: string): Promise<void> {
+  const result = await adminApi.DELETE('/api/admin/media/{id}', {
+    params: { path: { id }, header: CSRF_HEADERS },
+  });
+  if (!result.response.ok) throw failureOf(result);
 }
