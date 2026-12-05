@@ -608,3 +608,48 @@ async function replaceDraftFromOtherSide(
   });
   expect(created.status(), '작업본 다시 만들기').toBe(200);
 }
+
+// M3-12b1 Codex r3: 새 글 발행 직전에 다른 탭이 방금 만든 글을 저장해 발행이 충돌하는 흐름.
+// 글 id는 생성 뒤에야 알 수 있어, 발행 요청을 가로채는 순간(= 다른 탭이 저장한 것과 같은 시점)에 PATCH 하고 요청은 그대로 서버로 보낸다.
+test.describe('새 글 발행 충돌 (Codex r3)', () => {
+  test.beforeEach(async ({ context, baseURL }) => {
+    await signIn(context, baseURL!);
+  });
+
+  test('새 글 발행이 VERSION_CONFLICT면 주소만 /admin/posts/<id>로 바뀌고 충돌 확인창이 그대로 유지된다', async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await page.route(`**${API_POSTS}/*/publish`, async (route) => {
+      const id = new URL(route.request().url()).pathname.split('/').at(-2);
+      const saved = await context.request.patch(`${baseURL}${API_POSTS}/${id}`, {
+        headers: CSRF,
+        data: { title: '다른 탭이 먼저 저장한 제목', expectedVersion: 1 },
+      });
+      expect(saved.status(), '다른 탭의 저장').toBe(200);
+      await route.continue();
+    });
+    const calls = recordAdminApi(page);
+    await page.goto(`${POSTS_PATH}/new`);
+    await expect(sourceEditor(page)).toBeVisible();
+    await titleBox(page).fill('내가 발행하려던 새 글');
+    await appendToSource(page, '내 본문');
+
+    await page.getByRole('button', { name: '발행', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: '확인', exact: true }).click();
+
+    await page.waitForURL((url) => /^\/admin\/posts\/\d+$/.test(url.pathname));
+    const dialog = dialogNamed(page, TITLE.VERSION_CONFLICT);
+    await expect(dialog).toBeVisible();
+    await expect(compareRegion(dialog)).toContainText('다른 탭이 먼저 저장한 제목');
+    await expect(compareRegion(dialog)).toContainText('내가 발행하려던 새 글');
+    await expect(titleBox(page)).toHaveValue('내가 발행하려던 새 글');
+    expect(callsTo(calls, 'POST', API_POSTS)).toHaveLength(1);
+    expect(calls.filter((call) => call.path.endsWith('/publish'))).toHaveLength(1);
+
+    await dialog.getByRole('button', { name: '서버 버전 불러오기' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(titleBox(page)).toHaveValue('다른 탭이 먼저 저장한 제목');
+  });
+});
