@@ -14,17 +14,22 @@ import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Pager } from '@/components/admin/Pager';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
-import { failureMessage, isSignedOutFailure } from '../lib/error-messages';
+import type { PostDraft } from '../lib/editor-fields';
+import { failureMessage, isBadRequestFailure, isSignedOutFailure } from '../lib/error-messages';
 import { LIST_TABS, listHref, readListQuery, type ListQuery } from '../lib/list-query';
 import {
   deletePost,
+  fetchPostDetail,
   fetchPostList,
+  PostApiError,
   publishPost,
   unpublishPost,
   type AdminPostList,
   type AdminPostSummary,
 } from '../lib/post-api';
+import { unpublishBodyOf, type UnpublishChoice } from '../lib/unpublish-request';
 import { PostListTable, type RowAction } from './PostListTable';
+import { UnpublishDialog } from './UnpublishDialog';
 
 // 제목 검색은 입력이 멈춘 뒤 이 시간에 조회한다(지시서 M3-11 규약 2). Enter(제출)는 바로 조회한다.
 const SEARCH_DEBOUNCE_MS = 300;
@@ -54,12 +59,66 @@ const CONFIRM_TEXTS: Record<RowAction, (title: string) => { title: string; descr
     }),
   };
 
-type PendingAction = { action: RowAction; post: AdminPostSummary };
+// 작업본 처리를 골라 보낸 비공개가 목록에서는 풀 수 없는 이유로 거부됐을 때의 안내(지시서 M3-12b2 규약 9, 오케스트레이터 판정).
+// 목록에는 비교할 편집 내용이 없으므로 확인창 대신 문구로 알리고 목록을 다시 불러온다.
+const UNPUBLISH_FAILURES = {
+  /** 400: 그사이 다른 곳이 작업본을 폐기했다(서버는 작업본이 없을 때 합침·버림 필드를 거부한다). */
+  draftChanged: '작업본 상태가 바뀌었습니다. 목록을 새로 불러왔습니다.',
+  /** DRAFT_BASE_OUTDATED: 작업본을 만든 뒤 공개본이 바뀌어, 바뀐 내용을 비교해 본 뒤 강제로 합쳐야 한다. */
+  baseOutdated: '편집 화면에서 공개본 변경을 확인한 뒤 비공개로 바꿔 주세요.',
+} as const;
+const DRAFT_BASE_OUTDATED_CODE = 'DRAFT_BASE_OUTDATED';
 
-function runRowAction({ action, post }: PendingAction): Promise<unknown> {
+type PendingAction = {
+  action: RowAction;
+  post: AdminPostSummary;
+  /** 비공개할 글의 작업본(누를 때 글 상세로 받은 값). 있으면 합침·버림을 고르게 한다. */
+  draft?: Pick<PostDraft, 'draftId' | 'version'> | null;
+  /** 작업본 처리 선택. 작업본이 없으면 없다. */
+  choice?: UnpublishChoice;
+};
+
+function runRowAction({ action, post, draft, choice }: PendingAction): Promise<unknown> {
   if (action === 'publish') return publishPost(post.id, { expectedVersion: post.version });
-  if (action === 'unpublish') return unpublishPost(post.id, post.version);
+  if (action === 'unpublish') {
+    // 목록에는 편집 중 내용이 없으므로 합침·버림 모두 저장 없이 보낸다.
+    const body = unpublishBodyOf({ postVersion: post.version, draft: draft ?? null, choice });
+    return unpublishPost(post.id, body);
+  }
   return deletePost(post.id, post.version);
+}
+
+function rowFailureMessage(error: unknown, { choice }: PendingAction): string {
+  if (choice && isBadRequestFailure(error)) return UNPUBLISH_FAILURES.draftChanged;
+  const baseOutdated = error instanceof PostApiError && error.code === DRAFT_BASE_OUTDATED_CODE;
+  if (choice && baseOutdated) return UNPUBLISH_FAILURES.baseOutdated;
+  return failureMessage(error);
+}
+
+/** 고른 행 동작의 확인창. 작업본이 있는 글의 비공개는 작업본 처리를 고르게 한다(규약 9). */
+function RowActionDialog({
+  pending,
+  onConfirm,
+  onCancel,
+}: {
+  pending: PendingAction;
+  onConfirm: (choice?: UnpublishChoice) => void;
+  onCancel: () => void;
+}) {
+  const text = CONFIRM_TEXTS[pending.action](pending.post.title);
+  if (pending.action === 'unpublish' && pending.draft) {
+    return (
+      <UnpublishDialog description={text.description} onConfirm={onConfirm} onCancel={onCancel} />
+    );
+  }
+  return (
+    <ConfirmDialog
+      title={text.title}
+      description={text.description}
+      onConfirm={() => onConfirm()}
+      onCancel={onCancel}
+    />
+  );
 }
 
 function StatusTabs({
@@ -205,8 +264,8 @@ export function PostList() {
   const action = useMutation({
     mutationFn: runRowAction,
     onSuccess: () => setActionError(null),
-    onError: (error) => {
-      if (!isSignedOutFailure(error)) setActionError(failureMessage(error));
+    onError: (error, pendingAction) => {
+      if (!isSignedOutFailure(error)) setActionError(rowFailureMessage(error, pendingAction));
     },
     // 실패해도 다시 조회한다: 409·404면 목록이 이미 바뀐 것이다(자동 재시도는 하지 않는다).
     onSettled: () => queryClient.invalidateQueries({ queryKey: LIST_QUERY_KEY }),
@@ -222,13 +281,32 @@ export function PostList() {
     if (listHrefOfLastPage) router.replace(listHrefOfLastPage);
   }, [listHrefOfLastPage, router]);
 
-  function confirmPending() {
-    if (!pending) return;
-    setPending(null);
-    action.mutate(pending);
+  /**
+   * 작업본이 있는 글의 비공개: 작업본 id·version을 글 상세로 받아 선택 확인창을 연다(규약 9). 받지 못하면 목록 오류로 알린다.
+   * 그사이 작업본이 없어졌으면 작업본 처리 없이 묻는 확인창이 열린다.
+   */
+  async function openUnpublishWithDraft(post: AdminPostSummary) {
+    try {
+      const { draft } = await fetchPostDetail(post.id);
+      setPending({ action: 'unpublish', post, draft });
+    } catch (error) {
+      if (!isSignedOutFailure(error)) setActionError(failureMessage(error));
+    }
   }
 
-  const confirmText = pending ? CONFIRM_TEXTS[pending.action](pending.post.title) : null;
+  function requestRowAction(kind: RowAction, post: AdminPostSummary) {
+    if (kind === 'unpublish' && post.hasDraft) {
+      void openUnpublishWithDraft(post);
+      return;
+    }
+    setPending({ action: kind, post });
+  }
+
+  function confirmPending(choice?: UnpublishChoice) {
+    if (!pending) return;
+    setPending(null);
+    action.mutate({ ...pending, choice });
+  }
 
   return (
     <section className="flex flex-col gap-6">
@@ -250,11 +328,7 @@ export function PostList() {
         </p>
       )}
 
-      <ListBody
-        list={list}
-        searching={query.q !== ''}
-        onAction={(kind, post) => setPending({ action: kind, post })}
-      />
+      <ListBody list={list} searching={query.q !== ''} onAction={requestRowAction} />
       {list.data && (
         <Pager
           page={query.page}
@@ -263,10 +337,9 @@ export function PostList() {
         />
       )}
 
-      {pending && confirmText && (
-        <ConfirmDialog
-          title={confirmText.title}
-          description={confirmText.description}
+      {pending && (
+        <RowActionDialog
+          pending={pending}
           onConfirm={confirmPending}
           onCancel={() => setPending(null)}
         />

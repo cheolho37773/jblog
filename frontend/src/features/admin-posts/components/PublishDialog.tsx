@@ -2,23 +2,11 @@
 
 import { useId, useState } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
+import { futureIsoOf, toLocalInputValue } from '../lib/local-date-time';
 
 // 초안 발행 확인창 (지시서 M3-11 규약 9): 즉시(기본) 또는 예약. 예약은 지금보다 미래 시각만 받는다.
 
 const PAST_TIME_MESSAGE = '예약 시각은 지금보다 뒤여야 합니다.';
-const pad = (value: number) => String(value).padStart(2, '0');
-
-/** datetime-local 값(브라우저 지역 시각, 분 단위). */
-function toLocalInputValue(date: Date): string {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-/** 입력값이 미래 시각이면 ISO 문자열, 아니면 undefined. datetime-local은 브라우저 지역 시각으로 해석된다. */
-function futureIsoOf(localValue: string): string | undefined {
-  const time = new Date(localValue);
-  if (Number.isNaN(time.getTime()) || time.getTime() <= Date.now()) return undefined;
-  return time.toISOString();
-}
 
 export function PublishDialog({
   onPublish,
