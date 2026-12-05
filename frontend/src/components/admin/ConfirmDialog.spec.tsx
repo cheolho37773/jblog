@@ -1,7 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { polyfillDialog } from '../../../test/admin/browser-mocks';
 import { ConfirmDialog } from './ConfirmDialog';
 
 function Opener() {
@@ -24,6 +25,10 @@ function Opener() {
 }
 
 describe('ConfirmDialog 포커스 복귀', () => {
+  beforeEach(() => {
+    polyfillDialog();
+  });
+
   it('[취소]로 닫히면 포커스가 확인창을 연 요소로 돌아온다', async () => {
     const actor = userEvent.setup();
     render(<Opener />);
