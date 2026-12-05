@@ -125,6 +125,12 @@ function restorableFields(backup: EditorFields, current: EditorFields, mode: Edi
  * 편집 세션(마운트·postId 하나)이 끝났는지 알려 준다(판정 12). 비동기 흐름은 시작할 때 begin()으로 표를 받고,
  * 응답을 받은 뒤 그 표가 끝났으면 타이머·후속 저장·상태 갱신·알림·이동을 하지 않는다.
  */
+/** 화면은 그대로 두고 주소만 편집 주소로 바꾼다. */
+function replaceAddressOnly(createdId: number) {
+  // 첫 인자를 null로 둔다: Next의 내부 표식(__NA)이 든 state를 넘기면 Next가 경로 동기화를 건너뛴다.
+  window.history.replaceState(null, '', `/admin/posts/${createdId}`);
+}
+
 function useEditSession(postId: number | 'new') {
   const sessionRef = useRef(0);
   useEffect(
@@ -333,10 +339,7 @@ export function usePostEditor(postId: number | 'new') {
    */
   const handleCreated = useCallback((createdId: number, navigateNow: boolean) => {
     moveBackup('new', createdId);
-    if (navigateNow) {
-      // 첫 인자를 null로 둔다: Next의 내부 표식(__NA)이 든 state를 넘기면 Next가 경로 동기화를 건너뛴다.
-      window.history.replaceState(null, '', `/admin/posts/${createdId}`);
-    }
+    if (navigateNow) replaceAddressOnly(createdId);
   }, []);
 
   const sendSave = useCallback(
@@ -544,12 +547,18 @@ export function usePostEditor(postId: number | 'new') {
         if (!createdHere || createdId === null || ended()) return;
         // 새 글은 발행까지 끝낸 뒤 편집 주소로 바꾼다(먼저 바꾸면 화면이 다시 열리며 발행 결과를 놓친다).
         // 발행이 실패해도 글은 생겼으므로 옮겨 가고, 실패 안내는 편집 화면에 넘긴다(판정 15).
+        // 단, 충돌 확인창이 열렸다면 화면을 다시 마운트하지 않고 주소만 바꾼다: 다시 마운트하면 확인창·내 편집·
+        // 충돌 상태가 사라진다(M3-12b1 Codex r3, M3-12a Codex r7·r8과 같은 이유). 안내 인계도 하지 않는다.
+        if (!published && conflictRef.current) {
+          replaceAddressOnly(createdId);
+          return;
+        }
         if (!published && lastFailureRef.current) {
           leavePublishFailure(createdId, lastFailureRef.current);
         }
         routerRef.current.replace(`/admin/posts/${createdId}`);
       }),
-    [routerRef, runPostAction, saveBeforePublish, withLock],
+    [conflictRef, routerRef, runPostAction, saveBeforePublish, withLock],
   );
 
   const publishRevision = useCallback(
