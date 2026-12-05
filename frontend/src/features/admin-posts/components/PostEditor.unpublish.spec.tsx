@@ -48,7 +48,7 @@ import {
  * - 작업본이 있으면 UnpublishDialog: 합침이면 남은 편집을 먼저 작업본에 저장한 뒤 { expectedVersion, mergeDraft: true, draftId, expectedDraftVersion },
  *   버림이면 대기 중인 자동저장을 취소하고 저장 없이 { ..., mergeDraft: false, ... }. 흐름 전체를 잠근다.
  * - 성공 → 초안 모드로 다시 시작(PATCH 저장, 주소 칸·Featured가 초안 입력). 백업: 합침은 발행과 같은 규칙, 버림은 항상 지움.
- * - DRAFT_BASE_OUTDATED(합침) → 비공개용 강제 확인창 → force·confirmedPostVersion 재요청, 재 409면 재확인.
+ * - DRAFT_BASE_OUTDATED(합침) → 비공개용 강제 확인창 → force·confirmedPostVersion 재요청, 재 409(VERSION_CONFLICT+같은 작업본)면 재확인.
  * - VERSION_CONFLICT·DRAFT_REPLACED·DRAFT_EXISTS → M3-12b1 충돌 확인창(버림 흐름이면 [내 버전 적용] 없음). POST_NOT_PUBLISHED → 문구 안내 + 자동저장 멈춤. 401 안내 없음.
  */
 
@@ -565,10 +565,12 @@ describe('DRAFT_BASE_OUTDATED → 강제 확인', () => {
       code: 'DRAFT_BASE_OUTDATED',
       latest: latestWith(draft, 4),
     });
+    // 실제 서버는 공개본 version을 작업본보다 먼저 검사한다(M3-06 규약 6). 강제 요청의 expectedVersion은 확인창의
+    // 공개본 version(4)이라 공개본이 또 바뀌면 DRAFT_BASE_OUTDATED가 아니라 VERSION_CONFLICT(+같은 작업본)가 온다(Codex r3).
     injectConflict(api, {
       method: 'POST',
       path: UNPUBLISH,
-      code: 'DRAFT_BASE_OUTDATED',
+      code: 'VERSION_CONFLICT',
       latest: latestWith(draft, 6),
     });
     await unpublishWith('merge');
