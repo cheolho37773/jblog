@@ -742,6 +742,28 @@ describe('삭제 결과 (규약 9)', () => {
     );
   });
 
+  it.each([
+    ['409 MEDIA_IN_USE', () => inUseReply([{ ownerType: 'post', ownerId: '12' }])],
+    ['404 MEDIA_NOT_FOUND', () => () => errorResponse(404, 'MEDIA_NOT_FOUND')],
+    ['500', () => () => errorResponse(500, 'INTERNAL_ERROR')],
+  ])(
+    '삭제 실패(%s)에서도 이미지 선택 창 목록이 있는 ["admin","media"] 접두를 무효화한다',
+    async (_name, reply) => {
+      fake.items = [imageNamed('busy.png')];
+      fake.onDelete = reply();
+      client.setQueryData(['admin', 'media', 'image', 1], { items: [] });
+      await renderLibrary();
+      await listLoaded('busy.png');
+      expect(client.getQueryState(['admin', 'media', 'image', 1])?.isInvalidated).toBe(false);
+
+      await confirmDelete('busy.png');
+
+      await waitFor(() =>
+        expect(client.getQueryState(['admin', 'media', 'image', 1])?.isInvalidated).toBe(true),
+      );
+    },
+  );
+
   it('409 MEDIA_IN_USE: 창을 닫고 role="alert"에 안내와 사용처 목록(글 링크 포함)을 보이며 파일은 남는다', async () => {
     fake.items = [imageNamed('busy.png', { usageCount: 5 }), imageNamed('other.png')];
     fake.onDelete = inUseReply([
