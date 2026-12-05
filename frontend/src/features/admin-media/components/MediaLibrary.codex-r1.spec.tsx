@@ -248,3 +248,70 @@ describe('마지막 쪽 보정 replace는 성공 안내를 유지한다 (Codex r
     expect(screen.getByText(TEXT.deleted)).toBeInTheDocument();
   });
 });
+
+describe('마지막 쪽으로의 일반 이동은 삭제 안내를 지운다 (자체 검사 2)', () => {
+  // 25개 = 2쪽. 1쪽에서 안내가 뜬 뒤 2쪽(=마지막 쪽)으로 이동한다. 보정 replace가 아니므로 예외가 아니다.
+  beforeEach(() => {
+    fake.items = numberedImages(25);
+  });
+
+  it('삭제 성공 안내는 1쪽에서 마지막 쪽(page=2)으로 이동하면 사라진다', async () => {
+    await renderLibrary();
+    await screen.findByText('file-01.png');
+    await confirmDelete('file-01.png');
+    expect(await screen.findByText(TEXT.deleted)).toBeInTheDocument();
+
+    await goTo('page=2');
+
+    expect(screen.queryByText(TEXT.deleted)).toBeNull();
+  });
+
+  it('삭제 기타 실패 안내는 1쪽에서 마지막 쪽(page=2)으로 이동하면 사라진다', async () => {
+    fake.onDelete = () => errorResponse(500, 'INTERNAL_ERROR');
+    await renderLibrary();
+    await screen.findByText('file-01.png');
+    await confirmDelete('file-01.png');
+    expect(await screen.findByText(TEXT.deleteFailed)).toBeInTheDocument();
+
+    await goTo('page=2');
+
+    expect(screen.queryByText(TEXT.deleteFailed)).toBeNull();
+  });
+});
+
+describe('보정 replace가 아닌 이동이 마지막 쪽으로 향해도 안내를 지운다 (자체 검사 2 경계)', () => {
+  // 21개 = 2쪽. 2쪽의 마지막 파일이 지워지면 응답이 "2쪽은 범위 밖, 마지막 쪽은 1"을 알려 준다.
+  // 보정 replace가 아직 주소에 반영되지 않은 사이에 사용자가 뒤로 가기로 1쪽(=마지막 쪽)에 가면 그것은 일반 이동이다.
+  beforeEach(() => {
+    fake.items = numberedImages(21);
+    nav.router.replace.mockImplementation(() => {});
+  });
+
+  it('삭제 성공 안내는 보정 전에 뒤로 가기로 마지막 쪽(page=1)에 가면 사라진다', async () => {
+    await renderLibrary('page=2');
+    await screen.findByText('file-21.png');
+    await confirmDelete('file-21.png');
+    expect(await screen.findByText(TEXT.deleted)).toBeInTheDocument();
+    await vi.waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith('/admin/media'));
+
+    await goTo('');
+
+    expect(screen.queryByText(TEXT.deleted)).toBeNull();
+  });
+
+  it('삭제 기타 실패 안내는 보정 전에 뒤로 가기로 마지막 쪽(page=1)에 가면 사라진다', async () => {
+    fake.onDelete = (call) => {
+      fake.items = fake.items.filter((item) => !call.path.endsWith(item.id));
+      return errorResponse(500, 'INTERNAL_ERROR');
+    };
+    await renderLibrary('page=2');
+    await screen.findByText('file-21.png');
+    await confirmDelete('file-21.png');
+    expect(await screen.findByText(TEXT.deleteFailed)).toBeInTheDocument();
+    await vi.waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith('/admin/media'));
+
+    await goTo('');
+
+    expect(screen.queryByText(TEXT.deleteFailed)).toBeNull();
+  });
+});
