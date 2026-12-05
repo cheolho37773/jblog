@@ -192,12 +192,19 @@ export function usePostEditor(postId: number | 'new') {
 
   // ───────────── 로컬 백업 (규약 6) ─────────────
 
+  /**
+   * 저장 충돌 때문에 자동저장이 멈춰 있는가(확인창이 열려 있거나 [나중에]로 미뤘거나, latest 없는 409·새 글 화면이 넘긴 409).
+   * 이때 snapshot.saved는 "서버의 이전 저장본"일 뿐 내 편집이 서버에 반영됐다는 뜻이 아니다. 그래서 saved와 같아 보여도
+   * 백업을 지우거나 이탈 경고를 거두면 풀리지 않은 내 편집을 잃는다(M3-12b1 Codex r2). 충돌이 풀리면 resumeAutosave가 false로 돌린다.
+   */
+  const isConflictStopped = useCallback(() => stoppedRef.current, []);
+
   const backupNow = useCallback(() => {
     const current = snapshotRef.current;
     const id = backupIdOf(current);
-    if (sameFields(fieldsRef.current, current.saved)) clearBackup(id);
+    if (!isConflictStopped() && sameFields(fieldsRef.current, current.saved)) clearBackup(id);
     else writeBackup(id, fieldsRef.current, new Date().toISOString());
-  }, []);
+  }, [isConflictStopped]);
 
   /**
    * 충돌이 나면 debounce를 기다리지 않고 지금 편집 내용을 백업한다(M3-12b1 규약 2). 서버의 이전 저장본과 같아도 쓴다:
@@ -218,12 +225,17 @@ export function usePostEditor(postId: number | 'new') {
   }, [backupNow]);
 
   /** 서버에 저장된 내용과 같은 백업은 지운다(다시 열 때 복원 안내가 뜨지 않게). */
-  const dropBackupIfSaved = useCallback((id: BackupId, saved: EditorFields[]) => {
-    const raw = readBackupFields(id);
-    if (raw === undefined) return;
-    const backup = coerceFields(raw, EMPTY_FIELDS);
-    if (saved.some((fieldsSaved) => sameFields(backup, fieldsSaved))) clearBackup(id);
-  }, []);
+  const dropBackupIfSaved = useCallback(
+    (id: BackupId, saved: EditorFields[]) => {
+      // 충돌로 멈춘 동안의 백업은 서버에 반영되지 않은 내 편집이라 지우지 않는다.
+      if (isConflictStopped()) return;
+      const raw = readBackupFields(id);
+      if (raw === undefined) return;
+      const backup = coerceFields(raw, EMPTY_FIELDS);
+      if (saved.some((fieldsSaved) => sameFields(backup, fieldsSaved))) clearBackup(id);
+    },
+    [isConflictStopped],
+  );
 
   // ───────────── 서버 요청 직렬화 ─────────────
 
@@ -686,12 +698,12 @@ export function usePostEditor(postId: number | 'new') {
 
   useEffect(() => {
     function warnUnsaved(event: BeforeUnloadEvent) {
-      if (!isDirty() && !operationRef.current) return;
+      if (!isDirty() && !operationRef.current && !isConflictStopped()) return;
       event.preventDefault();
     }
     window.addEventListener('beforeunload', warnUnsaved);
     return () => window.removeEventListener('beforeunload', warnUnsaved);
-  }, [isDirty]);
+  }, [isConflictStopped, isDirty]);
 
   const dirty = !sameFields(fields, snapshot.saved);
   const conflict = useMemo(
