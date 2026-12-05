@@ -1,16 +1,9 @@
 'use client';
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type DragEvent,
-  type KeyboardEvent,
-  type RefObject,
-} from 'react';
+import { useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/Button';
+import { useFocusReturn } from '@/components/admin/useFocusReturn';
 import { trapTabFocus } from '@/components/layout/useModalDialog';
 import { cn } from '@/lib/cn';
 import { useImageUploader } from '@/lib/media/use-image-uploader';
@@ -50,32 +43,6 @@ const LIST_PAGE_SIZE = 24;
 const FILE_ACCEPT = IMAGE_UPLOAD_MIME_TYPES.join(',');
 const UPLOADING_TEXT = '업로드 중…';
 const LOADING_LIST_TEXT = '이미지를 불러오는 중…';
-
-/**
- * 창을 연 때 포커스가 있던 곳을 기억했다가, 창이 사라진 뒤 돌려 준다(Esc·[닫기]·고르기 모두).
- * 닫는 동안은 바깥이 inert라 포커스를 옮길 수 없으므로 창이 DOM에서 빠진 뒤에 한다.
- * 호출한 쪽이 다른 곳(예: 본문 입력)에 포커스를 두려면 창이 닫힌 뒤의 효과에서 하면 이 복귀를 덮어쓴다.
- */
-function useFocusReturn(dialogRef: RefObject<HTMLDialogElement | null>, enabled: boolean) {
-  const enabledRef = useRef(enabled);
-  useEffect(() => {
-    enabledRef.current = enabled;
-  });
-  const opener = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    // 개발 모드의 효과 재실행에서는 showModal이 옮긴 포커스를 다시 기억하지 않는다.
-    if (opener.current === null && document.activeElement instanceof HTMLElement) {
-      opener.current = document.activeElement;
-    }
-    if (!dialog.open) dialog.showModal();
-    return () => {
-      if (enabledRef.current && !dialog.isConnected) opener.current?.focus();
-    };
-  }, [dialogRef]);
-}
 
 /** 선택 창이 닫힌 뒤 늦게 끝난 업로드가 호출한 쪽을 바꾸지 않게 한다. */
 function useMountedRef() {

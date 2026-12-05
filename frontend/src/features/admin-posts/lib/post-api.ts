@@ -5,7 +5,8 @@ import type { AdminCategory, AdminPostDetail } from './editor-fields';
 import type { SaveRequest } from './save-request';
 
 // 관리자 글 API 호출 모음 (지시서 M3-11 계약 기준). 모두 adminApi(쿠키·CSRF 헤더·401 refresh 1회 재시도)를 쓴다.
-// 실패는 PostApiError(상태·오류 코드)로 던져 화면이 코드별 안내를 고르게 한다.
+// 실패는 PostApiError(상태·오류 코드)로 던져 화면이 코드별 안내를 고르게 한다. 충돌 409는 서버의 지금 상태(latest)도
+// 함께 담아 에디터가 확인창에서 비교·선택하게 한다(지시서 M3-12b1 규약 1, 백엔드 §5.1).
 
 type Schemas = components['schemas'];
 export type AdminPostList = Schemas['AdminPostListResponseDto'];
@@ -15,11 +16,17 @@ export type PostListStatus = 'all' | 'published' | 'draft' | 'scheduled' | 'edit
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_CONFLICT = 409;
 
+/** 에디터가 확인창으로 다루는 충돌 409 코드 (백엔드 §5.1 버전 규칙 표). */
+export type ConflictCode =
+  'VERSION_CONFLICT' | 'DRAFT_REPLACED' | 'DRAFT_EXISTS' | 'POST_CHANGED' | 'DRAFT_BASE_OUTDATED';
+
 /** 관리자 글 API 실패. 401이면 adminApi가 이미 로그인 페이지로 보내는 중이다. */
 export class PostApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string | undefined,
+    /** 충돌 409 본문(PostConflictErrorDto)의 서버 지금 상태. 409가 아니거나 본문에 없으면 undefined. */
+    readonly latest?: AdminPostDetail,
   ) {
     super(`관리자 글 API 요청 실패: ${status}${code ? ` ${code}` : ''}`);
     this.name = 'PostApiError';
@@ -42,14 +49,36 @@ function errorCodeOf(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
+/** latest가 글 상세(post + draft) 모양인지 가볍게 확인한다. 모양이 다르면 예상 밖 응답으로 보고 쓰지 않는다. */
+function isPostDetail(value: unknown): value is AdminPostDetail {
+  if (typeof value !== 'object' || value === null) return false;
+  const { post, draft } = value as { post?: unknown; draft?: unknown };
+  const hasPost =
+    typeof post === 'object' &&
+    post !== null &&
+    typeof (post as { version?: unknown }).version === 'number';
+  const hasDraftSlot = draft === null || typeof draft === 'object';
+  return hasPost && hasDraftSlot;
+}
+
+function latestOf(status: number, error: unknown): AdminPostDetail | undefined {
+  if (status !== HTTP_CONFLICT || typeof error !== 'object' || error === null) return undefined;
+  const { latest } = error as { latest?: unknown };
+  return isPostDetail(latest) ? latest : undefined;
+}
+
+function failureOf(response: Response, error: unknown): PostApiError {
+  const { status } = response;
+  return new PostApiError(status, errorCodeOf(error), latestOf(status, error));
+}
+
 function dataOrThrow<T>({ data: body, error, response }: ApiResult<T>): T {
-  if (!response.ok || body === undefined)
-    throw new PostApiError(response.status, errorCodeOf(error));
+  if (!response.ok || body === undefined) throw failureOf(response, error);
   return body;
 }
 
 function okOrThrow({ error, response }: ApiResult<unknown>): void {
-  if (!response.ok) throw new PostApiError(response.status, errorCodeOf(error));
+  if (!response.ok) throw failureOf(response, error);
 }
 
 const withCsrf = <T extends object>(params: T) => ({ ...params, header: CSRF_HEADERS });
@@ -116,7 +145,10 @@ export async function publishPost(
   );
 }
 
-/** 작업본을 공개본에 반영한다(수정사항 발행). */
+/**
+ * 작업본을 공개본에 반영한다(수정사항 발행). 강제 발행은 force·confirmedPostVersion(확인창에 보인 공개본 version)을
+ * 함께 보낸다(프론트 §7.3 DRAFT_BASE_OUTDATED).
+ */
 export async function publishDraft(
   id: number,
   body: Schemas['PublishDraftDto'],

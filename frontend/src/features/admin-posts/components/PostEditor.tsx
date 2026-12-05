@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 import { formatClockTime } from '@/lib/format-date-time';
 import { ImagePickerDialog } from '@/components/admin/ImagePickerDialog';
+import { FORCE_PUBLISH_CODE } from '../hooks/use-conflict-resolution';
 import { useImageInsertion, type ImageInsertion } from '../hooks/use-image-insertion';
 import { usePostEditor, type PostEditorState } from '../hooks/use-post-editor';
 import { MAX_TITLE_LENGTH } from '../lib/editor-fields';
@@ -17,13 +18,16 @@ import {
   type MarkdownCommand,
 } from '../lib/markdown-commands';
 import { fetchAdminCategories } from '../lib/post-api';
+import { ConflictDialog } from './ConflictDialog';
 import { EditorToolbar } from './EditorToolbar';
+import { ForcePublishDialog } from './ForcePublishDialog';
 import { MarkdownPreview } from './MarkdownPreview';
 import { MarkdownSourceInput, type MarkdownSourceHandle } from './MarkdownSourceInput';
 import { PublishDialog } from './PublishDialog';
 import { PublishPanel, REFLECT_ON_PUBLISH } from './PublishPanel';
 
-// 글 에디터 화면 (지시서 M3-11 규약 3~12, 프론트 §7.3). 저장·발행 흐름은 usePostEditor가, 이 파일은 배치와 입력 연결을 맡는다.
+// 글 에디터 화면 (지시서 M3-11 규약 3~12·M3-12b1 충돌 확인창, 프론트 §7.3). 저장·발행·충돌 흐름은 usePostEditor가,
+// 이 파일은 배치와 입력 연결을 맡는다.
 
 const STATUS_TEXT = {
   publishing: '발행 중…',
@@ -103,6 +107,70 @@ function BackupNotice({ editor }: { editor: PostEditorState }) {
       </Button>
     </div>
   );
+}
+
+const CONFLICT_PENDING_NOTICE = '저장 충돌을 해결해야 저장할 수 있습니다.';
+
+/** [나중에]로 충돌 확인창을 닫은 동안의 안내(M3-12b1 규약 7). 자동저장은 멈춰 있고 [충돌 다시 보기]로 같은 창을 연다. */
+function ConflictPendingNotice({ editor }: { editor: PostEditorState }) {
+  const { conflict, conflictOpen } = editor;
+  if (!conflict || conflictOpen || conflict.code === FORCE_PUBLISH_CODE) return null;
+  return (
+    <div className="border-border-strong bg-surface-2 flex flex-wrap items-center gap-3 rounded-md border px-4 py-3">
+      <p role="alert" className="text-b5 text-danger mr-auto">
+        {CONFLICT_PENDING_NOTICE}
+      </p>
+      <Button variant="outline" className="px-3 py-1.5" onClick={editor.reopenConflict}>
+        충돌 다시 보기
+      </Button>
+    </div>
+  );
+}
+
+/** 열려 있는 충돌 확인창: 공개본 기준 버전 어긋남은 강제 발행 확인창, 그 밖에는 충돌 확인창(규약 3·9). */
+function ConflictDialogs({ editor }: { editor: PostEditorState }) {
+  const { conflict, conflictOpen } = editor;
+  if (!conflict || !conflictOpen) return null;
+  if (conflict.code === FORCE_PUBLISH_CODE) {
+    return (
+      <ForcePublishDialog
+        server={conflict.server}
+        mine={conflict.mine}
+        retried={conflict.retried}
+        onForcePublish={() => void editor.forcePublish()}
+        onCancel={editor.cancelForcePublish}
+      />
+    );
+  }
+  return (
+    <ConflictDialog
+      code={conflict.code}
+      server={conflict.server}
+      mine={conflict.mine}
+      allowApplyMine={conflict.allowApplyMine}
+      onLoadServer={editor.loadServerVersion}
+      onApplyMine={() => void editor.applyMyVersion()}
+      onLater={editor.postponeConflict}
+    />
+  );
+}
+
+/**
+ * 충돌 확인창이 닫힌 뒤 포커스가 문서 밖(body)으로 빠졌으면 에디터 본문으로 옮긴다(규약 10).
+ * 연 버튼이 남아 있으면 확인창이 그쪽으로 돌려 주므로 여기서는 손대지 않는다(예: [충돌 다시 보기]가 사라진 경우만).
+ */
+function useFocusEditorAfterConflict(
+  open: boolean,
+  sourceRef: RefObject<MarkdownSourceHandle | null>,
+) {
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    const closed = wasOpen.current && !open;
+    wasOpen.current = open;
+    if (!closed) return;
+    const focusLost = document.activeElement === null || document.activeElement === document.body;
+    if (focusLost) sourceRef.current?.focus();
+  }, [open, sourceRef]);
 }
 
 function ViewTabs({
@@ -262,6 +330,10 @@ function EditorDialogs({
   return null;
 }
 
+/** 단축키를 받을 수 있는가: 불러오는 중·발행·폐기 중(잠금)이거나 충돌 확인창이 열려 있으면 받지 않는다. */
+const acceptsShortcuts = (editor: PostEditorState) =>
+  editor.loadState === 'ready' && editor.lockingPhase === null && !editor.conflictOpen;
+
 /** 에디터 어디서나 쓰는 단축키(규약 9·11): Cmd/Ctrl+S 저장, Cmd/Ctrl+Enter 발행 확인창. */
 function useEditorShortcuts(onSave: () => void, onPublish: () => void, enabled: boolean) {
   const latest = useRef({ onSave, onPublish });
@@ -416,7 +488,9 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
 
   function openPublishDialog() {
     // 이미지 선택 창이 열려 있으면(업로드 중일 수 있다) 발행으로 들어가지 않는다. 닫으면 다시 가능하다.
-    if (openDialog || editor.busy || images.pendingUploads > 0 || images.picker) return;
+    // 충돌 확인창이 열려 있을 때도 그 위에 발행 확인창을 겹쳐 열지 않는다.
+    const blocked = editor.busy || editor.conflictOpen || images.pendingUploads > 0;
+    if (openDialog || blocked || images.picker) return;
     if (snapshot.mode !== 'revision') setOpenDialog('publish');
     else if (snapshot.draft) setOpenDialog('publishRevision');
   }
@@ -424,8 +498,9 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
   useEditorShortcuts(
     () => void editor.save('manual'),
     openPublishDialog,
-    loadState === 'ready' && openDialog === null && editor.lockingPhase === null,
+    acceptsShortcuts(editor) && openDialog === null,
   );
+  useFocusEditorAfterConflict(editor.conflictOpen, sourceRef);
 
   const heading = postId === 'new' ? '새 글' : '글 편집';
   if (loadState !== 'ready') {
@@ -462,6 +537,7 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
           {editor.alertMessage}
         </p>
       )}
+      <ConflictPendingNotice editor={editor} />
       <div className="grid gap-8 laptop:grid-cols-[minmax(0,1fr)_20rem]">
         <EditorBody editor={editor} sourceRef={sourceRef} images={images} />
         <PublishPanel
@@ -482,6 +558,7 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
         />
       </div>
       <EditorDialogs editor={editor} open={openDialog} onClose={() => setOpenDialog(null)} />
+      <ConflictDialogs editor={editor} />
       <ImageDialog images={images} />
     </section>
   );
