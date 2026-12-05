@@ -36,7 +36,7 @@ import { createQueryWrapper } from '../../../../test/admin/render-admin';
  *   → 응답(draft: null)으로 다시 시작. 작업본이 없으면 버튼 비활성.
  * - [작업본 폐기] → 확인창 → DELETE .../draft?draftId=&expectedVersion= → 공개본 내용, 로컬 백업 삭제
  * - 409(DRAFT_BASE_OUTDATED 포함)는 알림만. Ctrl+Enter = 발행(수정사항 발행) 확인창.
- * - 패널: slug·Featured는 draft·new만 편집, revision은 읽기 전용 + 내용 필드에 "수정사항 발행 시 반영".
+ * - 패널: slug·Featured는 draft·new에서 입력, revision은 Featured 즉시 반영·slug 읽기 전용 + [주소 변경], 내용 필드에 "수정사항 발행 시 반영".
  */
 
 const http = installHttpMock();
@@ -442,16 +442,17 @@ describe('PublishPanel 필드 (규약 10)', () => {
     expect(screen.queryByText(REFLECT_ON_PUBLISH)).toBeNull();
   });
 
-  it('revision: slug·Featured는 읽기 전용으로 보이고 내용 필드 옆에 "수정사항 발행 시 반영"이 있다', async () => {
+  it('revision: Featured는 활성, 주소는 읽기 전용 표시 + [주소 변경] 버튼, 내용 필드 옆에 "수정사항 발행 시 반영"이 있다', async () => {
     api = new FakePostApi({ post: publishedPost({ slug: 'published-post', isFeatured: true }) });
     api.install(http);
     await openEditor(POST_ID, '서버 제목');
 
-    const slugBox = screen.queryByRole('textbox', { name: '주소(slug)' });
-    if (slugBox) expect(slugBox.matches('[readonly], :disabled')).toBe(true);
+    expect(screen.queryByRole('textbox', { name: '주소(slug)' })).toBeNull();
     expect(screen.getAllByText(/published-post/).length).toBeGreaterThan(0);
-    const featured = screen.queryByRole('checkbox', { name: 'Featured' });
-    if (featured) expect(featured).toBeDisabled();
+    expect(button('주소 변경')).toBeEnabled();
+    const featured = screen.getByRole('checkbox', { name: 'Featured' });
+    expect(featured).toBeEnabled();
+    expect(featured).toBeChecked();
     expect(screen.getAllByText(REFLECT_ON_PUBLISH).length).toBeGreaterThan(0);
   });
 

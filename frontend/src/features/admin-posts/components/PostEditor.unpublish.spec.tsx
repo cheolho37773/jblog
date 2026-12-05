@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   bodyJsonOf,
@@ -237,6 +237,32 @@ describe('작업본이 없는 발행 글', () => {
     await advance(AUTOSAVE_MS * 2);
     expect(saveCalls(http)).toHaveLength(0);
     expect(unpublishCalls()).toHaveLength(1);
+  });
+
+  it('작업본 없는 비공개 확인창을 [취소]로 닫으면 포커스가 [비공개로 전환]으로 돌아오고 요청은 없다', async () => {
+    setup();
+    await openEditor('서버 제목');
+
+    const dialog = await openUnpublishDialog();
+    await user().click(within(dialog).getByRole('button', { name: '취소' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(button('비공개로 전환')).toHaveFocus();
+    expect(unpublishCalls()).toHaveLength(0);
+  });
+
+  it('작업본 없는 비공개 확인창을 Esc로 닫아도 포커스가 [비공개로 전환]으로 돌아온다', async () => {
+    setup();
+    await openEditor('서버 제목');
+
+    const dialog = await openUnpublishDialog();
+    // 브라우저의 showModal은 첫 버튼(취소)으로 포커스를 옮긴다. jsdom은 그러지 않아 같은 상태를 만든다.
+    within(dialog).getByRole('button', { name: '취소' }).focus();
+    // jsdom은 Esc로 <dialog>를 닫지 않는다. 브라우저가 Esc에 보내는 close 이벤트를 직접 보낸다.
+    fireEvent(dialog, new Event('close'));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(button('비공개로 전환')).toHaveFocus();
   });
 
   it('작업본 없는 글의 VERSION_CONFLICT도 충돌 확인창으로 알리고 다시 보내지 않는다', async () => {

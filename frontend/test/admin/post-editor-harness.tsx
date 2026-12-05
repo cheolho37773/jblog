@@ -715,14 +715,24 @@ export async function confirmDialog() {
 export const callsOf = (http: HttpMock, method: string, path: string) =>
   http.calls.filter((call) => call.method === method && call.path.split('?')[0] === path);
 
-/** 저장 요청(POST 생성·PATCH·PUT draft)만. */
+const POST_ITEM_PATH = /^\/api\/admin\/posts\/\d+$/;
+const POST_DRAFT_PATH = /^\/api\/admin\/posts\/\d+\/draft$/;
+const INSTANT_PATH = /^\/api\/admin\/posts\/\d+\/(featured|slug|schedule)$/;
+
+/** 글 저장 요청(POST 생성·PATCH 글·PUT 작업본)만. featured·slug·schedule 같은 즉시 반영 요청은 세지 않는다. */
 export const saveCalls = (http: HttpMock) =>
-  http.calls.filter(
-    (call) =>
-      (call.method === 'POST' && call.path === ADMIN_POSTS_PATH) ||
-      call.method === 'PATCH' ||
-      (call.method === 'PUT' && call.path.endsWith('/draft')),
-  );
+  http.calls.filter((call) => {
+    const path = call.path.split('?')[0]!;
+    return (
+      (call.method === 'POST' && path === ADMIN_POSTS_PATH) ||
+      (call.method === 'PATCH' && POST_ITEM_PATH.test(path)) ||
+      (call.method === 'PUT' && POST_DRAFT_PATH.test(path))
+    );
+  });
+
+/** 즉시 반영 요청(PATCH .../featured · POST .../slug · POST .../schedule)만. */
+export const instantCalls = (http: HttpMock) =>
+  http.calls.filter((call) => INSTANT_PATH.test(call.path.split('?')[0]!));
 
 // ───────────────────────── next/font 모의 ─────────────────────────
 
