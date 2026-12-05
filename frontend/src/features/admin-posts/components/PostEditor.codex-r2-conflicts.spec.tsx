@@ -2,7 +2,11 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentType } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installHttpMock, polyfillDialog } from '../../../../test/admin/browser-mocks';
+import {
+  errorResponse,
+  installHttpMock,
+  polyfillDialog,
+} from '../../../../test/admin/browser-mocks';
 import {
   adminPost,
   advance,
@@ -17,6 +21,7 @@ import {
   useEditorFakeTimers,
 } from '../../../../test/admin/post-editor-harness';
 import { createQueryWrapper } from '../../../../test/admin/render-admin';
+import { leavePublishFailure } from '../lib/publish-failure-handoff';
 
 /**
  * M3-12b1 Codex r2 재현: 열 때 A → (서버는 B로 바뀜) → 내가 C로 저장 → 충돌 → 편집을 A로 되돌려도
@@ -196,6 +201,13 @@ const PATHS: Path[] = [
 
 let api: FakePostApi;
 
+/** noUncheckedIndexedAccess에서 PATHS[n]이 undefined가 될 수 있어, 없으면 바로 실패시키는 접근자 */
+function pathAt(index: number): Path {
+  const found = PATHS[index];
+  if (!found) throw new Error(`PATHS[${index}]가 없다`);
+  return found;
+}
+
 beforeEach(() => {
   http.reset();
   window.localStorage.clear();
@@ -248,7 +260,7 @@ describe.each(PATHS)('미해결 충돌 중 편집을 A로 되돌리면 ($name)',
 });
 
 describe('확인창이 열린 채(나중에 누르기 전) 편집을 A로 되돌리면 (초안 PATCH VERSION_CONFLICT)', () => {
-  const path = PATHS[0];
+  const path = pathAt(0);
 
   it('백업이 A로 유지되고 이탈 경고가 발생한다', async () => {
     await path.openConflict();
@@ -264,7 +276,7 @@ describe('확인창이 열린 채(나중에 누르기 전) 편집을 A로 되돌
 
 describe('회귀: 충돌이 풀린 뒤에는 기존 규칙으로 돌아간다', () => {
   it('서버 버전 불러오기 뒤 서버와 같은 내용이면 백업이 정리되고 이탈 경고가 없다', async () => {
-    await PATHS[0].openConflict();
+    await pathAt(0).openConflict();
     await dialogNamed(CONFLICT_TITLE);
     await user().click(button('서버 버전 불러오기'));
     await waitFor(() => expect(titleInput()).toHaveValue(SERVER_TITLE));
@@ -275,5 +287,48 @@ describe('회귀: 충돌이 풀린 뒤에는 기존 규칙으로 돌아간다', 
 
     expect(window.localStorage.getItem(BACKUP_KEY)).toBeNull();
     expect(leaveWarningFires()).toBe(false);
+  });
+});
+
+describe('충돌로 멈춘 다른 경우에도 편집을 이전 스냅샷(A)과 같게 되돌리면 백업이 유지되고 이탈 경고가 발생한다', () => {
+  const SAVED_TITLE = '서버 제목';
+  const SAVED_BODY = '## 서버 본문\n\n서버 문단';
+
+  async function revertToSaved() {
+    await editAs(SAVED_TITLE, SAVED_BODY);
+    await advance(BACKUP_DEBOUNCE_MS * 2);
+  }
+
+  it('규약 1: latest 없는 409로 멈춘 뒤', async () => {
+    api = new FakePostApi({ post: adminPost({ version: 3 }) });
+    api.install(http);
+    api.once('PATCH', postPath(POST_ID), () => errorResponse(409, 'VERSION_CONFLICT'));
+    await openEditor(SAVED_TITLE);
+    await editAs(MINE_TITLE, MINE_BODY);
+    await saveNow();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/새로고침/);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await revertToSaved();
+
+    expect(storedFields()).toMatchObject({ title: SAVED_TITLE, contentMd: SAVED_BODY });
+    expect(leaveWarningFires()).toBe(true);
+  });
+
+  it('새 글 화면이 넘긴 409로 멈춘 뒤 (applyHandedOver)', async () => {
+    api = new FakePostApi({ post: adminPost({ version: 3 }) });
+    api.install(http);
+    leavePublishFailure(POST_ID, {
+      message: '다른 곳에서 먼저 저장했습니다. 새로고침하세요',
+      stopped: true,
+    });
+    await openEditor(SAVED_TITLE);
+    await screen.findByRole('alert');
+    await editAs(MINE_TITLE, MINE_BODY);
+
+    await revertToSaved();
+
+    expect(storedFields()).toMatchObject({ title: SAVED_TITLE, contentMd: SAVED_BODY });
+    expect(leaveWarningFires()).toBe(true);
   });
 });
