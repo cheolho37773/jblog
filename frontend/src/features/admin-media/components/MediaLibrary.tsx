@@ -9,7 +9,14 @@ import {
 } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { startTransition, useEffect, useOptimistic, useState } from 'react';
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useOptimistic,
+  useState,
+  useTransition,
+} from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Pager } from '@/components/admin/Pager';
 import { useCopyFeedback } from '@/components/protection/copy-to-clipboard';
@@ -170,19 +177,32 @@ function ListBody({
 /**
  * 조건(kind·unused·page)이 바뀌면 이전 삭제 안내를 지운다. 버튼뿐 아니라 뒤로·앞으로 가기·주소 직접 입력도 주소만 바뀌므로,
  * 이벤트 핸들러가 아니라 주소에서 읽은 조건을 이전 값과 비교해 맞춘다(렌더 중 state 조정: effect보다 깜빡임이 없다).
- * 예외: 삭제 뒤 마지막 페이지 보정(replace)은 page만 마지막 페이지로 바뀌므로 안내를 유지한다.
+ * 예외: 삭제 뒤 마지막 페이지 보정(replace)으로 바뀐 경우만 안내를 유지한다. "새 page가 마지막 쪽이다"만으로는
+ * 보정 replace가 반영되기 전 뒤로 가기로 마지막 쪽에 간 일반 이동과 구분되지 않으므로, 보정을 보내기 직전
+ * 목표 page를 기록해 두고(replace가 진행 중인 동안만) 그 목표로 바뀐 경우에 한 번만 예외로 본다.
  */
-function useClearOnConditionChange(
-  query: MediaQuery,
-  lastPage: number | undefined,
-  clear: () => void,
-) {
+function useClearOnConditionChange(query: MediaQuery, clear: () => void) {
   const [seen, setSeen] = useState(query);
-  if (seen.kind === query.kind && seen.unused === query.unused && seen.page === query.page) return;
-  const isLastPageCorrection =
-    seen.kind === query.kind && seen.unused === query.unused && query.page === lastPage;
-  setSeen(query);
-  if (!isLastPageCorrection) clear();
+  const [correctionPage, setCorrectionPage] = useState<number | null>(null);
+  const [replacing, startReplace] = useTransition();
+  if (seen.kind !== query.kind || seen.unused !== query.unused || seen.page !== query.page) {
+    const isCorrection =
+      seen.kind === query.kind && seen.unused === query.unused && query.page === correctionPage;
+    setSeen(query);
+    setCorrectionPage(null);
+    if (!isCorrection) clear();
+  }
+  // 보정 replace가 끝나면(주소가 반영된 같은 커밋 포함: 위에서 먼저 판정했다) 기록을 비운다.
+  // 반영되지 않은 채 끝났다면 이후 이동은 일반 이동이다.
+  if (!replacing && correctionPage !== null) setCorrectionPage(null);
+  // effect 의존성으로 쓰이므로 참조를 고정한다(바뀌면 보정 replace가 다시 나간다).
+  return useCallback(
+    (page: number, replace: () => void) => {
+      setCorrectionPage(page);
+      startReplace(replace);
+    },
+    [startReplace],
+  );
 }
 
 /**
@@ -234,7 +254,7 @@ export function MediaLibrary() {
 
   const lastPage = lastPageIfBeyond(list.data);
 
-  useClearOnConditionChange(query, lastPage, clearNotices);
+  const replaceWithCorrection = useClearOnConditionChange(query, clearNotices);
 
   const moveTo = (next: Partial<MediaQuery>) => {
     router.push(mediaHref({ ...query, page: 1, ...next }));
@@ -246,8 +266,9 @@ export function MediaLibrary() {
       ? mediaHref({ ...query, page: lastPage })
       : null;
   useEffect(() => {
-    if (hrefOfLastPage) router.replace(hrefOfLastPage);
-  }, [hrefOfLastPage, router]);
+    if (!hrefOfLastPage || lastPage === undefined) return;
+    replaceWithCorrection(lastPage, () => router.replace(hrefOfLastPage));
+  }, [hrefOfLastPage, lastPage, replaceWithCorrection, router]);
 
   function confirmDelete() {
     if (!pendingDelete) return;
