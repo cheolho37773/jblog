@@ -137,7 +137,7 @@ test('① 업로드 → 미사용 → 글에 넣으면 1곳 → 삭제 409(글 #
   await openMedia(page);
   await expect(row(page)).toBeVisible();
   await confirmDelete(page, CONFLICT);
-  const alert = page.getByRole('alert');
+  const alert = page.getByRole('alert').filter({ hasText: '사용 중인 파일이라' });
   await expect(alert).toContainText(
     '사용 중인 파일이라 삭제할 수 없습니다. 아래 사용처에서 먼저 빼 주세요.',
   );

@@ -223,29 +223,38 @@ test.describe('문서 탭·미사용만·쪽 이동은 URL에 담긴다', () => 
     // 가장 최근에 만든 사용 중 문서가 첫 쪽 맨 위, 문서 행에는 썸네일 대신 "PDF"가 보인다.
     const usedRow = rowOf(page, usedName);
     await expect(usedRow).toBeVisible();
-    await expect(usedRow.getByText('PDF')).toBeVisible();
+    await expect(usedRow.getByText('PDF', { exact: true })).toBeVisible();
     await expect(usedRow.getByText('1곳')).toBeVisible();
     await expect(usedRow.locator('img')).toHaveCount(0);
 
     await page.getByRole('button', { name: '다음' }).click();
     await urlHas(page, { pathname: MEDIA_UI_PATH, search: '?kind=document&page=2' });
-    await expect(rowOf(page, nameOf(prefix, 3, 'pdf'))).toBeVisible();
+    // 다른 시험이 같은 서버 메모리에 문서를 더할 수 있어 2쪽의 구체적인 파일 이름은 고정하지 않고, 화면에 나온 첫 행을 기준으로 삼는다.
+    const secondPageFirstRow = page.getByRole('row').nth(1);
+    await expect(secondPageFirstRow).toBeVisible();
+    const secondPageFirstName = (
+      await secondPageFirstRow.getByRole('cell').nth(1).innerText()
+    ).trim();
+    await expect(rowOf(page, usedName)).toHaveCount(0);
 
     await page.reload();
     await expect(documentTab(page)).toHaveAttribute('aria-selected', 'true');
-    await expect(rowOf(page, nameOf(prefix, 3, 'pdf'))).toBeVisible();
+    await expect(rowOf(page, secondPageFirstName)).toBeVisible();
     expect(new URL(page.url()).search).toBe('?kind=document&page=2');
 
     await page.goBack();
     await urlHas(page, { pathname: MEDIA_UI_PATH, search: '?kind=document' });
-    await expect(usedRow).toBeVisible();
+    await expect(rowOf(page, secondPageFirstName)).toHaveCount(0);
+    await expect(page.getByRole('row').nth(1)).toBeVisible();
 
     await page.getByRole('button', { name: '다음' }).click();
     await urlHas(page, { pathname: MEDIA_UI_PATH, search: '?kind=document&page=2' });
     await unusedCheckbox(page).check();
     await urlHas(page, { pathname: MEDIA_UI_PATH, search: '?kind=document&unused=true' });
-    await expect(rowOf(page, nameOf(prefix, 22, 'pdf'))).toBeVisible();
+    // 미사용만 목록에는 사용 중인("N곳") 행이 하나도 없고 방금 만든 사용 중 문서도 없다.
+    await expect(page.getByRole('row').nth(1)).toBeVisible();
     await expect(rowOf(page, usedName)).toHaveCount(0);
+    await expect(page.getByRole('row').filter({ hasText: /\d+곳/ })).toHaveCount(0);
 
     await unusedCheckbox(page).uncheck();
     await urlHas(page, { pathname: MEDIA_UI_PATH, search: '?kind=document' });
@@ -372,7 +381,7 @@ test.describe('삭제', () => {
 
     await deleteViaUi(page, name);
 
-    const alert = page.getByRole('alert');
+    const alert = page.getByRole('alert').filter({ hasText: MESSAGES.inUse });
     await expect(alert).toContainText(MESSAGES.inUse);
     await expect(confirmDialog(page)).toHaveCount(0);
     const usageList = alert.getByRole('list');
@@ -487,5 +496,37 @@ test.describe('접근성', () => {
     for (const { violations } of [imageResult, documentResult, dialogResult]) {
       expect(violations.filter((v) => BLOCKING_IMPACTS.includes(v.impact ?? ''))).toEqual([]);
     }
+  });
+});
+
+test.describe('"미사용만" 체크 상태와 주소는 어긋나지 않는다', () => {
+  test('빠르게 두 번 누르면 체크가 원래대로 돌아오고 주소에서 unused가 빠진다', async ({
+    page,
+  }) => {
+    await openMedia(page, '?kind=document');
+    const checkbox = unusedCheckbox(page);
+    await expect(checkbox).not.toBeChecked();
+
+    await checkbox.dblclick();
+
+    await expect(checkbox).not.toBeChecked();
+    await expect.poll(() => new URL(page.url()).search).toBe('?kind=document');
+  });
+
+  test('체크한 뒤 뒤로 가기·앞으로 가기를 해도 체크 상태가 주소와 같다', async ({ page }) => {
+    await openMedia(page, '?kind=document');
+    const checkbox = unusedCheckbox(page);
+
+    await checkbox.check();
+    await urlHas(page, { pathname: MEDIA_UI_PATH, search: '?kind=document&unused=true' });
+    await expect(checkbox).toBeChecked();
+
+    await page.goBack();
+    await urlHas(page, { pathname: MEDIA_UI_PATH, search: '?kind=document' });
+    await expect(checkbox).not.toBeChecked();
+
+    await page.goForward();
+    await urlHas(page, { pathname: MEDIA_UI_PATH, search: '?kind=document&unused=true' });
+    await expect(checkbox).toBeChecked();
   });
 });
