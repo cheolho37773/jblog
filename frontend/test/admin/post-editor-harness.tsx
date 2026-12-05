@@ -144,6 +144,35 @@ export function listOf(items: AdminPostSummary[], page = 1, totalItems = items.l
   } satisfies AdminPostList;
 }
 
+// ───────────────────────── 충돌 응답 (M3-12b1) ─────────────────────────
+
+/** 충돌 409 응답 본문(PostConflictErrorDto): 오류 형식 + 서버의 지금 상태 `latest`(AdminPostDetailDto). */
+export function conflictResponse(code: string, latest: AdminPostDetail): Response {
+  return jsonResponse(409, {
+    statusCode: 409,
+    code,
+    message: code,
+    path: '/',
+    timestamp: new Date(0).toISOString(),
+    latest,
+  });
+}
+
+/**
+ * 다른 탭이 먼저 저장한 것처럼 만든다: 가짜 API의 상태를 latest로 바꾸고, METHOD path의 다음 응답 하나를 충돌 409(+latest)로 바꾼다.
+ * 이후 같은 API의 성공 응답은 latest 위에서 만들어진다(내 버전 적용 뒤 저장 등).
+ */
+export function injectConflict(
+  api: FakePostApi,
+  request: { method: string; path: string; code: string; latest: AdminPostDetail },
+): void {
+  api.once(request.method, request.path, () => {
+    api.post = request.latest.post;
+    api.draft = request.latest.draft ?? null;
+    return conflictResponse(request.code, request.latest);
+  });
+}
+
 // ───────────────────────── 가짜 관리자 글 API ─────────────────────────
 
 type Reply = (call: RecordedCall) => Response | Promise<Response>;

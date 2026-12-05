@@ -647,16 +647,19 @@ interface Failure {
   status: number;
   code: string;
   message: string;
+  /** 충돌 409(PostConflictErrorDto)에 실리는 서버의 지금 상태(AdminPostDetail). M3-12b1 */
+  latest?: unknown;
 }
 
 // 에러 형식은 백엔드 §4.1(ErrorResponseDto)과 같다. 에러는 공유 캐시에 남기지 않는다.
-function sendError({ req, res }: Exchange, { status, code, message }: Failure) {
-  const body: ErrorBody = {
+function sendError({ req, res }: Exchange, { status, code, message, latest }: Failure) {
+  const body: ErrorBody & { latest?: unknown } = {
     statusCode: status,
     code,
     message,
     path: (req.url ?? '').split('?')[0] ?? '',
     timestamp: new Date().toISOString(),
+    ...(latest !== undefined && { latest }),
   };
   sendJson(res, { status, body, cacheControl: CACHE_CONTROL.internal });
 }
@@ -1251,7 +1254,13 @@ export const createAdminPostStore = (): AdminPostStore => ({
   nextId: FIRST_STORED_POST_ID,
 });
 
-const conflict = (code: string): Failure => ({ status: 409, code, message: code });
+// 충돌 409는 계약(PostConflictErrorDto)대로 서버의 지금 상태 `latest`를 싣는다. 저장된 글이 없는 목록 고정 행은 싣지 않는다(M3-12b1).
+const conflict = (code: string, stored?: StoredPost): Failure => ({
+  status: 409,
+  code,
+  message: code,
+  ...(stored && { latest: { post: stored.post, draft: stored.draft } satisfies AdminPostDetail }),
+});
 const invalid = (message: string): Failure => ({ status: 400, code: 'VALIDATION_FAILED', message });
 
 type JsonBody = Record<string, unknown>;
@@ -1418,7 +1427,9 @@ const bump = (post: AdminPost, changes: Partial<AdminPost> = {}): AdminPost => (
 
 function patchDraftPost(stored: StoredPost, body: JsonBody): AdminResult {
   if (stored.post.state !== 'DRAFT') return fail(conflict('POST_NOT_DRAFT'));
-  if (body.expectedVersion !== stored.post.version) return fail(conflict('VERSION_CONFLICT'));
+  if (body.expectedVersion !== stored.post.version) {
+    return fail(conflict('VERSION_CONFLICT', stored));
+  }
   const invalidBody = validateContent(body, { requireTitle: false });
   if (invalidBody) return fail(invalidBody);
   const changed = applyContent(stored.post, body, true);
@@ -1435,33 +1446,44 @@ function saveRevisionDraft(stored: StoredPost, body: JsonBody): AdminResult {
   if (invalidBody) return fail(invalidBody);
   const { draft } = stored;
   if (!draft) {
-    if (body.draftId !== undefined) return fail(conflict('DRAFT_REPLACED'));
-    if (body.expectedPostVersion !== stored.post.version) return fail(conflict('POST_CHANGED'));
+    if (body.draftId !== undefined) return fail(conflict('DRAFT_REPLACED', stored));
+    if (body.expectedPostVersion !== stored.post.version) {
+      return fail(conflict('POST_CHANGED', stored));
+    }
     stored.draft = applyContent(draftOf(stored.post), body, false);
     return ok(stored satisfies AdminPostDetail);
   }
-  if (body.draftId === undefined) return fail(conflict('DRAFT_EXISTS'));
-  if (body.draftId !== draft.draftId) return fail(conflict('DRAFT_REPLACED'));
-  if (body.expectedVersion !== draft.version) return fail(conflict('VERSION_CONFLICT'));
+  if (body.draftId === undefined) return fail(conflict('DRAFT_EXISTS', stored));
+  if (body.draftId !== draft.draftId) return fail(conflict('DRAFT_REPLACED', stored));
+  if (body.expectedVersion !== draft.version) return fail(conflict('VERSION_CONFLICT', stored));
   stored.draft = { ...applyContent(draft, body, false), version: draft.version + 1 };
   return ok(stored satisfies AdminPostDetail);
 }
 
 function discardRevisionDraft(stored: StoredPost, query: URLSearchParams): AdminResult {
   const { draft } = stored;
-  if (!draft || query.get('draftId') !== draft.draftId) return fail(conflict('DRAFT_REPLACED'));
+  if (!draft || query.get('draftId') !== draft.draftId) {
+    return fail(conflict('DRAFT_REPLACED', stored));
+  }
   if (Number(query.get('expectedVersion')) !== draft.version) {
-    return fail(conflict('VERSION_CONFLICT'));
+    return fail(conflict('VERSION_CONFLICT', stored));
   }
   stored.draft = null;
   return ok(stored satisfies AdminPostDetail);
 }
 
+// 작업본을 만든 뒤 공개본이 바뀌었으면 막는다. 강제 발행(force)은 사용자가 확인창에서 본 공개본 버전(confirmedPostVersion)이
+// 지금 공개본 버전과 같을 때만 통과한다(백엔드 §5.1 강제 발행). 그사이 또 바뀌었으면 다시 DRAFT_BASE_OUTDATED(재확인).
+function isBaseOutdated(stored: StoredPost, draft: PostDraft, body: JsonBody): boolean {
+  if (body.force === true) return body.confirmedPostVersion !== stored.post.version;
+  return draft.baseVersion !== stored.post.version;
+}
+
 function publishRevisionDraft(stored: StoredPost, body: JsonBody): AdminResult {
   const { draft } = stored;
-  if (!draft || body.draftId !== draft.draftId) return fail(conflict('DRAFT_REPLACED'));
-  if (body.expectedVersion !== draft.version) return fail(conflict('VERSION_CONFLICT'));
-  if (draft.baseVersion !== stored.post.version) return fail(conflict('DRAFT_BASE_OUTDATED'));
+  if (!draft || body.draftId !== draft.draftId) return fail(conflict('DRAFT_REPLACED', stored));
+  if (body.expectedVersion !== draft.version) return fail(conflict('VERSION_CONFLICT', stored));
+  if (isBaseOutdated(stored, draft, body)) return fail(conflict('DRAFT_BASE_OUTDATED', stored));
   const { title, excerpt, contentMd, coverImageUrl, categoryId, seoTitle, seoDescription } = draft;
   stored.post = bump(stored.post, {
     title,
@@ -1479,13 +1501,25 @@ function publishRevisionDraft(stored: StoredPost, body: JsonBody): AdminResult {
 
 function publishPost(stored: StoredPost, body: JsonBody): AdminResult {
   if (stored.post.state !== 'DRAFT') return fail(conflict('POST_ALREADY_PUBLISHED'));
-  if (body.expectedVersion !== stored.post.version) return fail(conflict('VERSION_CONFLICT'));
+  if (body.expectedVersion !== stored.post.version) {
+    return fail(conflict('VERSION_CONFLICT', stored));
+  }
   const requested = typeof body.publishedAt === 'string' ? Date.parse(body.publishedAt) : NaN;
   const scheduled = Number.isFinite(requested) && requested > Date.now();
   stored.post = bump(stored.post, {
     state: scheduled ? 'SCHEDULED' : 'PUBLISHED',
     publishedAt: scheduled ? new Date(requested).toISOString() : new Date().toISOString(),
   });
+  return ok(stored satisfies AdminPostDetail);
+}
+
+// 공개본만 바꾸는 즉시 반영 필드(M3-12b2 화면 전). Post.version이 오르고 작업본은 그대로다. 테스트가 "공개본이 바뀐" 상황을 만든다.
+function setFeatured(stored: StoredPost, body: JsonBody): AdminResult {
+  if (body.expectedVersion !== stored.post.version) {
+    return fail(conflict('VERSION_CONFLICT', stored));
+  }
+  if (typeof body.isFeatured !== 'boolean') return fail(invalid('isFeatured must be a boolean'));
+  stored.post = bump(stored.post, { isFeatured: body.isFeatured });
   return ok(stored satisfies AdminPostDetail);
 }
 
@@ -1525,13 +1559,13 @@ interface AdminRequest {
 interface AdminRoute {
   method: string;
   id: number;
-  /** 글 id 뒤의 경로(`''`·`draft`·`draft/publish`·`publish`·`unpublish`). */
+  /** 글 id 뒤의 경로(`''`·`draft`·`draft/publish`·`publish`·`unpublish`·`featured`). */
   action: string;
 }
 
 function parseAdminPostRoute(method: string, pathname: string): AdminRoute | undefined {
   const rest = pathname.slice(`${ADMIN_POSTS_PATH}/`.length);
-  const match = /^(\d+)(?:\/(draft\/publish|draft|publish|unpublish))?$/.exec(rest);
+  const match = /^(\d+)(?:\/(draft\/publish|draft|publish|unpublish|featured))?$/.exec(rest);
   if (!match) return undefined;
   return { method, id: Number(match[1]), action: match[2] ?? '' };
 }
@@ -1546,6 +1580,7 @@ function routeStoredPost(stored: StoredPost, { action }: AdminRoute, request: Ad
   if (key === 'POST draft/publish') return publishRevisionDraft(stored, body);
   if (key === 'POST publish') return publishPost(stored, body);
   if (key === 'POST unpublish') return unpublishPost(stored, body);
+  if (key === 'PATCH featured') return setFeatured(stored, body);
   return fail(NOT_FOUND);
 }
 
