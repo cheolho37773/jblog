@@ -572,8 +572,12 @@ export function usePostEditor(postId: number | 'new') {
   /** [서버 버전 불러오기]: 409의 서버 상태로 다시 시작한다. 충돌 때 쓴 백업은 남아 복원 안내로 되살릴 수 있다(규약 5). */
   const loadServerVersion = useCallback(() => {
     const pending = conflictRef.current;
-    if (pending) restartFrom(pending.latest, 'offer');
-  }, [conflictRef, restartFrom]);
+    if (!pending) return;
+    // [나중에] 뒤 2초 안에 더한 편집은 아직 백업 전일 수 있다. 화면을 서버 내용으로 바꾸면 사라지므로 바꾸기 전에 지금 값을
+    // 먼저 쓴다(대기 중인 debounce 백업도 이것이 대신한다). 서버 내용과 같으면 restartFrom이 그 백업을 지운다.
+    backupMineNow();
+    restartFrom(pending.latest, 'offer');
+  }, [backupMineNow, conflictRef, restartFrom]);
 
   /**
    * [내 버전 적용](확인 뒤): 서버 상태를 저장 기준으로 삼고 화면의 내 값은 그대로 둔 채 수동 저장과 같은 경로로 바로 저장한다(규약 6).
