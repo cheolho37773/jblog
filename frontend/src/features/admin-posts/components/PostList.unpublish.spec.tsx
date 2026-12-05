@@ -362,3 +362,21 @@ describe('작업본이 없는 행 (회귀)', () => {
     expect(callsTo('POST', unpublishPath(PLAIN.id))).toHaveLength(1);
   });
 });
+
+describe('작업본이 사라진 뒤 400 (오케스트레이터 판정)', () => {
+  it('작업본 선택으로 보낸 비공개가 400이면 "작업본 상태가 바뀌었습니다. 목록을 새로 불러왔습니다." + 목록 다시 불러오기, 재시도 없음', async () => {
+    onceFor('POST', unpublishPath(EDITING.id), () => errorResponse(400, 'VALIDATION_FAILED'));
+    await renderList();
+    const listsBefore = listCalls().length;
+
+    await unpublishRow(EDITING.title, 'merge');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '작업본 상태가 바뀌었습니다. 목록을 새로 불러왔습니다.',
+    );
+    await waitFor(() => expect(listCalls().length).toBeGreaterThan(listsBefore));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(callsTo('POST', unpublishPath(EDITING.id))).toHaveLength(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});

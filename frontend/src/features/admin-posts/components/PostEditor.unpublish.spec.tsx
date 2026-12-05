@@ -643,3 +643,68 @@ describe('비공개 중 충돌은 충돌 확인창으로', () => {
     expect(unpublishCalls()).toHaveLength(1);
   });
 });
+
+// ───────────────────────── 작업본이 사라진 뒤 비공개 400 (오케스트레이터 판정) ─────────────────────────
+
+describe('작업본 선택으로 보낸 비공개가 400이면 최신 상태를 다시 읽어 판정한다', () => {
+  const BAD_REQUEST_ALERT = '입력 내용을 확인해 주세요. 형식에 맞지 않는 값이 있습니다.';
+  const detailGets = () => callsOf(http, 'GET', postPath(POST_ID));
+
+  /** 다른 곳이 작업본을 폐기했거나(draft null) 새로 만든(다른 draftId) 상태에서 400이 난다. */
+  async function failWith400(
+    afterOtherSide: ReturnType<typeof postDraft> | null,
+    choice: 'merge' | 'discard',
+  ) {
+    setup(publishedPost({ version: 3 }), serverDraft());
+    api.once('POST', UNPUBLISH, () => {
+      api.draft = afterOtherSide;
+      return errorResponse(400, 'VALIDATION_FAILED');
+    });
+    await openEditor('작업본 제목');
+    await unpublishWith(choice);
+  }
+
+  it.each([
+    ['작업본이 폐기됨', null],
+    [
+      '작업본이 다른 draftId로 다시 만들어짐',
+      postDraft({ draftId: NEXT_DRAFT_ID, version: 1, title: '다른 탭 작업본' }),
+    ],
+  ] as const)(
+    '%s → DRAFT_REPLACED 충돌 확인창, 합침이면 [내 버전 적용] 있음',
+    async (_name, other) => {
+      await failWith400(other, 'merge');
+
+      const dialog = await dialogNamed('작업본이 새로 만들어졌습니다');
+      expect(within(dialog).getByRole('button', { name: '내 버전 적용' })).toBeInTheDocument();
+      expect(unpublishCalls()).toHaveLength(1);
+      expect(detailGets()).toHaveLength(2);
+      await advance(AUTOSAVE_MS * 2);
+      expect(unpublishCalls()).toHaveLength(1);
+      expect(detailGets()).toHaveLength(2);
+    },
+  );
+
+  it.each([
+    ['작업본이 폐기됨', null],
+    ['작업본이 다른 draftId로 다시 만들어짐', postDraft({ draftId: NEXT_DRAFT_ID, version: 1 })],
+  ] as const)('%s + 버림 → 확인창에 [내 버전 적용]이 없다', async (_name, other) => {
+    await failWith400(other, 'discard');
+
+    const dialog = await dialogNamed('작업본이 새로 만들어졌습니다');
+    expect(within(dialog).queryByRole('button', { name: '내 버전 적용' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: '서버 버전 불러오기' })).toBeInTheDocument();
+    expect(unpublishCalls()).toHaveLength(1);
+    expect(detailGets()).toHaveLength(2);
+  });
+
+  it('작업본이 그대로면 기존 400 안내(확인창 없음), 자동 재시도 없음', async () => {
+    await failWith400(serverDraft(), 'discard');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(BAD_REQUEST_ALERT);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await advance(AUTOSAVE_MS * 2);
+    expect(unpublishCalls()).toHaveLength(1);
+    expect(detailGets()).toHaveLength(2);
+  });
+});
