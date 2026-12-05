@@ -865,3 +865,118 @@ describe('관리자 글 흉내 (M3-11)', () => {
     expect((await get('/api/admin/posts/999999', ACCESS)).status).toBe(404);
   });
 });
+
+describe('관리자 미디어 흉내 (M3-12c)', () => {
+  const ACCESS = { cookie: 'jb_at=fixture-dummy-access' };
+  const WRITE = { ...ACCESS, 'X-Requested-With': 'jblog' };
+  const MEDIA = '/api/admin/media';
+  const SEED_PATH = '/__fixture/admin-media';
+  type MediaList = Schemas['MediaListResponseDto'];
+  const USAGES = [
+    { ownerType: 'post', ownerId: '12' },
+    { ownerType: 'post_draft', ownerId: '7' },
+  ];
+
+  const seed = async (body: object) => {
+    const res = await fetch(`${base}${SEED_PATH}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    expect(res.status).toBe(201);
+    return (await res.json()) as { created: number; ids: string[] };
+  };
+  const list = async (query: string) =>
+    (await (await get(`${MEDIA}?${query}`, ACCESS)).json()) as MediaList;
+  const remove = (id: string, headers: Record<string, string> = WRITE) =>
+    fetch(`${base}${MEDIA}/${id}`, { method: 'DELETE', headers });
+
+  it('시험 도구는 만든 id를 돌려주고, 문서·사용처를 달 수 있으며 기본(이미지)은 그대로다', async () => {
+    const images = await seed({ prefix: 'fx-img', count: 2 });
+    const docs = await seed({ prefix: 'fx-doc', count: 2, kind: 'document', usages: USAGES });
+
+    expect(images).toMatchObject({ created: 2 });
+    expect(images.ids).toHaveLength(2);
+    expect(docs.ids).toHaveLength(2);
+    const documents = await list('kind=document&page=1&size=50');
+    const mine = documents.items.filter((item) => docs.ids.includes(item.id));
+    expect(mine).toHaveLength(2);
+    for (const item of mine) {
+      expect(item).toMatchObject({
+        kind: 'DOCUMENT',
+        mimeType: 'application/pdf',
+        usageCount: 2,
+        width: null,
+        height: null,
+      });
+      expect(item.originalName).toMatch(/^fx-doc-0\d\.pdf$/);
+    }
+  });
+
+  it('GET: kind로 이미지·문서를 가르고 unused=true면 사용처가 없는 것만 준다', async () => {
+    const used = await seed({ prefix: 'fx-used', count: 1, usages: USAGES });
+    const free = await seed({ prefix: 'fx-free', count: 1 });
+
+    const images = await list('kind=image&page=1&size=50');
+    expect(images.items.every((item) => item.kind === 'IMAGE')).toBe(true);
+    const ids = images.items.map((item) => item.id);
+    expect(ids).toContain(used.ids[0]);
+    expect(ids).toContain(free.ids[0]);
+    const unused = await list('kind=image&unused=true&page=1&size=50');
+    const unusedIds = unused.items.map((item) => item.id);
+    expect(unusedIds).toContain(free.ids[0]);
+    expect(unusedIds).not.toContain(used.ids[0]);
+    expect(unused.totalItems).toBe(unused.items.length);
+  });
+
+  it('DELETE: 쿠키 없으면 401, CSRF 헤더 없으면 403', async () => {
+    const [id] = (await seed({ prefix: 'fx-auth', count: 1 })).ids;
+
+    expect((await remove(id!, {})).status).toBe(401);
+    expect((await remove(id!, ACCESS)).status).toBe(403);
+  });
+
+  it('DELETE: 없는 id는 404 MEDIA_NOT_FOUND', async () => {
+    const res = await remove('00000000-0000-4000-8000-ffffffffffff');
+
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as { code: string }).code).toBe('MEDIA_NOT_FOUND');
+  });
+
+  it('DELETE: 사용처가 있으면 409 MEDIA_IN_USE(+usages)이고 파일은 남는다', async () => {
+    const [id] = (await seed({ prefix: 'fx-busy', count: 1, usages: USAGES })).ids;
+
+    const res = await remove(id!);
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({
+      statusCode: 409,
+      code: 'MEDIA_IN_USE',
+      usages: USAGES,
+    });
+    const still = await list('kind=image&page=1&size=50');
+    expect(still.items.map((item) => item.id)).toContain(id);
+  });
+
+  it('DELETE: 사용처가 없으면 204로 지우고 다시 지우면 404다', async () => {
+    const [id] = (await seed({ prefix: 'fx-gone', count: 1 })).ids;
+
+    expect((await remove(id!)).status).toBe(204);
+
+    const after = await list('kind=image&page=1&size=50');
+    expect(after.items.map((item) => item.id)).not.toContain(id);
+    expect((await remove(id!)).status).toBe(404);
+  });
+
+  it('시험 도구는 잘못된 kind·usages를 400으로 거부한다', async () => {
+    const post = (body: object) =>
+      fetch(`${base}${SEED_PATH}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+    expect((await post({ prefix: 'fx-bad', count: 1, kind: 'video' })).status).toBe(400);
+    expect((await post({ prefix: 'fx-bad', count: 1, usages: 'x' })).status).toBe(400);
+  });
+});

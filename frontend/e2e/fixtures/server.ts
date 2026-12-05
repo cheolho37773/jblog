@@ -1659,7 +1659,11 @@ async function respondAdminPosts(exchange: Exchange, url: URL) {
 //   `invalid`면 400 MEDIA_INVALID(서버 판정 거부 흉내). 파일 내용은 보지 않는다. 응답 url은 픽스처가 서빙하는 커버 이미지 중 하나다.
 // - GET(?kind=image&page&size): 서버 메모리 목록(최신순). 병렬 테스트가 함께 올리므로 테스트는 자기 파일 이름으로 찾는다.
 // - 인증은 다른 관리자 경로처럼 jb_at이 "있는지"만 보고, GET이 아니면 CSRF 헤더를 요구한다.
-// - 시험 도구 POST /__fixture/admin-media `{ count, prefix }`: `<prefix>-01.png`…를 count장 더한다(쪽 넘김 확인용). 계약에 없다.
+// - 시험 도구 POST /__fixture/admin-media `{ count, prefix, kind?, usages? }`: `<prefix>-01.png`(kind가 'document'면 `.pdf`)…를 count장 더한다
+//   (쪽 넘김 확인용). `usages`(MediaUsageDto[])를 주면 그 파일들에 사용처를 달아 usageCount를 채우고 삭제를 거부(409)하게 한다.
+//   응답 `{ created, ids }`(ids는 만든 순서). 계약에 없다.
+// - M3-12c: GET은 `kind=image|document`·`unused=true`(usageCount 0만)를 걸러 준다. DELETE /api/admin/media/{id}(CSRF 필요):
+//   없는 id는 404 MEDIA_NOT_FOUND, 사용처가 있으면 409 MEDIA_IN_USE(+usages), 그 밖은 204로 지운다.
 
 type MediaDto = Schemas['MediaDto'];
 type MediaListItem = Schemas['MediaListItemDto'];
@@ -1676,28 +1680,55 @@ const MEDIA_TOO_LARGE: Failure = {
 };
 const MEDIA_INVALID: Failure = { status: 400, code: 'MEDIA_INVALID', message: 'Invalid media' };
 
+type MediaUsage = Schemas['MediaUsageDto'];
+type MediaInUseBody = Schemas['MediaInUseErrorDto'];
+const MEDIA_ID_PREFIX = `${ADMIN_MEDIA_PATH}/`;
+const MEDIA_IN_USE_STATUS = 409;
+const MEDIA_NOT_FOUND: Failure = {
+  status: 404,
+  code: 'MEDIA_NOT_FOUND',
+  message: 'Media not found',
+};
+
 interface AdminMediaStore {
   /** 최신순(맨 앞이 가장 최근). */
   items: MediaListItem[];
+  /** 파일 id → 사용처. 없으면 미사용이다. */
+  usagesById: Map<string, MediaUsage[]>;
   seq: number;
 }
 
-const createAdminMediaStore = (): AdminMediaStore => ({ items: [], seq: 0 });
+const createAdminMediaStore = (): AdminMediaStore => ({
+  items: [],
+  usagesById: new Map(),
+  seq: 0,
+});
 
-function addStoredMedia(store: AdminMediaStore, originalName: string): MediaListItem {
+interface StoredMediaOptions {
+  kind?: 'IMAGE' | 'DOCUMENT';
+  usages?: MediaUsage[];
+}
+
+function addStoredMedia(
+  store: AdminMediaStore,
+  originalName: string,
+  { kind = 'IMAGE', usages = [] }: StoredMediaOptions = {},
+): MediaListItem {
   store.seq += 1;
+  const isImage = kind === 'IMAGE';
   const item: MediaListItem = {
     id: `00000000-0000-4000-8000-${String(store.seq).padStart(12, '0')}`,
-    kind: 'IMAGE',
-    mimeType: 'image/png',
+    kind,
+    mimeType: isImage ? 'image/png' : 'application/pdf',
     originalName,
     sizeBytes: 2048,
-    url: coverUrlAt(store.seq),
-    usageCount: 0,
-    width: 640,
-    height: 360,
+    url: isImage ? coverUrlAt(store.seq) : `${UPLOADS_PREFIX}document-${store.seq}.pdf`,
+    usageCount: usages.length,
+    width: isImage ? 640 : null,
+    height: isImage ? 360 : null,
     createdAt: new Date().toISOString(),
   };
+  if (usages.length > 0) store.usagesById.set(item.id, usages);
   store.items.unshift(item);
   return item;
 }
@@ -1738,28 +1769,89 @@ function listStoredMedia(store: AdminMediaStore, query: URLSearchParams): AdminR
     max: MEDIA_LIST_MAX_SIZE,
   });
   if (page === undefined || size === undefined) return fail(INVALID_QUERY);
+  const kind = query.get('kind');
+  const unusedOnly = query.get('unused') === 'true';
+  const matching = store.items.filter(
+    (item) =>
+      (kind === null || item.kind === kind.toUpperCase()) && (!unusedOnly || item.usageCount === 0),
+  );
   const body: Schemas['MediaListResponseDto'] = {
-    items: store.items.slice((page - 1) * size, page * size),
+    items: matching.slice((page - 1) * size, page * size),
     page,
     size,
-    totalItems: store.items.length,
-    totalPages: Math.ceil(store.items.length / size),
+    totalItems: matching.length,
+    totalPages: Math.ceil(matching.length / size),
   };
   return ok(body);
 }
 
-function seedStoredMedia(store: AdminMediaStore, body: JsonBody): AdminResult {
-  const { count, prefix } = body;
-  if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > 200) {
-    return fail(invalid('count must be 1..200'));
+function deleteStoredMedia(store: AdminMediaStore, id: string): AdminResult {
+  const index = store.items.findIndex((item) => item.id === id);
+  if (index < 0) return fail(MEDIA_NOT_FOUND);
+  const usages = store.usagesById.get(id) ?? [];
+  if (usages.length > 0) {
+    const body: MediaInUseBody = {
+      statusCode: MEDIA_IN_USE_STATUS,
+      code: 'MEDIA_IN_USE',
+      message: 'Media is in use',
+      path: `${MEDIA_ID_PREFIX}${id}`,
+      timestamp: new Date().toISOString(),
+      usages,
+    };
+    return ok(body, MEDIA_IN_USE_STATUS);
   }
+  store.items.splice(index, 1);
+  return ok(undefined, 204);
+}
+
+function usagesOf(value: unknown): MediaUsage[] | undefined {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) return undefined;
+  const valid = value.every(
+    (usage) =>
+      typeof usage === 'object' &&
+      usage !== null &&
+      typeof (usage as MediaUsage).ownerType === 'string' &&
+      typeof (usage as MediaUsage).ownerId === 'string',
+  );
+  return valid ? (value as MediaUsage[]) : undefined;
+}
+
+interface MediaSeed {
+  count: number;
+  prefix: string;
+  isDocument: boolean;
+  usages: MediaUsage[];
+}
+
+const isSeedCount = (count: unknown): count is number =>
+  typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= 200;
+
+/** 시험 도구 본문을 검사한다. 잘못되면 400 사유를 돌려준다. */
+function readMediaSeed(body: JsonBody): MediaSeed | Failure {
+  const { count, prefix, kind } = body;
+  const usages = usagesOf(body.usages);
+  if (!isSeedCount(count)) return invalid('count must be 1..200');
   if (typeof prefix !== 'string' || !/^[a-z0-9-]+$/.test(prefix)) {
-    return fail(invalid('prefix must match ^[a-z0-9-]+$'));
+    return invalid('prefix must match ^[a-z0-9-]+$');
   }
+  if (kind !== undefined && kind !== 'image' && kind !== 'document') {
+    return invalid('kind must be image or document');
+  }
+  if (usages === undefined) return invalid('usages must be [{ ownerType, ownerId }]');
+  return { count, prefix, isDocument: kind === 'document', usages };
+}
+
+function seedStoredMedia(store: AdminMediaStore, body: JsonBody): AdminResult {
+  const seed = readMediaSeed(body);
+  if ('status' in seed) return fail(seed);
+  const { count, prefix, isDocument, usages } = seed;
+  const ids: string[] = [];
   for (let index = 1; index <= count; index += 1) {
-    addStoredMedia(store, `${prefix}-${String(index).padStart(2, '0')}.png`);
+    const name = `${prefix}-${String(index).padStart(2, '0')}.${isDocument ? 'pdf' : 'png'}`;
+    ids.push(addStoredMedia(store, name, { kind: isDocument ? 'DOCUMENT' : 'IMAGE', usages }).id);
   }
-  return ok({ created: count }, 201);
+  return ok({ created: count, ids }, 201);
 }
 
 async function respondAdminMedia(exchange: Exchange, url: URL) {
@@ -1774,6 +1866,11 @@ async function respondAdminMedia(exchange: Exchange, url: URL) {
   }
   const accessFailure = adminAccessFailure(req, method);
   if (accessFailure) return sendError(exchange, accessFailure);
+  if (url.pathname.startsWith(MEDIA_ID_PREFIX)) {
+    if (method !== 'DELETE') return sendError(exchange, NOT_FOUND);
+    const id = decodeURIComponent(url.pathname.slice(MEDIA_ID_PREFIX.length));
+    return sendAdminResult(exchange, deleteStoredMedia(exchange.adminMedia, id));
+  }
   if (method === 'GET') {
     return sendAdminResult(exchange, listStoredMedia(exchange.adminMedia, url.searchParams));
   }
@@ -1786,7 +1883,8 @@ async function respondAdminMedia(exchange: Exchange, url: URL) {
 /** 관리자 이미지 경로(및 시험 도구)면 처리하고 true. 본문을 읽어야 해서 응답은 비동기로 보낸다. */
 function handleAdminMedia(exchange: Exchange, url: URL): boolean {
   const isSeed = url.pathname === ADMIN_MEDIA_SEED_PATH && exchange.req.method === 'POST';
-  if (!isSeed && url.pathname !== ADMIN_MEDIA_PATH) return false;
+  const isMediaPath = url.pathname === ADMIN_MEDIA_PATH || url.pathname.startsWith(MEDIA_ID_PREFIX);
+  if (!isSeed && !isMediaPath) return false;
   respondAdminMedia(exchange, url).catch((error: unknown) => respondToFailure(exchange, error));
   return true;
 }
