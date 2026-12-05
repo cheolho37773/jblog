@@ -595,6 +595,24 @@ describe('예약 시각 변경', () => {
     expect(saveCalls(http)).toHaveLength(0);
   });
 
+  it('확인창이 열린 사이 고른 시각이 지나면 [변경]을 눌러도 POST .../schedule 요청이 없다', async () => {
+    setup(scheduledPost({ version: 2 }));
+    await openEditor('서버 제목');
+    const dialog = await openScheduleDialog();
+    const nearFuture = new Date(Date.now() + 5 * 60_000);
+    fireEvent.change(within(dialog).getByLabelText('예약 시각'), {
+      target: { value: localInput(nearFuture.toISOString()) },
+    });
+
+    // 입력은 그대로 두고 시계만 고른 시각 이후로 옮긴다(재평가 전 제출 포함).
+    vi.setSystemTime(new Date(nearFuture.getTime() + 2 * 60_000));
+    await user().click(within(dialog).getByRole('button', { name: '변경' }));
+    await flush();
+
+    expect(callsOf(http, 'POST', SCHEDULE)).toHaveLength(0);
+    expect(within(dialog).getByText(FUTURE_HINT)).toBeInTheDocument();
+  });
+
   it('성공 뒤 공개본 version +1이 다음 즉시 반영 요청에 쓰이고, 작업본·편집은 그대로다', async () => {
     const draft = postDraft({ version: 2, baseVersion: 2 });
     setup(scheduledPost({ version: 2 }), draft);
