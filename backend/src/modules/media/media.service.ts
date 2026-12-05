@@ -87,8 +87,10 @@ export class MediaService {
       page: query.page ?? 1,
       size: query.size ?? ADMIN_DEFAULT_PAGE_SIZE,
     };
-    const where: Prisma.MediaWhereInput =
-      query.kind === undefined ? {} : { kind: query.kind === 'image' ? 'IMAGE' : 'DOCUMENT' };
+    const where: Prisma.MediaWhereInput = {};
+    if (query.kind !== undefined) where.kind = query.kind === 'image' ? 'IMAGE' : 'DOCUMENT';
+    // 사용처 수(usageCount)와 같은 기준: MediaUsage 행이 없는 미디어
+    if (query.unused === true) where.usages = { none: {} };
     const totalItems = await this.prisma.media.count({ where });
     const rows = hasItemsOnPage(totalItems, pageRequest)
       ? await this.prisma.media.findMany({

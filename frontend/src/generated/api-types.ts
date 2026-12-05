@@ -1120,6 +1120,8 @@ export interface operations {
                 page?: number;
                 size?: number;
                 kind?: "image" | "document";
+                /** @description true면 사용처 0건만 */
+                unused?: boolean;
             };
             header?: never;
             path?: never;

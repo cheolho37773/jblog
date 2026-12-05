@@ -17,7 +17,11 @@
       "Bash(gh pr list:*)",
       "Bash(gh pr checks:*)",
       "Bash(docker compose ps:*)",
-      "Bash(docker compose logs:*)"
+      "Bash(docker compose logs:*)",
+      "Read(./backend/.env.example)",
+      "Edit(./backend/.env.example)",
+      "Read(./frontend/.env.example)",
+      "Edit(./frontend/.env.example)"
     ],
     "deny": [
       "Read(./.env)",
