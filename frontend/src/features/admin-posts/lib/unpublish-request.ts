@@ -26,6 +26,7 @@ export interface UnpublishBodyInput {
  * 비공개 요청 본문. 작업본 처리를 골랐고 작업본이 있으면 합침·버림과 작업본 id·version을 싣는다.
  * 강제 합침은 확인창에 보인 공개본 version을 expectedVersion·confirmedPostVersion으로 함께 보낸다:
  * 서버는 expectedVersion이 지금 공개본 version과 같아야 받고, 확인창의 version이 바로 그 최신 공개본이다.
+ * 그래서 확인창을 연 뒤 공개본이 또 바뀌면 VERSION_CONFLICT가 온다(에디터는 use-unpublish에서 재확인으로 다룬다).
  */
 export function unpublishBodyOf(input: UnpublishBodyInput): UnpublishBody {
   const { postVersion, draft, choice, confirmedPostVersion } = input;
