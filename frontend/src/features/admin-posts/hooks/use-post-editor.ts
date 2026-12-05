@@ -691,8 +691,8 @@ export function usePostEditor(postId: number | 'new') {
 
   const dirty = !sameFields(fields, snapshot.saved);
   const conflict = useMemo(
-    () => conflictViewOf(conflicts.pending, fields),
-    [conflicts.pending, fields],
+    () => conflictViewOf(conflicts.pending, fields, snapshot.mode),
+    [conflicts.pending, fields, snapshot.mode],
   );
 
   return {

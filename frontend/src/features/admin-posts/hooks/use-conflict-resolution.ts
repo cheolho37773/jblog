@@ -6,6 +6,7 @@ import {
   fieldsFromPost,
   type AdminPostDetail,
   type EditorFields,
+  type EditorMode,
 } from '../lib/editor-fields';
 import { PostApiError, type ConflictCode } from '../lib/post-api';
 
@@ -67,13 +68,24 @@ function serverFieldsOf({ code, latest }: PendingConflict): EditorFields {
   return code === FORCE_PUBLISH_CODE ? fieldsFromPost(latest.post) : fieldsFromDetail(latest);
 }
 
+/**
+ * 발행 글(revision)의 slug·Featured는 작업본에 담기지 않고 저장 즉시 반영되는 필드라, 작업본 요청으로는 "내 값"을 적용할 수 없다.
+ * 그래서 비교·적용에서 내 버전도 서버 값으로 본다(비교 목록에 안 나오고 두 선택 모두 서버 값). 초안(draft)은 모든 필드를 저장하므로 그대로 둔다.
+ */
+function mineForMode(mine: EditorFields, server: EditorFields, mode: EditorMode): EditorFields {
+  if (mode !== 'revision') return mine;
+  return { ...mine, slug: server.slug, isFeatured: server.isFeatured };
+}
+
 export function conflictViewOf(
   pending: PendingConflict | null,
   mine: EditorFields,
+  mode: EditorMode,
 ): ConflictView | null {
   if (!pending) return null;
   const { code, allowApplyMine, retried } = pending;
-  return { code, server: serverFieldsOf(pending), mine, allowApplyMine, retried };
+  const server = serverFieldsOf(pending);
+  return { code, server, mine: mineForMode(mine, server, mode), allowApplyMine, retried };
 }
 
 /**
