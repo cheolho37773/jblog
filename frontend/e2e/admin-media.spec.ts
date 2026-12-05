@@ -394,6 +394,32 @@ test.describe('삭제', () => {
     await expect(rowOf(page, name)).toBeVisible();
   });
 
+  test('문서 탭에서 409 안내가 뜬 뒤 뒤로 가기로 이미지 탭에 돌아오면 안내가 사라진다', async ({
+    page,
+    request,
+  }) => {
+    const prefix = uniqueName('backdoc');
+    await seedMedia(request, {
+      prefix,
+      count: 1,
+      kind: 'document',
+      usages: [{ ownerType: 'post', ownerId: '12' }],
+    });
+    const name = nameOf(prefix, 1, 'pdf');
+    await openMedia(page);
+    await documentTab(page).click();
+    await urlHas(page, { pathname: MEDIA_UI_PATH, search: '?kind=document' });
+    await deleteViaUi(page, name);
+    const alert = page.getByRole('alert').filter({ hasText: MESSAGES.inUse });
+    await expect(alert).toBeVisible();
+
+    await page.goBack();
+
+    await urlHas(page, { pathname: MEDIA_UI_PATH, search: '' });
+    await expect(imageTab(page)).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByText(MESSAGES.inUse)).toHaveCount(0);
+  });
+
   test('이미 삭제된 파일(404)이면 "이미 삭제된 파일입니다."가 안내되고 목록이 갱신된다', async ({
     page,
     context,
