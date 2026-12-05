@@ -419,7 +419,8 @@ test.describe('에디터: 저장 요청', () => {
     ).toBeVisible();
   });
 
-  test('다른 곳에서 글이 바뀌어 409면 알리고 자동저장을 멈춘다(재시도 없음)', async ({
+  // M3-12b1: 충돌 409(본문에 latest)는 문구 알림 대신 충돌 확인창을 연다. 자동저장 멈춤·재시도 없음은 그대로다.
+  test('다른 곳에서 글이 바뀌어 409면 충돌 확인창을 열고 자동저장을 멈춘다(재시도 없음)', async ({
     page,
     request,
     baseURL,
@@ -438,8 +439,7 @@ test.describe('에디터: 저장 요청', () => {
 
     await titleBox(page).fill('내 변경');
     await page.clock.runFor(AUTOSAVE_MS + 1_000);
-    await expect(conflictAlert(page)).toBeVisible();
-    await titleBox(page).fill('충돌 뒤 또 바꾼 제목');
+    await expect(page.getByRole('dialog', { name: '다른 곳에서 먼저 저장했습니다' })).toBeVisible();
     await page.clock.runFor(AUTOSAVE_MS * 3);
 
     expect(callsTo(calls, 'PATCH', `${API_POSTS}/${seeded.post.id}`)).toHaveLength(1);

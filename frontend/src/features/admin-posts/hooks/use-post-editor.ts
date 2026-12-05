@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   changedFieldNames,
   coerceFields,
@@ -25,6 +25,14 @@ import {
   type BackupId,
 } from '../lib/local-backup';
 import {
+  conflictFrom,
+  conflictViewOf,
+  FORCE_PUBLISH_CODE,
+  useConflictState,
+  type ConflictOrigin,
+  type PendingConflict,
+} from './use-conflict-resolution';
+import {
   discardDraft,
   fetchPostDetail,
   publishDraft,
@@ -44,8 +52,8 @@ import { buildSaveRequest } from '../lib/save-request';
 // 저장 규칙 요약
 // - 서버에 저장되지 않은 변경이 생기면 그때부터 30초 뒤 저장한다(입력이 계속돼도 미루지 않는다).
 // - 서버 요청(저장·발행·폐기)은 한 번에 하나만 보낸다. 진행 중에 들어온 저장 요청은 버리고, 끝난 뒤 남은 변경이 있으면 다시 30초를 센다.
-// - 409는 다른 곳에서 글이 바뀐 것이므로 자동저장을 멈춘다(재시도·덮어쓰기 없음, 충돌 다이얼로그는 M3-12).
-//   그 밖의 실패는 알리고, 다음 변경 때 다시 시도한다.
+// - 409는 다른 곳에서 글이 바뀐 것이므로 자동저장을 멈추고 충돌 확인창을 연다(M3-12b1). 사용자가 고르기 전에는
+//   다시 보내지 않는다. 409 본문에 서버 상태(latest)가 없으면 문구로만 알린다. 그 밖의 실패는 알리고, 다음 변경 때 다시 시도한다.
 
 export const AUTOSAVE_DELAY_MS = 30_000;
 export const BACKUP_DEBOUNCE_MS = 2_000;
@@ -64,6 +72,8 @@ export type LoadState = 'loading' | 'ready' | 'missing' | 'failed';
 export type LockingPhase = 'publishing' | 'discarding';
 type SaveTrigger = 'auto' | 'manual' | 'publish';
 type Timer = ReturnType<typeof setTimeout> | undefined;
+/** 서버 응답으로 다시 시작할 때 로컬 백업: 폐기는 입력을 버리는 것이 의도라 지우고(drop), 그 밖에는 남겨 복원 안내를 띄운다(offer). */
+type BackupOnRestart = 'drop' | 'offer';
 
 const NEW_POST_SNAPSHOT: ServerSnapshot = {
   mode: 'new',
@@ -88,6 +98,10 @@ function snapshotOf(detail: AdminPostDetail): ServerSnapshot {
 
 const backupIdOf = (snapshot: ServerSnapshot): BackupId => snapshot.postId ?? 'new';
 
+/** 발행·폐기 요청의 충돌이 어디서 났는지. 폐기 중 충돌은 [내 버전 적용]을 막는다(M3-12b1 규약 8). */
+const conflictOriginOf = (phase: LockingPhase): ConflictOrigin =>
+  phase === 'discarding' ? 'discard' : 'publish';
+
 /**
  * 저장 응답을 받았을 때 화면 값을 맞춘다. 요청을 보낸 뒤 사용자가 고치지 않은 필드만 서버 값으로 바꾼다
  * (예: 비운 slug를 서버가 제목으로 채운 경우). 그사이 고친 필드는 그대로 두어 입력을 잃지 않는다.
@@ -111,6 +125,12 @@ function restorableFields(backup: EditorFields, current: EditorFields, mode: Edi
  * 편집 세션(마운트·postId 하나)이 끝났는지 알려 준다(판정 12). 비동기 흐름은 시작할 때 begin()으로 표를 받고,
  * 응답을 받은 뒤 그 표가 끝났으면 타이머·후속 저장·상태 갱신·알림·이동을 하지 않는다.
  */
+/** 화면은 그대로 두고 주소만 편집 주소로 바꾼다. */
+function replaceAddressOnly(createdId: number) {
+  // 첫 인자를 null로 둔다: Next의 내부 표식(__NA)이 든 state를 넘기면 Next가 경로 동기화를 건너뛴다.
+  window.history.replaceState(null, '', `/admin/posts/${createdId}`);
+}
+
 function useEditSession(postId: number | 'new') {
   const sessionRef = useRef(0);
   useEffect(
@@ -161,6 +181,8 @@ export function usePostEditor(postId: number | 'new') {
   const backupTimer = useRef<Timer>(undefined);
   const routerRef = useLatest(router);
   const beginSession = useEditSession(postId);
+  const conflicts = useConflictState();
+  const { pendingRef: conflictRef, show: showConflict, clear: clearConflict } = conflicts;
 
   const setSnapshot = useCallback((next: ServerSnapshot) => {
     snapshotRef.current = next;
@@ -176,11 +198,28 @@ export function usePostEditor(postId: number | 'new') {
 
   // ───────────── 로컬 백업 (규약 6) ─────────────
 
+  /**
+   * 저장 충돌 때문에 자동저장이 멈춰 있는가(확인창이 열려 있거나 [나중에]로 미뤘거나, latest 없는 409·새 글 화면이 넘긴 409).
+   * 이때 snapshot.saved는 "서버의 이전 저장본"일 뿐 내 편집이 서버에 반영됐다는 뜻이 아니다. 그래서 saved와 같아 보여도
+   * 백업을 지우거나 이탈 경고를 거두면 풀리지 않은 내 편집을 잃는다(M3-12b1 Codex r2). 충돌이 풀리면 resumeAutosave가 false로 돌린다.
+   */
+  const isConflictStopped = useCallback(() => stoppedRef.current, []);
+
   const backupNow = useCallback(() => {
     const current = snapshotRef.current;
     const id = backupIdOf(current);
-    if (sameFields(fieldsRef.current, current.saved)) clearBackup(id);
+    if (!isConflictStopped() && sameFields(fieldsRef.current, current.saved)) clearBackup(id);
     else writeBackup(id, fieldsRef.current, new Date().toISOString());
+  }, [isConflictStopped]);
+
+  /**
+   * 충돌이 나면 debounce를 기다리지 않고 지금 편집 내용을 백업한다(M3-12b1 규약 2). 서버의 이전 저장본과 같아도 쓴다:
+   * 서버 버전을 불러온 뒤 복원 안내로 되살릴 "내 버전"이기 때문이다.
+   */
+  const backupMineNow = useCallback(() => {
+    clearTimeout(backupTimer.current);
+    backupTimer.current = undefined;
+    writeBackup(backupIdOf(snapshotRef.current), fieldsRef.current, new Date().toISOString());
   }, []);
 
   const scheduleBackup = useCallback(() => {
@@ -192,12 +231,17 @@ export function usePostEditor(postId: number | 'new') {
   }, [backupNow]);
 
   /** 서버에 저장된 내용과 같은 백업은 지운다(다시 열 때 복원 안내가 뜨지 않게). */
-  const dropBackupIfSaved = useCallback((id: BackupId, saved: EditorFields[]) => {
-    const raw = readBackupFields(id);
-    if (raw === undefined) return;
-    const backup = coerceFields(raw, EMPTY_FIELDS);
-    if (saved.some((fieldsSaved) => sameFields(backup, fieldsSaved))) clearBackup(id);
-  }, []);
+  const dropBackupIfSaved = useCallback(
+    (id: BackupId, saved: EditorFields[]) => {
+      // 충돌로 멈춘 동안의 백업은 서버에 반영되지 않은 내 편집이라 지우지 않는다.
+      if (isConflictStopped()) return;
+      const raw = readBackupFields(id);
+      if (raw === undefined) return;
+      const backup = coerceFields(raw, EMPTY_FIELDS);
+      if (saved.some((fieldsSaved) => sameFields(backup, fieldsSaved))) clearBackup(id);
+    },
+    [isConflictStopped],
+  );
 
   // ───────────── 서버 요청 직렬화 ─────────────
 
@@ -223,24 +267,51 @@ export function usePostEditor(postId: number | 'new') {
     [beginSession],
   );
 
-  const stopOnConflict = useCallback((error: unknown) => {
-    if (!isConflictFailure(error)) return;
+  /** 충돌(409) 뒤 자동저장을 멈춘다. 충돌을 풀기 전에는 자동·수동 저장 모두 보내지 않는다. */
+  const stopAutosave = useCallback(() => {
     stoppedRef.current = true;
     setStopped(true);
     clearTimeout(autosaveTimer.current);
     autosaveTimer.current = undefined;
   }, []);
 
-  /** 실패를 알린다. 로그인 페이지로 이동 중(401)이면 알리지 않는다. */
+  const resumeAutosave = useCallback(() => {
+    stoppedRef.current = false;
+    setStopped(false);
+  }, []);
+
+  /** 충돌 확인창을 연다(M3-12b1 규약 2·9). 저장 충돌이면 자동저장을 멈추고 내 편집을 바로 백업한다. */
+  const openConflict = useCallback(
+    (conflict: PendingConflict) => {
+      // 강제 발행 확인창(공개본 기준 버전 어긋남)은 작업본 저장과 상관없어 자동저장을 멈추지 않는다(규약 9).
+      if (conflict.code !== FORCE_PUBLISH_CODE) {
+        stopAutosave();
+        backupMineNow();
+      }
+      setAlertMessage(null);
+      showConflict(conflict);
+    },
+    [backupMineNow, showConflict, stopAutosave],
+  );
+
+  /**
+   * 실패를 알린다. 확인창으로 다룰 충돌이면 확인창을 열고, 그 밖의 409(latest 없음 등)는 자동저장을 멈추고 문구로 알린다.
+   * 로그인 페이지로 이동 중(401)이면 알리지 않는다.
+   */
   const reportFailure = useCallback(
-    (error: unknown) => {
-      stopOnConflict(error);
+    (error: unknown, origin: ConflictOrigin) => {
       if (isSignedOutFailure(error)) return;
       const message = failureMessage(error);
       lastFailureRef.current = { message, stopped: isConflictFailure(error) };
+      const conflict = conflictFrom(error, origin);
+      if (conflict) {
+        openConflict(conflict);
+        return;
+      }
+      if (isConflictFailure(error)) stopAutosave();
       setAlertMessage(message);
     },
-    [stopOnConflict],
+    [openConflict, stopAutosave],
   );
 
   // ───────────── 저장 (규약 4·5) ─────────────
@@ -268,10 +339,7 @@ export function usePostEditor(postId: number | 'new') {
    */
   const handleCreated = useCallback((createdId: number, navigateNow: boolean) => {
     moveBackup('new', createdId);
-    if (navigateNow) {
-      // 첫 인자를 null로 둔다: Next의 내부 표식(__NA)이 든 state를 넘기면 Next가 경로 동기화를 건너뛴다.
-      window.history.replaceState(null, '', `/admin/posts/${createdId}`);
-    }
+    if (navigateNow) replaceAddressOnly(createdId);
   }, []);
 
   const sendSave = useCallback(
@@ -299,7 +367,7 @@ export function usePostEditor(postId: number | 'new') {
       } catch (error) {
         if (ended()) return false;
         setSaveFailed(true);
-        reportFailure(error);
+        reportFailure(error, 'save');
         return false;
       }
     },
@@ -383,12 +451,12 @@ export function usePostEditor(postId: number | 'new') {
   }, []);
 
   /**
-   * 서버 응답으로 편집을 다시 시작한다(발행·수정사항 발행·작업본 폐기 뒤).
-   * 작업본 폐기는 입력을 버리는 것이 의도라 백업을 항상 지운다(판정 10). 발행은 응답과 같은 백업만 지우고,
-   * 다른 백업은 남겨 복원 안내를 다시 띄운다(판정 8).
+   * 서버 상태로 편집을 다시 시작한다(발행·수정사항 발행·작업본 폐기 뒤, 충돌의 [서버 버전 불러오기]).
+   * 작업본 폐기는 입력을 버리는 것이 의도라 백업을 항상 지운다(판정 10). 그 밖에는 서버 내용과 같은 백업만 지우고,
+   * 다른 백업은 남겨 복원 안내를 다시 띄운다(판정 8, M3-12b1 규약 5).
    */
   const restartFrom = useCallback(
-    (detail: AdminPostDetail, phase: LockingPhase) => {
+    (detail: AdminPostDetail, backup: BackupOnRestart) => {
       const next = snapshotOf(detail);
       const id = backupIdOf(next);
       setSnapshot(next);
@@ -397,7 +465,12 @@ export function usePostEditor(postId: number | 'new') {
       setSaveFailed(false);
       clearTimeout(backupTimer.current);
       backupTimer.current = undefined;
-      if (phase === 'discarding') {
+      // 서버의 지금 상태로 다시 시작했으니 남아 있던 충돌은 풀린 것이다([서버 버전 불러오기], [나중에] 뒤 폐기 성공 등).
+      if (conflictRef.current) {
+        clearConflict();
+        resumeAutosave();
+      }
+      if (backup === 'drop') {
         clearBackup(id);
         setBackupNotice(null);
         return;
@@ -405,7 +478,15 @@ export function usePostEditor(postId: number | 'new') {
       dropBackupIfSaved(id, [next.saved]);
       offerBackup(id, next.saved, next.mode);
     },
-    [dropBackupIfSaved, offerBackup, setFields, setSnapshot],
+    [
+      clearConflict,
+      conflictRef,
+      dropBackupIfSaved,
+      offerBackup,
+      resumeAutosave,
+      setFields,
+      setSnapshot,
+    ],
   );
 
   /** 발행·폐기 흐름 전체(앞선 저장 포함) 동안 편집을 잠그고, 성공·실패와 상관없이 푼다(판정 8). */
@@ -427,19 +508,24 @@ export function usePostEditor(postId: number | 'new') {
     [beginSession],
   );
 
+  /** 발행·폐기 요청 하나를 보내고 응답으로 다시 시작한다. 실패하면 알린다(충돌이면 origin에 맞는 확인창). */
   const runPostAction = useCallback(
-    async (phase: LockingPhase, action: (current: ServerSnapshot) => Promise<AdminPostDetail>) => {
+    async (
+      phase: LockingPhase,
+      action: (current: ServerSnapshot) => Promise<AdminPostDetail>,
+      origin: ConflictOrigin = conflictOriginOf(phase),
+    ) => {
       const ended = beginSession();
       const detail = await runExclusive(async () => {
         try {
           return await action(snapshotRef.current);
         } catch (error) {
-          if (!ended()) reportFailure(error);
+          if (!ended()) reportFailure(error, origin);
           return undefined;
         }
       });
       if (!detail || ended()) return undefined;
-      restartFrom(detail, phase);
+      restartFrom(detail, phase === 'discarding' ? 'drop' : 'offer');
       return detail;
     },
     [beginSession, reportFailure, restartFrom, runExclusive],
@@ -461,12 +547,18 @@ export function usePostEditor(postId: number | 'new') {
         if (!createdHere || createdId === null || ended()) return;
         // 새 글은 발행까지 끝낸 뒤 편집 주소로 바꾼다(먼저 바꾸면 화면이 다시 열리며 발행 결과를 놓친다).
         // 발행이 실패해도 글은 생겼으므로 옮겨 가고, 실패 안내는 편집 화면에 넘긴다(판정 15).
+        // 단, 충돌 확인창이 열렸다면 화면을 다시 마운트하지 않고 주소만 바꾼다: 다시 마운트하면 확인창·내 편집·
+        // 충돌 상태가 사라진다(M3-12b1 Codex r3, M3-12a Codex r7·r8과 같은 이유). 안내 인계도 하지 않는다.
+        if (!published && conflictRef.current) {
+          replaceAddressOnly(createdId);
+          return;
+        }
         if (!published && lastFailureRef.current) {
           leavePublishFailure(createdId, lastFailureRef.current);
         }
         routerRef.current.replace(`/admin/posts/${createdId}`);
       }),
-    [routerRef, runPostAction, saveBeforePublish, withLock],
+    [conflictRef, routerRef, runPostAction, saveBeforePublish, withLock],
   );
 
   const publishRevision = useCallback(
@@ -493,6 +585,60 @@ export function usePostEditor(postId: number | 'new') {
         );
       }),
     [runPostAction, withLock],
+  );
+
+  // ───────────── 충돌 처리 (M3-12b1 규약 5·6·9) ─────────────
+  // 확인창에서 사용자가 고른 동작만 요청을 보낸다. 충돌 뒤 자동으로 다시 보내지 않는다.
+
+  /** [서버 버전 불러오기]: 409의 서버 상태로 다시 시작한다. 충돌 때 쓴 백업은 남아 복원 안내로 되살릴 수 있다(규약 5). */
+  const loadServerVersion = useCallback(() => {
+    const pending = conflictRef.current;
+    if (!pending) return;
+    // [나중에] 뒤 2초 안에 더한 편집은 아직 백업 전일 수 있다. 화면을 서버 내용으로 바꾸면 사라지므로 바꾸기 전에 지금 값을
+    // 먼저 쓴다(대기 중인 debounce 백업도 이것이 대신한다). 서버 내용과 같으면 restartFrom이 그 백업을 지운다.
+    backupMineNow();
+    restartFrom(pending.latest, 'offer');
+  }, [backupMineNow, conflictRef, restartFrom]);
+
+  /**
+   * [내 버전 적용](확인 뒤): 서버 상태를 저장 기준으로 삼고 화면의 내 값은 그대로 둔 채 수동 저장과 같은 경로로 바로 저장한다(규약 6).
+   * 보내는 버전·draftId가 latest를 따르므로 서버의 변경이 내 버전으로 바뀐다. 또 409면 새 latest로 확인창이 다시 열린다.
+   */
+  const applyMyVersion = useCallback(async () => {
+    const pending = conflictRef.current;
+    if (!pending?.allowApplyMine) return;
+    clearConflict();
+    resumeAutosave();
+    setSnapshot(snapshotOf(pending.latest));
+    await save('manual');
+  }, [clearConflict, conflictRef, resumeAutosave, save, setSnapshot]);
+
+  /**
+   * [그래도 발행]: 확인창에 보인 공개본 version을 confirmedPostVersion으로 보내 강제 발행한다(규약 9).
+   * 그사이 공개본이 또 바뀌었으면 서버가 다시 DRAFT_BASE_OUTDATED를 주고, 확인창이 새 내용·재확인 문구로 다시 열린다.
+   */
+  const forcePublish = useCallback(
+    () =>
+      withLock('publishing', async (ended) => {
+        const pending = conflictRef.current;
+        if (pending?.code !== FORCE_PUBLISH_CODE) return;
+        clearConflict();
+        if (!(await saveBeforePublish(ended)) || ended()) return;
+        if (!snapshotRef.current.draft) return;
+        const confirmedPostVersion = pending.latest.post.version;
+        await runPostAction(
+          'publishing',
+          ({ post, draft }) =>
+            publishDraft(post!.id, {
+              draftId: draft!.draftId,
+              expectedVersion: draft!.version,
+              force: true,
+              confirmedPostVersion,
+            }),
+          'forcePublish',
+        );
+      }),
+    [clearConflict, conflictRef, runPostAction, saveBeforePublish, withLock],
   );
 
   // ───────────── 백업 복원 안내 (규약 6) ─────────────
@@ -561,14 +707,18 @@ export function usePostEditor(postId: number | 'new') {
 
   useEffect(() => {
     function warnUnsaved(event: BeforeUnloadEvent) {
-      if (!isDirty() && !operationRef.current) return;
+      if (!isDirty() && !operationRef.current && !isConflictStopped()) return;
       event.preventDefault();
     }
     window.addEventListener('beforeunload', warnUnsaved);
     return () => window.removeEventListener('beforeunload', warnUnsaved);
-  }, [isDirty]);
+  }, [isConflictStopped, isDirty]);
 
   const dirty = !sameFields(fields, snapshot.saved);
+  const conflict = useMemo(
+    () => conflictViewOf(conflicts.pending, fields, snapshot.mode),
+    [conflicts.pending, fields, snapshot.mode],
+  );
 
   return {
     loadState,
@@ -590,6 +740,14 @@ export function usePostEditor(postId: number | 'new') {
     discardRevision,
     restoreBackup,
     discardBackup,
+    conflict,
+    conflictOpen: conflicts.isOpen,
+    loadServerVersion,
+    applyMyVersion,
+    postponeConflict: conflicts.postpone,
+    reopenConflict: conflicts.reopen,
+    forcePublish,
+    cancelForcePublish: conflicts.cancelForcePublish,
   };
 }
 
