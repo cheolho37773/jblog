@@ -168,6 +168,24 @@ function ListBody({
 }
 
 /**
+ * 조건(kind·unused·page)이 바뀌면 이전 삭제 안내를 지운다. 버튼뿐 아니라 뒤로·앞으로 가기·주소 직접 입력도 주소만 바뀌므로,
+ * 이벤트 핸들러가 아니라 주소에서 읽은 조건을 이전 값과 비교해 맞춘다(렌더 중 state 조정: effect보다 깜빡임이 없다).
+ * 예외: 삭제 뒤 마지막 페이지 보정(replace)은 page만 마지막 페이지로 바뀌므로 안내를 유지한다.
+ */
+function useClearOnConditionChange(
+  query: MediaQuery,
+  lastPage: number | undefined,
+  clear: () => void,
+) {
+  const [seen, setSeen] = useState(query);
+  if (seen.kind === query.kind && seen.unused === query.unused && seen.page === query.page) return;
+  const isLastPageCorrection =
+    seen.kind === query.kind && seen.unused === query.unused && query.page === lastPage;
+  setSeen(query);
+  if (!isLastPageCorrection) clear();
+}
+
+/**
  * 관리자 미디어 화면 (지시서 M3-12c, 프론트 §7.2). 조건은 URL 쿼리가 원천이다: 탭·필터·페이지를 바꾸면 주소를 바꾸고,
  * 주소가 바뀌면 그 조건으로 다시 조회한다. 삭제는 확인창을 거쳐 보내며, 사용 중인지는 서버가 판정한다(§5.5).
  */
@@ -214,14 +232,15 @@ export function MediaLibrary() {
     setFailure(null);
   }
 
-  // 조건이 바뀌면 이전 삭제 안내를 지운다.
+  const lastPage = lastPageIfBeyond(list.data);
+
+  useClearOnConditionChange(query, lastPage, clearNotices);
+
   const moveTo = (next: Partial<MediaQuery>) => {
-    clearNotices();
     router.push(mediaHref({ ...query, page: 1, ...next }));
   };
 
   // 범위를 벗어난 페이지면 다른 조건은 그대로 두고 마지막 페이지로 주소를 바꾼다(기록을 남기지 않는 replace).
-  const lastPage = lastPageIfBeyond(list.data);
   const hrefOfLastPage =
     lastPage !== undefined && query.page > lastPage
       ? mediaHref({ ...query, page: lastPage })
