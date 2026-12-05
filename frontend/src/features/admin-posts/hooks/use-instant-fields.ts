@@ -34,9 +34,17 @@ const NOTICES = {
 const SLUG_RESERVED_CODE = 'SLUG_RESERVED';
 const VERSION_CONFLICT_CODE = 'VERSION_CONFLICT';
 
-/** 요청 하나의 결과: 응답(글 상세) 또는 실패. */
-type Settled = { detail: AdminPostDetail } | { error: unknown };
+/** 요청 하나의 결과: 응답(글 상세)과 그 요청이 보낸 공개본 version(expectedVersion), 또는 실패. */
+type Settled = { detail: AdminPostDetail; sentVersion: number } | { error: unknown };
 type InstantRequest = (post: AdminPost) => Promise<AdminPostDetail>;
+
+/**
+ * 즉시 반영으로 받은 공개본. mine은 내 요청이 반영된 응답(sentVersion = 보낸 expectedVersion), latest는 버전 충돌
+ * (VERSION_CONFLICT)로 받은 다른 곳의 최신 공개본이다. 에디터는 둘을 달리 다룬다: 편집 내용의 기준 version은
+ * mine일 때만 올릴 수 있다(백엔드 §5.1, M3-12b2 Codex r2).
+ */
+export type InstantPostResult =
+  { source: 'mine'; post: AdminPost; sentVersion: number } | { source: 'latest'; post: AdminPost };
 
 /** usePostEditor가 넘기는 에디터 내부 도구. 모두 렌더 사이에 같은 함수다. */
 export interface InstantFieldsDeps {
@@ -50,7 +58,7 @@ export interface InstantFieldsDeps {
   /** 발행·폐기·비공개 흐름으로 편집이 잠겨 있는가. */
   isLocked(): boolean;
   /** 공개본(응답 또는 충돌의 latest)으로 스냅샷과 slug·Featured 화면 값만 맞춘다. */
-  applyServerPost(post: AdminPost): void;
+  applyServerPost(result: InstantPostResult): void;
   setAlertMessage: Dispatch<SetStateAction<string | null>>;
   stopAutosave(): void;
   /** 요청 중에 들어온 편집이 있으면 자동저장을 다시 예약한다(요청 중에는 예약하지 않으므로). */
@@ -108,7 +116,7 @@ export function useInstantFields(deps: InstantFieldsDeps) {
         if (ended() || !post) return undefined;
         const settled = await runExclusive(async (): Promise<Settled> => {
           try {
-            return { detail: await request(post) };
+            return { detail: await request(post), sentVersion: post.version };
           } catch (error) {
             return { error };
           }
@@ -127,6 +135,8 @@ export function useInstantFields(deps: InstantFieldsDeps) {
 
   /**
    * 즉시 반영 실패를 알린다(규약 3). 공개본 버전 충돌이면 화면을 서버의 최신 값으로 맞추고 다시 시도하게 한다.
+   * 이때 최신으로 맞추는 것은 즉시 반영용 공개본과 그 필드뿐이다. 다른 곳이 바꾼 본문은 내 편집과 비교해야 하므로
+   * 편집 내용의 기준 version은 그대로 두어, 작업본이 없으면 다음 저장이 POST_CHANGED 확인창을 거치게 한다(Codex r2).
    * 글 상태가 바뀐 409(POST_NOT_PUBLISHED·POST_NOT_SCHEDULED 등)는 지금 화면의 전제가 깨진 것이라 자동저장도 멈춘다.
    * 로그인 페이지로 이동 중(401)이면 알리지 않는다.
    */
@@ -135,7 +145,7 @@ export function useInstantFields(deps: InstantFieldsDeps) {
       if (isSignedOutFailure(error)) return;
       const latest = latestOfVersionConflict(error);
       if (latest) {
-        applyServerPost(latest.post);
+        applyServerPost({ source: 'latest', post: latest.post });
         setAlertMessage(INSTANT_CONFLICT_MESSAGE);
         return;
       }
@@ -152,7 +162,8 @@ export function useInstantFields(deps: InstantFieldsDeps) {
         reportFailure(settled.error);
         return false;
       }
-      applyServerPost(settled.detail.post);
+      const { detail, sentVersion } = settled;
+      applyServerPost({ source: 'mine', post: detail.post, sentVersion });
       // 앞선 즉시 반영 충돌 안내는 이번 성공으로 풀렸다. 그 밖의 안내(저장 실패 등)는 그대로 둔다.
       setAlertMessage((current) => (current === INSTANT_CONFLICT_MESSAGE ? null : current));
       notify(notice);

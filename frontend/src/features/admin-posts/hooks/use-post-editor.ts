@@ -45,7 +45,7 @@ import {
   type PublishFailureNotice,
 } from '../lib/publish-failure-handoff';
 import { buildSaveRequest } from '../lib/save-request';
-import { useInstantFields } from './use-instant-fields';
+import { useInstantFields, type InstantPostResult } from './use-instant-fields';
 import { useUnpublish } from './use-unpublish';
 
 // 에디터의 서버 저장·자동저장·로컬 백업·발행 흐름 (지시서 M3-11 규약 3~9, 프론트 §7.3).
@@ -65,7 +65,15 @@ export const BACKUP_DEBOUNCE_MS = 2_000;
 export interface ServerSnapshot {
   mode: EditorMode;
   postId: number | null;
+  /** 지금 아는 공개본. 그 version은 즉시 반영·비공개·발행 요청의 expectedVersion이다. */
   post: AdminPost | null;
+  /**
+   * 편집 내용의 기준 공개본 version: 작업본이 없을 때 첫 작업본 생성의 expectedPostVersion(백엔드 §5.1 "편집을 시작할 때
+   * 불러온 공개본 version"). post.version과 따로 두는 이유: 즉시 반영 충돌로 post만 최신이 되어도 내 편집은 여전히 옛 본문
+   * 기준이다. 이 값까지 올리면 다른 탭이 바꾼 공개본을 서버가 POST_CHANGED로 막지 못해 비교 없이 덮어쓴다(M3-12b2 Codex r2).
+   * 불러오기·저장 성공·서버 응답으로 다시 시작할 때만 post.version과 같아진다.
+   */
+  contentBaseVersion: number | null;
   draft: PostDraft | null;
   saved: EditorFields;
 }
@@ -88,6 +96,7 @@ const NEW_POST_SNAPSHOT: ServerSnapshot = {
   mode: 'new',
   postId: null,
   post: null,
+  contentBaseVersion: null,
   draft: null,
   saved: EMPTY_FIELDS,
 };
@@ -100,12 +109,34 @@ function snapshotOf(detail: AdminPostDetail): ServerSnapshot {
     mode: modeOf(detail.post),
     postId: detail.post.id,
     post: detail.post,
+    // 서버 상태 그대로 편집을 (다시) 시작하므로 편집 내용의 기준도 이 공개본이다.
+    contentBaseVersion: detail.post.version,
     draft: detail.draft,
     saved: fieldsFromDetail(detail),
   };
 }
 
 const backupIdOf = (snapshot: ServerSnapshot): BackupId => snapshot.postId ?? 'new';
+
+/**
+ * 저장 요청에 실을 공개본 version. 발행 글의 첫 작업본 생성은 편집 내용의 기준(contentBaseVersion)을 보내고,
+ * 초안 PATCH는 지금 공개본 version을 보낸다(초안에는 즉시 반영이 없어 둘이 늘 같다).
+ */
+function saveBaseVersionOf(snapshot: ServerSnapshot): number | undefined {
+  if (snapshot.mode === 'revision') return snapshot.contentBaseVersion ?? undefined;
+  return snapshot.post?.version;
+}
+
+/**
+ * 즉시 반영 뒤 편집 내용의 기준 version(Codex r2). 충돌의 latest는 다른 곳의 변경이라 기준을 그대로 둔다:
+ * 다음 첫 작업본 저장이 POST_CHANGED로 M3-12b1 비교·선택을 거친다. 내 요청의 성공은 보낸 version이 기준과 같았을 때만
+ * 함께 올린다(그 사이 공개본에 더해진 것은 내 즉시 반영뿐이라 편집 기준이 그대로 유효하다). 다르면 앞선 충돌로 이미
+ * 벌어진 것이라 그대로 둔다.
+ */
+function contentBaseAfter(base: number | null, result: InstantPostResult): number | null {
+  if (result.source === 'latest') return base;
+  return base === result.sentVersion ? result.post.version : base;
+}
 
 /** 발행·폐기·비공개 요청의 충돌이 어디서 났는지. 폐기 중 충돌은 [내 버전 적용]을 막는다(M3-12b1 규약 8). */
 const DEFAULT_ORIGINS: Record<LockingPhase, ConflictOrigin> = {
@@ -366,12 +397,19 @@ export function usePostEditor(postId: number | 'new') {
   /**
    * 즉시 반영 응답(또는 그 충돌의 latest)의 공개본으로 스냅샷과 slug·Featured 화면 값만 맞춘다(M3-12b2 규약 2·3).
    * 작업본 스냅샷·편집 중인 다른 필드는 그대로 둔다. slug·Featured는 저장된 값(saved)도 함께 바꿔 "저장되지 않은 변경"이 되지 않게 한다.
+   * 편집 내용의 기준 version은 contentBaseAfter 규칙으로만 바꾼다(충돌이면 그대로, Codex r2).
    */
   const applyServerPost = useCallback(
-    (post: AdminPost) => {
+    (result: InstantPostResult) => {
       const current = snapshotRef.current;
+      const { post } = result;
       const instant = { slug: post.slug, isFeatured: post.isFeatured };
-      setSnapshot({ ...current, post, saved: { ...current.saved, ...instant } });
+      setSnapshot({
+        ...current,
+        post,
+        contentBaseVersion: contentBaseAfter(current.contentBaseVersion, result),
+        saved: { ...current.saved, ...instant },
+      });
       setFields({ ...fieldsRef.current, ...instant });
     },
     [setFields, setSnapshot],
@@ -397,7 +435,7 @@ export function usePostEditor(postId: number | 'new') {
         postId: before.postId ?? undefined,
         fields: sent,
         changed: changedFieldNames(sent, before.saved),
-        postVersion: before.post?.version,
+        postVersion: saveBaseVersionOf(before),
         draft: before.draft
           ? { draftId: before.draft.draftId, version: before.draft.version }
           : null,
