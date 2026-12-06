@@ -109,7 +109,10 @@ test.describe('Featured 글이 없을 때 /blog (규약 2)', () => {
     const html = await (await request.get(`${origin}/blog`)).text();
 
     expect(html).toContain('aria-label="글 목록"');
-    expect(html).not.toMatch(/<h2[\s>]/);
+    // 푸터에도 h2(Quick Link·Category)가 있으므로 본문(main) 안만 본다.
+    const main = /<main[\s>][\s\S]*<\/main>/.exec(html)?.[0] ?? '';
+    expect(main).toContain('aria-label="글 목록"');
+    expect(main).not.toMatch(/<h2[\s>]/);
   });
 
   test('Featured 지정이 있던 글(기본 픽스처의 Featured 글)도 상단 카드가 아니라 격자에만 나온다', async ({
