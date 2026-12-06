@@ -469,3 +469,127 @@ describe('60초 주기 조회·창 포커스 (규약 2)', () => {
     expect(screen.queryByText(SUCCESS_MESSAGE)).toBeNull();
   });
 });
+
+describe('독립 검증 ③ — 401 중단·언마운트·라이브 영역', () => {
+  let consoleErrors: ReturnType<typeof vi.spyOn>;
+  let consoleWarns: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+    });
+    consoleErrors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    consoleWarns = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    consoleErrors.mockRestore();
+    consoleWarns.mockRestore();
+  });
+
+  it('재시도 도중 첫 id가 401이면 남은 id는 보내지 않고 성공·실패 안내도 없다', async () => {
+    server.seed(3, ['signed-out', 'ok', 'ok']);
+    await renderBanner();
+    await settle();
+
+    fireEvent.click(retryButton());
+    await settle(200);
+
+    expect(server.retried).toEqual(['1']);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(SUCCESS_MESSAGE)).toBeNull();
+    expect(screen.queryByText(FAILED_MESSAGE)).toBeNull();
+  });
+
+  it('재시도 도중 가운데 id가 401이면 그 뒤 id는 보내지 않는다', async () => {
+    server.seed(4, ['ok', 'signed-out', 'ok', 'ok']);
+    await renderBanner();
+    await settle();
+
+    fireEvent.click(retryButton());
+    await settle(200);
+
+    expect(server.retried).toEqual(['1', '2']);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(SUCCESS_MESSAGE)).toBeNull();
+  });
+
+  it('재시도 진행 중 언마운트돼도 경고·오류가 없고 늦은 응답이 화면을 건드리지 않는다', async () => {
+    server.seed(2);
+    server.hold('1');
+    const view = await renderBanner();
+    await settle();
+    fireEvent.click(retryButton());
+    await settle();
+    expect(server.retried).toEqual(['1']);
+
+    view.unmount();
+    await act(async () => server.release('1'));
+    await settle(SUCCESS_VISIBLE_MS + POLL_MS);
+
+    expect(consoleErrors).not.toHaveBeenCalled();
+    expect(consoleWarns).not.toHaveBeenCalled();
+    expect(screen.queryByText(/캐시 갱신 실패|재시도/)).toBeNull();
+  });
+
+  it('성공 안내가 떠 있는 동안 언마운트하면 타이머가 남지 않고 오류도 없다', async () => {
+    server.seed(1);
+    const view = await renderBanner();
+    await settle();
+    fireEvent.click(retryButton());
+    await settle();
+    expect(screen.getByText(SUCCESS_MESSAGE)).toBeInTheDocument();
+
+    view.unmount();
+    await settle(SUCCESS_VISIBLE_MS + SETTLE_MS);
+
+    expect(consoleErrors).not.toHaveBeenCalled();
+    expect(consoleWarns).not.toHaveBeenCalled();
+    // 건수 조회 interval도 쿼리가 옵서버를 잃으면 멈춘다 — 60초가 지나도 조회가 늘지 않는다.
+    const before = countCalls().length;
+    await settle(POLL_MS * 2);
+    expect(countCalls().length).toBe(before);
+  });
+
+  it('60초 재조회에서 건수가 같으면 배너 DOM을 건드리지 않아 스크린리더가 다시 읽지 않는다', async () => {
+    server.seed(2);
+    const view = await renderBanner();
+    await settle();
+    const status = bannerOf(2);
+    const mutations: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => mutations.push(...records));
+    observer.observe(view.container, { childList: true, subtree: true, characterData: true });
+
+    await settle(POLL_MS + SETTLE_MS);
+    await settle(POLL_MS);
+    observer.disconnect();
+
+    expect(countCalls().length).toBeGreaterThanOrEqual(3);
+    expect(bannerOf(2)).toBe(status);
+    expect(mutations).toEqual([]);
+  });
+
+  it('건수가 바뀌면 배너 문구만 갱신된다(같은 status 요소 안)', async () => {
+    server.seed(3);
+    await renderBanner();
+    await settle();
+    const status = bannerOf(3);
+
+    server.seed(2);
+    await settle(POLL_MS + SETTLE_MS);
+
+    expect(bannerOf(2)).toBe(status);
+  });
+
+  it('실패 안내(alert)는 문서에 한 번만 있다', async () => {
+    server.seed(2, ['error', 'ok']);
+    await renderBanner();
+    await settle();
+
+    fireEvent.click(retryButton());
+    await settle(200);
+
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getAllByText(FAILED_MESSAGE)).toHaveLength(1);
+  });
+});

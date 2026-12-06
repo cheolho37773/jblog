@@ -268,3 +268,74 @@ test.describe('접근성·반응형', () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 });
+
+test.describe('독립 검증 ③ — 여러 관리자 화면의 배너 레이아웃(겹침·가로 스크롤)', () => {
+  const SCREENS = [
+    POSTS_UI_PATH,
+    `${POSTS_UI_PATH}/new`,
+    '/admin/media',
+    '/admin/settings/security',
+  ];
+  const VIEWPORTS = [
+    { name: '320px', size: NARROW_VIEWPORT },
+    { name: '1280px', size: { width: 1280, height: 800 } },
+  ];
+
+  for (const screen of SCREENS) {
+    for (const viewport of VIEWPORTS) {
+      test(`${screen} ${viewport.name}: 배너가 겹치지 않고 가로 스크롤이 없다`, async ({
+        page,
+        request,
+      }) => {
+        await seedFailedEvents(request, 2);
+        await page.setViewportSize(viewport.size);
+        await page.goto(screen);
+        const banner = bannerOf(page, 2);
+        await expect(banner).toBeVisible();
+
+        const layout = await page.evaluate(() => {
+          const status = [...document.querySelectorAll('main [role="status"]')].find((node) =>
+            node.textContent?.includes('캐시 갱신 실패'),
+          ) as HTMLElement;
+          const wrapper = status.parentElement as HTMLElement;
+          const box = (element: Element) => element.getBoundingClientRect();
+          const button = status.querySelector('button') as HTMLElement;
+          const textBlock = button.previousElementSibling as HTMLElement;
+          const next = wrapper.nextElementSibling;
+          const intersects = (a: DOMRect, b: DOMRect) =>
+            a.left < b.right - 1 &&
+            b.left < a.right - 1 &&
+            a.top < b.bottom - 1 &&
+            b.top < a.bottom - 1;
+          return {
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            bannerInside: box(status).left >= -0.5 && box(status).right <= window.innerWidth + 0.5,
+            buttonOverlapsText: intersects(box(button), box(textBlock)),
+            overlapsNext: next ? intersects(box(wrapper), box(next)) : false,
+            aboveNext: next ? box(wrapper).bottom <= box(next).top + 1 : true,
+          };
+        });
+
+        expect(layout.overflow).toBeLessThanOrEqual(0);
+        expect(layout.bannerInside).toBe(true);
+        expect(layout.buttonOverlapsText).toBe(false);
+        expect(layout.overlapsNext).toBe(false);
+        expect(layout.aboveNext).toBe(true);
+      });
+    }
+  }
+
+  test('실패 안내(alert)가 떠도 axe 심각·치명 위반이 없다', async ({ page, request }) => {
+    await seedFailedEvents(request, 2, ['error', 'ok']);
+    await page.goto(POSTS_UI_PATH);
+    await retryButton(page).click();
+    await expect(page.getByRole('alert').filter({ hasText: FAILED_MESSAGE })).toBeVisible();
+
+    const results = await new AxeBuilder({ page }).include('main').analyze();
+
+    const blocking = results.violations.filter((violation) =>
+      BLOCKING_IMPACTS.includes(violation.impact ?? ''),
+    );
+    expect(blocking.map((violation) => violation.id)).toEqual([]);
+  });
+});
