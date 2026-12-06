@@ -113,11 +113,11 @@ async function FilterChips({ query, tagName }: { query: BlogQuery; tagName?: str
   );
 }
 
-// Overlay는 필터 없는 1페이지 첫 요청에만 나온다. 추천 글이 없으면 최신 글(목록 첫 글)을 쓴다.
-async function Overlay({ query, fallback }: { query: BlogQuery; fallback?: BlogListingFirst }) {
+// Overlay는 필터 없는 1페이지 첫 요청에만 나온다. 추천(Featured) 글이 없으면 그리지 않고, 최신 글로 대신하지 않는다 (프론트 §6.2).
+async function Overlay({ query }: { query: BlogQuery }) {
   const isUnfilteredFirstPage = !query.tag && !query.category && query.page === FIRST_PAGE;
   if (!isUnfilteredFirstPage) return null;
-  const post = (await loadFeaturedPost()) ?? fallback;
+  const post = await loadFeaturedPost();
   if (!post) return null;
   return (
     <div className={OVERLAY_SPACING}>
@@ -125,8 +125,6 @@ async function Overlay({ query, fallback }: { query: BlogQuery; fallback?: BlogL
     </div>
   );
 }
-
-type BlogListingFirst = Awaited<ReturnType<typeof loadBlogListing>>['firstPost'];
 
 export default async function BlogPage({ searchParams }: BlogPageProps) {
   // 요청 시 렌더: 빌드(백엔드 없음)에서 조회하지 않게 한다 (프론트엔드 §4 "빌드와 데이터").
@@ -152,7 +150,7 @@ export default async function BlogPage({ searchParams }: BlogPageProps) {
           <FilterChips query={query} tagName={tagName} />
         </FilterLinks>
         <PendingListSlot>
-          <Overlay query={query} fallback={listing.firstPost} />
+          <Overlay query={query} />
           {listing.posts.length === 0 ? (
             <EmptyState />
           ) : (
