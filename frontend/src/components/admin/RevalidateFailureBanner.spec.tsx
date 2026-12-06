@@ -683,3 +683,63 @@ describe('자체 검사 1 — 라이브 영역 구조·언마운트 시 재시�
     expect(server.retried).toEqual(['1']);
   });
 });
+
+describe('Codex r1 — 재조회 실패 시 배너 숨김 (규약 2 보충)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+    });
+  });
+
+  const expectBannerHidden = (state: string) => {
+    expect(screen.queryByText(/캐시 갱신 실패/), `${state}: 배너 문구`).toBeNull();
+    expect(screen.queryByRole('button', { name: /재시도/ }), `${state}: [재시도] 버튼`).toBeNull();
+  };
+
+  it.each([
+    ['500', 'server-error'],
+    ['401', 'signed-out'],
+  ] as const)(
+    '3건 표시 후 60초 재조회가 %s이면 문구·[재시도]를 숨기고(라이브 영역은 비어 남음), 다음 재조회가 성공하면 다시 보인다',
+    async (_label, failure) => {
+      server.seed(3);
+      await renderBanner();
+      await settle();
+      expect(bannerOf(3)).toBeInTheDocument();
+      const status = statusEl();
+      const alert = alertEl();
+
+      server.listFails = failure;
+      await settle(POLL_MS + SETTLE_MS);
+      expectBannerHidden('재조회 실패 뒤');
+      expect(statusEl()).toBe(status);
+      expect(alertEl()).toBe(alert);
+      expect(status.textContent).toBe('');
+
+      server.listFails = 'none';
+      await settle(POLL_MS);
+      expect(bannerOf(3)).toBeInTheDocument();
+      expect(statusEl()).toBe(status);
+      expect(screen.getByRole('button', { name: '재시도' })).toBeEnabled();
+    },
+  );
+
+  it('재시도 진행 중 재조회가 실패해도 진행 표시("재시도 중…")는 유지된다', async () => {
+    server.seed(2);
+    server.hold('1');
+    await renderBanner();
+    await settle();
+    fireEvent.click(retryButton());
+    await settle();
+    expect(server.retried).toEqual(['1']);
+
+    server.listFails = 'server-error';
+    await settle(POLL_MS + SETTLE_MS);
+
+    expect(screen.getByRole('button', { name: RETRYING_TEXT })).toBeDisabled();
+
+    await act(async () => server.release('1'));
+    await settle(200);
+    expect(server.retried).toEqual(['1', '2']);
+  });
+});
