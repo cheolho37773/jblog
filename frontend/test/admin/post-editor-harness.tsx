@@ -158,6 +158,18 @@ export function conflictResponse(code: string, latest: AdminPostDetail): Respons
   });
 }
 
+/** 409 SLUG_RESERVED 응답 본문(SlugReservedErrorDto): 오류 형식 + 대안 주소 제안(suggestions). latest는 없다. */
+export function slugReservedResponse(suggestions: string[]): Response {
+  return jsonResponse(409, {
+    statusCode: 409,
+    code: 'SLUG_RESERVED',
+    message: 'SLUG_RESERVED',
+    path: '/',
+    timestamp: new Date(0).toISOString(),
+    suggestions,
+  });
+}
+
 /**
  * 다른 탭이 먼저 저장한 것처럼 만든다: 가짜 API의 상태를 latest로 바꾸고, METHOD path의 다음 응답 하나를 충돌 409(+latest)로 바꾼다.
  * 이후 같은 API의 성공 응답은 latest 위에서 만들어진다(내 버전 적용 뒤 저장 등).
@@ -271,6 +283,16 @@ export class FakePostApi {
     return this.detail(201);
   }
 
+  /** 작업본이 공개본에 옮기는 내용 필드. */
+  private contentOfDraft(draft: PostDraft): Partial<AdminPost> {
+    return {
+      title: draft.title,
+      contentMd: draft.contentMd,
+      excerpt: draft.excerpt,
+      tags: draft.tags.map(tagRef),
+    };
+  }
+
   private bumped(post: AdminPost, changes: Partial<AdminPost>): AdminPost {
     return { ...post, ...changes, version: post.version + 1, updatedAt: this.now() };
   }
@@ -296,13 +318,7 @@ export class FakePostApi {
       this.draft = null;
     },
     'POST /draft/publish': (post) => {
-      const draft = this.draft!;
-      this.post = this.bumped(post, {
-        title: draft.title,
-        contentMd: draft.contentMd,
-        excerpt: draft.excerpt,
-        tags: draft.tags.map(tagRef),
-      });
+      this.post = this.bumped(post, this.contentOfDraft(this.draft!));
       this.draft = null;
     },
     'POST /publish': (post, body) => {
@@ -313,8 +329,21 @@ export class FakePostApi {
         publishedAt: at,
       });
     },
-    'POST /unpublish': (post) => {
-      this.post = this.bumped(post, { state: 'DRAFT', publishedAt: null });
+    // 비공개: 작업본이 있으면 합침(mergeDraft)이면 내용을 공개본에 옮기고, 어느 쪽이든 작업본은 없어진다(백엔드 §5.1).
+    'POST /unpublish': (post, body) => {
+      const merged = body.mergeDraft === true && this.draft ? this.contentOfDraft(this.draft) : {};
+      this.post = this.bumped(post, { ...merged, state: 'DRAFT', publishedAt: null });
+      this.draft = null;
+    },
+    // 즉시 반영 필드(M3-12b2): 공개본만 바뀌고 Post.version이 오른다. 작업본은 그대로다.
+    'PATCH /featured': (post, body) => {
+      this.post = this.bumped(post, { isFeatured: body.isFeatured === true });
+    },
+    'POST /slug': (post, body) => {
+      this.post = this.bumped(post, { slug: String(body.slug) });
+    },
+    'POST /schedule': (post, body) => {
+      this.post = this.bumped(post, { publishedAt: String(body.publishedAt) });
     },
   };
 }
@@ -686,14 +715,24 @@ export async function confirmDialog() {
 export const callsOf = (http: HttpMock, method: string, path: string) =>
   http.calls.filter((call) => call.method === method && call.path.split('?')[0] === path);
 
-/** 저장 요청(POST 생성·PATCH·PUT draft)만. */
+const POST_ITEM_PATH = /^\/api\/admin\/posts\/\d+$/;
+const POST_DRAFT_PATH = /^\/api\/admin\/posts\/\d+\/draft$/;
+const INSTANT_PATH = /^\/api\/admin\/posts\/\d+\/(featured|slug|schedule)$/;
+
+/** 글 저장 요청(POST 생성·PATCH 글·PUT 작업본)만. featured·slug·schedule 같은 즉시 반영 요청은 세지 않는다. */
 export const saveCalls = (http: HttpMock) =>
-  http.calls.filter(
-    (call) =>
-      (call.method === 'POST' && call.path === ADMIN_POSTS_PATH) ||
-      call.method === 'PATCH' ||
-      (call.method === 'PUT' && call.path.endsWith('/draft')),
-  );
+  http.calls.filter((call) => {
+    const path = call.path.split('?')[0]!;
+    return (
+      (call.method === 'POST' && path === ADMIN_POSTS_PATH) ||
+      (call.method === 'PATCH' && POST_ITEM_PATH.test(path)) ||
+      (call.method === 'PUT' && POST_DRAFT_PATH.test(path))
+    );
+  });
+
+/** 즉시 반영 요청(PATCH .../featured · POST .../slug · POST .../schedule)만. */
+export const instantCalls = (http: HttpMock) =>
+  http.calls.filter((call) => INSTANT_PATH.test(call.path.split('?')[0]!));
 
 // ───────────────────────── next/font 모의 ─────────────────────────
 

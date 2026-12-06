@@ -11,10 +11,9 @@ const NO_CATEGORY = '없음';
 const ACTION_BUTTON = 'px-3 py-1.5 text-b5-medium';
 
 /**
- * 비공개는 작업본이 없는 발행·예약 글에만 보인다. 작업본이 있으면 합칠지·버릴지를 묻는 확인창이 필요한데,
- * 그것은 M3-12 범위라 이 작업에서는 동작을 숨긴다(지시서 M3-11 규약 2-a).
+ * 비공개는 발행·예약 글에 보인다. 작업본이 있으면 누를 때 작업본을 합칠지·버릴지 묻는다(지시서 M3-12b2 규약 9).
  */
-const canUnpublish = (post: AdminPostSummary) => post.state !== 'DRAFT' && !post.hasDraft;
+const canUnpublish = (post: AdminPostSummary) => post.state !== 'DRAFT';
 
 function RowActions({
   post,

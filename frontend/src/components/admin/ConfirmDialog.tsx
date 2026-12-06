@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
+import { useFocusReturn } from '@/components/admin/useFocusReturn';
 
 type ConfirmDialogProps = {
   title: string;
@@ -16,7 +17,7 @@ type ConfirmDialogProps = {
 /**
  * 되돌릴 수 없는 동작(세션 폐기·글 발행·삭제 등) 전에 묻는 모달 확인창. 관리자 기능 여럿이 함께 쓴다.
  * 열려 있을 때만 그린다(한 번에 하나). 네이티브 <dialog>.showModal이 바깥을 inert로 만들고
- * 첫 버튼(취소)으로 포커스를 옮기며 Esc로 닫힌다.
+ * 첫 버튼(취소)으로 포커스를 옮기며 Esc로 닫힌다. 닫힌 뒤에는 연 요소로 포커스가 돌아온다.
  */
 export function ConfirmDialog({
   title,
@@ -29,10 +30,9 @@ export function ConfirmDialog({
   const titleId = useId();
   const descriptionId = useId();
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  // 확인창이 사라지면 연 버튼으로 포커스를 돌려준다. 모달이 닫히면 브라우저가 포커스를 body에 두어
+  // 키보드 사용자가 목록·편집 화면 위치를 잃기 때문이다. 연 버튼이 이미 사라졌으면 옮기지 않는다.
+  useFocusReturn(dialogRef, true);
 
   return (
     <dialog
