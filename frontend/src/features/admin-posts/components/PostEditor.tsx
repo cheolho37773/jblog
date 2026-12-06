@@ -24,14 +24,16 @@ import { ForcePublishDialog } from './ForcePublishDialog';
 import { MarkdownPreview } from './MarkdownPreview';
 import { MarkdownSourceInput, type MarkdownSourceHandle } from './MarkdownSourceInput';
 import { PublishDialog } from './PublishDialog';
-import { PublishPanel, REFLECT_ON_PUBLISH } from './PublishPanel';
+import { PublishPanel, REFLECT_ON_PUBLISH, type InstantControls } from './PublishPanel';
+import { RevisionDialogs, type RevisionDialog } from './RevisionDialogs';
 
-// 글 에디터 화면 (지시서 M3-11 규약 3~12·M3-12b1 충돌 확인창, 프론트 §7.3). 저장·발행·충돌 흐름은 usePostEditor가,
-// 이 파일은 배치와 입력 연결을 맡는다.
+// 글 에디터 화면 (지시서 M3-11 규약 3~12·M3-12b1 충돌 확인창·M3-12b2 즉시 반영·비공개, 프론트 §7.3).
+// 저장·발행·충돌·즉시 반영·비공개 흐름은 usePostEditor가, 이 파일은 배치와 입력 연결을 맡는다.
 
 const STATUS_TEXT = {
   publishing: '발행 중…',
   discarding: '작업본 폐기 중…',
+  unpublishing: '비공개로 바꾸는 중…',
   saving: '저장 중…',
   failed: '저장 실패',
   titleRequired: '제목을 입력하면 저장됩니다',
@@ -43,7 +45,8 @@ const draftBar = (savedAt: string) =>
   `공개본과 다른 작업본을 편집 중입니다 · 마지막 저장 ${formatClockTime(savedAt)}`;
 
 type PaneMode = 'edit' | 'split' | 'preview';
-type OpenDialog = 'publish' | 'publishRevision' | 'discardRevision' | null;
+type PublishFlowDialog = 'publish' | 'publishRevision' | 'discardRevision';
+type OpenDialog = PublishFlowDialog | RevisionDialog | null;
 
 const VIEW_TABS: ReadonlyArray<{ view: PaneMode; label: string }> = [
   { view: 'edit', label: 'Edit' },
@@ -127,17 +130,22 @@ function ConflictPendingNotice({ editor }: { editor: PostEditorState }) {
   );
 }
 
-/** 열려 있는 충돌 확인창: 공개본 기준 버전 어긋남은 강제 발행 확인창, 그 밖에는 충돌 확인창(규약 3·9). */
+/**
+ * 열려 있는 충돌 확인창: 공개본 기준 버전 어긋남은 강제 확인창(수정사항 발행 또는 합치는 비공개, M3-12b2 규약 8),
+ * 그 밖에는 충돌 확인창(규약 3·9).
+ */
 function ConflictDialogs({ editor }: { editor: PostEditorState }) {
   const { conflict, conflictOpen } = editor;
   if (!conflict || !conflictOpen) return null;
   if (conflict.code === FORCE_PUBLISH_CODE) {
+    const force = conflict.action === 'unpublish' ? editor.forceUnpublish : editor.forcePublish;
     return (
       <ForcePublishDialog
         server={conflict.server}
         mine={conflict.mine}
         retried={conflict.retried}
-        onForcePublish={() => void editor.forcePublish()}
+        action={conflict.action}
+        onForcePublish={() => void force()}
         onCancel={editor.cancelForcePublish}
       />
     );
@@ -271,10 +279,26 @@ function PrimaryActions({
       >
         작업본 폐기
       </Button>
+      {/* 비공개는 작업본이 없어도 할 수 있다(M3-12b2 규약 7). 다른 요청 중에는 같은 줄에서 기다리지 않고 막는다. */}
+      <Button
+        variant="outline"
+        className="text-danger px-4 py-2"
+        disabled={editor.busy || editor.lockingPhase !== null}
+        onClick={() => onOpen('unpublish')}
+      >
+        비공개로 전환
+      </Button>
       <UploadPendingNotice pending={uploadPending} />
     </>
   );
 }
+
+const REVISION_DIALOGS: ReadonlySet<OpenDialog> = new Set<RevisionDialog>([
+  'slug',
+  'schedule',
+  'unpublish',
+]);
+const isRevisionDialog = (open: OpenDialog): open is RevisionDialog => REVISION_DIALOGS.has(open);
 
 function EditorDialogs({
   editor,
@@ -283,6 +307,21 @@ function EditorDialogs({
 }: {
   editor: PostEditorState;
   open: OpenDialog;
+  onClose: () => void;
+}) {
+  if (isRevisionDialog(open)) {
+    return <RevisionDialogs open={open} editor={editor} onClose={onClose} />;
+  }
+  return <PublishFlowDialogs editor={editor} open={open} onClose={onClose} />;
+}
+
+function PublishFlowDialogs({
+  editor,
+  open,
+  onClose,
+}: {
+  editor: PostEditorState;
+  open: PublishFlowDialog | null;
   onClose: () => void;
 }) {
   const scheduled = editor.snapshot.post?.state === 'SCHEDULED';
@@ -469,6 +508,24 @@ function ImageDialog({ images }: { images: ImageInsertion }) {
   );
 }
 
+/**
+ * 발행 글(revision)의 즉시 반영 필드 조작(M3-12b2 규약 2~6). 다른 서버 요청 중이거나 잠겨 있으면 막는다(저장과 동시에 보내지 않는다).
+ * 초안·새 글은 모든 필드를 한 번에 저장하므로 없다(규약 1).
+ */
+function instantControlsOf(
+  editor: PostEditorState,
+  open: (dialog: RevisionDialog) => void,
+): InstantControls | undefined {
+  if (editor.snapshot.mode !== 'revision') return undefined;
+  return {
+    disabled: editor.busy || editor.lockingPhase !== null,
+    featured: editor.pendingFeatured ?? editor.fields.isFeatured,
+    onFeaturedChange: (checked) => void editor.setFeatured(checked),
+    onChangeSlug: () => open('slug'),
+    onChangeSchedule: () => open('schedule'),
+  };
+}
+
 export function PostEditor({ postId }: { postId: number | 'new' }) {
   const editor = usePostEditor(postId);
   const sourceRef = useRef<MarkdownSourceHandle>(null);
@@ -501,6 +558,7 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
     acceptsShortcuts(editor) && openDialog === null,
   );
   useFocusEditorAfterConflict(editor.conflictOpen, sourceRef);
+  const instant = instantControlsOf(editor, setOpenDialog);
 
   const heading = postId === 'new' ? '새 글' : '글 편집';
   if (loadState !== 'ready') {
@@ -526,9 +584,15 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
     <section className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-h1 text-strong">{heading}</h1>
-        <p aria-live="polite" className="text-b5 text-muted">
-          {saveStatusText(editor)}
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          {/* 즉시 반영·비공개 성공 안내(M3-12b2 규약 2·8). 비어 있어도 두어 바뀐 내용을 읽게 한다. */}
+          <p aria-live="polite" className="text-b5-medium text-primary-text">
+            {editor.noticeMessage ?? ''}
+          </p>
+          <p aria-live="polite" className="text-b5 text-muted">
+            {saveStatusText(editor)}
+          </p>
+        </div>
       </div>
       <RevisionBar editor={editor} />
       <BackupNotice editor={editor} />
@@ -548,6 +612,7 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
           onEdit={editor.editFields}
           locked={editor.lockingPhase !== null}
           onPickCover={images.openCoverPicker}
+          instant={instant}
           actions={
             <PrimaryActions
               editor={editor}

@@ -6,7 +6,8 @@ import type { SaveRequest } from './save-request';
 
 // 관리자 글 API 호출 모음 (지시서 M3-11 계약 기준). 모두 adminApi(쿠키·CSRF 헤더·401 refresh 1회 재시도)를 쓴다.
 // 실패는 PostApiError(상태·오류 코드)로 던져 화면이 코드별 안내를 고르게 한다. 충돌 409는 서버의 지금 상태(latest)도
-// 함께 담아 에디터가 확인창에서 비교·선택하게 한다(지시서 M3-12b1 규약 1, 백엔드 §5.1).
+// 함께 담아 에디터가 확인창에서 비교·선택하게 한다(지시서 M3-12b1 규약 1, 백엔드 §5.1). 주소 예약 거부(SLUG_RESERVED)는
+// 대안 주소(suggestions)를 담는다(M3-12b2 규약 5).
 
 type Schemas = components['schemas'];
 export type AdminPostList = Schemas['AdminPostListResponseDto'];
@@ -22,6 +23,9 @@ export type ConflictCode =
 
 /** 관리자 글 API 실패. 401이면 adminApi가 이미 로그인 페이지로 보내는 중이다. */
 export class PostApiError extends Error {
+  /** 주소 예약 거부(409 SLUG_RESERVED)의 대안 주소. 그 밖의 실패거나 본문에 없으면 undefined(SlugReservedError만 채운다). */
+  declare readonly suggestions?: string[];
+
   constructor(
     readonly status: number,
     readonly code: string | undefined,
@@ -67,9 +71,38 @@ function latestOf(status: number, error: unknown): AdminPostDetail | undefined {
   return isPostDetail(latest) ? latest : undefined;
 }
 
+/**
+ * 주소 예약 거부(409 SLUG_RESERVED, SlugReservedErrorDto). 쓰였거나 예약된 주소 대신 쓸 수 있는 주소를 담는다(M3-12b2 규약 5).
+ * 생성자 세 번째 인자가 latest인 PostApiError의 모양(M3-12b1)을 그대로 두려고 하위 클래스로 둔다. 화면은 PostApiError로 다룬다.
+ */
+class SlugReservedError extends PostApiError {
+  constructor(
+    status: number,
+    code: string | undefined,
+    override readonly suggestions?: string[],
+  ) {
+    super(status, code);
+  }
+}
+
+const SLUG_RESERVED_CODE = 'SLUG_RESERVED';
+
+const isStringList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+function suggestionsOf(error: unknown): string[] | undefined {
+  if (typeof error !== 'object' || error === null) return undefined;
+  const { suggestions } = error as { suggestions?: unknown };
+  return isStringList(suggestions) ? suggestions : undefined;
+}
+
 function failureOf(response: Response, error: unknown): PostApiError {
   const { status } = response;
-  return new PostApiError(status, errorCodeOf(error), latestOf(status, error));
+  const code = errorCodeOf(error);
+  if (status === HTTP_CONFLICT && code === SLUG_RESERVED_CODE) {
+    return new SlugReservedError(status, code, suggestionsOf(error));
+  }
+  return new PostApiError(status, code, latestOf(status, error));
 }
 
 function dataOrThrow<T>({ data: body, error, response }: ApiResult<T>): T {
@@ -175,11 +208,59 @@ export async function discardDraft(
   );
 }
 
-export async function unpublishPost(id: number, expectedVersion: number): Promise<void> {
-  okOrThrow(
+/**
+ * 비공개 전환. 작업본이 있으면 합침·버림(mergeDraft)과 작업본 id·version을 함께 보낸다(lib/unpublish-request가 본문을 만든다).
+ * 응답은 초안이 된 글 상세다(작업본은 없어진다).
+ */
+export async function unpublishPost(
+  id: number,
+  body: Schemas['UnpublishPostDto'],
+): Promise<AdminPostDetail> {
+  return dataOrThrow(
     await adminApi.POST('/api/admin/posts/{id}/unpublish', {
       params: withCsrf({ path: { id } }),
-      body: { expectedVersion },
+      body,
+    }),
+  );
+}
+
+// ───────── 즉시 반영 필드 (지시서 M3-12b2 규약 2~6, 백엔드 §5.1 필드별 반영 규칙) ─────────
+// 발행·예약 글의 Featured·주소·예약 시각은 작업본을 거치지 않고 공개본에 바로 반영된다. expectedVersion은 공개본 version이다.
+
+export async function setFeatured(
+  id: number,
+  body: Schemas['SetFeaturedDto'],
+): Promise<AdminPostDetail> {
+  return dataOrThrow(
+    await adminApi.PATCH('/api/admin/posts/{id}/featured', {
+      params: withCsrf({ path: { id } }),
+      body,
+    }),
+  );
+}
+
+/** 주소 변경. 이전 주소는 새 주소로 이동하고, 쓴 주소는 다시 쓸 수 없다(409 SLUG_RESERVED + suggestions). */
+export async function changeSlug(
+  id: number,
+  body: Schemas['ChangeSlugDto'],
+): Promise<AdminPostDetail> {
+  return dataOrThrow(
+    await adminApi.POST('/api/admin/posts/{id}/slug', {
+      params: withCsrf({ path: { id } }),
+      body,
+    }),
+  );
+}
+
+/** 예약 시각 변경. 예약 글만, 미래 시각만 받는다(과거·지금은 400). */
+export async function changeSchedule(
+  id: number,
+  body: Schemas['ChangeScheduleDto'],
+): Promise<AdminPostDetail> {
+  return dataOrThrow(
+    await adminApi.POST('/api/admin/posts/{id}/schedule', {
+      params: withCsrf({ path: { id } }),
+      body,
     }),
   );
 }

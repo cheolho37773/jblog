@@ -234,7 +234,8 @@ test.describe('글 목록 /admin/posts', () => {
     ).toBe(String(draft.version));
   });
 
-  test('작업본 있는 발행 글에는 비공개가 없고, 409는 알림 후 재시도하지 않는다', async ({
+  // M3-12b2: 작업본 있는 글에도 [비공개]를 보인다(선택 확인창 흐름은 admin-post-instant.spec.ts).
+  test('작업본 있는 발행 글에도 비공개가 있고, 409는 알림 후 재시도하지 않는다', async ({
     page,
   }) => {
     const calls = recordAdminApi(page);
@@ -243,7 +244,7 @@ test.describe('글 목록 /admin/posts', () => {
     const conflict = row(ADMIN_LIST_IDS.conflict);
     await expect(rowOf(page, editing.title)).toBeVisible();
     await expect(rowOf(page, editing.title).getByText('편집 중', { exact: true })).toBeVisible();
-    await expect(rowOf(page, editing.title).getByRole('button', { name: '비공개' })).toHaveCount(0);
+    await expect(rowOf(page, editing.title).getByRole('button', { name: '비공개' })).toHaveCount(1);
 
     await rowOf(page, conflict.title).getByRole('button', { name: '삭제' }).click();
     await page.getByRole('dialog').getByRole('button', { name: '확인' }).click();

@@ -14,8 +14,21 @@ import { PostApiError, type ConflictCode } from '../lib/post-api';
 // 충돌 409(+ latest)를 확인창으로 다룰 충돌로 바꾸고, 지금 어떤 충돌이 남아 있는지·확인창이 열려 있는지를 쥔다.
 // 충돌을 푸는 동작(서버 버전 불러오기·내 버전 적용·강제 발행)은 저장 흐름을 쥔 usePostEditor가 이 상태를 바꿔 가며 한다.
 
-/** 충돌이 난 요청. 폐기 중 충돌은 [내 버전 적용]을 막고(규약 8), 강제 발행 중 충돌은 재확인 문구를 띄운다(규약 9). */
-export type ConflictOrigin = 'save' | 'publish' | 'discard' | 'forcePublish';
+/**
+ * 충돌이 난 요청. 폐기·작업본을 버리는 비공개 중 충돌은 [내 버전 적용]을 막고(규약 8, M3-12b2 규약 8),
+ * 강제 발행·강제 비공개 중 충돌은 재확인 문구를 띄운다(규약 9). 비공개(unpublish*)의 강제 확인창은 비공개 문구로 연다.
+ */
+export type ConflictOrigin =
+  | 'save'
+  | 'publish'
+  | 'discard'
+  | 'forcePublish'
+  | 'unpublish'
+  | 'unpublishDiscard'
+  | 'forceUnpublish';
+
+/** 강제 확인창(DRAFT_BASE_OUTDATED)에서 [그래도 …]가 다시 보낼 동작: 수정사항 발행 또는 작업본을 합치는 비공개. */
+export type ForceAction = 'publish' | 'unpublish';
 
 /** 아직 고르지 않은 충돌. latest는 409 본문의 서버 지금 상태로, 고른 동작의 기준이 된다. */
 export interface PendingConflict {
@@ -23,6 +36,8 @@ export interface PendingConflict {
   latest: AdminPostDetail;
   allowApplyMine: boolean;
   retried: boolean;
+  /** 강제 확인창이 다시 보낼 동작. 강제 확인창이 아닌 충돌에서는 쓰지 않는다. */
+  action: ForceAction;
 }
 
 /** 화면에 보일 충돌(usePostEditor 반환값 `conflict`). server는 latest에서 만든 필드, mine은 지금 편집 필드다. */
@@ -32,6 +47,7 @@ export interface ConflictView {
   mine: EditorFields;
   allowApplyMine: boolean;
   retried: boolean;
+  action: ForceAction;
 }
 
 /** 수정사항 발행의 공개본 기준 버전이 어긋남: 충돌 확인창 대신 강제 발행 확인창을 연다(규약 9). */
@@ -49,6 +65,15 @@ const DIALOG_CODES: ReadonlySet<string> = new Set<DialogConflictCode>([
 const isDialogCode = (code: string | undefined): code is DialogConflictCode =>
   code !== undefined && DIALOG_CODES.has(code);
 
+/** 입력을 버리려던 요청: 내 버전을 다시 저장하는 [내 버전 적용]을 두지 않는다. */
+const DISCARDING_ORIGINS: ReadonlySet<ConflictOrigin> = new Set(['discard', 'unpublishDiscard']);
+const FORCED_ORIGINS: ReadonlySet<ConflictOrigin> = new Set(['forcePublish', 'forceUnpublish']);
+const UNPUBLISH_ORIGINS: ReadonlySet<ConflictOrigin> = new Set([
+  'unpublish',
+  'unpublishDiscard',
+  'forceUnpublish',
+]);
+
 /**
  * 실패가 확인창으로 다룰 충돌이면 그 충돌을, 아니면 null을 돌려준다. 409라도 latest가 없거나(예상 밖 응답)
  * 다루지 않는 코드면 null이라, 호출한 쪽은 지금처럼 문구 안내만 한다(규약 1).
@@ -56,14 +81,16 @@ const isDialogCode = (code: string | undefined): code is DialogConflictCode =>
 export function conflictFrom(error: unknown, origin: ConflictOrigin): PendingConflict | null {
   if (!(error instanceof PostApiError) || !error.isConflict || !error.latest) return null;
   const { code, latest } = error;
+  const action: ForceAction = UNPUBLISH_ORIGINS.has(origin) ? 'unpublish' : 'publish';
   if (code === FORCE_PUBLISH_CODE) {
-    return { code, latest, allowApplyMine: false, retried: origin === 'forcePublish' };
+    return { code, latest, allowApplyMine: false, retried: FORCED_ORIGINS.has(origin), action };
   }
   if (!isDialogCode(code)) return null;
-  return { code, latest, allowApplyMine: origin !== 'discard', retried: false };
+  const allowApplyMine = !DISCARDING_ORIGINS.has(origin);
+  return { code, latest, allowApplyMine, retried: false, action };
 }
 
-/** 비교의 서버 쪽: 강제 발행은 최신 공개본(latest.post), 그 밖에는 편집을 다시 시작할 값(작업본이 있으면 작업본). */
+/** 비교의 서버 쪽: 강제 확인창은 최신 공개본(latest.post), 그 밖에는 편집을 다시 시작할 값(작업본이 있으면 작업본). */
 function serverFieldsOf({ code, latest }: PendingConflict): EditorFields {
   return code === FORCE_PUBLISH_CODE ? fieldsFromPost(latest.post) : fieldsFromDetail(latest);
 }
@@ -83,9 +110,9 @@ export function conflictViewOf(
   mode: EditorMode,
 ): ConflictView | null {
   if (!pending) return null;
-  const { code, allowApplyMine, retried } = pending;
+  const { code, allowApplyMine, retried, action } = pending;
   const server = serverFieldsOf(pending);
-  return { code, server, mine: mineForMode(mine, server, mode), allowApplyMine, retried };
+  return { code, server, mine: mineForMode(mine, server, mode), allowApplyMine, retried, action };
 }
 
 /**
@@ -115,7 +142,7 @@ export function useConflictState() {
     if (pendingRef.current) setOpen(true);
   }, []);
 
-  /** 강제 발행 확인창의 [취소]: 닫기만 한다. 작업본 저장은 충돌이 아니므로 자동저장은 그대로다(규약 9). */
+  /** 강제 확인창(발행·비공개)의 [취소]: 닫기만 한다. 작업본 저장은 충돌이 아니므로 자동저장은 그대로다(규약 9). */
   const cancelForcePublish = useCallback(() => {
     if (pendingRef.current?.code === FORCE_PUBLISH_CODE) clear();
   }, [clear]);

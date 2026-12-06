@@ -467,11 +467,13 @@ describe('행 액션 (규약 2-a)', () => {
     },
   );
 
-  it('작업본이 있는 발행 글에는 "비공개" 동작이 없다(M3-12)', async () => {
+  // M3-12b2에서 규약이 바뀌었다: 작업본이 있는 글에도 "비공개"를 보이고, 누르면 합침·버림 선택 확인창이 열린다
+  // (요청·선택 흐름은 components/PostList.unpublish.spec.tsx).
+  it('작업본이 있는 발행 글에도 "비공개" 동작이 있다(M3-12b2)', async () => {
     await renderList();
 
     const row = await rowOf(EDITING.title);
-    expect(within(row).queryByRole('button', { name: '비공개' })).toBeNull();
+    expect(within(row).getByRole('button', { name: '비공개' })).toBeInTheDocument();
   });
 
   it('초안에는 "비공개"가, 발행 글에는 "발행"이 없다', async () => {

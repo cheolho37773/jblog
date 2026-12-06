@@ -651,17 +651,20 @@ interface Failure {
   message: string;
   /** 충돌 409(PostConflictErrorDto)에 실리는 서버의 지금 상태(AdminPostDetail). M3-12b1 */
   latest?: unknown;
+  /** 오류 본문에 더하는 필드(409 SLUG_RESERVED의 `suggestions`). M3-12b2 */
+  extras?: Record<string, unknown>;
 }
 
 // 에러 형식은 백엔드 §4.1(ErrorResponseDto)과 같다. 에러는 공유 캐시에 남기지 않는다.
-function sendError({ req, res }: Exchange, { status, code, message, latest }: Failure) {
-  const body: ErrorBody & { latest?: unknown } = {
+function sendError({ req, res }: Exchange, { status, code, message, latest, extras }: Failure) {
+  const body: ErrorBody & Record<string, unknown> = {
     statusCode: status,
     code,
     message,
     path: (req.url ?? '').split('?')[0] ?? '',
     timestamp: new Date().toISOString(),
     ...(latest !== undefined && { latest }),
+    ...extras,
   };
   sendJson(res, { status, body, cacheControl: CACHE_CONTROL.internal });
 }
@@ -1253,11 +1256,14 @@ interface StoredPost {
 export interface AdminPostStore {
   posts: Map<number, StoredPost>;
   nextId: number;
+  /** 주소를 바꾸면서 남은 이전 주소(영구 예약, 이전 주소 → 새 주소 이동용). M3-12b2 */
+  retiredSlugs: Set<string>;
 }
 
 export const createAdminPostStore = (): AdminPostStore => ({
   posts: new Map(),
   nextId: FIRST_STORED_POST_ID,
+  retiredSlugs: new Set(),
 });
 
 // 충돌 409는 계약(PostConflictErrorDto)대로 서버의 지금 상태 `latest`를 싣는다. 저장된 글이 없는 목록 고정 행은 싣지 않는다(M3-12b1).
@@ -1529,11 +1535,141 @@ function setFeatured(stored: StoredPost, body: JsonBody): AdminResult {
   return ok(stored satisfies AdminPostDetail);
 }
 
+// 비공개(백엔드 §5.1): 작업본이 없으면 { expectedVersion }만, 있으면 mergeDraft·draftId·expectedDraftVersion을 모두 보내야 한다.
+// 합침은 작업본을 만든 뒤 공개본이 바뀌었으면(또는 force인데 확인한 공개본 version이 지금과 다르면) DRAFT_BASE_OUTDATED다.
+// 어느 쪽이든 Post.version은 한 번만 오르고 작업본은 없어진다. publishedAt·isFeatured는 그대로 둔다.
+const DRAFT_HANDLING_KEYS = [
+  'mergeDraft',
+  'draftId',
+  'expectedDraftVersion',
+  'force',
+  'confirmedPostVersion',
+] as const;
+
+function unpublishValidation(body: JsonBody): Failure | undefined {
+  if (!Number.isInteger(body.expectedVersion)) return invalid('expectedVersion is required');
+  if (
+    body.mergeDraft === false &&
+    (body.force !== undefined || body.confirmedPostVersion !== undefined)
+  ) {
+    return invalid('force and confirmedPostVersion are only allowed with mergeDraft=true');
+  }
+  if (body.force === true && body.confirmedPostVersion === undefined) {
+    return invalid('force=true requires confirmedPostVersion');
+  }
+  if (body.force !== true && body.confirmedPostVersion !== undefined) {
+    return invalid('confirmedPostVersion is only allowed with force=true');
+  }
+  return undefined;
+}
+
+function draftMismatch(draft: PostDraft, body: JsonBody): string | undefined {
+  if (body.draftId !== draft.draftId) return 'DRAFT_REPLACED';
+  return body.expectedDraftVersion === draft.version ? undefined : 'VERSION_CONFLICT';
+}
+
+function unpublishWithDraft(stored: StoredPost, draft: PostDraft, body: JsonBody): AdminResult {
+  const handled = ['mergeDraft', 'draftId', 'expectedDraftVersion'].every(
+    (key) => body[key] !== undefined,
+  );
+  if (!handled) return fail(conflict('DRAFT_EXISTS', stored));
+  const mismatch = draftMismatch(draft, body);
+  if (mismatch) return fail(conflict(mismatch, stored));
+  if (body.mergeDraft !== true) return unpublishApplied(stored, {});
+  if (isBaseOutdated(stored, draft, body)) return fail(conflict('DRAFT_BASE_OUTDATED', stored));
+  const { title, excerpt, contentMd, coverImageUrl, categoryId, seoTitle, seoDescription } = draft;
+  const merged = {
+    title,
+    excerpt,
+    contentMd,
+    coverImageUrl,
+    categoryId,
+    seoTitle,
+    seoDescription,
+    tags: draft.tags.map(tagRefOf),
+  };
+  return unpublishApplied(stored, merged);
+}
+
+function unpublishApplied(stored: StoredPost, changes: Partial<AdminPost>): AdminResult {
+  stored.post = bump(stored.post, { ...changes, state: 'DRAFT' });
+  stored.draft = null;
+  return ok(stored satisfies AdminPostDetail);
+}
+
 function unpublishPost(stored: StoredPost, body: JsonBody): AdminResult {
-  if (stored.post.state === 'DRAFT') return fail(conflict('POST_NOT_PUBLISHED'));
-  if (stored.draft) return fail(conflict('DRAFT_EXISTS'));
-  if (body.expectedVersion !== stored.post.version) return fail(conflict('VERSION_CONFLICT'));
-  stored.post = bump(stored.post, { state: 'DRAFT', publishedAt: null });
+  const invalidBody = unpublishValidation(body);
+  if (invalidBody) return fail(invalidBody);
+  if (stored.post.state === 'DRAFT') return fail(conflict('POST_NOT_PUBLISHED', stored));
+  if (body.expectedVersion !== stored.post.version) {
+    return fail(conflict('VERSION_CONFLICT', stored));
+  }
+  if (stored.draft) return unpublishWithDraft(stored, stored.draft, body);
+  if (DRAFT_HANDLING_KEYS.some((key) => body[key] !== undefined)) {
+    return fail(invalid('mergeDraft and draft fields are not allowed without a draft'));
+  }
+  return unpublishApplied(stored, {});
+}
+
+// ───────── 주소·예약 시각 즉시 반영 (M3-12b2, 백엔드 §5.1) ─────────
+
+const SLUG_SUGGESTION_COUNT = 3;
+
+/** 현재·이전 주소와 목록 고정 행의 주소는 모두 예약돼 있다(사용한 주소는 다시 쓸 수 없다). */
+function reservedSlugs(store: AdminPostStore): Set<string> {
+  const reserved = new Set(store.retiredSlugs);
+  for (const { post } of store.posts.values()) reserved.add(post.slug);
+  for (const row of ADMIN_LIST_ROWS) reserved.add(slugOfRow(row));
+  return reserved;
+}
+
+/** 요청한 주소가 예약돼 있을 때 알려 줄 대안: `<slug>-2`부터 비어 있는 값 3개. */
+function suggestSlugs(slug: string, reserved: Set<string>): string[] {
+  const free: string[] = [];
+  for (let suffix = 2; free.length < SLUG_SUGGESTION_COUNT; suffix += 1) {
+    if (!reserved.has(`${slug}-${suffix}`)) free.push(`${slug}-${suffix}`);
+  }
+  return free;
+}
+
+function changeSlug(store: AdminPostStore, stored: StoredPost, body: JsonBody): AdminResult {
+  const { slug } = body;
+  if (typeof slug !== 'string' || !SLUG_PATTERN.test(slug)) {
+    return fail(invalid('slug must match ^[a-z0-9-]+$'));
+  }
+  if (!Number.isInteger(body.expectedVersion)) return fail(invalid('expectedVersion is required'));
+  if (stored.post.state === 'DRAFT') return fail(conflict('POST_NOT_PUBLISHED', stored));
+  if (body.expectedVersion !== stored.post.version) {
+    return fail(conflict('VERSION_CONFLICT', stored));
+  }
+  if (slug === stored.post.slug) return ok(stored satisfies AdminPostDetail);
+  const reserved = reservedSlugs(store);
+  if (reserved.has(slug)) {
+    return fail({
+      status: 409,
+      code: 'SLUG_RESERVED',
+      message: 'SLUG_RESERVED',
+      extras: { suggestions: suggestSlugs(slug, reserved) },
+    });
+  }
+  store.retiredSlugs.add(stored.post.slug);
+  stored.post = bump(stored.post, { slug });
+  return ok(stored satisfies AdminPostDetail);
+}
+
+function changeSchedule(stored: StoredPost, body: JsonBody): AdminResult {
+  const requested = typeof body.publishedAt === 'string' ? Date.parse(body.publishedAt) : NaN;
+  if (!Number.isInteger(body.expectedVersion) || Number.isNaN(requested)) {
+    return fail(invalid('expectedVersion and publishedAt are required'));
+  }
+  if (requested <= Date.now()) return fail(invalid('publishedAt must be in the future'));
+  if (stored.post.state !== 'SCHEDULED') return fail(conflict('POST_NOT_SCHEDULED', stored));
+  if (body.expectedVersion !== stored.post.version) {
+    return fail(conflict('VERSION_CONFLICT', stored));
+  }
+  const publishedAt = new Date(requested).toISOString();
+  if (stored.post.publishedAt === publishedAt) return ok(stored satisfies AdminPostDetail);
+  stored.post = bump(stored.post, { publishedAt });
   return ok(stored satisfies AdminPostDetail);
 }
 
@@ -1548,11 +1684,51 @@ function mutateListRow(row: AdminListRow, action: string, version: unknown): Adm
     const published = bump(post, { state: 'PUBLISHED', publishedAt: new Date().toISOString() });
     return ok({ post: published, draft: null } satisfies AdminPostDetail);
   }
-  if (action === 'unpublish' && row.state !== 'DRAFT' && !row.hasDraft) {
-    return ok({ post: bump(post, { state: 'DRAFT', publishedAt: null }), draft: null });
-  }
   return fail(conflict('INVALID_STATE'));
 }
+
+// 고정 행의 비공개(M3-12b2): 작업본이 있는 행(고정 작업본 id·version 1)은 합침·버림 선택을 계약대로 검사한다.
+// 목록은 늘 같아서 저장하지 않고 결과(초안)만 돌려준다.
+function unpublishListRow(row: AdminListRow, body: JsonBody): AdminResult {
+  const invalidBody = unpublishValidation(body);
+  if (invalidBody) return fail(invalidBody);
+  if (row.state === 'DRAFT') return fail(conflict('POST_NOT_PUBLISHED'));
+  if (row.id === ADMIN_LIST_IDS.conflict || body.expectedVersion !== row.version) {
+    return fail(conflict('VERSION_CONFLICT'));
+  }
+  const { post, draft } = rowDetail(row);
+  const rejected = draft ? draftChoiceFailure(post, draft, body) : noDraftFailure(body);
+  if (rejected) return fail(rejected);
+  const merged =
+    draft && body.mergeDraft === true ? { title: draft.title, contentMd: draft.contentMd } : {};
+  return ok({
+    post: bump(post, { ...merged, state: 'DRAFT' }),
+    draft: null,
+  } satisfies AdminPostDetail);
+}
+
+const noDraftFailure = (body: JsonBody): Failure | undefined =>
+  DRAFT_HANDLING_KEYS.some((key) => body[key] !== undefined)
+    ? invalid('mergeDraft and draft fields are not allowed without a draft')
+    : undefined;
+
+function draftChoiceFailure(
+  post: AdminPost,
+  draft: PostDraft,
+  body: JsonBody,
+): Failure | undefined {
+  const complete = ['mergeDraft', 'draftId', 'expectedDraftVersion'].every(
+    (key) => body[key] !== undefined,
+  );
+  if (!complete) return conflict('DRAFT_EXISTS');
+  const mismatch = draftMismatch(draft, body);
+  if (mismatch) return conflict(mismatch);
+  const outdated = body.mergeDraft === true && isListRowBaseOutdated(draft, post, body);
+  return outdated ? conflict('DRAFT_BASE_OUTDATED') : undefined;
+}
+
+const isListRowBaseOutdated = (draft: PostDraft, post: AdminPost, body: JsonBody) =>
+  (body.force === true ? body.confirmedPostVersion : draft.baseVersion) !== post.version;
 
 /** 관리자 글 요청 하나(메서드·경로·쿼리·본문). */
 interface AdminRequest {
@@ -1565,29 +1741,41 @@ interface AdminRequest {
 interface AdminRoute {
   method: string;
   id: number;
-  /** 글 id 뒤의 경로(`''`·`draft`·`draft/publish`·`publish`·`unpublish`·`featured`). */
+  /** 글 id 뒤의 경로(`''`·`draft`·`draft/publish`·`publish`·`unpublish`·`featured`·`slug`·`schedule`). */
   action: string;
 }
 
 function parseAdminPostRoute(method: string, pathname: string): AdminRoute | undefined {
   const rest = pathname.slice(`${ADMIN_POSTS_PATH}/`.length);
-  const match = /^(\d+)(?:\/(draft\/publish|draft|publish|unpublish|featured))?$/.exec(rest);
+  const match =
+    /^(\d+)(?:\/(draft\/publish|draft|publish|unpublish|featured|slug|schedule))?$/.exec(rest);
   if (!match) return undefined;
   return { method, id: Number(match[1]), action: match[2] ?? '' };
 }
 
-function routeStoredPost(stored: StoredPost, { action }: AdminRoute, request: AdminRequest) {
-  const { body, query } = request;
-  const key = `${request.method} ${action}`;
-  if (key === 'GET ') return ok(stored satisfies AdminPostDetail);
-  if (key === 'PATCH ') return patchDraftPost(stored, body);
-  if (key === 'PUT draft') return saveRevisionDraft(stored, body);
-  if (key === 'DELETE draft') return discardRevisionDraft(stored, query);
-  if (key === 'POST draft/publish') return publishRevisionDraft(stored, body);
-  if (key === 'POST publish') return publishPost(stored, body);
-  if (key === 'POST unpublish') return unpublishPost(stored, body);
-  if (key === 'PATCH featured') return setFeatured(stored, body);
-  return fail(NOT_FOUND);
+/** 저장된 글에 대한 요청 처리기. 키는 `메서드 글 id 뒤 경로`다. */
+interface StoredRequest {
+  store: AdminPostStore;
+  stored: StoredPost;
+  request: AdminRequest;
+}
+
+const STORED_ROUTES: Record<string, (context: StoredRequest) => AdminResult> = {
+  'GET ': ({ stored }) => ok(stored satisfies AdminPostDetail),
+  'PATCH ': ({ stored, request }) => patchDraftPost(stored, request.body),
+  'PUT draft': ({ stored, request }) => saveRevisionDraft(stored, request.body),
+  'DELETE draft': ({ stored, request }) => discardRevisionDraft(stored, request.query),
+  'POST draft/publish': ({ stored, request }) => publishRevisionDraft(stored, request.body),
+  'POST publish': ({ stored, request }) => publishPost(stored, request.body),
+  'POST unpublish': ({ stored, request }) => unpublishPost(stored, request.body),
+  'PATCH featured': ({ stored, request }) => setFeatured(stored, request.body),
+  'POST slug': ({ store, stored, request }) => changeSlug(store, stored, request.body),
+  'POST schedule': ({ stored, request }) => changeSchedule(stored, request.body),
+};
+
+function routeStoredPost(context: StoredRequest, { action }: AdminRoute): AdminResult {
+  const handler = STORED_ROUTES[`${context.request.method} ${action}`];
+  return handler ? handler(context) : fail(NOT_FOUND);
 }
 
 function routeListRow(row: AdminListRow, { method, action }: AdminRoute, request: AdminRequest) {
@@ -1595,7 +1783,8 @@ function routeListRow(row: AdminListRow, { method, action }: AdminRoute, request
   if (method === 'DELETE' && action === '') {
     return mutateListRow(row, 'DELETE', Number(request.query.get('expectedVersion')));
   }
-  if (method === 'POST' && (action === 'publish' || action === 'unpublish')) {
+  if (method === 'POST' && action === 'unpublish') return unpublishListRow(row, request.body);
+  if (method === 'POST' && action === 'publish') {
     return mutateListRow(row, action, request.body.expectedVersion);
   }
   return fail(NOT_FOUND);
@@ -1614,7 +1803,7 @@ function routeOnePost(store: AdminPostStore, route: AdminRoute, request: AdminRe
     return deleteStoredPost(store, route.id, request.query);
   }
   const stored = store.posts.get(route.id);
-  if (stored) return routeStoredPost(stored, route, request);
+  if (stored) return routeStoredPost({ store, stored, request }, route);
   const row = ADMIN_LIST_ROWS.find((candidate) => candidate.id === route.id);
   return row ? routeListRow(row, route, request) : fail(POST_NOT_FOUND);
 }
