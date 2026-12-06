@@ -140,6 +140,10 @@ const bulkCalls = () =>
   listCalls().filter(
     (call) => new URL(call.path, 'http://localhost').searchParams.get('size') === '50',
   );
+const statusEl = () => document.querySelector('[role="status"]') as HTMLElement;
+const alertEl = () => document.querySelector('[role="alert"]') as HTMLElement;
+/** 실패 안내 영역의 글자. 영역이 없거나 비어 있으면 ''. */
+const alertText = () => document.querySelector('[role="alert"]')?.textContent ?? '';
 const retryCalls = () =>
   http.calls.filter((call) => call.method === 'POST' && call.path.endsWith('/retry'));
 /** 배너(role="status") 안의 [재시도] 버튼. */
@@ -225,8 +229,11 @@ describe('배너 표시 (규약 2·3)', () => {
     await act(async () => {});
     expect(screen.queryByText(/캐시 갱신 실패/)).toBeNull();
     expect(screen.queryByRole('button', { name: '재시도' })).toBeNull();
-    expect(screen.queryByRole('status')).toBeNull();
-    expect(screen.queryByRole('alert')).toBeNull();
+    // 0건 판정은 문구·버튼 부재로 본다. 라이브 영역(status·alert)은 비어 있는 채로 DOM에 있다.
+    expect(statusEl(), 'role=status 영역이 DOM에 있어야 한다').not.toBeNull();
+    expect(alertEl(), 'role=alert 영역이 DOM에 있어야 한다').not.toBeNull();
+    expect(statusEl().textContent).toBe('');
+    expect(alertEl().textContent).toBe('');
   });
 
   it('건수 조회가 500이면 배너도 오류 안내도 그리지 않는다(관리자 화면을 막지 않는다)', async () => {
@@ -238,7 +245,7 @@ describe('배너 표시 (규약 2·3)', () => {
     await act(async () => {});
     expect(screen.queryByText(/캐시 갱신 실패/)).toBeNull();
     expect(screen.queryByRole('button', { name: '재시도' })).toBeNull();
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(alertText()).toBe('');
   });
 
   it('건수 조회가 401이면 배너·안내 없이 로그인으로 이동한다', async () => {
@@ -250,7 +257,7 @@ describe('배너 표시 (규약 2·3)', () => {
       expect(location.visits.some((visit) => visit.startsWith('/admin/login'))).toBe(true),
     );
     expect(screen.queryByText(/캐시 갱신 실패/)).toBeNull();
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(alertText()).toBe('');
   });
 });
 
@@ -322,7 +329,7 @@ describe('재시도 (규약 4·5)', () => {
     await waitFor(() => expect(countCalls().length).toBeGreaterThan(before));
     await waitFor(() => expect(screen.queryByText(/캐시 갱신 실패/)).toBeNull());
     expect(screen.queryByRole('button', { name: '재시도' })).toBeNull();
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(alertText()).toBe('');
   });
 
   it('404(이미 처리됨)는 성공으로 본다 — 안내는 성공, 실패 alert 없음', async () => {
@@ -334,7 +341,7 @@ describe('재시도 (규약 4·5)', () => {
 
     expect(await screen.findByText(SUCCESS_MESSAGE)).toBeInTheDocument();
     expect(server.retried).toEqual(['1', '2']);
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(alertText()).toBe('');
   });
 
   it('일부가 실패(500)하면 role="alert"로 알리고 성공 안내는 내지 않으며, 건수를 다시 조회한다', async () => {
@@ -378,7 +385,7 @@ describe('재시도 (규약 4·5)', () => {
       expect(location.visits.some((visit) => visit.startsWith('/admin/login'))).toBe(true),
     );
     await act(async () => {});
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(alertText()).toBe('');
     expect(screen.queryByText(SUCCESS_MESSAGE)).toBeNull();
     expect(screen.queryByText(FAILED_MESSAGE)).toBeNull();
   });
@@ -496,7 +503,7 @@ describe('독립 검증 ③ — 401 중단·언마운트·라이브 영역', () 
     await settle(200);
 
     expect(server.retried).toEqual(['1']);
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(alertText()).toBe('');
     expect(screen.queryByText(SUCCESS_MESSAGE)).toBeNull();
     expect(screen.queryByText(FAILED_MESSAGE)).toBeNull();
   });
@@ -510,7 +517,7 @@ describe('독립 검증 ③ — 401 중단·언마운트·라이브 영역', () 
     await settle(200);
 
     expect(server.retried).toEqual(['1', '2']);
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(alertText()).toBe('');
     expect(screen.queryByText(SUCCESS_MESSAGE)).toBeNull();
   });
 
@@ -591,5 +598,88 @@ describe('독립 검증 ③ — 401 중단·언마운트·라이브 영역', () 
 
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.getAllByText(FAILED_MESSAGE)).toHaveLength(1);
+  });
+});
+
+describe('자체 검사 1 — 라이브 영역 구조·언마운트 시 재시도 중단', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+    });
+  });
+
+  const LIVE = '[aria-live], [role="status"], [role="alert"]';
+
+  it('라이브 영역은 중첩되지 않는다(배너·성공 안내·실패 안내 어느 상태에서도)', async () => {
+    server.seed(2, ['error', 'ok']);
+    const view = await renderBanner();
+    await settle();
+    const assertNotNested = (state: string) => {
+      const nested = [...view.container.querySelectorAll(LIVE)].filter(
+        (live) => live.parentElement?.closest(LIVE) != null,
+      );
+      expect(
+        nested.map((live) => live.outerHTML.slice(0, 80)),
+        state,
+      ).toEqual([]);
+    };
+
+    assertNotNested('배너');
+    fireEvent.click(retryButton());
+    await settle(200);
+    expect(alertText()).toBe(FAILED_MESSAGE);
+    assertNotNested('실패 안내');
+
+    server.seed(1);
+    fireEvent.click(retryButton());
+    await settle(200);
+    expect(screen.getByText(SUCCESS_MESSAGE)).toBeInTheDocument();
+    assertNotNested('성공 안내');
+  });
+
+  it('0건일 때도 role="status"와 role="alert"가 DOM에 있고 비어 있으며 보이는 요소가 없다', async () => {
+    server.seed(0);
+    await renderBanner();
+    await settle();
+
+    for (const live of [statusEl(), alertEl()]) {
+      expect(live).not.toBeNull();
+      expect(live.textContent).toBe('');
+      expect(live.children).toHaveLength(0);
+    }
+    expect(screen.queryByRole('button', { name: '재시도' })).toBeNull();
+  });
+
+  it('0건에서 N건이 되어도 같은 status·alert 요소에 글자만 들어간다(요소 동일성)', async () => {
+    server.seed(0);
+    await renderBanner();
+    await settle();
+    const status = statusEl();
+    const alert = alertEl();
+    expect(status).not.toBeNull();
+    expect(alert).not.toBeNull();
+
+    server.seed(2);
+    await settle(POLL_MS + SETTLE_MS);
+
+    expect(statusEl()).toBe(status);
+    expect(alertEl()).toBe(alert);
+    expect(status).toHaveTextContent('캐시 갱신 실패 2건');
+  });
+
+  it('재시도 진행 중 언마운트하면 남은 id로 retry 요청을 더 보내지 않는다', async () => {
+    server.seed(3);
+    server.hold('1');
+    const view = await renderBanner();
+    await settle();
+    fireEvent.click(retryButton());
+    await settle();
+    expect(server.retried).toEqual(['1']);
+
+    view.unmount();
+    await act(async () => server.release('1'));
+    await settle(200);
+
+    expect(server.retried).toEqual(['1']);
   });
 });

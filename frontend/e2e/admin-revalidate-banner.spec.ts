@@ -339,3 +339,50 @@ test.describe('독립 검증 ③ — 여러 관리자 화면의 배너 레이아
     expect(blocking.map((violation) => violation.id)).toEqual([]);
   });
 });
+
+test.describe('자체 검사 1 — 라이브 영역 구조', () => {
+  test('0건이어도 status·alert 영역이 비어 있는 채로 있고 높이·여백이 없다', async ({ page }) => {
+    await page.goto(POSTS_UI_PATH);
+    await expect(page.getByRole('main')).toBeVisible();
+
+    const regions = await page.evaluate(() =>
+      ['status', 'alert'].map((role) => {
+        const element = document.querySelector(`main [role="${role}"]`) as HTMLElement | null;
+        if (!element) return { role, found: false };
+        const style = getComputedStyle(element);
+        return {
+          role,
+          found: true,
+          text: element.textContent,
+          height: element.getBoundingClientRect().height,
+          spacing: [style.marginTop, style.marginBottom, style.paddingTop, style.paddingBottom],
+        };
+      }),
+    );
+    expect(regions).toEqual(
+      ['status', 'alert'].map((role) => ({
+        role,
+        found: true,
+        text: '',
+        height: 0,
+        spacing: ['0px', '0px', '0px', '0px'],
+      })),
+    );
+    await expect(retryButton(page)).toHaveCount(0);
+  });
+
+  test('배너·실패 안내가 떠 있어도 라이브 영역이 중첩되지 않는다', async ({ page, request }) => {
+    await seedFailedEvents(request, 2, ['error', 'ok']);
+    await page.goto(POSTS_UI_PATH);
+    await retryButton(page).click();
+    await expect(page.getByRole('alert').filter({ hasText: FAILED_MESSAGE })).toBeVisible();
+
+    const nested = await page.evaluate(() => {
+      const live = '[aria-live], [role="status"], [role="alert"]';
+      return [...document.querySelectorAll(live)]
+        .filter((element) => element.parentElement?.closest(live) != null)
+        .map((element) => element.outerHTML.slice(0, 80));
+    });
+    expect(nested).toEqual([]);
+  });
+});

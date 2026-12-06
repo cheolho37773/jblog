@@ -14,7 +14,7 @@ import {
 
 /**
  * M3-12b3 ① 선작성: AdminShell이 캐시 갱신 실패 배너를 본문 맨 위에 둔다 (지시서 동작 규약 1).
- * - 실패 N ≥ 1: main 안, 화면 내용(children)보다 앞에 role="status" 배너. 0건이면 배너 없음.
+ * - 실패 N ≥ 1: main 안, 화면 내용(children)보다 앞에 role="status" 배너. 0건이면 배너 문구·버튼 없음(빈 라이브 영역은 있음).
  * 다른 화면(글 목록·에디터·미디어·보안 설정)은 모두 AdminShell 안에 그려지므로 경로별로 같은 배너가 보이는지 확인한다.
  */
 
@@ -116,8 +116,12 @@ describe('AdminShell: 캐시 갱신 실패 배너 (규약 1)', () => {
     await waitFor(() => expect(screen.getByText(CHILD_TEXT)).toBeInTheDocument());
     expect(screen.queryByText(/캐시 갱신 실패/)).toBeNull();
     const main = screen.getByRole('main');
-    expect(within(main).queryByRole('status')).toBeNull();
-    expect(main.firstElementChild).toBe(screen.getByText(CHILD_TEXT));
+    expect(within(main).queryByRole('button', { name: '재시도' })).toBeNull();
+    // 라이브 영역(status·alert)은 비어 있는 채로 항상 있다.
+    expect(main.querySelector('[role="status"]'), 'role=status 영역').not.toBeNull();
+    expect(main.querySelector('[role="alert"]'), 'role=alert 영역').not.toBeNull();
+    expect(main.querySelector('[role="status"]')?.textContent).toBe('');
+    expect(main.querySelector('[role="alert"]')?.textContent).toBe('');
   });
 
   it('실패 건수 조회가 실패해도 화면 내용은 그대로 그린다', async () => {
