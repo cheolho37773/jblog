@@ -37,7 +37,7 @@ async function loadPostPage(page: number, filter: PostFilter): Promise<PostListR
   return requireData(result, '글 목록');
 }
 
-/** 추천 글이 없으면 null. 호출 쪽이 최신 글로 대신한다. */
+/** 추천 글이 없으면 null. 호출 쪽은 최신 글로 대신하지 않는다. */
 export async function loadFeaturedPost(): Promise<PostSummaryDto | null> {
   const result = await createServerApi(CACHE_TAGS).GET('/api/posts', {
     params: { query: { featured: true, size: 1 } },
@@ -50,8 +50,6 @@ export type BlogListing = {
   /** 실제로 이어 그린 마지막 페이지(요청 값을 totalPages로 줄인 값) */
   page: number;
   totalPages: number;
-  /** 필터 없는 1페이지 첫 글. Overlay 대체용 */
-  firstPost: PostSummaryDto | undefined;
 };
 
 /**
@@ -71,6 +69,5 @@ export async function loadBlogListing(
     posts: mergePostsBySlug(first.items, ...later.map((result) => result.items)),
     page,
     totalPages: first.totalPages,
-    firstPost: first.items[0],
   };
 }

@@ -147,6 +147,22 @@ describe('GET /api/posts', () => {
     expect(body.items.map((item) => item.slug)).toEqual([FEATURED_SLUG]);
   });
 
+  it('featuredHidden 서버는 featured=true가 빈 목록이고 다른 목록은 그대로다(M3-12d, 기본 서버는 영향 없음)', async () => {
+    const hidden = createFixtureServer(KEY, { featuredHidden: true });
+    await new Promise<void>((resolve) => hidden.listen(0, '127.0.0.1', resolve));
+    const hiddenBase = `http://127.0.0.1:${(hidden.address() as AddressInfo).port}`;
+    try {
+      const featured = await (await fetch(`${hiddenBase}/api/posts?featured=true&size=1`)).json();
+      const all = await (await fetch(`${hiddenBase}/api/posts`)).json();
+      expect(featured.items).toEqual([]);
+      expect(all.items).toHaveLength(9);
+    } finally {
+      await new Promise((resolve) => hidden.close(resolve));
+    }
+    const { body } = await getJson<Schemas['PostListResponseDto']>('/api/posts?featured=true');
+    expect(body.items.map((item) => item.slug)).toEqual([FEATURED_SLUG]);
+  });
+
   it('없는 카테고리 필터는 빈 목록이다(404가 아니다)', async () => {
     const { res, body } = await getJson<Schemas['PostListResponseDto']>('/api/posts?category=nope');
 
