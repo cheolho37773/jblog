@@ -623,6 +623,8 @@ interface Exchange {
   adminPosts: AdminPostStore;
   /** 관리자 이미지 저장소(M3-12a, 서버 인스턴스마다 따로). */
   adminMedia: AdminMediaStore;
+  /** 이 서버 인스턴스에서 Featured 글이 하나도 없는 상태로 답한다(M3-12d). 기본 서버는 켜지 않는다. */
+  featuredHidden: boolean;
 }
 
 interface JsonReply {
@@ -707,7 +709,11 @@ function pagingOf(query: URLSearchParams): Paging | undefined {
   return page === undefined || size === undefined ? undefined : { page, size };
 }
 
-function listPosts(query: URLSearchParams): PostList | undefined {
+// Featured 글이 없는 상태(M3-12d)에서는 모든 글이 Featured가 아니다.
+const isFeaturedNow = (post: InternalPost, featuredHidden: boolean) =>
+  post.isFeatured && !featuredHidden;
+
+function listPosts(query: URLSearchParams, featuredHidden = false): PostList | undefined {
   const paging = pagingOf(query);
   const featured = query.get('featured');
   if (!paging || (featured !== null && featured !== 'true' && featured !== 'false')) {
@@ -720,7 +726,7 @@ function listPosts(query: URLSearchParams): PostList | undefined {
     (post) =>
       (categorySlug === null || post.category?.slug === categorySlug) &&
       (tagSlug === null || post.tags.some((t) => t.slug === tagSlug)) &&
-      (featured === null || post.isFeatured === (featured === 'true')),
+      (featured === null || isFeaturedNow(post, featuredHidden) === (featured === 'true')),
   );
   return paginate(filtered, paging);
 }
@@ -800,7 +806,7 @@ function handlePublicApi(exchange: Exchange, pathname: string, query: URLSearchP
   if (pathname === '/api/posts') {
     const key = query.toString();
     exchange.listCalls.set(key, (exchange.listCalls.get(key) ?? 0) + 1);
-    const list = listPosts(query);
+    const list = listPosts(query, exchange.featuredHidden);
     return list ? ok(list) : sendError(exchange, INVALID_QUERY);
   }
   if (pathname === '/api/categories') return ok(CATEGORIES_RESPONSE);
@@ -1975,8 +1981,14 @@ function respondToFailure(exchange: Exchange, error: unknown) {
   return sendError(exchange, INTERNAL_ERROR);
 }
 
+export interface FixtureServerOptions {
+  /** true면 공개 목록에서 Featured 글이 하나도 없는 서버가 된다(기본 false: 기본 픽스처 그대로). */
+  featuredHidden?: boolean;
+}
+
 export function createFixtureServer(
   internalKey: string = DEFAULT_FIXTURE_INTERNAL_KEY,
+  { featuredHidden = false }: FixtureServerOptions = {},
 ): http.Server {
   const calls = new Map<string, number>();
   const searchCalls = new Map<string, number>();
@@ -1984,7 +1996,16 @@ export function createFixtureServer(
   const adminPosts = createAdminPostStore();
   const adminMedia = createAdminMediaStore();
   return http.createServer((req, res) => {
-    const exchange: Exchange = { req, res, calls, searchCalls, listCalls, adminPosts, adminMedia };
+    const exchange: Exchange = {
+      req,
+      res,
+      calls,
+      searchCalls,
+      listCalls,
+      adminPosts,
+      adminMedia,
+      featuredHidden,
+    };
     try {
       // 관리자 인증·글 경로는 GET 외 메서드도 받으므로 공개 API의 메서드 검사보다 먼저 본다.
       const url = new URL(req.url ?? '/', 'http://fixture.local');
