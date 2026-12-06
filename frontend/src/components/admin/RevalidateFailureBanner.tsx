@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { cn } from '@/lib/cn';
 import {
   FAILED_COUNT_QUERY_KEY,
   RevalidateApiError,
@@ -27,8 +28,9 @@ type RetryOutcome = 'success' | 'partial-failure';
 /**
  * 실패한 이벤트를 하나씩 차례로 되돌린다. 일부가 실패해도 나머지는 끝까지 시도한다.
  * 401이면 adminApi가 로그인으로 보내는 중이라 안내 없이 null을 돌려준다.
+ * 화면이 사라졌으면(isMounted가 false) 남은 id는 보내지 않고 멈춘다 — 보는 사람이 없는 요청을 줄인다.
  */
-async function retryAllFailed(): Promise<RetryOutcome | null> {
+async function retryAllFailed(isMounted: () => boolean): Promise<RetryOutcome | null> {
   let ids: string[];
   try {
     ids = await listFailedEventIds();
@@ -38,6 +40,7 @@ async function retryAllFailed(): Promise<RetryOutcome | null> {
 
   let hadFailure = false;
   for (const id of ids) {
+    if (!isMounted()) return null;
     try {
       await retryEvent(id);
     } catch (error) {
@@ -68,6 +71,14 @@ export function RevalidateFailureBanner() {
   const [outcome, setOutcome] = useState<RetryOutcome | null>(null);
   // 같은 틱의 연속 클릭은 state가 갱신되기 전이라 막지 못하므로 ref로 막는다.
   const retryInFlight = useRef(false);
+  // 재시도 루프는 컴포넌트보다 오래 살 수 있어, 언마운트를 알려 주는 표시를 따로 둔다.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   // 성공 안내는 잠깐만 보인다. 배너가 사라진 뒤에도 스크린리더가 읽도록 그동안 남겨 둔다.
   useEffect(() => {
@@ -82,7 +93,7 @@ export function RevalidateFailureBanner() {
     setRetrying(true);
     setOutcome(null);
     try {
-      setOutcome(await retryAllFailed());
+      setOutcome(await retryAllFailed(() => mounted.current));
       await queryClient.invalidateQueries({ queryKey: FAILED_COUNT_QUERY_KEY });
     } finally {
       retryInFlight.current = false;
@@ -91,41 +102,41 @@ export function RevalidateFailureBanner() {
   }
 
   const hasFailures = failedCount > 0;
-  if (!hasFailures && outcome === null) return null;
+  const failureMessage = outcome === 'partial-failure' ? FAILURE_MESSAGE : '';
+  const hasVisibleContent = hasFailures || outcome !== null;
 
+  // status·alert 영역은 배너가 없을 때도 비운 채 항상 둔다. 처음부터 DOM에 있던 라이브 영역에
+  // 글자가 들어와야 스크린리더가 읽는다(영역째 새로 삽입하면 읽히지 않을 수 있다).
+  // 라이브 영역끼리는 중첩하지 않는다. 비어 있을 땐 높이·여백이 없도록 간격은 내용이 있을 때만 준다.
   return (
-    <div aria-live="polite" className="mb-6 flex flex-col gap-2">
-      {hasFailures && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="bg-surface border-border flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md border px-4 py-3"
-        >
-          <div className="min-w-0">
-            <p id={SUMMARY_ID} className="text-b4-medium text-danger">
-              캐시 갱신 실패 {failedCount}건
-            </p>
-            <p id={DESCRIPTION_ID} className="text-b5 text-body">
-              {DESCRIPTION}
-            </p>
+    <div className={cn(hasVisibleContent && 'mb-6')}>
+      <div role="status" aria-live="polite" className="flex flex-col gap-2">
+        {hasFailures && (
+          <div className="bg-surface border-border flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md border px-4 py-3">
+            <div className="min-w-0">
+              <p id={SUMMARY_ID} className="text-b4-medium text-danger">
+                캐시 갱신 실패 {failedCount}건
+              </p>
+              <p id={DESCRIPTION_ID} className="text-b5 text-body">
+                {DESCRIPTION}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              className="px-3 py-2"
+              onClick={handleRetry}
+              disabled={retrying}
+              aria-describedby={`${SUMMARY_ID} ${DESCRIPTION_ID}`}
+            >
+              {retrying ? RETRYING_LABEL : RETRY_LABEL}
+            </Button>
           </div>
-          <Button
-            variant="outline"
-            className="px-3 py-2"
-            onClick={handleRetry}
-            disabled={retrying}
-            aria-describedby={`${SUMMARY_ID} ${DESCRIPTION_ID}`}
-          >
-            {retrying ? RETRYING_LABEL : RETRY_LABEL}
-          </Button>
-        </div>
-      )}
-      {outcome === 'success' && <p className="text-b5 text-body">{SUCCESS_MESSAGE}</p>}
-      {outcome === 'partial-failure' && (
-        <p role="alert" className="text-b5 text-danger">
-          {FAILURE_MESSAGE}
-        </p>
-      )}
+        )}
+        {outcome === 'success' && <p className="text-b5 text-body">{SUCCESS_MESSAGE}</p>}
+      </div>
+      <p role="alert" className={cn('text-b5 text-danger', failureMessage && 'mt-2')}>
+        {failureMessage}
+      </p>
     </div>
   );
 }
