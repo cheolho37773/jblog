@@ -51,6 +51,14 @@ async function retryAllFailed(isMounted: () => boolean): Promise<RetryOutcome | 
   return hadFailure ? 'partial-failure' : 'success';
 }
 
+function shouldShowFailures(state: {
+  failedCount: number;
+  isError: boolean;
+  retrying: boolean;
+}): boolean {
+  return state.failedCount > 0 && (!state.isError || state.retrying);
+}
+
 function isSignedOut(error: unknown): boolean {
   return error instanceof RevalidateApiError && error.isSignedOut;
 }
@@ -61,7 +69,7 @@ function isSignedOut(error: unknown): boolean {
  */
 export function RevalidateFailureBanner() {
   const queryClient = useQueryClient();
-  const { data: failedCount = 0 } = useQuery({
+  const { data: failedCount = 0, isError } = useQuery({
     queryKey: FAILED_COUNT_QUERY_KEY,
     queryFn: fetchFailedCount,
     refetchInterval: POLL_INTERVAL_MS,
@@ -101,7 +109,9 @@ export function RevalidateFailureBanner() {
     }
   }
 
-  const hasFailures = failedCount > 0;
+  // 마지막 조회가 실패했다면 남아 있는 이전 건수는 믿을 수 없어(이미 처리됐을 수 있다) 문구·[재시도]를 숨기고,
+  // 다음 조회가 성공하면 그 결과로 다시 그린다. 재시도 진행 중에는 사라지지 않게 진행 표시를 유지한다.
+  const hasFailures = shouldShowFailures({ failedCount, isError, retrying });
   const failureMessage = outcome === 'partial-failure' ? FAILURE_MESSAGE : '';
   const hasVisibleContent = hasFailures || outcome !== null;
 
