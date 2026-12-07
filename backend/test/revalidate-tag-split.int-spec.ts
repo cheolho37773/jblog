@@ -225,12 +225,13 @@ describe('캐시 갱신 작업자: 수신 한도 이하 묶음으로 나눠 전�
     });
 
     // 태그 = 'posts' 1개 + 지운 PUBLISHED 글의 post:<slug>. 한도 - 1 개 글이면 태그가 정확히 한도다.
+    // Codex r2: 태그가 한도를 넘으면 outbox 가 같은 reason 의 이벤트 여러 건(건마다 한도 이하)으로 나눠 저장한다.
     it.each([
-      ['한도 - 1', RECEIVER_MAX_TAGS_PER_REQUEST - 1],
-      ['한도', RECEIVER_MAX_TAGS_PER_REQUEST],
+      ['한도 - 1', RECEIVER_MAX_TAGS_PER_REQUEST - 1, 1],
+      ['한도', RECEIVER_MAX_TAGS_PER_REQUEST, 2],
     ])(
-      'PUBLISHED 글 %s(%i개)를 지우면 이벤트 처리 뒤 DONE 이고 요청마다 태그가 한도 이하다',
-      async (_label, postCount) => {
+      'PUBLISHED 글 %s(%i개)를 지우면 같은 reason 이벤트 %i건(합집합 동일)이 생기고 처리 뒤 모두 DONE, 요청마다 태그가 한도 이하다',
+      async (_label, postCount, expectedEvents) => {
         const category = await insertCategory(db.prisma, { name: '대량', slug: 'bulk' });
         const slugs: string[] = [];
         for (let index = 0; index < postCount; index += 1) {
@@ -247,20 +248,26 @@ describe('캐시 갱신 작업자: 수신 한도 이하 묶음으로 나눠 전�
         ).set(CSRF_HEADER, CSRF_VALUE);
         expect(response.status).toBe(NO_CONTENT);
 
-        const events = await db.prisma.revalidateEvent.findMany({
-          where: { reason: REASON_CATEGORY_DELETED },
-        });
-        expect(events).toHaveLength(1);
+        const events = await db.prisma.revalidateEvent.findMany({ orderBy: { id: 'asc' } });
+        expect(events).toHaveLength(expectedEvents);
         const expectedTags = ['posts', ...slugs.map((slug) => `post:${slug}`)];
+        for (const event of events) {
+          expect(event.reason).toBe(REASON_CATEGORY_DELETED);
+          expect(event.tags.length).toBeLessThanOrEqual(RECEIVER_MAX_TAGS_PER_REQUEST);
+        }
+        const union = new Set(events.flatMap((event) => event.tags));
+        expect([...union].sort()).toEqual([...expectedTags].sort());
 
         const result = await services.worker.runOnce();
 
-        expect(result.processed).toBeGreaterThanOrEqual(1);
+        expect(result.processed).toBe(expectedEvents);
         expect(transport.calls).toHaveLength(expectedRequestCount(expectedTags.length));
         expectChunkedSend(transport.calls, expectedTags);
-        const row = await eventById(db.prisma, events[0]!.id.toString());
-        expect(row.status).toBe('DONE');
-        expect(row.attempts).toBe(0);
+        for (const event of events) {
+          const row = await eventById(db.prisma, event.id.toString());
+          expect(row.status).toBe('DONE');
+          expect(row.attempts).toBe(0);
+        }
       },
     );
   });
