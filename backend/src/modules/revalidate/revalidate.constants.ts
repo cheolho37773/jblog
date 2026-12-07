@@ -32,11 +32,25 @@ export const DONE_RETENTION_MS = 7 * MS_PER_DAY;
 export const SCHEDULED_PUBLISH_JOB_KEY = 'scheduled_publish';
 export const SCHEDULED_PUBLISH_FIRST_LOOKBACK_MS = MS_PER_MINUTE;
 
-// 작업자가 잠금을 쥔 채 web에 전송하므로(최대 5초) Prisma 기본 트랜잭션 제한(5초)보다 길게 둔다.
+// web에 재검증 요청 1번을 보낼 때 기다리는 최대 시간
+export const REVALIDATE_SEND_TIMEOUT_MS = 5 * MS_PER_SECOND;
+
+// 작업자가 잠금을 쥔 채 web에 전송하므로(요청마다 최대 5초) Prisma 기본 트랜잭션 제한(5초)보다 길게 둔다.
 export const WORKER_TRANSACTION_OPTIONS = {
   maxWait: 5 * MS_PER_SECOND,
   timeout: 20 * MS_PER_SECOND,
 } as const;
+
+// 전송 외에 트랜잭션 안에서 쓰는 시간(이벤트 조회·잠금, DONE·실패 기록)을 위해 남겨 두는 몫.
+// 전송이 모두 제한 시간까지 걸려도 결과를 저장할 시간이 남아야 한다(M3-17 Codex r2).
+const WORKER_TRANSACTION_SAFETY_MARGIN_MS = 5 * MS_PER_SECOND;
+
+// 한 배치에서 보내는 재검증 요청 수 상한. 요청이 모두 제한 시간까지 걸려도 트랜잭션 제한을 넘지 않게
+// ⌊(트랜잭션 제한 − 여유) ÷ 요청 1번 제한⌋으로 정한다. 지금 값은 3이다.
+export const WORKER_MAX_SENDS_PER_BATCH = Math.floor(
+  (WORKER_TRANSACTION_OPTIONS.timeout - WORKER_TRANSACTION_SAFETY_MARGIN_MS) /
+    REVALIDATE_SEND_TIMEOUT_MS,
+);
 
 export const REASON_SCHEDULE_DUE = 'schedule_due';
 export const REASON_REVALIDATE_ALL = 'revalidate_all';
