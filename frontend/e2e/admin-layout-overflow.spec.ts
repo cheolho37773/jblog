@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { adminScreens } from './helpers/admin';
 import { freezeColorTransitions, pinTheme } from './helpers/theme';
 import { VISUAL_WIDTHS } from './helpers/visual';
@@ -95,5 +95,66 @@ for (const width of VISUAL_WIDTHS) {
       broken,
       `여러 줄로 끊긴 배지: ${broken.map((b) => `"${b.text}" ${b.lines}줄 높이 ${b.height}px`).join(', ')}`,
     ).toEqual([]);
+  });
+}
+
+// M3-13b 규약 11: 글 목록의 "글 상태" 탭 5개는 모든 폭에서 탭 줄의 보이는 영역 안에 온전히 들어온다.
+// 검색칸과 한 줄에 놓여 탭 줄이 좁아지면 마지막 탭이 잘리거나 가려지면 안 된다.
+const TAB_COUNT = 5;
+const EDGE_TOLERANCE_PX = 0.5;
+
+interface Box {
+  x: number;
+  width: number;
+}
+
+const rangeText = (box: Box | null) =>
+  box ? `${box.x.toFixed(1)}~${(box.x + box.width).toFixed(1)}` : '?';
+
+const isInside = (inner: Box | null, outer: Box | null) =>
+  inner !== null &&
+  outer !== null &&
+  inner.x >= outer.x - EDGE_TOLERANCE_PX &&
+  inner.x + inner.width <= outer.x + outer.width + EDGE_TOLERANCE_PX;
+
+/** 탭 줄 밖으로 나간 탭을 "이름 좌표 (탭 줄 좌표)" 문장으로 모은다. */
+async function tabsOutside(tablist: Locator): Promise<string[]> {
+  const listBox = await tablist.boundingBox();
+  const outside: string[] = [];
+  for (const tab of await tablist.getByRole('tab').all()) {
+    const box = await tab.boundingBox();
+    if (isInside(box, listBox)) continue;
+    const name = (await tab.textContent())?.trim() ?? '';
+    outside.push(`"${name}" x=${rangeText(box)} (탭 줄 ${rangeText(listBox)})`);
+  }
+  return outside;
+}
+
+for (const width of VISUAL_WIDTHS) {
+  test(`관리자 글 목록 ${width}px light: 글 상태 탭이 모두 탭 줄 안에 온전히 보인다`, async ({
+    page,
+    context,
+    request,
+    baseURL,
+  }) => {
+    const postsScreen = SCREENS.find((screen) => screen.key === 'posts')!;
+    await pinTheme(page, 'light');
+    await freezeColorTransitions(page);
+    await page.setViewportSize({ width, height: VIEWPORT_HEIGHT });
+    await postsScreen.open({ page, context, request, baseURL: baseURL! });
+
+    const tablist = page.getByRole('tablist', { name: '글 상태' });
+    expect(await tablist.getByRole('tab').count(), '글 상태 탭 수').toBe(TAB_COUNT);
+    const scroll = await tablist.evaluate((element) => ({
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+    }));
+    const outside = await tabsOutside(tablist);
+
+    expect(
+      scroll.scrollWidth,
+      `탭 줄 scrollWidth(${scroll.scrollWidth}) <= clientWidth(${scroll.clientWidth}), 벗어난 탭: ${outside.join(', ') || '없음'}`,
+    ).toBeLessThanOrEqual(scroll.clientWidth);
+    expect(outside, '탭 줄 밖으로 나간 탭').toEqual([]);
   });
 }
