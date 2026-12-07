@@ -582,7 +582,7 @@ class CreatePostDto {
 
 | 동작 | 요청 | 규칙 |
 |---|---|---|
-| 목록 | `GET /admin/categories` | 모든 카테고리(비활성 포함)를 `sortOrder`, `id` 순으로. 항목: `id`·`name`·`slug`·`sortOrder`·`isActive`·`postCount`(이 카테고리가 공개본 카테고리인 글 수, 모든 상태) |
+| 목록 | `GET /admin/categories` | 모든 카테고리(비활성 포함)를 `sortOrder`, `id` 순으로. 항목: `id`·`name`·`slug`·`sortOrder`·`isActive`·`postCount`(이 카테고리가 공개본 카테고리인 글 수, 모든 상태)·`draftOnlyCount`(공개본 카테고리는 다르고 작업본만 이 카테고리를 고른 글 수) |
 | 생성 | `POST /admin/categories` `{ name, slug?, isActive? }` | `name` 앞뒤 공백 제거 후 1~50자. `slug`는 `^[a-z0-9-]+$` 1~100자, 없으면 이름으로 자동 생성(§5.1 slug 자동 생성 규칙과 같다, 남는 글자가 없으면 `category-<id>`, 자동 생성이 겹치면 `-2`·`-3`…). `isActive` 기본 `true`. 새 카테고리는 맨 뒤(`sortOrder` = 최댓값 + 1). 201 + 항목 |
 | 수정 | `PATCH /admin/categories/:id` `{ name?, slug?, isActive? }` | 보낸 필드만 바꾼다. 세 필드 모두 `null` 불가(`400 VALIDATION_FAILED`). 카테고리 slug는 영구 예약하지 않고 이전 slug로 이동(301)도 하지 않는다(필터 주소만 쓰므로) |
 | 순서 | `PATCH /admin/categories/order` `{ ids: number[] }` | 모든 카테고리 id를 한 번씩 담은 배열. 중복·숫자 아님 → `400 VALIDATION_FAILED`. 서버의 카테고리 집합과 다르면(그사이 생성·삭제됨) `409 CATEGORY_ORDER_OUTDATED` + 현재 목록. 성공하면 배열 순서대로 `sortOrder`를 0부터 다시 매긴다 |
@@ -600,10 +600,14 @@ class CreatePostDto {
 | `MOVE` (+ `targetCategoryId`) | 대상 카테고리로, `Post.version+1` | 대상 카테고리로, 작업본 `version+1` |
 | `DELETE_POSTS` | **글 삭제**(모든 상태). §5.1 글 삭제와 같은 처리: slug 예약 유지, 미디어 사용처 제거, 작업본·태그 연결 삭제 | 다른 카테고리 글의 작업본이면 `null`, 작업본 `version+1` |
 
-- 글도 작업본 참조도 없으면 `postAction`을 생략할 수 있다(보내도 된다). 하나라도 있는데 `postAction`이 없으면 `409 CATEGORY_HAS_POSTS` + `{ postCount }`로 거부해 화면이 선택을 받게 한다.
+- `postCount`와 `draftOnlyCount`가 모두 0이면 `postAction`을 생략할 수 있다(보내도 된다). 하나라도 0이 아닌데 `postAction`이 없으면 `409 CATEGORY_HAS_POSTS` + `{ postCount, draftOnlyCount }`로 거부해 화면이 선택을 받게 한다(목록을 연 뒤 참조가 생긴 경우도 같다).
+- `DELETE_POSTS`는 `expectedPostCount`(화면이 보여 준 `postCount`)가 **필수**다. 실행 시점의 글 수와 다르면 `409 CATEGORY_POSTS_CHANGED` + 현재 `{ postCount, draftOnlyCount }` — 확인한 것보다 많은 글을 지우지 않게 한다. 다른 `postAction`에서 보내면 `400`.
 - `MOVE`: `targetCategoryId`는 필수이고 존재하며 삭제 대상과 달라야 한다(아니면 `400 VALIDATION_FAILED`). 비활성 카테고리로도 옮길 수 있다(옮긴 글은 숨겨진다). `MOVE`가 아닌데 `targetCategoryId`를 보내면 `400`.
 - 버전을 올리는 이유: 열린 에디터가 이전 카테고리 값으로 덮어쓰지 않고 충돌 확인(§5.1 버전 규칙)을 거치게 한다.
-- 카테고리 삭제·글 처리·캐시 이벤트는 **한 트랜잭션**이다. 카테고리 행을 `FOR UPDATE`로 잠근 뒤 대상 글을 id 순서로 잠근다(교착 방지). 글 저장(생성·초안·작업본)은 고른 카테고리 행을 `FOR SHARE`로 잠그고 존재를 확인한다(§5.8).
+- **잠금 순서는 모든 경로에서 글 → 카테고리**다(교착 방지, §5.8).
+  - 카테고리 삭제(한 트랜잭션): ① 대상 글(공개본 또는 작업본이 이 카테고리)을 id 순서로 `FOR UPDATE` ② 카테고리 행 `FOR UPDATE` ③ 대상 글 집합을 다시 조회해 ①과 다르면(그사이 다른 저장이 커밋됨) 트랜잭션을 롤백하고 처음부터 다시 한다(최대 3회, 그래도 다르면 `409 CATEGORY_POSTS_CHANGED`) ④ 글 처리·카테고리 삭제·캐시 이벤트.
+  - 글 저장 중 카테고리를 쓰는 모든 경로 — 생성, 초안 `PATCH`, 작업본 저장, 수정사항 발행, `mergeDraft=true` 비공개 — 는 지금처럼 글 행을 먼저 잠근 뒤(생성은 잠글 글이 없다) 쓸 카테고리 행을 `FOR SHARE`로 잠그고 존재를 확인한다. 없으면 `400 VALIDATION_FAILED`. 카테고리를 확인 없이 외래 키 검사에만 맡기면 삭제와 겹칠 때 500이 난다.
+  - 이 순서면 삭제는 카테고리를 잡은 뒤 새 글을 기다리지 않는다(③에서 기다리지 않고 다시 시작). 카테고리 `FOR SHARE`를 기다리는 저장은 삭제가 끝나면 카테고리가 없어 `400`을 받는다.
 - 관리자 화면은 `DELETE_POSTS`를 고르면 삭제될 글 수를 보여 주고 카테고리 이름을 입력해야 실행한다(프론트 §7.2). API는 이 확인을 다시 검사하지 않는다.
 
 ### 5.1-c 공개 메인메뉴 활성 (2026-12-07 M3-16 G2, 개발자 결정)
@@ -819,7 +823,7 @@ COMMIT
 | slug 예약 | `PostSlug.slug` PK | 같은 slug로 생성·변경 2개 동시 → 1개 성공, 1개 `SLUG_RESERVED` |
 | 미디어 공개 여부 (M7) | 재계산 대상 `Media` 행을 **ID 순서로 잠근 뒤** 참조를 다시 세어 갱신 (교착 방지), 직렬화 실패 시 최대 3회 재시도 | 같은 이미지를 참조하는 글 A 비공개 전환과 글 B 발행 동시 → 최종 `isPublic=true` / 둘 다 비공개 전환 동시 → 최종 `false` |
 | outbox 처리 | `FOR UPDATE SKIP LOCKED` | 작업자 2개 동시 → 같은 이벤트 중복 처리 없음 |
-| 카테고리 삭제 (2026-12-07 M3-16) | 카테고리 행 `FOR UPDATE` → 글 id 순서 잠금 → 글 처리·삭제·outbox, 한 트랜잭션. 글 저장은 카테고리 행 `FOR SHARE` 후 존재 확인 (§5.1-b) | 카테고리 삭제와 그 카테고리로 글 저장 동시 → 저장이 먼저면 그 글도 `postAction`대로 처리, 삭제가 먼저면 저장은 `400 VALIDATION_FAILED`. 외래 키 오류(500)·지워진 카테고리를 가리키는 글·작업본 없음 |
+| 카테고리 삭제 (2026-12-07 M3-16) | 잠금 순서 **글 → 카테고리**: 삭제는 대상 글 id 순서 잠금 → 카테고리 `FOR UPDATE` → 대상 집합 재확인(달라졌으면 롤백 후 재시도 최대 3회) → 글 처리·삭제·outbox, 한 트랜잭션. 글 저장 경로는 글 잠금 → 카테고리 `FOR SHARE` 후 존재 확인 (§5.1-b) | ① 카테고리 삭제와 그 카테고리로 글 저장(생성·초안·작업본·수정사항 발행) 동시 → 저장이 먼저면 그 글도 `postAction`대로 처리, 삭제가 먼저면 저장은 `400 VALIDATION_FAILED` ② 이미 잠긴 글의 작업본 저장과 삭제 동시(글 → 카테고리 / 카테고리 → 글 순환 대기 재현) → 교착 없이 둘 다 끝남 ③ `DELETE_POSTS` 중 새 글이 그 카테고리로 저장 → 확인한 수보다 많이 지우지 않음(`CATEGORY_POSTS_CHANGED` 또는 재시도 후 일치). 모두 외래 키 오류(500)·교착 오류·지워진 카테고리를 가리키는 글·작업본 없음 |
 
 ---
 
