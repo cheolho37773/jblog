@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import {
   CSRF_HEADERS,
@@ -16,12 +17,14 @@ import {
 
 const API_POSTS = '/api/admin/posts';
 const OK = 200;
+const ACCEPTED = 202;
+const REVALIDATE_ALL_PATH = '/api/admin/revalidate/all';
 const CREATED = 201;
 const NOT_FOUND = 404;
 const PERMANENT_REDIRECTS = [301, 308];
 const REFLECT_TIMEOUT_MS = 15_000;
 const POLL_INTERVALS_MS = [250, 500, 1_000];
-const SCHEDULE_DELAY_MS = 4_000;
+const SCHEDULE_DELAY_MS = 6_000;
 const SCHEDULE_WAIT_MARGIN_MS = 1_500;
 const LONG_TEST_TIMEOUT_MS = 90_000;
 
@@ -30,13 +33,17 @@ const LIST_PATH = '/blog';
 const FEED_PATH = '/feed.xml';
 const SITEMAP_PATH = '/sitemap.xml';
 
-const NEW_POST = {
-  slug: 'fs-m313-criteria',
+// reset은 DB만 비우고 프론트의 캐시는 건드리지 않는다. 앞 테스트·반복 실행이 캐시에 남긴 같은 주소의 응답이
+// "변경 전" 확인을 흔들지 않도록 새 글의 주소는 테스트마다 다르게 만든다.
+const SLUG_SUFFIX_BYTES = 4;
+const newPost = () => ({
+  slug: `fs-m313-criteria-${randomBytes(SLUG_SUFFIX_BYTES).toString('hex')}`,
   title: 'M3-13a 완료 기준 글',
   contentMd: '## 본문\n\nM313-ORIGINAL-BODY',
   excerpt: 'M313 요약',
   tags: [],
-} as const;
+});
+type NewPost = ReturnType<typeof newPost>;
 
 interface PostRef {
   id: number;
@@ -46,6 +53,10 @@ interface PostRef {
 test.beforeEach(async ({ request }) => {
   await resetFullstackData(request);
   await loginAsTestAdmin(request);
+  // 목록·피드·사이트맵 캐시도 이번 DB 상태로 맞춘다(전체 갱신 이벤트를 처리).
+  const all = await request.post(REVALIDATE_ALL_PATH, { headers: CSRF_HEADERS });
+  expect(all.status(), '전체 캐시 갱신 요청').toBe(ACCEPTED);
+  await runBackendJobs(request);
 });
 
 // ---------- 표면 읽기 ----------
@@ -104,8 +115,8 @@ const presence = (slug: string, title: string, visible: boolean): Expectation[] 
 
 // ---------- 관리자 API ----------
 
-async function createDraft(request: APIRequestContext): Promise<PostRef> {
-  const created = await request.post(API_POSTS, { headers: CSRF_HEADERS, data: NEW_POST });
+async function createDraft(request: APIRequestContext, post: NewPost): Promise<PostRef> {
+  const created = await request.post(API_POSTS, { headers: CSRF_HEADERS, data: post });
   expect(created.status(), '초안 생성').toBe(CREATED);
   return ((await created.json()) as { post: PostRef }).post;
 }
@@ -133,13 +144,14 @@ async function seedPostRef(request: APIRequestContext, title: string): Promise<P
 // ---------- 시나리오 ----------
 
 test('발행: 목록·상세·RSS·사이트맵 모두에 새 글이 나타난다', async ({ request }) => {
-  const draft = await createDraft(request);
-  await warmCaches(request, NEW_POST.slug);
-  await expectSurfaces(request, presence(NEW_POST.slug, NEW_POST.title, false));
+  const post = newPost();
+  const draft = await createDraft(request, post);
+  await warmCaches(request, post.slug);
+  await expectSurfaces(request, presence(post.slug, post.title, false));
 
   await publish(request, draft);
 
-  await expectSurfaces(request, presence(NEW_POST.slug, NEW_POST.title, true));
+  await expectSurfaces(request, presence(post.slug, post.title, true));
 });
 
 test('수정사항 발행: 작업본 저장만으로는 네 표면이 그대로이고, 수정사항 발행 뒤에는 목록·상세·RSS에 새 제목이 보인다', async ({
@@ -222,7 +234,7 @@ test('slug 변경: 목록·RSS·사이트맵이 새 주소로 바뀌고 새 상�
   request,
 }) => {
   const { slug: oldSlug, title } = SEED.publishedFirst;
-  const newSlug = 'fs-m313-renamed';
+  const newSlug = `fs-m313-renamed-${randomBytes(SLUG_SUFFIX_BYTES).toString('hex')}`;
   const post = await seedPostRef(request, title);
   await warmCaches(request, oldSlug);
 
@@ -250,20 +262,22 @@ test('예약 발행: 예약 시각 전에는 네 표면에 없고, 시각이 지
   request,
 }) => {
   test.setTimeout(LONG_TEST_TIMEOUT_MS);
-  const draft = await createDraft(request);
+  const post = newPost();
+  const draft = await createDraft(request, post);
   // 예약 감지의 시작 지점(JobState)을 지금으로 맞춰 둔다.
   await runBackendJobs(request);
+  await warmCaches(request, post.slug);
+  // 느린 환경에서 캐시 채우기가 길어져도 예약 시각이 지나지 않도록 발행 직전에 시각을 정한다.
   const scheduledAt = new Date(Date.now() + SCHEDULE_DELAY_MS);
-  await warmCaches(request, NEW_POST.slug);
 
   await publish(request, draft, scheduledAt.toISOString());
 
   // 예약 시각 전: 발행 이벤트를 처리해도 공개 표면에는 아직 없다.
-  await expectSurfaces(request, presence(NEW_POST.slug, NEW_POST.title, false));
+  await expectSurfaces(request, presence(post.slug, post.title, false));
 
   const remainingMs = scheduledAt.getTime() - Date.now() + SCHEDULE_WAIT_MARGIN_MS;
   await new Promise((done) => setTimeout(done, Math.max(remainingMs, 0)));
 
   // 예약 시각 후: 예약 발행 감지가 만든 이벤트를 처리한 뒤의 새 요청에 나타난다.
-  await expectSurfaces(request, presence(NEW_POST.slug, NEW_POST.title, true));
+  await expectSurfaces(request, presence(post.slug, post.title, true));
 });
