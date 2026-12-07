@@ -4,6 +4,7 @@ import { expect, type APIRequestContext, type APIResponse } from '@playwright/te
 
 export const RESET_PATH = '/api/test-support/reset';
 export const JOBS_RUN_PATH = '/api/test-support/jobs/run';
+export const FAILED_EVENTS_PATH = '/api/test-support/revalidate/failed';
 export const TEST_SESSION_PATH = '/api/test-auth/session';
 export const ME_PATH = '/api/auth/me';
 
@@ -12,6 +13,7 @@ export const CSRF_HEADERS = { 'X-Requested-With': 'jblog' } as const;
 
 const NO_CONTENT = 204;
 const OK = 200;
+const CREATED = 201;
 
 // reset이 심는 시드(backend/src/modules/test-support/test-support.seed.ts)와 같은 값.
 export const SEED = {
@@ -46,4 +48,20 @@ export async function loginAsTestAdmin(request: APIRequestContext): Promise<APIR
   const response = await request.post(TEST_SESSION_PATH, { headers: CSRF_HEADERS, data: {} });
   expect(response.status(), '테스트 로그인 응답').toBe(NO_CONTENT);
   return response;
+}
+
+/**
+ * 시험 경로로 FAILED 캐시 갱신 이벤트를 count건 만든다(관리자 화면의 실패 배너 시나리오용). 만든 이벤트 id를 돌려준다.
+ * reset이 이 이벤트도 지우므로 테스트 사이에 남지 않는다.
+ */
+export async function createFailedRevalidateEvents(
+  request: APIRequestContext,
+  count: number,
+): Promise<string[]> {
+  const response = await request.post(FAILED_EVENTS_PATH, {
+    headers: CSRF_HEADERS,
+    data: { count },
+  });
+  expect(response.status(), '실패 이벤트 만들기 응답').toBe(CREATED);
+  return ((await response.json()) as { ids: string[] }).ids;
 }
