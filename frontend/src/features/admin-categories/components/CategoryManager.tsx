@@ -77,6 +77,8 @@ function editingCategory(dialog: OpenDialog | null): AdminCategory {
 type DialogHostProps = {
   dialog: OpenDialog | null;
   categories: AdminCategory[];
+  /** 참조 없는 삭제 요청 중이면 확인창의 확인 버튼을 잠근다. */
+  confirmingDelete: boolean;
   onSave: (request: CategorySaveRequest) => Promise<void>;
   onConfirmDeactivate: (category: AdminCategory) => void;
   onConfirmDelete: (category: AdminCategory) => void;
@@ -85,7 +87,7 @@ type DialogHostProps = {
 };
 
 /** 열려 있는 창 하나를 그린다(없으면 아무것도 그리지 않는다). */
-function OpenDialogHost({ dialog, categories, ...handlers }: DialogHostProps) {
+function OpenDialogHost({ dialog, categories, confirmingDelete, ...handlers }: DialogHostProps) {
   const { onClose } = handlers;
   switch (dialog?.type) {
     case 'create':
@@ -108,6 +110,7 @@ function OpenDialogHost({ dialog, categories, ...handlers }: DialogHostProps) {
         <ConfirmDialog
           title={DELETE_CONFIRM_TITLE}
           description={deleteConfirmDescription(dialog.category.name)}
+          confirmDisabled={confirmingDelete}
           onConfirm={() => handlers.onConfirmDelete(dialog.category)}
           onCancel={onClose}
         />
@@ -207,14 +210,25 @@ export function CategoryManager() {
     },
   });
 
-  const toggle = useMutation({
-    mutationFn: ({ category, isActive }: { category: AdminCategory; isActive: boolean }) =>
-      updateCategory(category.id, { isActive }),
-    onSuccess: (_saved, { isActive }) => {
+  // 행마다 자기 요청이 끝나야 풀리도록 진행 중인 id를 모은다. 하나의 useMutation을 행들이 공유하면
+  // 다른 행을 누를 때 앞 행의 진행 상태가 사라진다. ref는 같은 틱의 재클릭을 막고, state는 화면 잠금을 그린다.
+  const togglingRef = useRef(new Set<number>());
+  const [togglingIds, setTogglingIds] = useState<ReadonlySet<number>>(new Set());
+
+  function markToggling(id: number, on: boolean) {
+    if (on) togglingRef.current.add(id);
+    else togglingRef.current.delete(id);
+    setTogglingIds(new Set(togglingRef.current));
+  }
+
+  async function setActive(category: AdminCategory, isActive: boolean) {
+    if (togglingRef.current.has(category.id)) return;
+    markToggling(category.id, true);
+    try {
+      await updateCategory(category.id, { isActive });
       status(isActive ? MESSAGES.turnedOn : MESSAGES.turnedOff);
       void refreshCategories();
-    },
-    onError: (error) => {
+    } catch (error) {
       if (error instanceof CategoryApiError && error.isSignedOut) return;
       if (isApiError(error, HTTP_NOT_FOUND)) {
         alert(MESSAGES.gone);
@@ -222,8 +236,10 @@ export function CategoryManager() {
         return;
       }
       alert(MESSAGES.toggleFailed);
-    },
-  });
+    } finally {
+      markToggling(category.id, false);
+    }
+  }
 
   // 순서 요청이 끝나 버튼이 다시 켜진 뒤에야 포커스를 옮길 수 있다(꺼진 버튼은 포커스를 받지 못한다).
   useEffect(() => {
@@ -253,12 +269,12 @@ export function CategoryManager() {
       setDialog({ type: 'deactivate', category });
       return;
     }
-    toggle.mutate({ category, isActive: !category.isActive });
+    void setActive(category, !category.isActive);
   }
 
   function confirmDeactivate(category: AdminCategory) {
     setDialog(null);
-    toggle.mutate({ category, isActive: false });
+    void setActive(category, false);
   }
 
   function startDelete(category: AdminCategory) {
@@ -318,7 +334,14 @@ export function CategoryManager() {
     return update(editingCategory(dialog), request.change);
   }
 
+  // 응답 전 반복 확인으로 같은 DELETE가 여러 번 가지 않게 ref로 막고, 확인 버튼도 잠근다(글 처리 선택 창과 같은 방식).
+  const deletingRef = useRef(false);
+  const [deleting, setDeleting] = useState(false);
+
   async function confirmDeleteWithoutReferences(category: AdminCategory) {
+    if (deletingRef.current) return;
+    deletingRef.current = true;
+    setDeleting(true);
     try {
       await remove(category);
     } catch (error) {
@@ -332,6 +355,9 @@ export function CategoryManager() {
       }
       setDialog(null);
       alert(MESSAGES.deleteFailed);
+    } finally {
+      deletingRef.current = false;
+      setDeleting(false);
     }
   }
 
@@ -358,8 +384,7 @@ export function CategoryManager() {
           list={list}
           tableProps={{
             orderLocked: reorder.isPending,
-            isToggling: (category) =>
-              toggle.isPending && toggle.variables?.category.id === category.id,
+            isToggling: (category) => togglingIds.has(category.id),
             onMove: moveCategory,
             onToggleActive: toggleActive,
             onEdit: (category) => {
@@ -374,6 +399,7 @@ export function CategoryManager() {
       <OpenDialogHost
         dialog={dialog}
         categories={categories}
+        confirmingDelete={deleting}
         onSave={saveCategory}
         onConfirmDeactivate={confirmDeactivate}
         onConfirmDelete={(category) => void confirmDeleteWithoutReferences(category)}

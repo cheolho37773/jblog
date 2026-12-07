@@ -8,6 +8,8 @@ type ConfirmDialogProps = {
   title: string;
   description: string;
   onConfirm: () => void;
+  /** 확인 요청이 진행 중일 때 확인 버튼을 잠근다(중복 요청 방지). */
+  confirmDisabled?: boolean;
   /** 취소 버튼·Esc 모두 여기로 온다. */
   onCancel: () => void;
   /** 설명 아래에 넣을 입력(예: 발행 시각 선택). */
@@ -23,6 +25,7 @@ export function ConfirmDialog({
   title,
   description,
   onConfirm,
+  confirmDisabled,
   onCancel,
   children,
 }: ConfirmDialogProps) {
@@ -54,7 +57,12 @@ export function ConfirmDialog({
         <Button variant="outline" className="px-4 py-2" onClick={onCancel}>
           취소
         </Button>
-        <Button variant="primary" className="px-4 py-2" onClick={onConfirm}>
+        <Button
+          variant="primary"
+          className="px-4 py-2"
+          disabled={confirmDisabled}
+          onClick={onConfirm}
+        >
           확인
         </Button>
       </div>
