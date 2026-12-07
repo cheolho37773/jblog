@@ -1,6 +1,6 @@
 # jblog 프론트엔드 기획서
 
-> 버전 v0.6.5 · 작성일 2026-11-20 · 개정 2026-12-06: §6.2 Blog 목록 상단 Overlay 카드는 Featured 글이 있을 때만 — 없으면 최신 글로 대신하지 않고 카드를 생략(M3-12d G2, 개발자 결정) · 개정 2026-12-05: §7.3 충돌 확인창의 비교는 `diff`(jsdiff) 줄 단위로 계산하고 관리자 에디터에서만 불러온다(M3-12b G2, 개발자 결정) · 개정 2026-12-04: §7.3 업로드 중 표시 — placeholder `![업로드 중...](uploading-<n>)`(번호는 본문에 남은 표시와 겹치지 않게), 렌더러는 이 주소의 이미지를 요청하지 않고 "업로드 중…" 상자로 그린다(M3-12a Codex r1 G2, 개발자 결정) · 개정 2026-12-03: §5.3 Markdown 확장 문법(이미지 폭·정렬 `{width=… align=…}`, 갤러리 `:::gallery`) · §7.3 도구 모음 [이미지 배치]·[갤러리], 이미지 선택 창(내 컴퓨터에서 = 자동 업로드 / 업로드한 이미지에서 고르기, 커버·본문 공용) · §7.2 미디어 화면을 M4에서 M3로 당김(M3-11b·M3-12 분할 G2, 개발자 결정) · 개정 2026-12-02: §7.1 refresh 조정 — 잠금을 기다려 얻은 탭은 알림이 없어도 refresh 전에 `GET /api/auth/me`로 쿠키가 이미 갱신됐는지 확인(알림 지연 시 새 refresh 쿠키로 회전이 두 번 일어나는 문제, M3-10 Codex r1 G2, 개발자 결정) · 개정 2026-11-29: §7.3 비공개 전환 확인창(작업본 합침·폐기 선택, M2-12 G2, 개발자 결정) · 개정 2026-11-27: §6.2 목록 로딩 UI — `loading.tsx` 대신 필터 전환 중 그리드 스켈레톤(M2-07 G2, 개발자 결정) · 개정 2026-11-26: §5.3·§8 `/uploads` 이미지는 일반 `<img>` + 서버 WebP(M2-05 G2, 개발자 결정) · 개정 2026-11-24: §4 빌드와 데이터 — 빌드는 API 무의존, 상세 사전 생성 제거(M2 G1 결정 6, 개발자 승인) · 개정 2026-11-21: 디렉터리 구조를 기능별(`features/`)로 전환 (§3, 개요 D26), `revalidateTag` 시그니처 확인 완료 (§4, 개요 Q5)
+> 버전 v0.6.6 · 작성일 2026-11-20 · 개정 2026-12-07: 카테고리 관리·활성과 공개 메인메뉴 활성 — §4 레이아웃 fetch `site-menus` 태그, §5.2 Navbar·Footer 메뉴 활성, §6.2 비활성 카테고리, §7.2 카테고리·메뉴 설정 화면, §7.3 에디터의 비활성 카테고리 표시(M3-16 G2, 개발자 결정, 백엔드 v0.4.0 §5.1-a~c) · 개정 2026-12-06: §6.2 Blog 목록 상단 Overlay 카드는 Featured 글이 있을 때만 — 없으면 최신 글로 대신하지 않고 카드를 생략(M3-12d G2, 개발자 결정) · 개정 2026-12-05: §7.3 충돌 확인창의 비교는 `diff`(jsdiff) 줄 단위로 계산하고 관리자 에디터에서만 불러온다(M3-12b G2, 개발자 결정) · 개정 2026-12-04: §7.3 업로드 중 표시 — placeholder `![업로드 중...](uploading-<n>)`(번호는 본문에 남은 표시와 겹치지 않게), 렌더러는 이 주소의 이미지를 요청하지 않고 "업로드 중…" 상자로 그린다(M3-12a Codex r1 G2, 개발자 결정) · 개정 2026-12-03: §5.3 Markdown 확장 문법(이미지 폭·정렬 `{width=… align=…}`, 갤러리 `:::gallery`) · §7.3 도구 모음 [이미지 배치]·[갤러리], 이미지 선택 창(내 컴퓨터에서 = 자동 업로드 / 업로드한 이미지에서 고르기, 커버·본문 공용) · §7.2 미디어 화면을 M4에서 M3로 당김(M3-11b·M3-12 분할 G2, 개발자 결정) · 개정 2026-12-02: §7.1 refresh 조정 — 잠금을 기다려 얻은 탭은 알림이 없어도 refresh 전에 `GET /api/auth/me`로 쿠키가 이미 갱신됐는지 확인(알림 지연 시 새 refresh 쿠키로 회전이 두 번 일어나는 문제, M3-10 Codex r1 G2, 개발자 결정) · 개정 2026-11-29: §7.3 비공개 전환 확인창(작업본 합침·폐기 선택, M2-12 G2, 개발자 결정) · 개정 2026-11-27: §6.2 목록 로딩 UI — `loading.tsx` 대신 필터 전환 중 그리드 스켈레톤(M2-07 G2, 개발자 결정) · 개정 2026-11-26: §5.3·§8 `/uploads` 이미지는 일반 `<img>` + 서버 WebP(M2-05 G2, 개발자 결정) · 개정 2026-11-24: §4 빌드와 데이터 — 빌드는 API 무의존, 상세 사전 생성 제거(M2 G1 결정 6, 개발자 승인) · 개정 2026-11-21: 디렉터리 구조를 기능별(`features/`)로 전환 (§3, 개요 D26), `revalidateTag` 시그니처 확인 완료 (§4, 개요 Q5)
 > 스택: **Next.js (App Router) + React + TypeScript + Tailwind CSS v4**
 > 화면/토큰/컴포넌트 스펙의 기준: [UI 디자인 기획서](../ui_design/ui_design_spec.md) · API 계약: [백엔드 기획서 §4](./01_backend_plan.md#4-api-명세)
 
@@ -134,6 +134,8 @@ frontend/src/                         # frontend/ 루트에는 public/, e2e/, pa
 | `/feed.xml` | Route Handler + ISR | tag `posts` | |
 | `/sitemap.xml` | Route Handler + ISR | tags `posts`, `projects` | 글과 프로젝트 URL 모두 포함 |
 
+- **공개 메인메뉴 활성** (2026-12-07 M3-16): `(site)` 레이아웃이 `GET /api/site-menus`를 tag `site-menus`로 받아 Navbar·모바일 메뉴·Footer Quick Link에 넘긴다(모든 공개 페이지). 조회가 실패하면 오류 페이지 대신 **모든 메뉴를 보인다** — 메뉴 숨김은 부가 기능이라 사이트 전체를 오류로 만들지 않는다(위 "조회 실패는 오류" 원칙의 예외)
+
 **빌드와 데이터 (2026-11-24 개발자 결정, M2 계획 G1 결정 6)**
 - 빌드는 API에 의존하지 않는다. 일반 빌드와 Docker 빌드는 백엔드 없이 돈다. 그래서 데이터 페이지는 빌드 때 사전 생성하지 않는다.
   - 데이터 페이지는 요청 시 렌더한다.
@@ -238,7 +240,7 @@ UI 기획서 §3.3 시맨틱 토큰을 CSS 변수로 정의하고, Tailwind `@th
 
 | 컴포넌트 | UI 기획서 | 타입 | Props (요약) |
 |---|---|---|---|
-| `Navbar` | §5.1 | Client(토글/메뉴) + Server(셸) | `active: Route` |
+| `Navbar` | §5.1 | Client(토글/메뉴) + Server(셸) | `active: Route`, `menus`(활성 메뉴만. Home은 항상 포함, 2026-12-07 M3-16) |
 | `ThemeToggle` | §5.1 | Client | — (`role="switch"`) |
 | `Badge` | §5.2 | Server | `variant: solid\|soft`, `size: md\|lg`, `href?` |
 | `AuthorMeta` | §5.3 | Server | `date`, `readingMinutes`, `size: md\|sm`, `onImage?` |
@@ -247,7 +249,7 @@ UI 기획서 §3.3 시맨틱 토큰을 CSS 변수로 정의하고, Tailwind `@th
 | `PostCardOverlay` | §5.6 | Server | `post` |
 | `PageInfo` | §5.7 | Server | `title`, `breadcrumb[]` |
 | `Button` | §5.8 | Server/Client | `variant: primary\|outline\|icon\|pillSolid\|pillOutline`, `asChild` |
-| `Footer` | §5.9 | Server | categories(동적), profile |
+| `Footer` | §5.9 | Server | categories(동적, 활성만), profile, Quick Link `menus`(Navbar와 같은 활성 메뉴) |
 | `ProfileHero` | §6.1 | Server | `profile` (headline의 `**강조**` → gradient span). CTA: 프로젝트 보기 / 기술 글 읽기 + 보조 링크(이력서, 연락하기) |
 | `TechLogoRow` | §6.2 | Server | `items: TechStack[]` |
 | `ProjectCard` | §6.3 | Server | `project` (썸네일 + 이름 + **한 줄 요약 · 역할 · 핵심 기술 3개**) |
@@ -288,6 +290,7 @@ contentMd
 - Hero의 "기술 글 읽기"는 `/blog`로, "프로젝트 보기"는 `#projects`(Home 섹션 앵커)로 이동한다.
 
 ### 6.2 Blog 목록
+- **비활성 카테고리** (2026-12-07 M3-16): `/api/categories`가 활성 카테고리만 주므로 칩·Footer Category에서 빠지고, `?category=<비활성 slug>`는 없는 카테고리와 같이 404다. 그 카테고리의 글은 API가 목록·상세에서 뺀다(백엔드 §5.1-a). 카드·상세의 카테고리 배지는 바꿀 필요가 없다(숨겨진 글은 오지 않는다)
 - `PageInfo` → `CategoryChips`(링크, `?category=`) → `PostCardOverlay`(Featured 글 1개, 필터 없는 1페이지에만. **Featured 글이 없으면 카드를 생략**하고 최신 글로 대신하지 않는다 — 기본 상태는 Featured 글 없음, 2026-12-06 개발자 결정 G2, M3-12d) → `PostGrid`(9) → `LoadMoreGrid`
 - **태그 탐색**: 상세 페이지와 카드의 태그 Badge는 `/blog?tag=<slug>`로 연결한다. 태그 필터 상태에서는 PageInfo 제목을 `#태그명`으로, Breadcrumb을 `Home / Blog / #태그명`으로 표시하고 Overlay 카드는 숨긴다. `category`와 `tag`는 동시에 쓰지 않는다 (마지막 선택이 우선).
 - Load More를 누르면 URL에 `?page=n`을 `replaceState`로 반영한다. 새로고침하면 1~n 페이지를 SSR로 다시 그린다.
@@ -392,7 +395,8 @@ lib/api/client.ts: 모든 요청 credentials:'include', 'X-Requested-With: jblog
 | 프로젝트 | 목록(드래그 정렬, `dnd-kit`) + 폼(썸네일 업로드, **카드용 한 줄 요약(60자)**, 기간, 역할, 링크, 기술스택 멀티셀렉트(카드에는 앞 3개 노출), Markdown 본문(권장 구조 템플릿 프리필)) |
 | 경력 | 드래그 정렬 리스트 + 폼(회사, 로고, 직함, 기간, Present 체크, 설명) |
 | 기술스택 | 이름, simple-icons 키 검색/미리보기, Home 노출 토글, 정렬 |
-| 카테고리 | 이름/slug, 정렬, 글 수 표시(글이 있으면 삭제 경고) |
+| 카테고리 | **M3-18에서 만든다**(2026-12-07 개발자 결정 G2, M4 FE-10에서 당김, 백엔드 §5.1-b). AdminShell 메뉴 "카테고리"(`/admin/categories`)<br>• 표: 순서(위·아래 버튼 — 키보드로도 바꿀 수 있고 새 의존성이 없다), 이름, slug, 글 수, 활성 스위치, [편집]·[삭제]. 위에 [새 카테고리]<br>• 생성·편집 대화상자: 이름(필수), slug(비우면 자동), 활성<br>• 활성 끄기: 글이 있으면 "글 N개가 공개 사이트에서 숨겨집니다" 확인 후 반영. 켜기는 바로 반영<br>• 삭제: `postCount`와 `draftOnlyCount`가 모두 0이면 확인 한 번. 아니면 세 가지 중 고른다(기본 선택 없음, 작업본만 고른 글이 있으면 그 수도 표시). 확인 한 번으로 보냈는데 `409 CATEGORY_HAS_POSTS`가 오면(그사이 참조가 생김) 응답의 수로 선택 화면을 연다 — [카테고리 없음으로] / [다른 카테고리로 이동](대상 선택, 비활성은 "(비활성)" 표시) / [글까지 삭제](삭제될 글 N개 경고 + 카테고리 이름을 입력해야 [삭제] 활성, N을 `expectedPostCount`로 보낸다. `409 CATEGORY_POSTS_CHANGED`면 새 수로 다시 확인받는다). 순서가 그사이 바뀌어 `409 CATEGORY_ORDER_OUTDATED`면 최신 목록을 다시 불러온다 |
+| 메뉴 설정 | **M3-20에서 만든다**(2026-12-07 개발자 결정 G2, 백엔드 §5.1-c). AdminShell 메뉴 "메뉴 설정"(`/admin/settings/menus`). Blog·Projects·About·Contact 활성 스위치(즉시 반영). Home은 "항상 표시"로 스위치 없이 보여 준다. 끈 메뉴는 공개 메뉴에서만 빠지고 페이지는 주소로 열린다는 안내 |
 | 프로필 | 이름, 직함, Hero 헤드라인(`**강조**` 문법 안내), 소개문, Bio, 아바타, 이력서(PDF 업로드 `kind=document` 또는 외부 URL 입력), 소셜 링크 반복 입력 |
 | 미디어 | 이미지/문서 탭, URL 복사, 사용처 수 표시, "미사용" 필터. 삭제 시 사용 중이면 사용처 목록과 함께 거부 안내. **M3-12c에서 만든다**(2026-12-03 개발자 결정, M4 FE-10에서 당김). M4의 프로젝트·경력·프로필 사용처는 그 저장 API가 생길 때 표시된다 |
 
@@ -426,7 +430,7 @@ lib/api/client.ts: 모든 요청 credentials:'include', 'X-Requested-With: jblog
 
   | 필드 | UI 동작 |
   |---|---|
-  | 제목, 요약, 본문, 커버, 카테고리, 태그, SEO | 작업본에 자동저장. 옆에 "수정사항 발행 시 반영" 표시 |
+  | 제목, 요약, 본문, 커버, 카테고리, 태그, SEO | 작업본에 자동저장. 옆에 "수정사항 발행 시 반영" 표시. 카테고리 선택에는 비활성 카테고리도 "(비활성)"을 붙여 나오고, 고르면 "이 카테고리는 비활성이라 발행해도 공개 사이트에 보이지 않습니다" 안내(초안도 같다, 2026-12-07 M3-16) |
   | Featured | 토글 즉시 반영 ("즉시 반영" 라벨) |
   | slug | 읽기 전용 + [주소 변경] 버튼 → 다이얼로그("이전 주소는 새 주소로 이동합니다. 사용한 주소는 다시 쓸 수 없습니다") → 즉시 반영 |
   | 예약 시각 | 예약 글만 편집 가능, [예약 변경] 버튼으로 즉시 반영. 이미 공개된 글은 발행일 표시만 |
@@ -509,7 +513,8 @@ next.config.ts images.remotePatterns: 자기 도메인 /uploads/** (또는 local
 | FE-07 | 글 관리 + MarkdownEditor + 이미지 업로드 + **초안/작업본 분리 자동저장 + 수정사항 발행 + 충돌 다이얼로그** + 미리보기 | M3 |
 | FE-08 | `/internal/revalidate` route, 캐시 갱신 실패 배너, sitemap, RSS | M3 |
 | FE-09 | ProfileHero(새 CTA), TechLogoRow, ProjectCard(요약·역할·기술), Experience, Contact, AuthorInfoBox → Home/Projects/About | M4 |
-| FE-10 | 포트폴리오 관리자 폼 (프로필+이력서 PDF, 프로젝트+본문 템플릿, 경력, 기술스택, 카테고리, 미디어 사용처) | M4 |
+| FE-10c | 관리자 카테고리 화면(생성·수정·순서·활성·삭제 때 글 처리), 에디터 비활성 표시, 메뉴 설정 화면과 공개 메뉴 반영 — 2026-12-07 개발자 결정으로 FE-10에서 당김 | M3 (M3-18·M3-20) |
+| FE-10 | 포트폴리오 관리자 폼 (프로필+이력서 PDF, 프로젝트+본문 템플릿, 경력, 기술스택, 미디어 사용처. 카테고리는 FE-10c) | M4 |
 | FE-12 | 시각 회귀(컴포넌트/페이지 기준 분리) + 디자인 차이 수정, E2E(M5 범위), axe, Lighthouse 튜닝, Dockerfile | M5 |
 | FE-11 | `FEATURE_REACTIONS` 스위치, ViewTracker, LikeButton, 대시보드 통계(조회수 정의 표시), M6 E2E | M6 |
 | FE-13 | AI 초안함, 프로필 제안 diff 승인, MCP 설정(토큰/연결 스니펫/작성 가이드/활동 로그), AI 배지·발행 체크리스트 — [03_ai_authoring_mcp_plan.md §7](./03_ai_authoring_mcp_plan.md) | M7 |
