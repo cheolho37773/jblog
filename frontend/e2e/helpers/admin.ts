@@ -104,6 +104,8 @@ async function openEditor(
 
 const MEDIA_SEED_PREFIX = 'visual-media';
 const MEDIA_SEED_IMAGES = 3;
+// 목록에 보이는 업로드 날짜를 고정한다(픽스처 기본값은 현재 시각이라 실행마다 달라진다).
+const MEDIA_SEED_CREATED_AT = '2026-11-30T16:30:00.000Z';
 
 /** 미디어 목록이 비어 있을 때만 고정 이름으로 한 번 채운다(재시도·재실행에도 같은 목록). */
 export async function seedMediaOnce(
@@ -114,8 +116,13 @@ export async function seedMediaOnce(
   expect(current.status(), '관리자 미디어 목록').toBe(200);
   if (((await current.json()) as { totalItems: number }).totalItems > 0) return;
   for (const seedBody of [
-    { prefix: MEDIA_SEED_PREFIX, count: MEDIA_SEED_IMAGES },
-    { prefix: `${MEDIA_SEED_PREFIX}-doc`, count: 1, kind: 'document' },
+    { prefix: MEDIA_SEED_PREFIX, count: MEDIA_SEED_IMAGES, createdAt: MEDIA_SEED_CREATED_AT },
+    {
+      prefix: `${MEDIA_SEED_PREFIX}-doc`,
+      count: 1,
+      kind: 'document',
+      createdAt: MEDIA_SEED_CREATED_AT,
+    },
   ]) {
     const response = await request.post(`${FIXTURE_API_ORIGIN}${ADMIN_MEDIA_SEED_PATH}`, {
       data: seedBody,

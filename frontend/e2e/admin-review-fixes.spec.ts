@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { adminScreens } from './helpers/admin';
+import { ADMIN_MEDIA_PATH, ADMIN_MEDIA_SEED_PATH } from './fixtures/server';
+import { adminScreens, signIn } from './helpers/admin';
+import { FIXTURE_API_ORIGIN } from './helpers/post';
 import { freezeColorTransitions, pinTheme } from './helpers/theme';
 
 // M3-13b 독립 검증: axe 위반 수정(관리자)이 의도를 지키는지 본다.
@@ -67,4 +69,29 @@ test('에디터: 읽기 전용이면 input은 opacity 70%로 흐려지고 카테
     select: FULL_OPACITY,
     input: READ_ONLY_OPACITY,
   });
+});
+
+test('미디어 시험 도구: createdAt을 주면 목록의 업로드 시각이 그 값으로 고정된다(시각 회귀 결정성)', async ({
+  context,
+  request,
+  baseURL,
+}) => {
+  await signIn(context, baseURL!);
+  const fixedAt = '2026-11-30T16:30:00.000Z';
+  const prefix = `fixed-at-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const seeded = await request.post(`${FIXTURE_API_ORIGIN}${ADMIN_MEDIA_SEED_PATH}`, {
+    data: { prefix, count: 2, createdAt: fixedAt },
+  });
+  expect(seeded.status()).toBe(201);
+  const invalid = await request.post(`${FIXTURE_API_ORIGIN}${ADMIN_MEDIA_SEED_PATH}`, {
+    data: { prefix, count: 1, createdAt: 'not-a-date' },
+  });
+  expect(invalid.status()).toBe(400);
+
+  const list = await context.request.get(`${ADMIN_MEDIA_PATH}?size=50`);
+  const items = ((await list.json()) as { items: { originalName: string; createdAt: string }[] })
+    .items;
+  const mine = items.filter((item) => item.originalName.startsWith(prefix));
+  expect(mine).toHaveLength(2);
+  expect(mine.map((item) => item.createdAt)).toEqual([fixedAt, fixedAt]);
 });
