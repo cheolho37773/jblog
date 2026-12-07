@@ -29,8 +29,10 @@ export const REFLECT_ON_PUBLISH = '수정사항 발행 시 반영';
 const INSTANT_LABEL = '즉시 반영';
 const FEATURED_RELEASE_HINT = '다른 글의 Featured는 해제됩니다.';
 
+// :read-only는 select에도 맞는다(select는 편집 불가 요소). 그러면 카테고리 select의 글자가 흐려져 Light 대비가 4.5 밑이 되므로
+// 읽기 전용 표시(opacity)는 input·textarea에만 건다.
 const INPUT_CLASS =
-  'text-b4 bg-input-bg text-body placeholder:text-input-placeholder border-border-strong w-full rounded-md border px-3 py-2 read-only:opacity-70';
+  'text-b4 bg-input-bg text-body placeholder:text-input-placeholder border-border-strong w-full rounded-md border px-3 py-2 not-[select]:read-only:opacity-70';
 const LABEL_CLASS = 'text-b5-medium text-strong';
 const HINT_CLASS = 'text-b5 text-muted';
 
