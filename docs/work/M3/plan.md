@@ -63,7 +63,8 @@
 | **M3-12d** | **블로그 상단 카드는 Featured 글이 있을 때만**(M3-12b2 뒤 추가, 2026-12-06 개발자 결정 G2)<br>• `/blog` Overlay 카드에서 최신 글 대체 제거, 프론트 v0.6.5 §6.2 | 서브에이전트 조합 · test-engineer → frontend-dev | 낮음 · Sonnet | M3-12b2 |
 | **M3-12b3** | **FE-07d3 캐시 갱신 실패 배너**<br>• 모든 관리자 화면 상단 "캐시 갱신 실패 N건 – [재시도]"(`GET /admin/revalidate/events?status=FAILED`·`POST .../retry`) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 낮음 · Sonnet | M3-12b2 |
 | **M3-13a** | **M3 완료 기준 검증**(M3-13을 둘로 나눔, 2026-12-07 개발자 결정 G1)<br>• 완료 기준 ①~③ 대응표 + 빠진 풀스택 E2E, 프론트 §10 "편집/캐시"(M3 범위)<br>• 백엔드 §5.8 동시 시나리오 대응표(M3 범위)·보강<br>• test-support에 FAILED 이벤트 시험 경로(NODE_ENV=test 전용) → 실패 배너 실제 백엔드 시나리오 | 서브에이전트 조합 · test-engineer → backend-dev(시험 경로) → test-engineer | 보통 · Sonnet | M3-12b3 |
-| **M3-13b** | **관리자 화면 디자인 검수**<br>• B 규칙 준수(색·글꼴·간격 토큰)·axe·기준 이미지(로그인·글 목록·에디터, 5폭 × Light/Dark)<br>• 기준 이미지는 CI 수동 실행 작업(`workflow_dispatch`, 고정 컨테이너)으로 만들어 아티팩트로 받아 커밋 — 로컬 시각 회귀 금지 유지(2026-12-07 개발자 결정) | 서브에이전트 조합 · devops-engineer(작업 추가) → test-engineer → frontend-dev(차이 수정) → test-engineer | 보통 · Sonnet | M3-13a |
+| **M3-13b0** | **CI 수동 실행 작업: 시각 회귀 기준 이미지 생성**(2026-12-07 개발자 결정 — `workflow_dispatch`는 기본 브랜치에 있어야 실행돼 M3-13b 앞에 둠)<br>• `.github/workflows/visual-baseline.yml`, 고정 컨테이너에서 없는(또는 전체) 기준 이미지 생성 → 아티팩트 | 단일 실행 · devops-engineer | 낮음 · Sonnet | M3-13a |
+| **M3-13b** | **관리자 화면 디자인 검수**<br>• B 규칙 준수(색·글꼴·간격 토큰)·axe·기준 이미지(로그인·글 목록·에디터, 5폭 × Light/Dark)<br>• 기준 이미지는 CI 수동 실행 작업(`workflow_dispatch`, 고정 컨테이너)으로 만들어 아티팩트로 받아 커밋 — 로컬 시각 회귀 금지 유지(2026-12-07 개발자 결정) | 서브에이전트 조합 · test-engineer → frontend-dev(차이 수정) → test-engineer | 보통 · Sonnet | M3-13b0 |
 | **M3-14** | M3 report, 체크리스트 진행 현황, M4 착수 조건 확인 | 단일 실행 · docs-writer (+ 오케스트레이터) | 낮음 · Sonnet | M3-13 |
 | **M3-15** | **보류한 정리 작업**(2026-12-07 개발자 결정 — M3-14 직후, M4 전)<br>• 간헐 실패: #100 LoadMoreGrid 포커스, #130 test-support reset 500, #115 시각 회귀 Footer 픽셀 차이, 미디어 E2E 병렬 반복 실패(목록 공유)<br>• 관리자 창 포커스 재요청 줄이기(`refetchOnWindowFocus`·`staleTime`), 멈춤이 개발 모드 한정인지 확인 | 작업별 결정 | 보통 · Sonnet | M3-14 |
 
@@ -77,7 +78,7 @@
 M3-01 (계약) → M3-02 (인증 기반) → M3-03 (세션) → M3-04 (outbox) → M3-E (풀스택 E2E 환경)
 → M3-05a (계약 보완) → M3-05 (초안·발행) → M3-06 (작업본) → M3-F (테스트 DB 통일) → M3-G (DB 이름 규칙) → M3-07 (즉시 반영) → M3-08 (미디어)
 → M3-09 (revalidate·RSS·사이트맵) → M3-10 (관리자 인증 화면) → M3-11a (초안 null 비우기) → M3-11 (에디터) → M3-11b (확장 문법) → M3-12a (이미지·선택 창) → M3-12c0 (미사용 필터 계약) → M3-12c (미디어 화면) → M3-12b1 (충돌 확인창) → M3-12b2 (즉시 반영·비공개 확인창) → M3-12d (블로그 상단 카드 Featured만) → M3-12b3 (캐시 실패 배너)
-→ M3-13a (완료 기준 검증) → M3-13b (관리자 디자인 검수) → M3-14 (report) → M3-15 (보류한 정리 — M4 전)
+→ M3-13a (완료 기준 검증) → M3-13b0 (기준 이미지 생성 작업) → M3-13b (관리자 디자인 검수) → M3-14 (report) → M3-15 (보류한 정리 — M4 전)
 ```
 
 - 앞 작업이 Merge를 기다리는 동안 다음 작업의 지시서와 이슈를 준비한다. 검토 대기 PR은 최대 3개(협업 §4.4)
