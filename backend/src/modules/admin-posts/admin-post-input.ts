@@ -28,18 +28,25 @@ export function assertNoNullFields(dto: object): void {
   }
 }
 
-export async function categoryExists(tx: Tx, categoryId: number): Promise<boolean> {
-  const category = await tx.category.findUnique({
-    where: { id: categoryId },
-    select: { id: true },
-  });
-  return category !== null;
+// 글 저장이 쓸 카테고리 행을 FOR SHARE로 잠그고 존재를 확인한다(§5.1-b 잠금 순서: 글 행 → 카테고리).
+// 확인 없이 외래 키 검사에만 맡기면 카테고리 삭제와 겹칠 때 500이 나고, 외래 키가 없는 작업본은 지워진
+// 카테고리를 그대로 저장한다. 삭제가 이 행을 FOR UPDATE로 쥐고 있으면 끝날 때까지 기다린 뒤 "없음"으로 읽힌다.
+// 잡은 잠금은 커밋까지 유지돼, 저장이 끝나기 전에는 삭제가 이 카테고리를 지울 수 없다.
+// 비활성 카테고리도 고를 수 있으므로 활성 여부는 보지 않는다.
+// 호출자는 글 행 잠금을 먼저 잡아야 한다(생성은 잠글 글이 없다). 글 행 잠금 뒤에는 다른 글 행을 잠그지 않는다.
+export async function lockCategoryForShare(tx: Tx, categoryId: number): Promise<boolean> {
+  const rows = await tx.$queryRaw<Array<{ id: number }>>`
+    SELECT id FROM categories WHERE id = ${categoryId} FOR SHARE`;
+  return rows.length > 0;
 }
 
+// categoryId가 없거나 null(비우기)이면 확인할 카테고리가 없다.
 export async function assertCategoryExists(
   tx: Tx,
   categoryId: number | undefined | null,
 ): Promise<void> {
   if (categoryId === undefined || categoryId === null) return;
-  if (!(await categoryExists(tx, categoryId))) throw validationFailed('categoryId does not exist');
+  if (!(await lockCategoryForShare(tx, categoryId))) {
+    throw validationFailed('categoryId does not exist');
+  }
 }

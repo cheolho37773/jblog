@@ -13,14 +13,50 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 카테고리 목록 (sortOrder 순) */
+        /** 카테고리 목록 (비활성 포함, sortOrder·id 순, 글 수 포함) */
         get: operations["AdminCategoriesController_list"];
+        put?: never;
+        /** 카테고리 생성 (맨 뒤에 추가) */
+        post: operations["AdminCategoriesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/categories/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** 카테고리 순서 변경 (모든 id를 원하는 순서로) */
+        patch: operations["AdminCategoriesController_reorder"];
+        trace?: never;
+    };
+    "/api/admin/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 카테고리 삭제 (이 카테고리를 쓰는 글은 postAction대로 처리) */
+        delete: operations["AdminCategoriesController_remove"];
+        options?: never;
+        head?: never;
+        /** 카테고리 수정 (보낸 필드만, 활성 토글 포함) */
+        patch: operations["AdminCategoriesController_update"];
         trace?: never;
     };
     "/api/admin/media": {
@@ -392,7 +428,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 카테고리 목록 (sortOrder 순, 발행 글 수 포함) */
+        /** 활성 카테고리 목록 (sortOrder 순, 공개 글 수 포함) */
         get: operations["CategoriesController_list"];
         put?: never;
         post?: never;
@@ -508,11 +544,19 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         AdminCategoryDto: {
+            /** @description 공개본 카테고리는 다르고 작업본만 이 카테고리를 고른 글 수 */
+            draftOnlyCount: number;
             id: number;
+            /** @description false면 카테고리와 그 글을 공개에서 숨긴다 */
+            isActive: boolean;
             /** @example 백엔드 */
             name: string;
+            /** @description 공개본 카테고리가 이것인 글 수(모든 상태) */
+            postCount: number;
             /** @example backend */
             slug: string;
+            /** @description 목록 순서(작을수록 앞) */
+            sortOrder: number;
         };
         AdminPostDetailDto: {
             draft: components["schemas"]["PostDraftDto"] | null;
@@ -570,6 +614,35 @@ export interface components {
             /** @description 낙관적 잠금 버전 */
             version: number;
         };
+        CategoryOrderOutdatedErrorDto: {
+            categories: components["schemas"]["AdminCategoryDto"][];
+            /** @example SERVICE_UNAVAILABLE */
+            code: string;
+            message: string;
+            /** @example /api/health */
+            path: string;
+            /** @example 503 */
+            statusCode: number;
+            /** Format: date-time */
+            timestamp: string;
+        };
+        /** @enum {string} */
+        CategoryPostAction: "UNSET" | "MOVE" | "DELETE_POSTS";
+        CategoryPostCountsErrorDto: {
+            /** @example SERVICE_UNAVAILABLE */
+            code: string;
+            /** @description 공개본 카테고리는 다르고 작업본만 이 카테고리를 고른 글 수 */
+            draftOnlyCount: number;
+            message: string;
+            /** @example /api/health */
+            path: string;
+            /** @description 공개본 카테고리가 이것인 글 수(모든 상태) */
+            postCount: number;
+            /** @example 503 */
+            statusCode: number;
+            /** Format: date-time */
+            timestamp: string;
+        };
         CategoryRefDto: {
             /** @example 백엔드 */
             name: string;
@@ -598,6 +671,20 @@ export interface components {
         ChangeSlugDto: {
             expectedVersion: number;
             slug: string;
+        };
+        CreateCategoryDto: {
+            /** @default true */
+            isActive: boolean;
+            /**
+             * @description 앞뒤 공백을 뺀 뒤 1~50자. 다른 카테고리와 정확히 같으면 409 CATEGORY_NAME_TAKEN
+             * @example 백엔드
+             */
+            name: string;
+            /**
+             * @description 없으면 이름으로 만들고(남는 글자가 없으면 category-<id>), 겹치면 -2, -3을 붙인다. 직접 적은 slug가 겹치면 409 CATEGORY_SLUG_TAKEN
+             * @example backend
+             */
+            slug?: string;
         };
         CreatePostDto: {
             /** @description `null` = 비우기(PATCH) / 없음(생성·작업본) */
@@ -910,6 +997,10 @@ export interface components {
              */
             publishedAt?: string;
         };
+        ReorderCategoriesDto: {
+            /** @description 모든 카테고리 id를 원하는 순서로 한 번씩. 서버의 카테고리 집합과 다르면 409 CATEGORY_ORDER_OUTDATED */
+            ids: number[];
+        };
         RevalidateEventDto: {
             attempts: number;
             /** Format: date-time */
@@ -1042,6 +1133,20 @@ export interface components {
             /** @description 작업본을 공개본에 합친 뒤 비공개할지 */
             mergeDraft?: boolean;
         };
+        UpdateCategoryDto: {
+            /** @description false면 카테고리와 그 글을 공개에서 숨긴다(확인 없이 반영) */
+            isActive?: boolean;
+            /**
+             * @description 앞뒤 공백을 뺀 뒤 1~50자. 다른 카테고리와 정확히 같으면 409 CATEGORY_NAME_TAKEN
+             * @example 백엔드
+             */
+            name?: string;
+            /**
+             * @description 다른 카테고리와 겹치면 409 CATEGORY_SLUG_TAKEN. 이전 slug는 예약하지 않는다
+             * @example backend
+             */
+            slug?: string;
+        };
         UpdateDraftPostDto: {
             /** @description `null` = 비우기(PATCH) / 없음(생성·작업본) */
             categoryId?: number | null;
@@ -1105,6 +1210,277 @@ export interface operations {
             };
             /** @description UNAUTHORIZED */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminCategoriesController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCategoryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCategoryDto"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CATEGORY_NAME_TAKEN · CATEGORY_SLUG_TAKEN */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminCategoriesController_reorder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderCategoriesDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCategoryDto"][];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CATEGORY_ORDER_OUTDATED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryOrderOutdatedErrorDto"];
+                };
+            };
+        };
+    };
+    AdminCategoriesController_remove: {
+        parameters: {
+            query?: {
+                /** @description 이 카테고리를 쓰는 글이 있으면 필수(없으면 409 CATEGORY_HAS_POSTS) */
+                postAction?: components["schemas"]["CategoryPostAction"];
+                /** @description MOVE의 이동 대상 카테고리(필수, 삭제 대상과 달라야 한다). 다른 postAction에서는 보내지 않는다 */
+                targetCategoryId?: number;
+                /** @description DELETE_POSTS에서 필수: 화면이 보여 준 postCount. 실행 시점의 수와 다르면 409 CATEGORY_POSTS_CHANGED. 다른 postAction에서는 보내지 않는다 */
+                expectedPostCount?: number;
+            };
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CATEGORY_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CATEGORY_HAS_POSTS · CATEGORY_POSTS_CHANGED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryPostCountsErrorDto"];
+                };
+            };
+        };
+    };
+    AdminCategoriesController_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCategoryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCategoryDto"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CATEGORY_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CATEGORY_NAME_TAKEN · CATEGORY_SLUG_TAKEN */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

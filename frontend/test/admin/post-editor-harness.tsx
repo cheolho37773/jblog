@@ -38,9 +38,12 @@ export const postPath = (id: number, suffix = '') => `${ADMIN_POSTS_PATH}/${id}$
 
 // ───────────────────────── 데이터 ─────────────────────────
 
+// M3-17에서 AdminCategoryDto에 순서·활성·글 수가 더해졌다. 에디터 시험은 id·name만 쓰므로 글 수는 0으로 둔다.
+const CATEGORY_DEFAULTS = { isActive: true, postCount: 0, draftOnlyCount: 0 };
+
 export const ADMIN_CATEGORIES: Schemas['AdminCategoryDto'][] = [
-  { id: 1, name: '백엔드', slug: 'backend' },
-  { id: 2, name: '프론트엔드', slug: 'frontend' },
+  { id: 1, name: '백엔드', slug: 'backend', sortOrder: 0, ...CATEGORY_DEFAULTS },
+  { id: 2, name: '프론트엔드', slug: 'frontend', sortOrder: 1, ...CATEGORY_DEFAULTS },
 ];
 
 /** 공개 카테고리 목록(GET /api/categories). id가 없어 categoryId를 정할 수 없다(인계 노트 판정 요청). */

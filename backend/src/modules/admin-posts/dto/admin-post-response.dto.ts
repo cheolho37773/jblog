@@ -12,6 +12,7 @@ const STATE_PROPERTY = {
   enumName: ADMIN_POST_STATE_ENUM_NAME,
 } as const;
 
+// 관리자 카테고리 항목(백엔드 §5.1-b). 에디터의 카테고리 선택과 카테고리 관리 화면이 함께 쓴다.
 export class AdminCategoryDto {
   @ApiProperty({ type: 'integer' })
   id!: number;
@@ -21,6 +22,21 @@ export class AdminCategoryDto {
 
   @ApiProperty({ example: 'backend' })
   slug!: string;
+
+  @ApiProperty({ type: 'integer', description: '목록 순서(작을수록 앞)' })
+  sortOrder!: number;
+
+  @ApiProperty({ description: 'false면 카테고리와 그 글을 공개에서 숨긴다' })
+  isActive!: boolean;
+
+  @ApiProperty({ type: 'integer', description: '공개본 카테고리가 이것인 글 수(모든 상태)' })
+  postCount!: number;
+
+  @ApiProperty({
+    type: 'integer',
+    description: '공개본 카테고리는 다르고 작업본만 이 카테고리를 고른 글 수',
+  })
+  draftOnlyCount!: number;
 }
 
 export class AdminPostSummaryDto {

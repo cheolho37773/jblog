@@ -6,9 +6,11 @@ import {
   LAST_ERROR_MAX_LENGTH,
   MAX_ATTEMPTS,
   WORKER_BATCH_LIMIT,
+  WORKER_MAX_SENDS_PER_BATCH,
   WORKER_TRANSACTION_OPTIONS,
 } from './revalidate.constants';
 import { RevalidateSendError, RevalidateTransport } from './revalidate-transport';
+import { splitTagsIntoRequests } from './revalidate-tag-chunks';
 
 interface ClaimedEvent {
   id: bigint;
@@ -22,7 +24,9 @@ interface SendFailure {
   now: Date;
 }
 
-// outbox의 PENDING 이벤트를 모아 web에 한 번 전송한다(백엔드 §5.7-③, M3-04 규약 2).
+// outbox의 PENDING 이벤트를 모아 web에 전송한다(백엔드 §5.7-③, M3-04 규약 2).
+// 합친 태그가 수신 한도를 넘으면 묶음으로 나눠 차례로 보낸다(M3-17 Codex r1).
+// 누적 전송 시간이 트랜잭션 제한을 넘지 않도록 배치마다 요청 수에 상한을 둔다(M3-17 Codex r2).
 @Injectable()
 export class RevalidateWorker {
   private readonly logger = new Logger(RevalidateWorker.name);
@@ -49,13 +53,16 @@ export class RevalidateWorker {
   }
 
   private async processBatch(tx: Prisma.TransactionClient, now: Date): Promise<number> {
-    const events = await this.claimDueEvents(tx, now);
-    if (events.length === 0) return 0;
+    const claimed = await this.claimDueEvents(tx, now);
+    if (claimed.length === 0) return 0;
 
-    const tags = [...new Set(events.flatMap((event) => event.tags))];
+    // 상한에 들지 않은 이벤트는 갱신하지 않는다. 행 잠금만 잡혔다가 커밋 때 풀려 다음 실행이 처리한다.
+    const events = takeEventsWithinSendCap(claimed);
+    const tags = uniqueTagsOf(events);
     try {
-      await this.transport.send(tags);
+      await this.sendInChunks(tags);
     } catch (error) {
+      // 로그·실패 기록은 이번에 처리한 이벤트 기준이다. 일부 묶음이 이미 전송됐어도 재시도 때 전부 다시 보낸다.
       await this.recordFailure(tx, events, { error, tagCount: tags.length, now });
       return events.length;
     }
@@ -64,6 +71,13 @@ export class RevalidateWorker {
       data: { status: 'DONE', processedAt: now },
     });
     return events.length;
+  }
+
+  // 앞 묶음이 실패하면 예외가 그대로 올라가 남은 묶음은 보내지 않는다.
+  private async sendInChunks(tags: string[]): Promise<void> {
+    for (const chunk of splitTagsIntoRequests(tags)) {
+      await this.transport.send(chunk);
+    }
   }
 
   // 다른 작업자가 잡은 행은 건너뛰어, 같은 이벤트가 두 번 전송되지 않는다.
@@ -102,6 +116,28 @@ export class RevalidateWorker {
       });
     }
   }
+}
+
+// id 순으로 앞에서부터, 합친 고유 태그를 보내는 요청 수가 상한 이하인 만큼만 고른다.
+// 첫 이벤트는 항상 넣는다. outbox가 이벤트 1건을 요청 1번 분량으로 저장하므로 상한을 넘지 않는다.
+function takeEventsWithinSendCap(events: ClaimedEvent[]): ClaimedEvent[] {
+  const [first, ...rest] = events;
+  if (first === undefined) return [];
+  const taken = [first];
+  for (const event of rest) {
+    const candidate = [...taken, event];
+    if (countRequestsFor(candidate) > WORKER_MAX_SENDS_PER_BATCH) break;
+    taken.push(event);
+  }
+  return taken;
+}
+
+function uniqueTagsOf(events: ClaimedEvent[]): string[] {
+  return [...new Set(events.flatMap((event) => event.tags))];
+}
+
+function countRequestsFor(events: ClaimedEvent[]): number {
+  return splitTagsIntoRequests(uniqueTagsOf(events)).length;
 }
 
 // lastError는 관리 화면에 보이므로 짧게 자른다. 전송 오류는 비밀값 없이 만들어지지만 길이는 보장되지 않는다.

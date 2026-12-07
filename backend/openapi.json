@@ -3,22 +3,42 @@
     "schemas": {
       "AdminCategoryDto": {
         "properties": {
+          "draftOnlyCount": {
+            "description": "공개본 카테고리는 다르고 작업본만 이 카테고리를 고른 글 수",
+            "type": "integer"
+          },
           "id": {
             "type": "integer"
+          },
+          "isActive": {
+            "description": "false면 카테고리와 그 글을 공개에서 숨긴다",
+            "type": "boolean"
           },
           "name": {
             "example": "백엔드",
             "type": "string"
           },
+          "postCount": {
+            "description": "공개본 카테고리가 이것인 글 수(모든 상태)",
+            "type": "integer"
+          },
           "slug": {
             "example": "backend",
             "type": "string"
+          },
+          "sortOrder": {
+            "description": "목록 순서(작을수록 앞)",
+            "type": "integer"
           }
         },
         "required": [
           "id",
           "name",
-          "slug"
+          "slug",
+          "sortOrder",
+          "isActive",
+          "postCount",
+          "draftOnlyCount"
         ],
         "type": "object"
       },
@@ -239,6 +259,93 @@
         ],
         "type": "object"
       },
+      "CategoryOrderOutdatedErrorDto": {
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/AdminCategoryDto"
+            },
+            "type": "array"
+          },
+          "code": {
+            "example": "SERVICE_UNAVAILABLE",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "example": "/api/health",
+            "type": "string"
+          },
+          "statusCode": {
+            "example": 503,
+            "type": "number"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message",
+          "path",
+          "timestamp",
+          "categories"
+        ],
+        "type": "object"
+      },
+      "CategoryPostAction": {
+        "enum": [
+          "UNSET",
+          "MOVE",
+          "DELETE_POSTS"
+        ],
+        "type": "string"
+      },
+      "CategoryPostCountsErrorDto": {
+        "properties": {
+          "code": {
+            "example": "SERVICE_UNAVAILABLE",
+            "type": "string"
+          },
+          "draftOnlyCount": {
+            "description": "공개본 카테고리는 다르고 작업본만 이 카테고리를 고른 글 수",
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "example": "/api/health",
+            "type": "string"
+          },
+          "postCount": {
+            "description": "공개본 카테고리가 이것인 글 수(모든 상태)",
+            "type": "integer"
+          },
+          "statusCode": {
+            "example": 503,
+            "type": "number"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message",
+          "path",
+          "timestamp",
+          "postCount",
+          "draftOnlyCount"
+        ],
+        "type": "object"
+      },
       "CategoryRefDto": {
         "properties": {
           "name": {
@@ -311,6 +418,33 @@
         "required": [
           "expectedVersion",
           "slug"
+        ],
+        "type": "object"
+      },
+      "CreateCategoryDto": {
+        "properties": {
+          "isActive": {
+            "default": true,
+            "type": "boolean"
+          },
+          "name": {
+            "description": "앞뒤 공백을 뺀 뒤 1~50자. 다른 카테고리와 정확히 같으면 409 CATEGORY_NAME_TAKEN",
+            "example": "백엔드",
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          },
+          "slug": {
+            "description": "없으면 이름으로 만들고(남는 글자가 없으면 category-<id>), 겹치면 -2, -3을 붙인다. 직접 적은 slug가 겹치면 409 CATEGORY_SLUG_TAKEN",
+            "example": "backend",
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[a-z0-9-]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },
@@ -1239,6 +1373,21 @@
         ],
         "type": "object"
       },
+      "ReorderCategoriesDto": {
+        "properties": {
+          "ids": {
+            "description": "모든 카테고리 id를 원하는 순서로 한 번씩. 서버의 카테고리 집합과 다르면 409 CATEGORY_ORDER_OUTDATED",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "type": "object"
+      },
       "RevalidateEventDto": {
         "properties": {
           "attempts": {
@@ -1584,6 +1733,30 @@
         ],
         "type": "object"
       },
+      "UpdateCategoryDto": {
+        "properties": {
+          "isActive": {
+            "description": "false면 카테고리와 그 글을 공개에서 숨긴다(확인 없이 반영)",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "앞뒤 공백을 뺀 뒤 1~50자. 다른 카테고리와 정확히 같으면 409 CATEGORY_NAME_TAKEN",
+            "example": "백엔드",
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          },
+          "slug": {
+            "description": "다른 카테고리와 겹치면 409 CATEGORY_SLUG_TAKEN. 이전 slug는 예약하지 않는다",
+            "example": "backend",
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[a-z0-9-]+$",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "UpdateDraftPostDto": {
         "properties": {
           "categoryId": {
@@ -1726,7 +1899,432 @@
             "jb_at": []
           }
         ],
-        "summary": "카테고리 목록 (sortOrder 순)",
+        "summary": "카테고리 목록 (비활성 포함, sortOrder·id 순, 글 수 포함)",
+        "tags": [
+          "admin-posts"
+        ]
+      },
+      "post": {
+        "operationId": "AdminCategoriesController_create",
+        "parameters": [
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCategoryDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCategoryDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponseDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "CATEGORY_NAME_TAKEN · CATEGORY_SLUG_TAKEN"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "카테고리 생성 (맨 뒤에 추가)",
+        "tags": [
+          "admin-posts"
+        ]
+      }
+    },
+    "/api/admin/categories/order": {
+      "patch": {
+        "operationId": "AdminCategoriesController_reorder",
+        "parameters": [
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderCategoriesDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdminCategoryDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CategoryOrderOutdatedErrorDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "CATEGORY_ORDER_OUTDATED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "카테고리 순서 변경 (모든 id를 원하는 순서로)",
+        "tags": [
+          "admin-posts"
+        ]
+      }
+    },
+    "/api/admin/categories/{id}": {
+      "delete": {
+        "operationId": "AdminCategoriesController_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "이 카테고리를 쓰는 글이 있으면 필수(없으면 409 CATEGORY_HAS_POSTS)",
+            "in": "query",
+            "name": "postAction",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CategoryPostAction"
+            }
+          },
+          {
+            "description": "MOVE의 이동 대상 카테고리(필수, 삭제 대상과 달라야 한다). 다른 postAction에서는 보내지 않는다",
+            "in": "query",
+            "name": "targetCategoryId",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "DELETE_POSTS에서 필수: 화면이 보여 준 postCount. 실행 시점의 수와 다르면 409 CATEGORY_POSTS_CHANGED. 다른 postAction에서는 보내지 않는다",
+            "in": "query",
+            "name": "expectedPostCount",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CATEGORY_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CategoryPostCountsErrorDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "CATEGORY_HAS_POSTS · CATEGORY_POSTS_CHANGED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "카테고리 삭제 (이 카테고리를 쓰는 글은 postAction대로 처리)",
+        "tags": [
+          "admin-posts"
+        ]
+      },
+      "patch": {
+        "operationId": "AdminCategoriesController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCategoryDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCategoryDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CATEGORY_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponseDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "CATEGORY_NAME_TAKEN · CATEGORY_SLUG_TAKEN"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "카테고리 수정 (보낸 필드만, 활성 토글 포함)",
         "tags": [
           "admin-posts"
         ]
@@ -3964,7 +4562,7 @@
             "description": ""
           }
         },
-        "summary": "카테고리 목록 (sortOrder 순, 발행 글 수 포함)",
+        "summary": "활성 카테고리 목록 (sortOrder 순, 공개 글 수 포함)",
         "tags": [
           "categories"
         ]

@@ -1,4 +1,4 @@
-// 관리자·인증 API가 에러 응답의 code로 내보내는 문자열 (백엔드 §4.3·§4.4·§5.1·§5.5·§5.6).
+// 관리자·인증 API가 에러 응답의 code로 내보내는 문자열 (백엔드 §4.3·§4.4·§5.1·§5.1-b·§5.5·§5.6).
 // 문서(OpenAPI)와 이후 구현이 같은 값을 쓰도록 한곳에 모은다.
 export const ERROR_CODES = {
   UNAUTHORIZED: 'UNAUTHORIZED',
@@ -22,6 +22,12 @@ export const ERROR_CODES = {
   MEDIA_NOT_FOUND: 'MEDIA_NOT_FOUND',
   MEDIA_IN_USE: 'MEDIA_IN_USE',
   EVENT_NOT_FOUND: 'EVENT_NOT_FOUND',
+  CATEGORY_NOT_FOUND: 'CATEGORY_NOT_FOUND',
+  CATEGORY_NAME_TAKEN: 'CATEGORY_NAME_TAKEN',
+  CATEGORY_SLUG_TAKEN: 'CATEGORY_SLUG_TAKEN',
+  CATEGORY_ORDER_OUTDATED: 'CATEGORY_ORDER_OUTDATED',
+  CATEGORY_HAS_POSTS: 'CATEGORY_HAS_POSTS',
+  CATEGORY_POSTS_CHANGED: 'CATEGORY_POSTS_CHANGED',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
