@@ -1,0 +1,269 @@
+import { expect, test, type APIRequestContext } from '@playwright/test';
+import {
+  CSRF_HEADERS,
+  loginAsTestAdmin,
+  resetFullstackData,
+  runBackendJobs,
+  SEED,
+} from './helpers';
+
+// M3-13a ① 선작성: M3 완료 기준 ③ "이벤트 처리 완료 이후의 새 요청은 목록·상세·RSS·사이트맵 모두 최신 상태"를
+// 상태 변경(발행·수정사항 발행·비공개·삭제·slug 변경·예약 발행) 각각에 대해 진짜 백엔드·프론트·캐시 갱신으로 확인한다.
+// 이미 있는 풀스택 테스트(feed-sitemap-revalidate·admin-posts·admin-post-instant)는 일부 표면만 보므로
+// 이 파일은 네 표면(목록 /blog, 상세 /blog/:slug, RSS /feed.xml, 사이트맵 /sitemap.xml)을 한꺼번에 본다.
+// 변경은 관리자 API로 하고(화면 조작은 다른 풀스택 파일이 확인한다), 변경 전에 네 표면을 한 번씩 불러 캐시를 채운다.
+// 이벤트 처리는 jobs/run으로 끝내고, 그래도 늦는 경우를 위해 폴링 상한을 둔다. 단언은 각 표면의 응답 본문으로 한정한다.
+
+const API_POSTS = '/api/admin/posts';
+const OK = 200;
+const CREATED = 201;
+const NOT_FOUND = 404;
+const PERMANENT_REDIRECTS = [301, 308];
+const REFLECT_TIMEOUT_MS = 15_000;
+const POLL_INTERVALS_MS = [250, 500, 1_000];
+const SCHEDULE_DELAY_MS = 4_000;
+const SCHEDULE_WAIT_MARGIN_MS = 1_500;
+const LONG_TEST_TIMEOUT_MS = 90_000;
+
+type Surface = 'list' | 'detail' | 'feed' | 'sitemap';
+const LIST_PATH = '/blog';
+const FEED_PATH = '/feed.xml';
+const SITEMAP_PATH = '/sitemap.xml';
+
+const NEW_POST = {
+  slug: 'fs-m313-criteria',
+  title: 'M3-13a 완료 기준 글',
+  contentMd: '## 본문\n\nM313-ORIGINAL-BODY',
+  excerpt: 'M313 요약',
+  tags: [],
+} as const;
+
+interface PostRef {
+  id: number;
+  version: number;
+}
+
+test.beforeEach(async ({ request }) => {
+  await resetFullstackData(request);
+  await loginAsTestAdmin(request);
+});
+
+// ---------- 표면 읽기 ----------
+
+const pathOf = (surface: Surface, slug: string): string =>
+  ({
+    list: LIST_PATH,
+    detail: `${LIST_PATH}/${slug}`,
+    feed: FEED_PATH,
+    sitemap: SITEMAP_PATH,
+  })[surface];
+
+/** 새 요청으로 표면의 응답 본문을 읽는다. 상세가 없으면(404) 빈 문자열이다. */
+async function bodyOf(request: APIRequestContext, surface: Surface, slug: string): Promise<string> {
+  const response = await request.get(pathOf(surface, slug), { maxRedirects: 0 });
+  if (surface === 'detail' && response.status() === NOT_FOUND) return '';
+  expect(response.status(), `${pathOf(surface, slug)} 응답`).toBe(OK);
+  return response.text();
+}
+
+/** 변경 전에 네 표면을 한 번씩 불러 캐시를 채운다(무효화 없이는 바뀐 내용이 보이지 않는 상태). */
+async function warmCaches(request: APIRequestContext, slug: string) {
+  for (const surface of ['list', 'detail', 'feed', 'sitemap'] as const) {
+    await request.get(pathOf(surface, slug), { maxRedirects: 0 });
+  }
+}
+
+/** 표면마다 기대하는 본문 조각(needle)이 보이는지/안 보이는지. */
+interface Expectation {
+  surface: Surface;
+  slug: string;
+  needle: string;
+  visible: boolean;
+}
+
+/** 이벤트 처리를 끝낸 뒤, 각 표면이 기대대로 바뀔 때까지(상한 안에서) 기다린다. */
+async function expectSurfaces(request: APIRequestContext, expectations: Expectation[]) {
+  await runBackendJobs(request);
+  for (const { surface, slug, needle, visible } of expectations) {
+    const poll = expect.poll(() => bodyOf(request, surface, slug), {
+      timeout: REFLECT_TIMEOUT_MS,
+      intervals: POLL_INTERVALS_MS,
+      message: `${pathOf(surface, slug)} 에서 ${needle} ${visible ? '보임' : '안 보임'}`,
+    });
+    await (visible ? poll.toContain(needle) : poll.not.toContain(needle));
+  }
+}
+
+/** 한 글의 slug(주소)와 제목이 네 표면 모두에서 보이는지/안 보이는지. 상세는 본문 제목으로 본다. */
+const presence = (slug: string, title: string, visible: boolean): Expectation[] => [
+  { surface: 'list', slug, needle: `/blog/${slug}`, visible },
+  { surface: 'detail', slug, needle: title, visible },
+  { surface: 'feed', slug, needle: `/blog/${slug}`, visible },
+  { surface: 'sitemap', slug, needle: `/blog/${slug}`, visible },
+];
+
+// ---------- 관리자 API ----------
+
+async function createDraft(request: APIRequestContext): Promise<PostRef> {
+  const created = await request.post(API_POSTS, { headers: CSRF_HEADERS, data: NEW_POST });
+  expect(created.status(), '초안 생성').toBe(CREATED);
+  return ((await created.json()) as { post: PostRef }).post;
+}
+
+async function publish(request: APIRequestContext, post: PostRef, publishedAt?: string) {
+  const response = await request.post(`${API_POSTS}/${post.id}/publish`, {
+    headers: CSRF_HEADERS,
+    data: { expectedVersion: post.version, ...(publishedAt ? { publishedAt } : {}) },
+  });
+  expect(response.status(), '발행').toBe(OK);
+  return ((await response.json()) as { post: PostRef }).post;
+}
+
+async function seedPostRef(request: APIRequestContext, title: string): Promise<PostRef> {
+  const response = await request.get(`${API_POSTS}?q=${encodeURIComponent(title)}`);
+  expect(response.status(), '관리자 목록 응답').toBe(OK);
+  const { items } = (await response.json()) as {
+    items: Array<{ id: number; title: string; version: number }>;
+  };
+  const found = items.find((item) => item.title === title);
+  expect(found, `${title} 글`).toBeDefined();
+  return { id: found!.id, version: found!.version };
+}
+
+// ---------- 시나리오 ----------
+
+test('발행: 목록·상세·RSS·사이트맵 모두에 새 글이 나타난다', async ({ request }) => {
+  const draft = await createDraft(request);
+  await warmCaches(request, NEW_POST.slug);
+  await expectSurfaces(request, presence(NEW_POST.slug, NEW_POST.title, false));
+
+  await publish(request, draft);
+
+  await expectSurfaces(request, presence(NEW_POST.slug, NEW_POST.title, true));
+});
+
+test('수정사항 발행: 작업본 저장만으로는 네 표면이 그대로이고, 수정사항 발행 뒤에는 목록·상세·RSS에 새 제목이 보인다', async ({
+  request,
+}) => {
+  const { slug, title } = SEED.publishedFirst;
+  const newTitle = `${title} (M313 수정)`;
+  const post = await seedPostRef(request, title);
+  await warmCaches(request, slug);
+
+  const saved = await request.put(`${API_POSTS}/${post.id}/draft`, {
+    headers: CSRF_HEADERS,
+    data: {
+      expectedPostVersion: post.version,
+      title: newTitle,
+      contentMd: '## 본문\n\nM313-REVISED-BODY',
+      tags: [],
+    },
+  });
+  expect(saved.status(), '작업본 저장').toBe(OK);
+  const { draft } = (await saved.json()) as { draft: { draftId: string; version: number } };
+
+  // 완료 기준 ①: 이벤트를 처리해도 공개 표면은 바뀌지 않는다.
+  await runBackendJobs(request);
+  for (const surface of ['list', 'detail', 'feed'] as const) {
+    expect(await bodyOf(request, surface, slug), `${surface} 표면`).not.toContain(newTitle);
+  }
+  expect(await bodyOf(request, 'detail', slug)).toContain(title);
+
+  const published = await request.post(`${API_POSTS}/${post.id}/draft/publish`, {
+    headers: CSRF_HEADERS,
+    data: { draftId: draft.draftId, expectedVersion: draft.version },
+  });
+  expect(published.status(), '수정사항 발행').toBe(OK);
+
+  await expectSurfaces(request, [
+    { surface: 'list', slug, needle: newTitle, visible: true },
+    { surface: 'detail', slug, needle: newTitle, visible: true },
+    { surface: 'detail', slug, needle: 'M313-REVISED-BODY', visible: true },
+    { surface: 'feed', slug, needle: newTitle, visible: true },
+    // 주소는 그대로라 사이트맵에는 계속 있다.
+    { surface: 'sitemap', slug, needle: `/blog/${slug}`, visible: true },
+  ]);
+});
+
+test('비공개: 목록·상세(404)·RSS·사이트맵에서 모두 사라진다', async ({ request }) => {
+  const { slug, title } = SEED.publishedFirst;
+  const post = await seedPostRef(request, title);
+  await warmCaches(request, slug);
+  await expectSurfaces(request, presence(slug, title, true));
+
+  const response = await request.post(`${API_POSTS}/${post.id}/unpublish`, {
+    headers: CSRF_HEADERS,
+    data: { expectedVersion: post.version },
+  });
+  expect(response.status(), '비공개 전환').toBe(OK);
+
+  await expectSurfaces(request, presence(slug, title, false));
+  expect((await request.get(pathOf('detail', slug), { maxRedirects: 0 })).status()).toBe(NOT_FOUND);
+});
+
+test('삭제: 발행 글을 지우면 목록·상세(404)·RSS·사이트맵에서 모두 사라진다', async ({
+  request,
+}) => {
+  const { slug, title } = SEED.publishedSecond;
+  const post = await seedPostRef(request, title);
+  await warmCaches(request, slug);
+  await expectSurfaces(request, presence(slug, title, true));
+
+  const response = await request.delete(`${API_POSTS}/${post.id}?expectedVersion=${post.version}`, {
+    headers: CSRF_HEADERS,
+  });
+  expect(response.status(), '삭제').toBe(204);
+
+  await expectSurfaces(request, presence(slug, title, false));
+  expect((await request.get(pathOf('detail', slug), { maxRedirects: 0 })).status()).toBe(NOT_FOUND);
+});
+
+test('slug 변경: 목록·RSS·사이트맵이 새 주소로 바뀌고 새 상세는 200, 이전 주소는 영구 이동한다', async ({
+  request,
+}) => {
+  const { slug: oldSlug, title } = SEED.publishedFirst;
+  const newSlug = 'fs-m313-renamed';
+  const post = await seedPostRef(request, title);
+  await warmCaches(request, oldSlug);
+
+  const response = await request.post(`${API_POSTS}/${post.id}/slug`, {
+    headers: CSRF_HEADERS,
+    data: { expectedVersion: post.version, slug: newSlug },
+  });
+  expect(response.status(), 'slug 변경').toBe(OK);
+
+  await expectSurfaces(request, [
+    { surface: 'list', slug: newSlug, needle: `/blog/${newSlug}`, visible: true },
+    { surface: 'list', slug: oldSlug, needle: `/blog/${oldSlug}`, visible: false },
+    { surface: 'detail', slug: newSlug, needle: title, visible: true },
+    { surface: 'feed', slug: newSlug, needle: `/blog/${newSlug}`, visible: true },
+    { surface: 'feed', slug: oldSlug, needle: `/blog/${oldSlug}`, visible: false },
+    { surface: 'sitemap', slug: newSlug, needle: `/blog/${newSlug}`, visible: true },
+    { surface: 'sitemap', slug: oldSlug, needle: `/blog/${oldSlug}`, visible: false },
+  ]);
+  const moved = await request.get(pathOf('detail', oldSlug), { maxRedirects: 0 });
+  expect(PERMANENT_REDIRECTS).toContain(moved.status());
+  expect(new URL(moved.headers().location!, 'http://localhost').pathname).toBe(`/blog/${newSlug}`);
+});
+
+test('예약 발행: 예약 시각 전에는 네 표면에 없고, 시각이 지나 이벤트를 처리하면 모두에 나타난다', async ({
+  request,
+}) => {
+  test.setTimeout(LONG_TEST_TIMEOUT_MS);
+  const draft = await createDraft(request);
+  // 예약 감지의 시작 지점(JobState)을 지금으로 맞춰 둔다.
+  await runBackendJobs(request);
+  const scheduledAt = new Date(Date.now() + SCHEDULE_DELAY_MS);
+  await warmCaches(request, NEW_POST.slug);
+
+  await publish(request, draft, scheduledAt.toISOString());
+
+  // 예약 시각 전: 발행 이벤트를 처리해도 공개 표면에는 아직 없다.
+  await expectSurfaces(request, presence(NEW_POST.slug, NEW_POST.title, false));
+
+  const remainingMs = scheduledAt.getTime() - Date.now() + SCHEDULE_WAIT_MARGIN_MS;
+  await new Promise((done) => setTimeout(done, Math.max(remainingMs, 0)));
+
+  // 예약 시각 후: 예약 발행 감지가 만든 이벤트를 처리한 뒤의 새 요청에 나타난다.
+  await expectSurfaces(request, presence(NEW_POST.slug, NEW_POST.title, true));
+});
