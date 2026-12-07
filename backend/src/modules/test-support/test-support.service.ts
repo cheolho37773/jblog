@@ -1,11 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { Prisma } from '../../generated/prisma/client';
+import { MAX_ATTEMPTS } from '../revalidate/revalidate.constants';
 import { RevalidateJobs } from '../revalidate/revalidate-jobs';
+import { FAILED_EVENT_DEFAULT_COUNT } from './test-support.dto';
 import { publishedAtFor, SEED_CATEGORIES, SEED_POSTS } from './test-support.seed';
 
 // 마이그레이션 이력 테이블은 비우면 안 된다. 그 밖의 모든 테이블이 비움 대상이다.
 const MIGRATION_TABLE = '_prisma_migrations';
+const FAILED_EVENT_ERROR = '시험용 캐시 갱신 실패';
+const FAILED_EVENT_TAGS = ['posts'];
 
 @Injectable()
 export class TestSupportService {
@@ -28,6 +32,24 @@ export class TestSupportService {
     const { created } = await this.jobs.scheduledPublish.runOnce();
     const { processed } = await this.jobs.worker.runOnce();
     return { scheduled: created, processed };
+  }
+
+  // 작업자가 시도를 모두 쓴 상태로 만들어 두므로 jobs/run 이 건드리지 않고, 관리자 재시도로만 되살아난다.
+  async createFailedEvents(count: number = FAILED_EVENT_DEFAULT_COUNT): Promise<{ ids: string[] }> {
+    const ids: string[] = [];
+    for (let created = 0; created < count; created += 1) {
+      const event = await this.prisma.revalidateEvent.create({
+        data: {
+          tags: FAILED_EVENT_TAGS,
+          reason: 'test_support_failed',
+          status: 'FAILED',
+          attempts: MAX_ATTEMPTS,
+          lastError: FAILED_EVENT_ERROR,
+        },
+      });
+      ids.push(event.id.toString());
+    }
+    return { ids };
   }
 
   private async truncateAll(tx: Prisma.TransactionClient): Promise<void> {
