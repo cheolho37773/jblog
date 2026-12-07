@@ -33,7 +33,7 @@ cd /work
 pnpm config set store-dir /pnpm-store >/dev/null
 pnpm install --frozen-lockfile
 status=0
-(cd frontend && JBLOG_VISUAL=1 pnpm exec playwright test --project=visual --pass-with-no-tests ${PLAYWRIGHT_ARGS:-}) || status=$?
+(cd frontend && JBLOG_VISUAL=1 pnpm exec playwright test --project=visual --pass-with-no-tests ${VISUAL_GREP:+--grep "$VISUAL_GREP"} ${PLAYWRIGHT_ARGS:-}) || status=$?
 # 실패해도 결과를 호스트로 돌려준다(보고서·diff 확인용). 기준 이미지는 update일 때만 덮는다.
 mkdir -p /out/report /out/results /out/screenshots
 cp -R frontend/playwright-report/. /out/report/ 2>/dev/null || true
@@ -76,6 +76,7 @@ run_in_container() {
     -e MODE="$mode" \
     -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
     -e PLAYWRIGHT_ARGS="${PLAYWRIGHT_ARGS:-}" \
+    -e VISUAL_GREP="${VISUAL_GREP:-}" \
     "$IMAGE_TAG" bash -c "$CONTAINER_SCRIPT"
 }
 
@@ -86,7 +87,11 @@ main() {
   check_playwright_version
   build_image
   if [[ "$mode" == "update" ]]; then
-    PLAYWRIGHT_ARGS="--update-snapshots ${PLAYWRIGHT_ARGS:-}"
+    # UPDATE_MODE: all(기본, 대상 전체 재생성) | missing(없는 기준 이미지만 생성). 옵션이 한 번만 붙게 여기서만 만든다.
+    # VISUAL_GREP: 공백·한글이 든 값도 한 덩어리로 넘기려고 PLAYWRIGHT_ARGS와 따로 전달한다.
+    local update_mode="${UPDATE_MODE:-all}"
+    [[ "$update_mode" == "all" || "$update_mode" == "missing" ]] || fail "UPDATE_MODE는 all|missing"
+    PLAYWRIGHT_ARGS="--update-snapshots=${update_mode} ${PLAYWRIGHT_ARGS:-}"
   fi
   run_in_container "$mode"
 }
