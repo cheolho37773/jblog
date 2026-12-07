@@ -54,15 +54,17 @@ const EDITOR_BODY_PLAIN = [
   '- 첫째 항목',
   '- 둘째 항목',
 ].join('\n');
+// 미리보기 탭 검사용: 코드 블록(shiki 색·복사 버튼)까지 그리도록 본문 끝에 코드 블록을 더한다. 시각 회귀 에디터(편집 모드)는 쓰지 않는다.
+const EDITOR_BODY_WITH_CODE = `${EDITOR_BODY_PLAIN}\n\n\`\`\`ts\nconst answer = 42;\n\`\`\``;
 
 /** 에디터용 발행 글(작업본 없음)을 픽스처 서버에 만들고 id를 돌려준다. */
-async function seedPublishedPost(request: APIRequestContext): Promise<number> {
+async function seedPublishedPost(request: APIRequestContext, contentMd: string): Promise<number> {
   const response = await request.post(`${FIXTURE_API_ORIGIN}${ADMIN_SEED_PATH}`, {
     data: {
       state: 'PUBLISHED',
       withDraft: false,
       title: EDITOR_TITLE,
-      contentMd: EDITOR_BODY_PLAIN,
+      contentMd,
     },
   });
   expect(response.status(), '시험 글 만들기').toBe(201);
@@ -81,16 +83,18 @@ async function openEditor(
   preview = false,
 ) {
   await signIn(context, baseURL);
-  const id = await seedPublishedPost(request);
+  const id = await seedPublishedPost(request, preview ? EDITOR_BODY_WITH_CODE : EDITOR_BODY_PLAIN);
   await page.goto(`/admin/posts/${id}`);
   await expect(page.locator('.cm-content')).toContainText('첫 문단입니다');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.getByRole('textbox', { name: '제목', exact: true })).toHaveValue(EDITOR_TITLE);
   if (preview) {
     // 미리보기 탭의 본문은 서버 액션으로 늦게 붙으므로 마지막 줄까지 기다린다.
-    // 코드 블록은 넣지 않는다: 관리자 미리보기의 코드 블록은 운영 빌드에서 서버 액션이 실패한다(인계 노트 "제품 결함").
     await page.getByRole('tab', { name: 'Preview' }).click();
-    await expect(page.locator('.prose-jblog').getByText('둘째 항목')).toBeVisible();
+    const prose = page.locator('.prose-jblog');
+    await expect(prose.getByText('둘째 항목')).toBeVisible();
+    await expect(prose.locator('pre')).toBeVisible();
+    await expect(prose.getByRole('button', { name: '코드 복사' })).toBeVisible();
   }
   // 저장·작업본 문구는 시계에 따라 달라지므로, 처음 상태에서는 없어야 한다(고정 근거).
   await expect(page.getByText(/저장됨 · \d{2}:\d{2}/)).toHaveCount(0);
