@@ -9,6 +9,7 @@ import {
   seedPublished,
 } from './fixtures/admin-posts-app';
 import { insertCategory, setCategoryActive } from './fixtures/admin-categories';
+import { type ErrorBody, expectErrorShape } from './fixtures/error-body';
 
 // M3-17 규약 2·3: 공개 글 판정(백엔드 §5.1-a) = PUBLISHED 그리고 publishedAt <= now() 그리고 (카테고리 없음 또는 활성).
 // 비활성 카테고리의 글은 공개 목록·Featured·카테고리 필터·태그 수·검색·상세(현재·이전 slug)·내부 API·이전/다음·관련에서
@@ -187,7 +188,16 @@ describe('공개 글 판정: 비활성 카테고리의 글 숨김 (실제 Postgr
       expect(current.status).toBe(NOT_FOUND);
       expect(current.body.code).toBe('POST_NOT_FOUND');
       expect(old.status).toBe(NOT_FOUND);
-      expect(JSON.stringify(old.body)).not.toContain('off-a"');
+      // 오류 본문은 공통 5키뿐이어야 한다(redirect·post 같은 키로 현재 slug 나 원문을 흘리지 않는다).
+      // path 에는 요청한 이전 slug 가 그대로 실리므로 문자열 포함 검사는 path 를 뺀 값에서 한다.
+      expectErrorShape(old.body as ErrorBody, {
+        statusCode: NOT_FOUND,
+        code: 'POST_NOT_FOUND',
+        path: '/internal/posts/old-off-a',
+      });
+      const withoutPath = { ...(old.body as ErrorBody), path: undefined };
+      expect(JSON.stringify(withoutPath)).not.toContain('off-a');
+      expect(JSON.stringify(withoutPath)).not.toContain('Lantern');
     });
 
     it('이전/다음은 숨긴 글을 건너뛴다(공개 상세·내부 API 같다)', async () => {

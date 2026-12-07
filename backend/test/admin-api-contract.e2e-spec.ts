@@ -282,7 +282,16 @@ const RESPONSE_DTO_FIELDS: Record<string, Record<string, FieldSpec>> = {
   },
   SessionDto: { id: {}, createdAt: {}, expiresAt: {}, current: {} },
   SecurityOverviewDto: { loginAudits: { ref: 'LoginAuditDto' }, sessions: { ref: 'SessionDto' } },
-  AdminCategoryDto: { id: {}, name: {}, slug: {} },
+  // M3-17 규약 4: 관리자 목록·생성·수정 응답 항목(§5.1-b 글 수 정의 포함)
+  AdminCategoryDto: {
+    id: {},
+    name: {},
+    slug: {},
+    sortOrder: {},
+    isActive: {},
+    postCount: {},
+    draftOnlyCount: {},
+  },
   AdminPostSummaryDto: {
     id: {},
     slug: {},

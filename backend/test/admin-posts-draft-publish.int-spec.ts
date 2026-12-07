@@ -144,14 +144,25 @@ describe('수정사항 발행·폐기·작업본 있는 비공개 (실제 Postgr
       expect(await h.prisma.postTag.count({ where: { postId: post.id } })).toBe(0);
     });
 
-    it('작업본의 카테고리가 그 사이 삭제됐으면 카테고리는 null 이 된다', async () => {
-      const { post, draft, newCategory } = await seedEditing();
+    // M3-17(백엔드 §5.1-b, 규약 12)로 바뀐 동작: 예전(M3-06)에는 지워진 카테고리를 조용히 null 로 바꿔
+    // 발행했지만, 이제 수정사항 발행은 작업본 categoryId 를 잠금 조회로 확인하고 없으면 400 으로 거부한다.
+    // 정상 경로의 카테고리 삭제는 작업본 categoryId 도 함께 정리하므로 이 상태는 직접 지운 경우에만 생긴다.
+    it('작업본의 카테고리가 그 사이 삭제됐으면 400 VALIDATION_FAILED 이고 공개본·작업본은 그대로다 (M3-17, §5.1-b)', async () => {
+      const { post, draft, oldCategory, newCategory } = await seedEditing();
       await h.prisma.category.delete({ where: { id: newCategory.id } });
 
       const response = await publishDraft(post.id, { draftId: draft.id, expectedVersion: 1 });
 
-      expect(response.status).toBe(OK);
-      expect((response.body as AdminDetail).post.categoryId).toBeNull();
+      expect(response.status).toBe(BAD_REQUEST);
+      expectErrorShape(response.body, {
+        statusCode: BAD_REQUEST,
+        code: 'VALIDATION_FAILED',
+        path: publishPath(post.id),
+      });
+      const stored = await storedPost(post.id);
+      expect(stored).toMatchObject({ categoryId: oldCategory.id, version: post.version });
+      expect(await h.prisma.postDraft.findUnique({ where: { id: draft.id } })).not.toBeNull();
+      expect(await eventsOf(h.prisma)).toEqual([]);
     });
 
     it('발행 뒤 공개 API 와 내부 API 가 새 내용·version 을 준다', async () => {

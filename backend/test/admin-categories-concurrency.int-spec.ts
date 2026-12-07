@@ -585,6 +585,127 @@ describe('카테고리 삭제·생성 동시 실행 (실제 PostgreSQL)', () => 
   });
 
   // ---------------------------------------------------------------------------
+  // d463002 회귀: Featured 를 켜는 저장은 Featured advisory → 자기 글 행 → 다른 글 행(이전 Featured 해제) 순으로 잠그고,
+  // 카테고리 삭제는 대상 글을 id 순으로 잠근다. 두 글이 모두 삭제 대상이고 id 가 큰 글을 켜면 순서가 엇갈려 교착(40P01)할 수
+  // 있었다. 삭제가 Featured advisory 잠금을 첫 잠금으로 잡아 둘이 직렬화되는지 본다(잠금 순서: Featured → 카테고리 구조 → 글 행).
+  describe('Featured 켜기와 카테고리 삭제 (Featured 잠금 → 글 행 순서, 교착 없음)', () => {
+    type FeaturedRoute = 'draft PATCH' | 'featured API';
+
+    /**
+     * 같은 카테고리의 글 둘. id 가 작은 글이 Featured 다. 'draft PATCH' 는 DRAFT 글(초안 PATCH),
+     * 'featured API' 는 발행 글(PATCH …/featured)이 대상이다.
+     */
+    async function seedFeaturedPair(route: FeaturedRoute) {
+      const c = await insertCategory(h.prisma, { name: '대상', slug: 'target' });
+      const seed = route === 'draft PATCH' ? seedPost : seedPublished;
+      const featured = await seed(h.prisma, { isFeatured: true, categoryId: c.id });
+      const other = await seed(h.prisma, { categoryId: c.id });
+      expect(featured.id).toBeLessThan(other.id);
+      return { c, featured, other };
+    }
+
+    const turnOnFeatured = (route: FeaturedRoute, id: number) =>
+      route === 'draft PATCH'
+        ? h.patch(postPath(id), { expectedVersion: 1, isFeatured: true })
+        : h.patch(`${postPath(id)}/featured`, { expectedVersion: 1, isFeatured: true });
+
+    async function featuredIds(): Promise<number[]> {
+      const rows = await h.prisma.post.findMany({
+        where: { isFeatured: true },
+        select: { id: true },
+      });
+      return rows.map((row) => row.id);
+    }
+
+    // 버전: 초안 PATCH 는 켠 글만 +1(DRAFT 인 이전 Featured 는 그대로), featured API 는 켠 글 +1·해제된 발행 글 +1.
+    // 그 뒤 UNSET 이 두 글 모두 +1.
+    const EXPECTED_VERSIONS: Record<FeaturedRoute, { featured: number; other: number }> = {
+      'draft PATCH': { featured: 2, other: 3 },
+      'featured API': { featured: 3, other: 3 },
+    };
+
+    it.each<FeaturedRoute>(['draft PATCH', 'featured API'])(
+      '%s 가 큰 id 글 행에서 기다리는 중 삭제(UNSET)를 보내도 교착 없이 200·204, Featured 는 그 글 하나',
+      async (route) => {
+        const { c, featured, other } = await seedFeaturedPair(route);
+        let firstBlocked = false;
+        let bothBlocked = false;
+        let holderError: unknown = null;
+        let pendingSave: Promise<request.Response> | undefined;
+        let pendingDelete: Promise<request.Response> | undefined;
+
+        // 순서 고정: 테스트가 큰 id 글 행을 쥔다 → 저장이 Featured 잠금을 잡고 그 글 행에서 기다린다 → 삭제를 보낸다.
+        // 고치기 전 삭제는 작은 id 글 행을 잡고 큰 id 글 행에서 기다렸다. 테스트가 풀면 저장이 큰 글을 얻고 작은 글(Featured
+        // 해제)을 기다려 서로 맞물린다. 고친 뒤 삭제는 Featured 잠금에서 기다리므로 저장이 끝난 뒤 진행한다.
+        await h.prisma
+          .$transaction(
+            async (tx) => {
+              await tx.$executeRawUnsafe(`SET LOCAL lock_timeout = '${HOLDER_LOCK_TIMEOUT}'`);
+              await tx.$queryRaw`SELECT id FROM posts WHERE id = ${other.id} FOR UPDATE`;
+              pendingSave = inFlight(turnOnFeatured(route, other.id));
+              firstBlocked = await waitForLockWaiters(h.prisma, 1);
+              pendingDelete = inFlight(deleteCategory(h, c.id, { postAction: 'UNSET' }));
+              bothBlocked = await waitForLockWaiters(h.prisma, 2);
+            },
+            { timeout: HOLDER_TRANSACTION_TIMEOUT_MS },
+          )
+          .catch((error: unknown) => {
+            holderError = error;
+          });
+        const saved = await (pendingSave as Promise<request.Response>);
+        const removed = await (pendingDelete as Promise<request.Response>);
+
+        expect({
+          firstBlocked,
+          bothBlocked,
+          holderError,
+          save: outcomeOf(saved).status,
+          remove: outcomeOf(removed),
+        }).toEqual({
+          firstBlocked: true,
+          bothBlocked: true,
+          holderError: null,
+          save: OK,
+          remove: { status: NO_CONTENT, code: undefined },
+        });
+        expect(await featuredIds()).toEqual([other.id]);
+        const posts = await h.prisma.post.findMany({
+          where: { id: { in: [featured.id, other.id] } },
+          select: { id: true, categoryId: true, version: true },
+          orderBy: { id: 'asc' },
+        });
+        expect(posts).toEqual([
+          { id: featured.id, categoryId: null, version: EXPECTED_VERSIONS[route].featured },
+          { id: other.id, categoryId: null, version: EXPECTED_VERSIONS[route].other },
+        ]);
+        expect(await categoryExists(h.prisma, c.id)).toBe(false);
+        await expectNoDanglingReferences();
+      },
+    );
+
+    it.each<FeaturedRoute>(['draft PATCH', 'featured API'])(
+      `%s 와 삭제(UNSET) 병렬 ${ROUNDS}라운드: 교착·500 없이 200·204, Featured 는 한 글뿐`,
+      async (route) => {
+        for (let round = 0; round < ROUNDS; round += 1) {
+          await h.reset();
+          const { c, other } = await seedFeaturedPair(route);
+
+          const [saved, removed] = await Promise.all([
+            turnOnFeatured(route, other.id),
+            deleteCategory(h, c.id, { postAction: 'UNSET' }),
+          ]);
+
+          expectNoServerError(saved, removed);
+          expect([saved.status, removed.status]).toEqual([OK, NO_CONTENT]);
+          expect(await featuredIds()).toEqual([other.id]);
+          expect(await h.prisma.post.count({ where: { categoryId: { not: null } } })).toBe(0);
+          await expectNoDanglingReferences();
+        }
+      },
+    );
+  });
+
+  // ---------------------------------------------------------------------------
   describe('동시 생성·순서 변경 (규약 5·7·8)', () => {
     it(`같은 이름 동시 생성 ${ROUNDS}라운드 → 하나 201, 나머지 409 CATEGORY_NAME_TAKEN(500 없음)`, async () => {
       for (let round = 0; round < ROUNDS; round += 1) {

@@ -1071,10 +1071,16 @@ const FIRST_STORED_POST_ID = 1000;
 const HOUR_MS = 60 * 60 * 1000;
 const LIST_UPDATED_BASE = Date.parse('2026-12-01T09:00:00.000Z');
 
+// M3-17에서 AdminCategoryDto에 순서·활성·글 수가 더해졌다. 에디터의 카테고리 선택은 id·name만 쓰므로
+// 글 수는 계산하지 않고 0으로 둔다(카테고리 관리 화면 픽스처는 M3-18에서 정한다).
 export const ADMIN_CATEGORIES: Schemas['AdminCategoryDto'][] = CATEGORY_ORDER.map((ref, index) => ({
   id: index + 1,
   name: ref.name,
   slug: ref.slug,
+  sortOrder: index,
+  isActive: true,
+  postCount: 0,
+  draftOnlyCount: 0,
 }));
 
 /** 목록 고정 행 중 시험에 쓰는 글의 id. `conflict`는 발행·비공개·삭제가 항상 409다. */
