@@ -11,13 +11,15 @@ import {
   ADMIN_MEDIA_SEED_PATH,
   ADMIN_SEED_PATH,
 } from '../fixtures/server';
+import { FIXED_CATEGORIES, mockCategoryApi } from './categories-mock';
 import { FIXTURE_API_ORIGIN } from './post';
 import { waitForFonts, waitForTransitions } from './theme';
 
 // M3-13b: 관리자 화면 검수(B 규칙·axe·시각 회귀)가 같이 쓰는 화면 목록과 준비 도구.
-// 화면 5개: 로그인·글 목록·에디터·미디어·보안 설정. 로그인 이외는 admin-posts.spec.ts의 signIn과 같은 방식으로 jb_at 쿠키를 넣는다.
+// 화면 6개: 로그인·글 목록·에디터·카테고리(M3-18)·미디어·보안 설정. 로그인 이외는 admin-posts.spec.ts의 signIn과 같은 방식으로 jb_at 쿠키를 넣는다.
 
-export type AdminScreenKey = 'login' | 'posts' | 'editor' | 'editor-preview' | 'media' | 'security';
+export type AdminScreenKey =
+  'login' | 'posts' | 'editor' | 'editor-preview' | 'categories' | 'media' | 'security';
 
 export interface AdminScreenContext {
   page: Page;
@@ -202,6 +204,20 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
           },
         ]
       : []),
+    {
+      key: 'categories',
+      name: '카테고리',
+      // 픽스처 서버의 카테고리 목록은 에디터가 쓰므로 건드리지 않고, 이 화면만 page.route로 고정 목록(비활성·작업본만·긴 이름 포함)을 준다.
+      open: async ({ page, context, baseURL }) => {
+        await signIn(context, baseURL);
+        await mockCategoryApi(page, FIXED_CATEGORIES);
+        await page.goto('/admin/categories');
+        await expect(page.getByRole('heading', { level: 1, name: '카테고리' })).toBeVisible();
+        await expect(page.getByRole('table')).toBeVisible();
+        await expect(page.getByText(FIXED_CATEGORIES[0]!.name, { exact: true })).toBeVisible();
+        await settle(page);
+      },
+    },
     {
       key: 'media',
       name: '미디어',
