@@ -14,6 +14,7 @@ import {
 } from './admin-category-queries';
 import { validationFailed } from './admin-post-errors';
 import { lockCategoryForShare } from './admin-post-input';
+import { lockFeaturedSlot } from './featured-lock';
 import type { Scope, Tx } from './admin-post-transaction';
 import type { CategoryPostAction, DeleteCategoryQueryDto } from './dto/admin-category-requests.dto';
 import { deletePost } from './post-removal';
@@ -147,7 +148,12 @@ async function applyDeletion(
 }
 
 // 카테고리 삭제 한 번의 시도(§5.1-b 잠금 순서 ①~④, §5.8 카테고리 삭제 행).
-// 구조 잠금 → ① 대상 글을 id 순 FOR UPDATE → ② 카테고리 행을 id 순으로 → ③ 대상 글 집합 재확인 → ④ 처리.
+// 잠금 순서(advisory: Featured → 카테고리 구조 → 글 행 → 카테고리 행):
+// Featured·구조 잠금 → ① 대상 글을 id 순 FOR UPDATE → ② 카테고리 행을 id 순으로 → ③ 대상 글 집합 재확인 → ④ 처리.
+// Featured 잠금을 먼저 잡는 이유: Featured를 켜는 저장(생성·초안 PATCH·즉시 동작)은 자기 글 행을 잡은 뒤 다른 글
+// 행(이전 Featured)을 잠근다. 그 두 글이 모두 삭제 대상이면 id 순으로 잡는 삭제와 순서가 엇갈려 교착할 수 있다.
+// 그 저장들은 모두 이 잠금을 첫 잠금으로 잡으므로 여기서 함께 잡으면 서로 직렬화된다.
+// 재시도는 매번 새 트랜잭션이라 시도마다 처음에 다시 잡는다.
 // ③에서 집합이 달라졌으면 CategoryTargetsChanged를 던져 롤백한다. 카테고리를 쥔 채 새 글 행을 기다리면 글 → 카테고리
 // 순서로 잡는 저장과 교착하므로, 기다리지 않고 처음부터 다시 잡는다.
 export async function deleteCategoryOnce(
@@ -155,6 +161,7 @@ export async function deleteCategoryOnce(
   id: number,
   plan: CategoryDeletionPlan,
 ): Promise<void> {
+  await lockFeaturedSlot(tx);
   await lockCategoryStructure(tx);
   const targets = await findCategoryPostIds(tx, id);
   await lockPostRowsInOrder(tx, targets);

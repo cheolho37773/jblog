@@ -13,7 +13,7 @@ const CATEGORY_STRUCTURE_LOCK_ID = 5_730_004n;
 // 생성·순서 변경·삭제를 서로 줄 세운다(트랜잭션이 끝나면 자동 해제). 순서 변경이 읽은 집합에 동시 생성·삭제가
 // 끼어들지 않고, 같은 이름·slug의 동시 생성이 유일 제약 오류 대신 409가 되며, 서로를 이동 대상으로 삼는 두 삭제가
 // 교착 없이 차례로 끝난다(§5.8 ⑤). 글 저장 경로는 이 잠금을 잡지 않는다.
-// 잠금 순서는 이 잠금 → 글 행 → 카테고리 행이다. 반드시 트랜잭션의 첫 잠금으로 부른다.
+// 잠금 순서는 (삭제만 Featured →) 이 잠금 → 글 행 → 카테고리 행이다. 다른 advisory 잠금 뒤, 행 잠금 앞에서 부른다.
 export async function lockCategoryStructure(tx: Tx): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CATEGORY_STRUCTURE_LOCK_ID}::bigint)`;
 }
