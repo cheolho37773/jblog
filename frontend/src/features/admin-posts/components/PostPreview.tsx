@@ -7,7 +7,8 @@ import { Prose } from '@/lib/markdown/Prose';
 import { renderPreview, type PreviewFailure } from '../actions/render-preview';
 import { fieldsFromDetail, type AdminCategory, type AdminPostDetail } from '../lib/editor-fields';
 import { isSignedOutFailure } from '../lib/error-messages';
-import { fetchAdminCategories, fetchPostDetail, PostApiError } from '../lib/post-api';
+import { CATEGORY_QUERY_KEY, fetchAdminCategories } from '@/lib/categories/category-api';
+import { fetchPostDetail, PostApiError } from '../lib/post-api';
 
 // 관리자 미리보기 페이지 (지시서 M3-11 규약 13). 작업본이 있으면 작업본, 없으면 공개본(또는 초안) 내용을
 // 공개 상세와 같은 순서(제목·카테고리·커버·본문·태그)로 그린다. 본문은 에디터와 같은 서버 액션으로 렌더한다.
@@ -110,7 +111,7 @@ export function PostPreview({ postId }: { postId: number }) {
   });
   // 카테고리 이름은 관리자 카테고리 목록에서 찾는다(글에는 id만 있다). 글과 함께 바로 요청한다.
   const categories = useQuery({
-    queryKey: ['admin', 'categories'],
+    queryKey: CATEGORY_QUERY_KEY,
     queryFn: fetchAdminCategories,
     staleTime: CATEGORY_STALE_MS,
   });

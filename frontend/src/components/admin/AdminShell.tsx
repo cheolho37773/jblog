@@ -14,6 +14,7 @@ import { cn } from '@/lib/cn';
 // /admin은 글 목록으로 리다이렉트하므로 따로 두지 않는다(지시서 M3-11 규약 1).
 const ADMIN_MENUS = [
   { label: '글', href: '/admin/posts' },
+  { label: '카테고리', href: '/admin/categories' },
   { label: '미디어', href: '/admin/media' },
   { label: '보안 설정', href: '/admin/settings/security' },
 ] as const;
