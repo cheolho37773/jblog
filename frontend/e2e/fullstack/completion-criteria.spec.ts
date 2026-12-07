@@ -69,14 +69,6 @@ const pathOf = (surface: Surface, slug: string): string =>
     sitemap: SITEMAP_PATH,
   })[surface];
 
-/** 새 요청으로 표면의 응답 본문을 읽는다. 상세가 없으면(404) 빈 문자열이다. */
-async function bodyOf(request: APIRequestContext, surface: Surface, slug: string): Promise<string> {
-  const response = await request.get(pathOf(surface, slug), { maxRedirects: 0 });
-  if (surface === 'detail' && response.status() === NOT_FOUND) return '';
-  expect(response.status(), `${pathOf(surface, slug)} 응답`).toBe(OK);
-  return response.text();
-}
-
 /** 변경 전에 네 표면을 한 번씩 불러 캐시를 채운다(무효화 없이는 바뀐 내용이 보이지 않는 상태). */
 async function warmCaches(request: APIRequestContext, slug: string) {
   for (const surface of ['list', 'detail', 'feed', 'sitemap'] as const) {
@@ -84,12 +76,23 @@ async function warmCaches(request: APIRequestContext, slug: string) {
   }
 }
 
-/** 표면마다 기대하는 본문 조각(needle)이 보이는지/안 보이는지. */
+/**
+ * 표면 하나에 대한 기대. needle 이 있으면 본문에 보이는지(visible) 확인한다.
+ * 상태 코드는 따로 적지 않으면 상세는 visible 일 때 200·아닐 때 404, 나머지 표면은 200 이다. 이동(301/308)은 status 로 직접 적는다.
+ */
 interface Expectation {
   surface: Surface;
   slug: string;
-  needle: string;
-  visible: boolean;
+  needle?: string;
+  visible?: boolean;
+  status?: number | number[];
+}
+
+/** 경로 하나의 첫 응답. 같은 경로의 모든 단언이 이 하나로 이뤄진다. */
+interface StoredResponse {
+  status: number;
+  body: string;
+  location: string | null;
 }
 
 const EVENTS_PATH = '/api/admin/revalidate/events';
@@ -115,18 +118,49 @@ async function waitForEventsProcessed(request: APIRequestContext) {
     .toEqual([0, 0]);
 }
 
+function defaultStatus({ surface, visible }: Expectation): number {
+  if (surface !== 'detail') return OK;
+  return visible === false ? NOT_FOUND : OK;
+}
+
 /**
  * 완료 기준 ③: 처리 완료를 확정한 뒤의 **첫 응답**이 최신 내용이어야 한다.
- * 표면마다 응답을 한 번만 받아 단언하고, 공개 응답은 다시 시도하지 않는다(늦게 갱신되는 회귀를 숨기지 않기 위해).
+ * 요청 경로마다 정확히 한 번만 요청해 상태·본문을 저장하고, 그 경로의 모든 단언(새 값 있음·이전 값 없음·404)을
+ * 저장한 응답 하나로 한다. 공개 응답은 다시 시도하지 않는다(늦게 갱신되는 회귀를 숨기지 않기 위해).
+ * 경로별 저장 응답을 돌려줘 호출 쪽이 이동 위치 같은 값을 더 확인할 수 있다.
  */
-async function expectSurfaces(request: APIRequestContext, expectations: Expectation[]) {
+async function expectSurfaces(
+  request: APIRequestContext,
+  expectations: Expectation[],
+): Promise<Map<string, StoredResponse>> {
   await waitForEventsProcessed(request);
-  for (const { surface, slug, needle, visible } of expectations) {
-    const body = await bodyOf(request, surface, slug);
-    const where = `${pathOf(surface, slug)} 첫 응답에서 ${needle}`;
-    if (visible) expect(body, `${where} 보임`).toContain(needle);
-    else expect(body, `${where} 안 보임`).not.toContain(needle);
+  const stored = new Map<string, StoredResponse>();
+  const requested: string[] = [];
+  for (const expectation of expectations) {
+    const path = pathOf(expectation.surface, expectation.slug);
+    if (stored.has(path)) continue;
+    requested.push(path);
+    const response = await request.get(path, { maxRedirects: 0 });
+    stored.set(path, {
+      status: response.status(),
+      body: await response.text(),
+      location: response.headers().location ?? null,
+    });
   }
+  // 같은 경로를 두 번 요청하지 않았음을 테스트 안에서 보장한다.
+  expect(new Set(requested).size, '경로마다 한 번만 요청').toBe(requested.length);
+
+  for (const expectation of expectations) {
+    const path = pathOf(expectation.surface, expectation.slug);
+    const response = stored.get(path)!;
+    const wanted = [expectation.status ?? defaultStatus(expectation)].flat();
+    expect(wanted, `${path} 첫 응답 상태(${response.status})`).toContain(response.status);
+    if (expectation.needle === undefined) continue;
+    const where = `${path} 첫 응답에서 ${expectation.needle}`;
+    if (expectation.visible) expect(response.body, `${where} 보임`).toContain(expectation.needle);
+    else expect(response.body, `${where} 안 보임`).not.toContain(expectation.needle);
+  }
+  return stored;
 }
 
 /** 한 글의 slug(주소)와 제목이 네 표면 모두에서 보이는지/안 보이는지. 상세는 본문 제목으로 본다. */
@@ -198,12 +232,14 @@ test('수정사항 발행: 작업본 저장만으로는 네 표면이 그대로�
   expect(saved.status(), '작업본 저장').toBe(OK);
   const { draft } = (await saved.json()) as { draft: { draftId: string; version: number } };
 
-  // 완료 기준 ①: 이벤트를 처리해도 공개 표면은 바뀌지 않는다.
-  await runBackendJobs(request);
-  for (const surface of ['list', 'detail', 'feed'] as const) {
-    expect(await bodyOf(request, surface, slug), `${surface} 표면`).not.toContain(newTitle);
-  }
-  expect(await bodyOf(request, 'detail', slug)).toContain(title);
+  // 완료 기준 ①: 이벤트를 처리해도 공개 표면은 바뀌지 않는다(경로마다 첫 응답 하나로 확인).
+  await expectSurfaces(request, [
+    { surface: 'list', slug, needle: newTitle, visible: false },
+    { surface: 'detail', slug, needle: newTitle, visible: false, status: OK },
+    { surface: 'detail', slug, needle: title, visible: true },
+    { surface: 'feed', slug, needle: newTitle, visible: false },
+    { surface: 'sitemap', slug, needle: `/blog/${slug}`, visible: true },
+  ]);
 
   const published = await request.post(`${API_POSTS}/${post.id}/draft/publish`, {
     headers: CSRF_HEADERS,
@@ -234,7 +270,6 @@ test('비공개: 목록·상세(404)·RSS·사이트맵에서 모두 사라진�
   expect(response.status(), '비공개 전환').toBe(OK);
 
   await expectSurfaces(request, presence(slug, title, false));
-  expect((await request.get(pathOf('detail', slug), { maxRedirects: 0 })).status()).toBe(NOT_FOUND);
 });
 
 test('삭제: 발행 글을 지우면 목록·상세(404)·RSS·사이트맵에서 모두 사라진다', async ({
@@ -251,7 +286,6 @@ test('삭제: 발행 글을 지우면 목록·상세(404)·RSS·사이트맵에�
   expect(response.status(), '삭제').toBe(204);
 
   await expectSurfaces(request, presence(slug, title, false));
-  expect((await request.get(pathOf('detail', slug), { maxRedirects: 0 })).status()).toBe(NOT_FOUND);
 });
 
 test('slug 변경: 목록·RSS·사이트맵이 새 주소로 바뀌고 새 상세는 200, 이전 주소는 영구 이동한다', async ({
@@ -268,18 +302,18 @@ test('slug 변경: 목록·RSS·사이트맵이 새 주소로 바뀌고 새 상�
   });
   expect(response.status(), 'slug 변경').toBe(OK);
 
-  await expectSurfaces(request, [
+  const stored = await expectSurfaces(request, [
     { surface: 'list', slug: newSlug, needle: `/blog/${newSlug}`, visible: true },
     { surface: 'list', slug: oldSlug, needle: `/blog/${oldSlug}`, visible: false },
     { surface: 'detail', slug: newSlug, needle: title, visible: true },
+    { surface: 'detail', slug: oldSlug, status: PERMANENT_REDIRECTS },
     { surface: 'feed', slug: newSlug, needle: `/blog/${newSlug}`, visible: true },
     { surface: 'feed', slug: oldSlug, needle: `/blog/${oldSlug}`, visible: false },
     { surface: 'sitemap', slug: newSlug, needle: `/blog/${newSlug}`, visible: true },
     { surface: 'sitemap', slug: oldSlug, needle: `/blog/${oldSlug}`, visible: false },
   ]);
-  const moved = await request.get(pathOf('detail', oldSlug), { maxRedirects: 0 });
-  expect(PERMANENT_REDIRECTS).toContain(moved.status());
-  expect(new URL(moved.headers().location!, 'http://localhost').pathname).toBe(`/blog/${newSlug}`);
+  const moved = stored.get(pathOf('detail', oldSlug))!;
+  expect(new URL(moved.location!, 'http://localhost').pathname).toBe(`/blog/${newSlug}`);
 });
 
 test('예약 발행: 예약 시각 전에는 네 표면에 없고, 시각이 지나 이벤트를 처리하면 모두에 나타난다', async ({
