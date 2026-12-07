@@ -19,6 +19,11 @@ export const BACKOFF_MS = [
   10 * MS_PER_MINUTE,
 ];
 
+// 한 번의 재검증 요청에 담는 태그 수 한도. 프론트 수신 API(frontend/src/app/internal/revalidate/route.ts의
+// MAX_TAGS)가 이보다 많으면 400으로 거부하므로 두 값은 같아야 한다. 프론트·백엔드는 코드를 공유하지 않아(D25)
+// 상수를 import하지 않고 양쪽에 같은 값을 둔다.
+export const REVALIDATE_MAX_TAGS_PER_REQUEST = 50;
+
 export const LAST_ERROR_MAX_LENGTH = 500;
 // 처리 끝난 이벤트를 남겨 두는 기간
 export const DONE_RETENTION_MS = 7 * MS_PER_DAY;
