@@ -71,10 +71,11 @@ model RefreshToken {
 }
 
 model Category {
-  id        Int    @id @default(autoincrement())
-  name      String @unique
-  slug      String @unique
-  sortOrder Int    @default(0) @map("sort_order")
+  id        Int     @id @default(autoincrement())
+  name      String  @unique
+  slug      String  @unique
+  sortOrder Int     @default(0) @map("sort_order")
+  isActive  Boolean @default(true) @map("is_active") // false면 카테고리와 그 글을 공개에서 숨긴다 (§5.1-a)
   posts     Post[]
 
   @@map("categories")

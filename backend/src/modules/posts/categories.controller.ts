@@ -13,7 +13,7 @@ export class CategoriesController {
 
   @Get()
   @Header('Cache-Control', CACHE_CONTROL_PUBLIC)
-  @ApiOperation({ summary: '카테고리 목록 (sortOrder 순, 발행 글 수 포함)' })
+  @ApiOperation({ summary: '활성 카테고리 목록 (sortOrder 순, 공개 글 수 포함)' })
   @ApiOkResponse({ type: [CategoryWithCountDto] })
   list(): Promise<CategoryWithCountDto[]> {
     return this.taxonomy.listCategories();

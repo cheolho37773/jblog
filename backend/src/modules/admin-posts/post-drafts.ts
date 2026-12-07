@@ -8,7 +8,7 @@ import {
 } from '../media/media-usage.service';
 import { conflictWithLatest, type ConflictCode } from './admin-post-conflicts';
 import { validationFailed } from './admin-post-errors';
-import { categoryExists } from './admin-post-input';
+import { assertCategoryExists } from './admin-post-input';
 import type { Tx } from './admin-post-transaction';
 import type { LockedPost } from './post-row-lock';
 import { replacePostTags } from './post-tags';
@@ -100,24 +100,21 @@ export async function assertDraftBaseCurrent(
   throw await conflictWithLatest(tx, post.id, ERROR_CODES.DRAFT_BASE_OUTDATED);
 }
 
-// 작업본의 카테고리는 외래 키가 아니라서 그 사이 지워졌을 수 있다. 그러면 Post.category의 SetNull과 같게 null.
-async function surviving(tx: Tx, categoryId: number | null): Promise<number | null> {
-  if (categoryId === null) return null;
-  return (await categoryExists(tx, categoryId)) ? categoryId : null;
-}
-
 // 작업본에서 공개본으로 옮기는 필드(§5.1 필드별 반영 규칙). slug·Featured·발행일·상태는 옮기지 않는다.
+// 작업본의 카테고리는 외래 키가 아니라서 그 사이 지워졌을 수 있다. 공개본에 옮기기 전에 카테고리를 잠가 확인하고,
+// 없으면 400으로 거절한다(§5.1-b: 수정사항 발행·mergeDraft=true 비공개도 다른 저장과 같다).
 async function draftContentChangesOf(
   tx: Tx,
   draft: PostDraft,
 ): Promise<Prisma.PostUncheckedUpdateManyInput> {
+  await assertCategoryExists(tx, draft.categoryId);
   return {
     title: draft.title,
     excerpt: draft.excerpt,
     contentMd: draft.contentMd,
     readingMinutes: computeReadingMinutes(draft.contentMd),
     coverImageUrl: draft.coverImageUrl,
-    categoryId: await surviving(tx, draft.categoryId),
+    categoryId: draft.categoryId,
     seoTitle: draft.seoTitle,
     seoDescription: draft.seoDescription,
   };

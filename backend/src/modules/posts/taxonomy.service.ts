@@ -8,9 +8,11 @@ export class TaxonomyService {
   constructor(private readonly prisma: PrismaService) {}
 
   // 글이 0개인 카테고리도 포함한다. 필터 칩에 보일지는 프론트가 정한다.
+  // 비활성 카테고리는 공개에서 숨기므로 빼고 활성만 준다(§5.1-a).
   async listCategories(): Promise<CategoryWithCountDto[]> {
     const asOf = new Date();
     const rows = await this.prisma.category.findMany({
+      where: { isActive: true },
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
       select: {
         name: true,

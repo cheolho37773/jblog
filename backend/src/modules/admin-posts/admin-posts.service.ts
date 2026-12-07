@@ -3,12 +3,7 @@ import { ADMIN_DEFAULT_PAGE_SIZE } from '../../common/dto/admin-page-query.dto';
 import { ERROR_CODES } from '../../common/errors/error-codes';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import {
-  clearMediaUsages,
-  draftOwner,
-  MediaUsageService,
-  postOwner,
-} from '../media/media-usage.service';
+import { MediaUsageService, postOwner } from '../media/media-usage.service';
 import { hasItemsOnPage, type PageRequest, skipOf } from '../posts/pagination';
 import { RevalidateOutbox } from '../revalidate/revalidate-outbox.service';
 import { conflictWithLatest, loadDetailOrThrow } from './admin-post-conflicts';
@@ -37,6 +32,7 @@ import {
   loadMatchedDraft,
   updateLockedPost,
 } from './post-drafts';
+import { deletePost } from './post-removal';
 import { type LockedPost, lockPostRow } from './post-row-lock';
 import {
   isSlugReserved,
@@ -270,12 +266,8 @@ export class AdminPostsService {
     await this.transact(async ({ tx, record }) => {
       // 글 행을 먼저 잠가 작업본 동작과 직렬화한다. 지울 작업본의 ID도 이 잠금 아래에서 확정된다.
       const current = await lockPostRow(tx, id);
-      const draft = await findDraftOf(tx, id);
-      const deleted = await tx.post.deleteMany({ where: { id, version: expectedVersion } });
-      if (deleted.count === 0) throw await this.versionConflict(tx, id);
-      // 글과 작업본은 외래 키로 지워지지만 사용처 표는 외래 키가 없어 직접 지운다(규약 6-a).
-      await clearMediaUsages(tx, postOwner(id));
-      if (draft !== null) await clearMediaUsages(tx, draftOwner(draft.id));
+      if (!(await deletePost(tx, { id, expectedVersion })))
+        throw await this.versionConflict(tx, id);
       if (current.status === 'PUBLISHED') {
         await record(publicListAndPost(current.slug, REASON_POST_DELETED));
       }
@@ -319,9 +311,12 @@ export class AdminPostsService {
       tags: dto.tags.length > 0,
       autoSlug: dto.slug === undefined,
     });
-    await assertCategoryExists(tx, dto.categoryId);
     // 한글 제목처럼 slug 재료가 없으면 `post-<id>`를 써야 하므로 id를 먼저 받는다.
     const id = await allocatePostId(tx);
+    // 다른 글 행(Featured 해제)은 카테고리 잠금보다 먼저 잡는다(잠금 순서 글 → 카테고리, §5.1-b).
+    // 카테고리를 쥔 채 글 행을 기다리면, 그 글을 잠그고 카테고리를 기다리는 카테고리 삭제와 교착한다.
+    if (dto.isFeatured === true) await releaseOtherFeatured(scope, id);
+    await assertCategoryExists(tx, dto.categoryId);
     const slug = await this.resolveNewSlug(tx, dto, id);
     await tx.post.create({
       data: {
@@ -337,7 +332,6 @@ export class AdminPostsService {
     await tx.postSlug.create({ data: { slug, postId: id, isCurrent: true } });
     await replacePostTags(tx, id, dto.tags);
     await this.usages.replaceUsages(tx, postOwner(id), dto);
-    if (dto.isFeatured === true) await releaseOtherFeatured(scope, id);
     return loadDetailOrThrow(tx, id);
   }
 
@@ -357,10 +351,13 @@ export class AdminPostsService {
       featured: dto.isFeatured === true,
       tags: dto.tags !== undefined && dto.tags.length > 0,
     });
-    const current = await this.findOrThrow(tx, id);
+    // 카테고리를 확인하기 전에 글 행을 잠근다(잠금 순서 글 → 카테고리, §5.1-b).
+    const current = await lockPostRow(tx, id);
     if (current.status === 'PUBLISHED') {
       throw await conflictWithLatest(tx, id, ERROR_CODES.POST_PUBLISHED_USE_DRAFT);
     }
+    // 다른 글 행(Featured 해제)도 카테고리 잠금보다 먼저 잡는다(생성과 같은 이유).
+    if (dto.isFeatured === true) await releaseOtherFeatured(scope, id);
     await assertCategoryExists(tx, dto.categoryId);
     const newSlug = await this.resolveSlugChange(tx, current.slug, dto.slug);
     await this.saveDraftFields(
@@ -374,12 +371,11 @@ export class AdminPostsService {
     if (dto.contentMd !== undefined || dto.coverImageUrl !== undefined) {
       await this.refreshPostUsages(tx, id);
     }
-    if (dto.isFeatured === true) await releaseOtherFeatured(scope, id);
     return loadDetailOrThrow(tx, id);
   }
 
   // 본문과 커버 중 하나만 바뀌어도 사용처는 둘을 합쳐 다시 계산해야 하므로 저장된 값을 읽는다.
-  // 글 행은 위 UPDATE가 이미 잠갔다(잠금 순서: 글 행 → Media 행).
+  // 글 행은 이미 잠가 두었다(잠금 순서: 글 행 → Media 행).
   private async refreshPostUsages(tx: Tx, id: number): Promise<void> {
     const saved = await tx.post.findUniqueOrThrow({
       where: { id },
