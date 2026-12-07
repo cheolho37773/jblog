@@ -92,16 +92,40 @@ interface Expectation {
   visible: boolean;
 }
 
-/** 이벤트 처리를 끝낸 뒤, 각 표면이 기대대로 바뀔 때까지(상한 안에서) 기다린다. */
-async function expectSurfaces(request: APIRequestContext, expectations: Expectation[]) {
+const EVENTS_PATH = '/api/admin/revalidate/events';
+
+async function eventTotal(request: APIRequestContext, status: 'PENDING' | 'FAILED') {
+  const response = await request.get(`${EVENTS_PATH}?status=${status}`);
+  expect(response.status(), `${status} 이벤트 조회 응답`).toBe(OK);
+  return ((await response.json()) as { totalItems: number }).totalItems;
+}
+
+/**
+ * 이벤트 처리 완료를 공개 페이지가 아닌 수단으로 확정한다: jobs/run 을 돌리고, 관리 API로 PENDING·FAILED 가 0건이 될 때까지 기다린다
+ * (처리 완료 = 캐시 갱신 요청이 성공해 DONE). 공개 응답은 이 단계에서 보지 않는다.
+ */
+async function waitForEventsProcessed(request: APIRequestContext) {
   await runBackendJobs(request);
-  for (const { surface, slug, needle, visible } of expectations) {
-    const poll = expect.poll(() => bodyOf(request, surface, slug), {
+  await expect
+    .poll(async () => [await eventTotal(request, 'PENDING'), await eventTotal(request, 'FAILED')], {
       timeout: REFLECT_TIMEOUT_MS,
       intervals: POLL_INTERVALS_MS,
-      message: `${pathOf(surface, slug)} 에서 ${needle} ${visible ? '보임' : '안 보임'}`,
-    });
-    await (visible ? poll.toContain(needle) : poll.not.toContain(needle));
+      message: '처리 대기·실패 이벤트가 0건',
+    })
+    .toEqual([0, 0]);
+}
+
+/**
+ * 완료 기준 ③: 처리 완료를 확정한 뒤의 **첫 응답**이 최신 내용이어야 한다.
+ * 표면마다 응답을 한 번만 받아 단언하고, 공개 응답은 다시 시도하지 않는다(늦게 갱신되는 회귀를 숨기지 않기 위해).
+ */
+async function expectSurfaces(request: APIRequestContext, expectations: Expectation[]) {
+  await waitForEventsProcessed(request);
+  for (const { surface, slug, needle, visible } of expectations) {
+    const body = await bodyOf(request, surface, slug);
+    const where = `${pathOf(surface, slug)} 첫 응답에서 ${needle}`;
+    if (visible) expect(body, `${where} 보임`).toContain(needle);
+    else expect(body, `${where} 안 보임`).not.toContain(needle);
   }
 }
 
