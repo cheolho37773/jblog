@@ -1,0 +1,211 @@
+import { expect, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
+import {
+  ACCESS_COOKIE,
+  ADMIN_JWT_ACCESS_DUMMY_FIXTURE,
+  accessClaims,
+  signAccessJwt,
+} from '../fixtures/admin-auth';
+import {
+  ADMIN_LIST_ROWS,
+  ADMIN_MEDIA_PATH,
+  ADMIN_MEDIA_SEED_PATH,
+  ADMIN_SEED_PATH,
+} from '../fixtures/server';
+import { FIXTURE_API_ORIGIN } from './post';
+import { waitForFonts, waitForTransitions } from './theme';
+
+// M3-13b: 관리자 화면 검수(B 규칙·axe·시각 회귀)가 같이 쓰는 화면 목록과 준비 도구.
+// 화면 5개: 로그인·글 목록·에디터·미디어·보안 설정. 로그인 이외는 admin-posts.spec.ts의 signIn과 같은 방식으로 jb_at 쿠키를 넣는다.
+
+export type AdminScreenKey = 'login' | 'posts' | 'editor' | 'editor-preview' | 'media' | 'security';
+
+export interface AdminScreenContext {
+  page: Page;
+  context: BrowserContext;
+  request: APIRequestContext;
+  baseURL: string;
+}
+
+export interface AdminScreen {
+  /** 시각 회귀 파일 이름(admin-<key>-<폭>-<테마>.png)과 테스트 이름에 쓴다. */
+  key: AdminScreenKey;
+  name: string;
+  /** 화면을 열고 "다 그려졌다"는 신호까지 기다린다. */
+  open: (screen: AdminScreenContext) => Promise<void>;
+  /** 캡처에서 가릴 요소(실행마다 값이 달라지는 글자). 없으면 비어 있다. */
+  masks?: (page: Page) => ReturnType<Page['locator']>[];
+}
+
+/** 로그인 전이 아닌 화면은 모두 로그인한 쿠키로 연다. */
+export async function signIn(context: BrowserContext, baseURL: string): Promise<void> {
+  const token = signAccessJwt(accessClaims(), ADMIN_JWT_ACCESS_DUMMY_FIXTURE);
+  await context.addCookies([
+    { name: ACCESS_COOKIE, value: token, url: baseURL, httpOnly: true, sameSite: 'Lax' },
+  ]);
+}
+
+// 에디터 시험 글. 제목·본문을 고정해 실행마다 같은 화면이 나오게 한다(픽스처 기본값은 글 번호가 제목에 들어간다).
+const EDITOR_TITLE = '관리자 디자인 검수용 글';
+const EDITOR_BODY_PLAIN = [
+  `## ${EDITOR_TITLE}`,
+  '',
+  '첫 문단입니다. **굵게**와 `인라인 코드`, [링크](https://example.com)를 담았습니다.',
+  '',
+  '- 첫째 항목',
+  '- 둘째 항목',
+].join('\n');
+
+/** 에디터용 발행 글(작업본 없음)을 픽스처 서버에 만들고 id를 돌려준다. */
+async function seedPublishedPost(request: APIRequestContext): Promise<number> {
+  const response = await request.post(`${FIXTURE_API_ORIGIN}${ADMIN_SEED_PATH}`, {
+    data: {
+      state: 'PUBLISHED',
+      withDraft: false,
+      title: EDITOR_TITLE,
+      contentMd: EDITOR_BODY_PLAIN,
+    },
+  });
+  expect(response.status(), '시험 글 만들기').toBe(201);
+  return ((await response.json()) as { post: { id: number } }).post.id;
+}
+
+async function settle(page: Page): Promise<void> {
+  await waitForFonts(page);
+  // 하이드레이션 뒤 요청(목록·세션·재검증 배너)이 모두 끝난 상태를 기다린다.
+  await page.waitForLoadState('networkidle');
+  await waitForTransitions(page);
+}
+
+async function openEditor(
+  { page, request, baseURL, context }: AdminScreenContext,
+  preview = false,
+) {
+  await signIn(context, baseURL);
+  const id = await seedPublishedPost(request);
+  await page.goto(`/admin/posts/${id}`);
+  await expect(page.locator('.cm-content')).toContainText('첫 문단입니다');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: '제목', exact: true })).toHaveValue(EDITOR_TITLE);
+  if (preview) {
+    // 미리보기 탭의 본문은 서버 액션으로 늦게 붙으므로 마지막 줄까지 기다린다.
+    // 코드 블록은 넣지 않는다: 관리자 미리보기의 코드 블록은 운영 빌드에서 서버 액션이 실패한다(인계 노트 "제품 결함").
+    await page.getByRole('tab', { name: 'Preview' }).click();
+    await expect(page.locator('.prose-jblog').getByText('둘째 항목')).toBeVisible();
+  }
+  // 저장·작업본 문구는 시계에 따라 달라지므로, 처음 상태에서는 없어야 한다(고정 근거).
+  await expect(page.getByText(/저장됨 · \d{2}:\d{2}/)).toHaveCount(0);
+  await expect(page.getByText(/마지막 저장/)).toHaveCount(0);
+  await settle(page);
+}
+
+const MEDIA_SEED_PREFIX = 'visual-media';
+const MEDIA_SEED_IMAGES = 3;
+
+/** 미디어 목록이 비어 있을 때만 고정 이름으로 한 번 채운다(재시도·재실행에도 같은 목록). */
+export async function seedMediaOnce(
+  context: BrowserContext,
+  request: APIRequestContext,
+): Promise<void> {
+  const current = await context.request.get(ADMIN_MEDIA_PATH);
+  expect(current.status(), '관리자 미디어 목록').toBe(200);
+  if (((await current.json()) as { totalItems: number }).totalItems > 0) return;
+  for (const seedBody of [
+    { prefix: MEDIA_SEED_PREFIX, count: MEDIA_SEED_IMAGES },
+    { prefix: `${MEDIA_SEED_PREFIX}-doc`, count: 1, kind: 'document' },
+  ]) {
+    const response = await request.post(`${FIXTURE_API_ORIGIN}${ADMIN_MEDIA_SEED_PATH}`, {
+      data: seedBody,
+    });
+    expect(response.status(), '시험 파일 만들기').toBe(201);
+  }
+}
+
+async function openMedia({ page, context, request, baseURL }: AdminScreenContext, unique: boolean) {
+  await signIn(context, baseURL);
+  if (unique) await seedUniqueMedia(request);
+  else await seedMediaOnce(context, request);
+  await page.goto('/admin/media');
+  await expect(page.getByRole('heading', { level: 1, name: '미디어' })).toBeVisible();
+  await expect(page.getByRole('table')).toBeVisible();
+  await page.evaluate(() =>
+    Promise.all([...document.images].map((image) => image.decode().catch(() => undefined))),
+  );
+  await settle(page);
+}
+
+let uniqueSeq = 0;
+/** B 규칙·axe용: 다른 테스트와 겹치지 않는 이름으로 파일을 더한다(내용 고정이 필요 없다). */
+async function seedUniqueMedia(request: APIRequestContext): Promise<void> {
+  uniqueSeq += 1;
+  const prefix = `review-${Date.now().toString(36)}-${uniqueSeq}-${Math.random().toString(36).slice(2, 6)}`;
+  const response = await request.post(`${FIXTURE_API_ORIGIN}${ADMIN_MEDIA_SEED_PATH}`, {
+    data: { prefix, count: 2 },
+  });
+  expect(response.status(), '시험 파일 만들기').toBe(201);
+}
+
+/**
+ * 검사 종류별 화면 목록.
+ * - rules(B 규칙·axe): 공유 서버 상태를 가리지 않는다. 에디터는 미리보기 탭도 열고, 미디어는 고유 이름으로 파일을 더한다.
+ * - visual: 캡처가 실행마다 같아야 하므로 에디터는 고정 제목·본문, 미디어는 고정 이름으로 한 번만 채운다.
+ */
+export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[] {
+  const rules = purpose === 'rules';
+  return [
+    {
+      key: 'login',
+      name: '로그인',
+      open: async ({ page }) => {
+        await page.goto('/admin/login');
+        await expect(page.getByRole('heading', { level: 1, name: '관리자 로그인' })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'GitHub로 로그인' })).toBeVisible();
+        await settle(page);
+      },
+    },
+    {
+      key: 'posts',
+      name: '글 목록',
+      open: async ({ page, context, baseURL }) => {
+        await signIn(context, baseURL);
+        await page.goto('/admin/posts');
+        await expect(
+          page.getByRole('link', { name: ADMIN_LIST_ROWS[0]!.title, exact: true }),
+        ).toBeVisible();
+        await expect(page.getByRole('link', { name: '편집', exact: true })).toHaveCount(20);
+        await settle(page);
+      },
+    },
+    {
+      key: 'editor',
+      name: '에디터',
+      open: (screen) => openEditor(screen),
+      // 시험 글 주소(slug)에 글 번호가 들어가 실행마다 달라진다. 값만 가린다(위치·배치는 그대로 비교된다).
+      masks: (page) => [page.getByText(/\/blog\/fixture-editor-\d+/)],
+    },
+    ...(rules
+      ? [
+          {
+            key: 'editor-preview' as const,
+            name: '에디터 미리보기 탭',
+            open: (screen: AdminScreenContext) => openEditor(screen, true),
+          },
+        ]
+      : []),
+    {
+      key: 'media',
+      name: '미디어',
+      open: (screen) => openMedia(screen, rules),
+    },
+    {
+      key: 'security',
+      name: '보안 설정',
+      open: async ({ page, context, baseURL }) => {
+        await signIn(context, baseURL);
+        await page.goto('/admin/settings/security');
+        await expect(page.getByRole('heading', { level: 1, name: '보안 설정' })).toBeVisible();
+        await expect(page.getByRole('table')).toBeVisible();
+        await settle(page);
+      },
+    },
+  ];
+}
