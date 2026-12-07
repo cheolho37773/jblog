@@ -698,6 +698,85 @@ describe('활성 스위치 (규약 6)', () => {
     await waitFor(() => expect(screen.getByRole('switch', { name: '일상 활성' })).toBeEnabled());
   });
 
+  // Codex r1 지적 2: 단일 mutation을 행들이 공유해 다른 행을 누르면 앞 행의 요청 중 잠금이 풀렸다.
+  describe('행별 요청 중 잠금 (Codex r1)', () => {
+    const patchTo = (id: number) =>
+      updateCalls().filter((call) => call.path === `/api/admin/categories/${id}`);
+    const gates = () =>
+      ({ 3: deferred(), 2: deferred() }) as Record<number, ReturnType<typeof deferred>>;
+
+    function delayPerRow(held: Record<number, ReturnType<typeof deferred>>) {
+      fake.onUpdate = async (call) => {
+        const id = Number(call.path.split('/').at(-1));
+        await held[id]!.gate;
+        const patch = bodyOf(call);
+        fake.items = fake.items.map((item) => (item.id === id ? { ...item, ...patch } : item));
+        return jsonResponse(
+          200,
+          fake.items.find((item) => item.id === id),
+        );
+      };
+    }
+
+    it('A 요청 중에 B를 토글해도 A 스위치는 disabled이고 A를 다시 눌러도 A로 가는 PATCH는 1번이다', async () => {
+      const held = gates();
+      delayPerRow(held);
+      await openManager();
+
+      fireEvent.click(screen.getByRole('switch', { name: '일상 활성' }));
+      await waitFor(() => expect(screen.getByRole('switch', { name: '일상 활성' })).toBeDisabled());
+      fireEvent.click(screen.getByRole('switch', { name: '프론트엔드 활성' }));
+      await waitFor(() => expect(patchTo(2)).toHaveLength(1));
+
+      expect(screen.getByRole('switch', { name: '일상 활성' })).toBeDisabled();
+      fireEvent.click(screen.getByRole('switch', { name: '일상 활성' }));
+      expect(patchTo(3)).toHaveLength(1);
+      held[3]!.release();
+      held[2]!.release();
+      await waitFor(() => expect(screen.getByRole('switch', { name: '일상 활성' })).toBeEnabled());
+    });
+
+    it('B가 먼저 끝나도 A는 아직 disabled이고, A가 끝나면 활성화된다', async () => {
+      const held = gates();
+      delayPerRow(held);
+      await openManager();
+      fireEvent.click(screen.getByRole('switch', { name: '일상 활성' }));
+      await waitFor(() => expect(screen.getByRole('switch', { name: '일상 활성' })).toBeDisabled());
+      fireEvent.click(screen.getByRole('switch', { name: '프론트엔드 활성' }));
+      await waitFor(() => expect(patchTo(2)).toHaveLength(1));
+
+      held[2]!.release();
+      await waitFor(() =>
+        expect(screen.getByRole('switch', { name: '프론트엔드 활성' })).toBeEnabled(),
+      );
+
+      expect(screen.getByRole('switch', { name: '일상 활성' })).toBeDisabled();
+      fireEvent.click(screen.getByRole('switch', { name: '일상 활성' }));
+      expect(patchTo(3)).toHaveLength(1);
+      held[3]!.release();
+      await waitFor(() => expect(screen.getByRole('switch', { name: '일상 활성' })).toBeEnabled());
+    });
+
+    it('A가 먼저 끝나면 A만 활성화되고 B는 계속 disabled이다', async () => {
+      const held = gates();
+      delayPerRow(held);
+      await openManager();
+      fireEvent.click(screen.getByRole('switch', { name: '일상 활성' }));
+      await waitFor(() => expect(screen.getByRole('switch', { name: '일상 활성' })).toBeDisabled());
+      fireEvent.click(screen.getByRole('switch', { name: '프론트엔드 활성' }));
+      await waitFor(() => expect(patchTo(2)).toHaveLength(1));
+
+      held[3]!.release();
+      await waitFor(() => expect(screen.getByRole('switch', { name: '일상 활성' })).toBeEnabled());
+
+      expect(screen.getByRole('switch', { name: '프론트엔드 활성' })).toBeDisabled();
+      held[2]!.release();
+      await waitFor(() =>
+        expect(screen.getByRole('switch', { name: '프론트엔드 활성' })).toBeEnabled(),
+      );
+    });
+  });
+
   it('성공하면 ["admin","categories"]를 무효화(다시 불러오기)하고 글 목록 쿼리는 그대로 둔다', async () => {
     seedUnrelatedQueries();
     await openManager();
@@ -1275,6 +1354,30 @@ describe('삭제: 참조가 없을 때 (규약 10)', () => {
     expect(call!.path).toBe('/api/admin/categories/4');
     expect(hasCsrfHeader(call!)).toBe(true);
     expect(call!.credentials).toBe('include');
+  });
+
+  // Codex r1 지적 1: 참조 없는 삭제 확인에는 진행 상태·재진입 검사가 없어 응답 전에 확인을 반복하면 DELETE가 여러 번 갔다.
+  it('응답을 기다리는 동안 확인을 여러 번 눌러도 DELETE는 한 번만 간다', async () => {
+    const gate = deferred();
+    fake.onDelete = async () => {
+      await gate.gate;
+      return emptyResponse(204);
+    };
+    await openManager();
+    fireEvent.click(button('빈 분류 삭제'));
+    const dialog = await screen.findByRole('dialog', { name: TEXT.deleteConfirmTitle });
+    const confirm = within(dialog).getByRole('button', { name: '확인' });
+
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(deleteCalls().length).toBeGreaterThan(0));
+    fireEvent.click(confirm);
+
+    expect(deleteCalls()).toHaveLength(1);
+    gate.release();
+    await waitFor(() => expect(politeText()).toContain(TEXT.deleted));
+    expect(deleteCalls()).toHaveLength(1);
   });
 
   it('취소하면 요청이 없다', async () => {
