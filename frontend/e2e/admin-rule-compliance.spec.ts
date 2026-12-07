@@ -20,7 +20,6 @@ const SIZES = [
 
 const SCREENS = adminScreens('rules');
 const loginScreen = SCREENS.find((screen) => screen.key === 'login') as AdminScreen;
-const FOCUS_RING_SCREENS = SCREENS.filter((screen) => ['login', 'posts'].includes(screen.key));
 
 test.beforeEach(async ({ page }) => {
   // 색 전환(200ms) 중간값이 토큰 밖 색으로 읽히지 않게 페이지를 열기 전에 전환을 끈다(협업 §4.3-a).
@@ -85,19 +84,18 @@ for (const theme of THEMES) {
       }
     }
 
-    for (const screen of FOCUS_RING_SCREENS) {
-      test(`${screen.name} 1440px: 키보드 포커스 링(outline-color)은 토큰 색이다`, async ({
-        page,
-        context,
-        request,
-        baseURL,
-      }) => {
-        await openScreen({ page, context, request, baseURL: baseURL! }, screen, {
-          theme,
-          size: SIZES[0][1],
+    for (const screen of SCREENS) {
+      for (const [label, size] of SIZES) {
+        test(`${screen.name} ${label}px: 키보드 포커스 링(outline-color)은 토큰 색이다`, async ({
+          page,
+          context,
+          request,
+          baseURL,
+        }) => {
+          await openScreen({ page, context, request, baseURL: baseURL! }, screen, { theme, size });
+          expect(await collectFocusRingColors(page, palette)).toEqual([]);
         });
-        expect(await collectFocusRingColors(page, palette)).toEqual([]);
-      });
+      }
     }
   });
 }
