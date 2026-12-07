@@ -111,11 +111,11 @@ type AdminShellProps = AdminUser & { children: ReactNode };
 /**
  * 관리자 화면 틀 (지시서 M3-10 규약 9): 상단 header(로그인 이름·아바타·테마·로그아웃), 메뉴, main.
  * 공개 사이트의 Navbar·Footer·복사 방지(ProtectedShell)는 쓰지 않는다.
- * 태블릿 이상은 2열 격자(왼쪽 메뉴가 두 줄을 차지), 그 미만은 header → 가로 메뉴 → main 순서로 쌓는다.
+ * 태블릿 이상은 2열 격자(왼쪽 메뉴가 두 줄을 차지). 본문 열은 minmax(0,1fr)라 넓은 표가 열을 밀어내지 않고 자기 래퍼 안에서만 가로 스크롤한다, 그 미만은 header → 가로 메뉴 → main 순서로 쌓는다.
  */
 export function AdminShell({ githubLogin, avatarUrl, children }: AdminShellProps) {
   return (
-    <div className="bg-bg flex min-h-dvh flex-1 flex-col tablet:grid tablet:grid-cols-[auto_1fr] tablet:grid-rows-[auto_1fr]">
+    <div className="bg-bg flex min-h-dvh flex-1 flex-col tablet:grid tablet:grid-cols-[auto_minmax(0,1fr)] tablet:grid-rows-[auto_1fr]">
       <a
         href="#main"
         className="bg-surface text-strong border-border focus:fixed focus:top-2 focus:left-2 focus:z-50 not-focus:sr-only rounded-md border px-4 py-2"
