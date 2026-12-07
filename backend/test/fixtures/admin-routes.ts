@@ -34,6 +34,10 @@ export const ADMIN_JWT_ROUTES: RouteCall[] = [
   ['post', '/api/admin/posts/1/slug', { expectedVersion: 1, slug: 'new-slug' }],
   ['post', '/api/admin/posts/1/schedule', { expectedVersion: 1, publishedAt: FUTURE_ISO }],
   ['get', '/api/admin/categories', undefined],
+  ['post', '/api/admin/categories', { name: 'Guard Category' }],
+  ['patch', '/api/admin/categories/order', { ids: [1] }],
+  ['patch', '/api/admin/categories/1', { name: 'Renamed' }],
+  ['delete', '/api/admin/categories/1', undefined],
   ['post', '/api/admin/media', undefined],
   ['get', '/api/admin/media', undefined],
   ['delete', `/api/admin/media/${SAMPLE_UUID}`, undefined],
@@ -78,6 +82,12 @@ const IMPLEMENTED_STATUS_AFTER_GUARD: Record<string, number> = {
   'post /api/admin/posts/1/schedule': 404,
   // M3-11: 에디터 카테고리 선택용 조회. 빈 DB 라도 빈 배열로 200 이다.
   'get /api/admin/categories': 200,
+  // M3-17: 카테고리 관리. 빈 DB 라 생성은 201, 1번 카테고리는 없어 수정·삭제는 404 CATEGORY_NOT_FOUND,
+  // 순서는 서버 집합(빈 집합)과 달라 409 CATEGORY_ORDER_OUTDATED 다.
+  'post /api/admin/categories': 201,
+  'patch /api/admin/categories/order': 409,
+  'patch /api/admin/categories/1': 404,
+  'delete /api/admin/categories/1': 404,
   // M3-08: 미디어. 본문 없는 POST 는 파일이 없어 400 MEDIA_INVALID, 목록은 200, 없는 id 삭제는 404 MEDIA_NOT_FOUND 다.
   'post /api/admin/media': 400,
   'get /api/admin/media': 200,
