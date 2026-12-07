@@ -46,3 +46,54 @@ for (const screen of SCREENS) {
     });
   }
 }
+
+// M3-13b 규약 10: 글 목록의 상태 배지("초안"·"발행"·"예약"·"편집 중")는 모든 폭에서 한 줄이다.
+// 열이 좁아져도 글자가 한 글자씩 세로로 끊기면 안 된다.
+// 판정: 배지 글자(Range)가 차지한 줄 수가 1이다. line-height가 `normal`이면 계산값에서 줄 높이를 알 수 없어
+// 높이 비교 대신 글자 조각들의 세로 위치(top)가 몇 갈래인지 센다.
+const BADGE_TEXT = /^(초안|발행|예약|편집 중)$/;
+const SAME_LINE_TOLERANCE_PX = 2;
+
+for (const width of VISUAL_WIDTHS) {
+  test(`관리자 글 목록 ${width}px light: 상태 배지는 모두 한 줄이다`, async ({
+    page,
+    context,
+    request,
+    baseURL,
+  }) => {
+    const postsScreen = SCREENS.find((screen) => screen.key === 'posts')!;
+    await pinTheme(page, 'light');
+    await freezeColorTransitions(page);
+    await page.setViewportSize({ width, height: VIEWPORT_HEIGHT });
+    await postsScreen.open({ page, context, request, baseURL: baseURL! });
+
+    const badges = page.locator('tbody span').filter({ hasText: BADGE_TEXT });
+    expect(await badges.count(), '표 안의 상태 배지 수').toBeGreaterThan(0);
+    const measured = await badges.evaluateAll(
+      (elements, tolerance) =>
+        elements
+          .filter((element) => /^(초안|발행|예약|편집 중)$/.test(element.textContent?.trim() ?? ''))
+          .map((element) => {
+            const range = document.createRange();
+            // 글자 조각만 센다(요소 자신의 상자는 제외하려고 글자 노드를 고른다).
+            range.selectNodeContents(element.firstChild ?? element);
+            const tops: number[] = [];
+            for (const rect of range.getClientRects()) {
+              if (!tops.some((top) => Math.abs(top - rect.top) <= tolerance)) tops.push(rect.top);
+            }
+            return {
+              text: element.textContent?.trim() ?? '',
+              lines: tops.length,
+              height: Math.round(element.getBoundingClientRect().height),
+            };
+          }),
+      SAME_LINE_TOLERANCE_PX,
+    );
+
+    const broken = measured.filter((badge) => badge.lines !== 1);
+    expect(
+      broken,
+      `여러 줄로 끊긴 배지: ${broken.map((b) => `"${b.text}" ${b.lines}줄 높이 ${b.height}px`).join(', ')}`,
+    ).toEqual([]);
+  });
+}
