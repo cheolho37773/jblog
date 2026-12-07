@@ -291,6 +291,9 @@ test('② 글이 있는 카테고리를 비활성으로 바꾸면 공개 칩·Fo
   await expect(polite(page).filter({ hasText: '비활성으로 바꿨습니다.' })).toBeVisible();
   await expectPublicVisibility({ page, request }, target, false);
 
+  // 공개 화면 확인으로 page가 /blog 쪽으로 옮겨졌으므로 관리자 화면으로 돌아와 다시 켠다.
+  await openCategories(page);
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked', 'true', { timeout: FLOW_TIMEOUT_MS });
   await expect(polite(page).filter({ hasText: '활성으로 바꿨습니다.' })).toBeVisible();

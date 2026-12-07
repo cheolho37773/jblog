@@ -1221,6 +1221,23 @@ describe('편집에서 활성을 끌 때 (규약 7)', () => {
     expect(updateCalls()).toHaveLength(0);
   });
 
+  it('확인창에서 취소하면 편집 창으로 돌아오고 입력한 값은 그대로이며 요청은 없다 (오케스트레이터 확정)', async () => {
+    await openManager();
+    const dialog = await openEdit('백엔드');
+    typeInto(nameField(dialog), '서버');
+    fireEvent.click(activeBox(dialog));
+    save(dialog);
+    const confirm = await screen.findByRole('dialog', { name: TEXT.offTitle });
+
+    fireEvent.click(within(confirm).getByRole('button', { name: '취소' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: TEXT.offTitle })).toBeNull());
+    const edit = screen.getByRole('dialog', { name: '카테고리 편집' });
+    expect(nameField(edit)).toHaveValue('서버');
+    expect(activeBox(edit)).not.toBeChecked();
+    expect(updateCalls()).toHaveLength(0);
+  });
+
   it('글이 0개면 확인창 없이 바로 저장한다', async () => {
     await openManager();
     const dialog = await openEdit('프론트엔드');
