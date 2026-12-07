@@ -1939,12 +1939,14 @@ const createAdminMediaStore = (): AdminMediaStore => ({
 interface StoredMediaOptions {
   kind?: 'IMAGE' | 'DOCUMENT';
   usages?: MediaUsage[];
+  /** 고정 업로드 시각(ISO). 없으면 지금. 시각 회귀가 화면에 나오는 날짜를 고정할 때 쓴다(M3-13b). */
+  createdAt?: string;
 }
 
 function addStoredMedia(
   store: AdminMediaStore,
   originalName: string,
-  { kind = 'IMAGE', usages = [] }: StoredMediaOptions = {},
+  { kind = 'IMAGE', usages = [], createdAt }: StoredMediaOptions = {},
 ): MediaListItem {
   store.seq += 1;
   const isImage = kind === 'IMAGE';
@@ -1958,7 +1960,7 @@ function addStoredMedia(
     usageCount: usages.length,
     width: isImage ? 640 : null,
     height: isImage ? 360 : null,
-    createdAt: new Date().toISOString(),
+    createdAt: createdAt ?? new Date().toISOString(),
   };
   if (usages.length > 0) store.usagesById.set(item.id, usages);
   store.items.unshift(item);
@@ -2054,14 +2056,18 @@ interface MediaSeed {
   prefix: string;
   isDocument: boolean;
   usages: MediaUsage[];
+  createdAt?: string;
 }
 
 const isSeedCount = (count: unknown): count is number =>
   typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= 200;
 
+const isOptionalIsoDate = (value: unknown): value is string | undefined =>
+  value === undefined || (typeof value === 'string' && !Number.isNaN(Date.parse(value)));
+
 /** 시험 도구 본문을 검사한다. 잘못되면 400 사유를 돌려준다. */
 function readMediaSeed(body: JsonBody): MediaSeed | Failure {
-  const { count, prefix, kind } = body;
+  const { count, prefix, kind, createdAt } = body;
   const usages = usagesOf(body.usages);
   if (!isSeedCount(count)) return invalid('count must be 1..200');
   if (typeof prefix !== 'string' || !/^[a-z0-9-]+$/.test(prefix)) {
@@ -2071,17 +2077,24 @@ function readMediaSeed(body: JsonBody): MediaSeed | Failure {
     return invalid('kind must be image or document');
   }
   if (usages === undefined) return invalid('usages must be [{ ownerType, ownerId }]');
-  return { count, prefix, isDocument: kind === 'document', usages };
+  if (!isOptionalIsoDate(createdAt)) return invalid('createdAt must be an ISO date string');
+  return { count, prefix, isDocument: kind === 'document', usages, createdAt };
 }
 
 function seedStoredMedia(store: AdminMediaStore, body: JsonBody): AdminResult {
   const seed = readMediaSeed(body);
   if ('status' in seed) return fail(seed);
-  const { count, prefix, isDocument, usages } = seed;
+  const { count, prefix, isDocument, usages, createdAt } = seed;
   const ids: string[] = [];
   for (let index = 1; index <= count; index += 1) {
     const name = `${prefix}-${String(index).padStart(2, '0')}.${isDocument ? 'pdf' : 'png'}`;
-    ids.push(addStoredMedia(store, name, { kind: isDocument ? 'DOCUMENT' : 'IMAGE', usages }).id);
+    ids.push(
+      addStoredMedia(store, name, {
+        kind: isDocument ? 'DOCUMENT' : 'IMAGE',
+        usages,
+        createdAt,
+      }).id,
+    );
   }
   return ok({ created: count, ids }, 201);
 }

@@ -10,12 +10,14 @@ const VIEWPORT_HEIGHT = 900;
 export async function openForCapture(
   page: Page,
   route: string,
-  view: { width: number; theme: Theme },
+  view: { width: number; theme: Theme; open?: () => Promise<void> },
 ): Promise<void> {
-  const { width, theme } = view;
+  const { width, theme, open } = view;
   await pinTheme(page, theme);
   await page.setViewportSize({ width, height: VIEWPORT_HEIGHT });
-  await page.goto(route);
+  // open: 로그인 쿠키·시험 데이터 준비처럼 goto만으로 열 수 없는 화면(관리자)이 직접 연다(M3-13b).
+  if (open) await open();
+  else await page.goto(route);
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
   await waitForFonts(page);
   await loadAllImages(page);

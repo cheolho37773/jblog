@@ -556,6 +556,60 @@ test.describe('미리보기', () => {
     ).toBeUndefined();
   });
 
+  // M3-13b 규약 8 재현: 코드 블록이 든 글의 미리보기(서버 액션·/admin/preview)가 운영 빌드에서 실패한다.
+  const CODE_BODY = '## 코드 미리보기\n\n```ts\nconst answer = 42;\n```\n\n코드 뒤 문단';
+
+  async function seedPostWithCode(request: APIRequestContext, withDraft: boolean) {
+    const response = await request.post(`${FIXTURE_API_ORIGIN}${ADMIN_SEED_PATH}`, {
+      data: { state: 'PUBLISHED', withDraft, contentMd: CODE_BODY },
+    });
+    expect(response.status(), '시험 글 만들기').toBe(201);
+    return ((await response.json()) as SeededPost).post.id;
+  }
+
+  async function expectCodeBlockRendered(page: Page) {
+    const prose = page.locator('.prose-jblog').first();
+    await expect(prose.locator('pre')).toBeVisible();
+    await expect(prose.getByRole('button', { name: '코드 복사' })).toBeVisible();
+    await expect(prose).toContainText('코드 뒤 문단');
+  }
+
+  test('Preview 탭: 코드 블록이 든 글은 코드 블록과 복사 버튼을 보인다', async ({
+    page,
+    request,
+  }) => {
+    const id = await seedPostWithCode(request, false);
+    await openEditor(page, id);
+
+    await page.getByRole('tab', { name: 'Preview' }).click();
+
+    await expectCodeBlockRendered(page);
+  });
+
+  test('/admin/preview/[id]: 공개본의 코드 블록과 복사 버튼을 보인다', async ({
+    page,
+    request,
+  }) => {
+    const id = await seedPostWithCode(request, false);
+
+    await page.goto(`/admin/preview/${id}`);
+
+    await expect(page.getByText(/미리보기\s*·\s*공개본/)).toBeVisible();
+    await expectCodeBlockRendered(page);
+  });
+
+  test('/admin/preview/[id]: 작업본의 코드 블록과 복사 버튼을 보인다', async ({
+    page,
+    request,
+  }) => {
+    const id = await seedPostWithCode(request, true);
+
+    await page.goto(`/admin/preview/${id}`);
+
+    await expect(page.getByText(/미리보기\s*·\s*작업본/)).toBeVisible();
+    await expectCodeBlockRendered(page);
+  });
+
   test('/admin/preview/[id]: 작업본이 있으면 작업본 내용과 "미리보기 · 작업본"을 보인다', async ({
     page,
     request,

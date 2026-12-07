@@ -23,7 +23,7 @@ function RowActions({
   onAction: (action: RowAction, post: AdminPostSummary) => void;
 }) {
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex gap-2 whitespace-nowrap">
       <Button asChild variant="outline" className={ACTION_BUTTON}>
         <Link href={`/admin/posts/${post.id}`}>편집</Link>
       </Button>

@@ -185,7 +185,7 @@ function TitleSearch({ query, onSearch }: { query: string; onSearch: (q: string)
   }
 
   return (
-    <form role="search" onSubmit={handleSubmit} className="flex flex-col gap-2 tablet:w-72">
+    <form role="search" onSubmit={handleSubmit} className="flex flex-col gap-2 laptop:w-72">
       <label htmlFor={inputId} className="sr-only">
         제목 검색
       </label>
@@ -317,7 +317,8 @@ export function PostList() {
         </Button>
       </div>
 
-      <div className="flex flex-col gap-4 tablet:flex-row tablet:items-center tablet:justify-between">
+      {/* 탭 5개(약 314px)와 검색칸(w-72)은 laptop(1024) 이상에서만 한 줄에 둔다. 768에서는 탭 줄이 241px로 줄어 "편집 중"이 가려졌다. */}
+      <div className="flex flex-col gap-4 laptop:flex-row laptop:items-center laptop:justify-between">
         <StatusTabs current={query.status} onSelect={(status) => moveTo({ status, page: 1 })} />
         <TitleSearch query={query.q} onSearch={(q) => moveTo({ q, page: 1 })} />
       </div>

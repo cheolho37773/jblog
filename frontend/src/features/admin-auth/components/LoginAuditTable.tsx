@@ -30,7 +30,13 @@ export function LoginAuditTable({ audits }: { audits: LoginAudit[] }) {
 
   return (
     // 좁은 화면에서는 표만 가로로 스크롤한다(User-Agent가 길다).
-    <div className="border-border overflow-x-auto rounded-lg border">
+    // 가로 스크롤 영역은 키보드로 스크롤할 수 있게 포커스를 받고 이름을 가진다(axe scrollable-region-focusable).
+    <div
+      role="region"
+      aria-label="로그인 기록"
+      tabIndex={0}
+      className="border-border overflow-x-auto rounded-lg border"
+    >
       <table className="text-b5 text-body w-full min-w-xl text-left">
         <thead className="bg-bg-subtle text-muted">
           <tr>
