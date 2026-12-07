@@ -623,6 +623,8 @@ interface Exchange {
   adminPosts: AdminPostStore;
   /** 관리자 이미지 저장소(M3-12a, 서버 인스턴스마다 따로). */
   adminMedia: AdminMediaStore;
+  /** 관리자 캐시 갱신 실패 이벤트 저장소(M3-12b3, 서버 인스턴스마다 따로). */
+  adminRevalidate: AdminRevalidateStore;
   /** 이 서버 인스턴스에서 Featured 글이 하나도 없는 상태로 답한다(M3-12d). 기본 서버는 켜지 않는다. */
   featuredHidden: boolean;
 }
@@ -2128,6 +2130,216 @@ function handleAdminPosts(exchange: Exchange, url: URL): boolean {
   return true;
 }
 
+// ───────────────────────── 관리자 캐시 갱신 실패 이벤트 (M3-12b3) ─────────────────────────
+// 관리자 배너 E2E용 흉내. 계약은 backend/openapi.json의 GET /api/admin/revalidate/events(status·page·size)와
+// POST /api/admin/revalidate/events/{id}/retry(204 / 404)와 같다.
+// - 격리: 이벤트는 요청의 jb_at 쿠키에 담긴 `sid`(세션 ID) 클레임별로 따로 둔다(서명은 보지 않는다 — 다른 관리자 경로처럼 쿠키 유무만 본다).
+//   다른 테스트는 저마다 새 sid로 로그인하므로 이 시험 도구가 넣은 실패 이벤트가 그들의 관리자 화면에 배너를 띄우지 않는다.
+//   sid를 읽을 수 없거나 이벤트가 없으면 FAILED 0건이다.
+// - GET: status=FAILED만 의미가 있다(다른 상태는 빈 목록). id 오름차순, page·size를 지킨다(size 최대 50).
+// - POST retry(CSRF 필요): 그 sid의 FAILED 이벤트면 동작 지정(retry)에 따라 'ok'(기본) 204로 목록에서 빼고(PENDING이 됨),
+//   'gone' 404 REVALIDATE_EVENT_NOT_FOUND로 빼고(이미 처리됨), 'error' 500(FAILED로 남음). 목록에 없는 id는 404.
+// - 시험 도구 POST /__fixture/admin-revalidate `{ sid, count, retry? }`: count건을 더한다. retry는 이벤트별 동작(만든 순서, 모자라면 'ok').
+//   응답 201 `{ ids }`. GET /__fixture/admin-revalidate?sid= → `{ failedIds, retryCalls }`(retryCalls = 재시도 요청이 온 id 순서).
+//   DELETE /__fixture/admin-revalidate?sid= → 그 sid의 이벤트·기록을 지운다(204). 계약에 없다.
+
+type RevalidateEvent = Schemas['RevalidateEventDto'];
+type RetryBehavior = 'ok' | 'error' | 'gone';
+export const ADMIN_REVALIDATE_EVENTS_PATH = '/api/admin/revalidate/events';
+export const ADMIN_REVALIDATE_SEED_PATH = '/__fixture/admin-revalidate';
+const REVALIDATE_EVENT_PREFIX = `${ADMIN_REVALIDATE_EVENTS_PATH}/`;
+const REVALIDATE_RETRY_SUFFIX = '/retry';
+const REVALIDATE_LIST_MAX_SIZE = 50;
+const REVALIDATE_LIST_DEFAULT_SIZE = 20;
+const FAILED_STATUS = 'FAILED';
+const REVALIDATE_NOT_FOUND: Failure = {
+  status: 404,
+  code: 'REVALIDATE_EVENT_NOT_FOUND',
+  message: 'Revalidate event not found',
+};
+const REVALIDATE_RETRY_ERROR: Failure = {
+  status: 500,
+  code: 'INTERNAL_ERROR',
+  message: 'Retry failed (fixture)',
+};
+
+interface SidEvents {
+  events: RevalidateEvent[];
+  behaviorById: Map<string, RetryBehavior>;
+  retryCalls: string[];
+}
+
+interface AdminRevalidateStore {
+  bySid: Map<string, SidEvents>;
+  seq: number;
+}
+
+const createAdminRevalidateStore = (): AdminRevalidateStore => ({ bySid: new Map(), seq: 0 });
+
+function sidEventsOf(store: AdminRevalidateStore, sid: string): SidEvents {
+  const existing = store.bySid.get(sid);
+  if (existing) return existing;
+  const created: SidEvents = { events: [], behaviorById: new Map(), retryCalls: [] };
+  store.bySid.set(sid, created);
+  return created;
+}
+
+/** jb_at 쿠키 JWT payload의 sid. 읽을 수 없으면 undefined(서명은 검증하지 않는다). */
+function sidOfRequest(req: http.IncomingMessage): string | undefined {
+  const prefix = `${ACCESS_COOKIE_NAME}=`;
+  const cookie = (req.headers.cookie ?? '')
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(prefix));
+  const payload = cookie?.slice(prefix.length).split('.')[1];
+  if (!payload) return undefined;
+  try {
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      sid?: unknown;
+    };
+    return typeof claims.sid === 'string' ? claims.sid : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function failedEventOf(store: AdminRevalidateStore, sid: string | undefined): RevalidateEvent[] {
+  return sid ? (store.bySid.get(sid)?.events ?? []) : [];
+}
+
+function listRevalidateEvents(
+  store: AdminRevalidateStore,
+  sid: string | undefined,
+  query: URLSearchParams,
+): AdminResult {
+  const page = positiveInt(query, { name: 'page', fallback: 1 });
+  const size = positiveInt(query, {
+    name: 'size',
+    fallback: REVALIDATE_LIST_DEFAULT_SIZE,
+    max: REVALIDATE_LIST_MAX_SIZE,
+  });
+  if (page === undefined || size === undefined) return fail(INVALID_QUERY);
+  const all = query.get('status') === FAILED_STATUS ? failedEventOf(store, sid) : [];
+  const start = (page - 1) * size;
+  return ok({
+    items: all.slice(start, start + size),
+    page,
+    size,
+    totalItems: all.length,
+    totalPages: Math.ceil(all.length / size),
+  });
+}
+
+function retryRevalidateEvent(
+  store: AdminRevalidateStore,
+  sid: string | undefined,
+  id: string,
+): AdminResult {
+  const mine = sid ? store.bySid.get(sid) : undefined;
+  const index = mine?.events.findIndex((event) => event.id === id) ?? -1;
+  if (!mine || index < 0) return fail(REVALIDATE_NOT_FOUND);
+  mine.retryCalls.push(id);
+  const behavior = mine.behaviorById.get(id) ?? 'ok';
+  if (behavior === 'error') return fail(REVALIDATE_RETRY_ERROR);
+  mine.events.splice(index, 1);
+  return behavior === 'gone' ? fail(REVALIDATE_NOT_FOUND) : ok(undefined, 204);
+}
+
+function failedEventAt(store: AdminRevalidateStore): RevalidateEvent {
+  store.seq += 1;
+  const now = new Date().toISOString();
+  return {
+    id: String(store.seq),
+    reason: 'post.publish',
+    tags: ['posts'],
+    status: FAILED_STATUS,
+    attempts: 5,
+    lastError: 'fixture failure',
+    nextAttemptAt: now,
+    processedAt: null,
+    createdAt: now,
+  };
+}
+
+function seedRevalidateEvents(store: AdminRevalidateStore, body: JsonBody): AdminResult {
+  const { sid, count, retry } = body as { sid?: unknown; count?: unknown; retry?: unknown };
+  if (typeof sid !== 'string' || sid === '') return fail(invalid('sid required'));
+  if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) {
+    return fail(invalid('count required'));
+  }
+  const behaviors = Array.isArray(retry) ? (retry as RetryBehavior[]) : [];
+  const mine = sidEventsOf(store, sid);
+  const ids: string[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const event = failedEventAt(store);
+    mine.events.push(event);
+    mine.behaviorById.set(event.id, behaviors[index] ?? 'ok');
+    ids.push(event.id);
+  }
+  return ok({ ids }, 201);
+}
+
+function inspectRevalidateEvents(store: AdminRevalidateStore, sid: string | null): AdminResult {
+  const mine = sid ? store.bySid.get(sid) : undefined;
+  return ok({
+    failedIds: (mine?.events ?? []).map((event) => event.id),
+    retryCalls: mine?.retryCalls ?? [],
+  });
+}
+
+async function respondAdminRevalidateTool(exchange: Exchange, url: URL) {
+  const { req } = exchange;
+  const store = exchange.adminRevalidate;
+  if (req.method === 'DELETE') {
+    store.bySid.delete(url.searchParams.get('sid') ?? '');
+    return sendAdminResult(exchange, ok(undefined, 204));
+  }
+  if (req.method === 'GET') {
+    return sendAdminResult(exchange, inspectRevalidateEvents(store, url.searchParams.get('sid')));
+  }
+  const body = await readJsonBody(req);
+  return sendAdminResult(
+    exchange,
+    body ? seedRevalidateEvents(store, body) : fail(invalid('invalid json')),
+  );
+}
+
+function respondAdminRevalidate(exchange: Exchange, url: URL) {
+  const { req } = exchange;
+  const method = req.method ?? 'GET';
+  const accessFailure = adminAccessFailure(req, method);
+  if (accessFailure) return sendError(exchange, accessFailure);
+  const sid = sidOfRequest(req);
+  const store = exchange.adminRevalidate;
+  if (url.pathname === ADMIN_REVALIDATE_EVENTS_PATH && method === 'GET') {
+    return sendAdminResult(exchange, listRevalidateEvents(store, sid, url.searchParams));
+  }
+  const isRetry =
+    url.pathname.startsWith(REVALIDATE_EVENT_PREFIX) &&
+    url.pathname.endsWith(REVALIDATE_RETRY_SUFFIX) &&
+    method === 'POST';
+  if (!isRetry) return sendError(exchange, NOT_FOUND);
+  const id = url.pathname.slice(
+    REVALIDATE_EVENT_PREFIX.length,
+    url.pathname.length - REVALIDATE_RETRY_SUFFIX.length,
+  );
+  return sendAdminResult(exchange, retryRevalidateEvent(store, sid, id));
+}
+
+/** 관리자 캐시 갱신 이벤트 경로(및 시험 도구)면 처리하고 true. */
+function handleAdminRevalidate(exchange: Exchange, url: URL): boolean {
+  const isTool = url.pathname === ADMIN_REVALIDATE_SEED_PATH;
+  const isApi =
+    url.pathname === ADMIN_REVALIDATE_EVENTS_PATH ||
+    url.pathname.startsWith(REVALIDATE_EVENT_PREFIX);
+  if (!isTool && !isApi) return false;
+  const work = isTool
+    ? respondAdminRevalidateTool(exchange, url)
+    : Promise.resolve(respondAdminRevalidate(exchange, url));
+  work.catch((error: unknown) => respondToFailure(exchange, error));
+  return true;
+}
+
 // 시험 도구 경로(호출 수 조회)별 처리 함수.
 const TOOL_HANDLERS: Record<string, (exchange: Exchange, query: URLSearchParams) => void> = {
   [CALLS_PATH]: handleCalls,
@@ -2184,6 +2396,7 @@ export function createFixtureServer(
   const listCalls = new Map<string, number>();
   const adminPosts = createAdminPostStore();
   const adminMedia = createAdminMediaStore();
+  const adminRevalidate = createAdminRevalidateStore();
   return http.createServer((req, res) => {
     const exchange: Exchange = {
       req,
@@ -2193,6 +2406,7 @@ export function createFixtureServer(
       listCalls,
       adminPosts,
       adminMedia,
+      adminRevalidate,
       featuredHidden,
     };
     try {
@@ -2200,6 +2414,7 @@ export function createFixtureServer(
       const url = new URL(req.url ?? '/', 'http://fixture.local');
       if (handleAdminAuth(exchange, url.pathname)) return;
       if (handleAdminMedia(exchange, url)) return;
+      if (handleAdminRevalidate(exchange, url)) return;
       if (handleAdminPosts(exchange, url)) return;
       routeOf(exchange, internalKey);
     } catch (error) {

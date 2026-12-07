@@ -7,6 +7,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { logoutAndLeave } from '@/lib/auth/logout';
+import { RevalidateFailureBanner } from '@/components/admin/RevalidateFailureBanner';
 import { cn } from '@/lib/cn';
 
 // 관리자 메뉴. 이후 작업(카테고리 등)이 항목을 더한다. 하위 경로(글 편집 등)에서도 현재 위치로 표시한다.
@@ -131,6 +132,7 @@ export function AdminShell({ githubLogin, avatarUrl, children }: AdminShellProps
         id="main"
         className="flex-1 px-4 py-8 tablet:col-start-2 tablet:row-start-2 tablet:px-8"
       >
+        <RevalidateFailureBanner />
         {children}
       </main>
     </div>

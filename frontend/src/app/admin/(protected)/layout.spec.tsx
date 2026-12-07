@@ -298,7 +298,13 @@ describe('AdminShell: 로그아웃 실패 (④ 보강)', () => {
 
     await userEvent.click(screen.getAllByRole('button', { name: '로그아웃' })[0]!);
 
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    // 배너의 빈 alert 영역이 항상 있으므로, 글자가 있는 alert(로그아웃 실패 안내)만 센다.
+    const filledAlerts = await waitFor(() => {
+      const alerts = screen.getAllByRole('alert').filter((alert) => alert.textContent?.trim());
+      expect(alerts).toHaveLength(1);
+      return alerts;
+    });
+    expect(filledAlerts[0]).toBeInTheDocument();
     expect(navigations()).toEqual([]);
     expect(screen.getByText(CHILD_TEXT)).toBeInTheDocument();
   });
