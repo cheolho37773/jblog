@@ -1,6 +1,6 @@
 # jblog 백엔드 기획서
 
-> 버전 v0.3.9 · 작성일 2026-11-20 · 개정 2026-12-05: §4 Media 목록 `unused=true` — 사용처(`MediaUsage`) 0건인 미디어만(관리자 미디어 화면 "미사용" 필터, M3-12c0 G2, 개발자 결정) · 개정 2026-12-03: §5.1 저장 공통 처리 — 읽기 시간·자동 요약에서 이미지 배치 표시(`{width=… align=…}`)와 갤러리 표시 줄(`:::gallery`·`:::`)을 뺀다, 갤러리·배치 지정 이미지도 미디어 사용처에 포함(M3-11b G2, 개발자 결정) · 개정 2026-12-03: §9 보안 — JSON 요청 본문 한도 1MB(Express 기본 100KB로는 한글 약 3.3만 자 넘는 글을 저장할 수 없어 413, M3-11 G2, 개발자 결정) · 개정 2026-12-02: §5.1 초안 `PATCH`에서 비울 수 있는 필드(`coverImageUrl`·`categoryId`·`excerpt`·`seoTitle`·`seoDescription`)는 `null` = 비우기 — 한 번 넣은 커버·카테고리를 초안에서 비울 수 없던 문제(M3-11a G2, 개발자 결정) · 개정 2026-12-01: §5.5 미디어 삭제 보호에 파일 UUID 문자열 검사 추가 — 사용처 추적이 URL 표기 변형을 놓쳐도 삭제를 막는다 (M3-08 G2, 개발자 결정) · 개정 2026-12-01: §5.7-③ 예약 발행·예약 시각 변경도 항상 `posts`·`post:<slug>` 무효화 — 잠금 대기로 예약 시각 뒤에 커밋되면 1분 주기 작업이 놓치는 문제(#110) (M3-07 G2, 개발자 결정) · 개정 2026-12-01: §3.2 DB 이름 규칙 — 테이블 복수형 스네이크 케이스·컬럼·enum 스네이크 케이스(`@@map`·`@map`, 모델·필드 이름은 그대로) (M3-G G2, 개발자 결정) · 개정 2026-11-30: §5.1 slug 자동 생성(영문·숫자만, 없으면 `post-<id>`·`tag-<id>`)·발행한 적 없는 초안의 이전 slug 반납, §4.4·§5.1 글 없음 `404 POST_NOT_FOUND`·상태 불일치 409(`POST_ALREADY_PUBLISHED`·`POST_NOT_PUBLISHED`) (M3-05a G2, 개발자 결정) · 개정 2026-11-29: §5.6 GitHub OAuth 라이브러리(`passport-github2`) 대신 직접 요청(M3-02 G2, 개발자 결정) · 개정 2026-11-29: §4.4·§5.1 unpublish 때 작업본이 있으면 합침(`mergeDraft=true`)·폐기(`false`) 중 필수 선택 — 작업본이 남은 DRAFT 글 없음 — M3 착수 조건(M2-12 G2, 개발자 결정) · 개정 2026-11-22: §8 Dockerfile·로컬 DB 예시를 실제 파일(M0-03·M0-08) 기준으로 교체 — 하드코딩 비밀번호 예시 제거 (개발자 승인)
+> 버전 v0.4.0 · 작성일 2026-11-20 · 개정 2026-12-07: 카테고리 관리·활성과 공개 메인메뉴 활성 — §3 `Category.isActive`·`SiteMenu`, §4.2 `/site-menus`, §4.4 카테고리·메뉴 관리 API, §5.1-a 공개 글 판정(비활성 카테고리의 글 숨김), §5.1-b 카테고리 관리 규칙(삭제 때 글 처리 3가지), §5.7 `site-menus` 태그·카테고리 이벤트, §5.8 카테고리 삭제 동시 시나리오(M3-16 G2, 개발자 결정) · 개정 2026-12-05: §4 Media 목록 `unused=true` — 사용처(`MediaUsage`) 0건인 미디어만(관리자 미디어 화면 "미사용" 필터, M3-12c0 G2, 개발자 결정) · 개정 2026-12-03: §5.1 저장 공통 처리 — 읽기 시간·자동 요약에서 이미지 배치 표시(`{width=… align=…}`)와 갤러리 표시 줄(`:::gallery`·`:::`)을 뺀다, 갤러리·배치 지정 이미지도 미디어 사용처에 포함(M3-11b G2, 개발자 결정) · 개정 2026-12-03: §9 보안 — JSON 요청 본문 한도 1MB(Express 기본 100KB로는 한글 약 3.3만 자 넘는 글을 저장할 수 없어 413, M3-11 G2, 개발자 결정) · 개정 2026-12-02: §5.1 초안 `PATCH`에서 비울 수 있는 필드(`coverImageUrl`·`categoryId`·`excerpt`·`seoTitle`·`seoDescription`)는 `null` = 비우기 — 한 번 넣은 커버·카테고리를 초안에서 비울 수 없던 문제(M3-11a G2, 개발자 결정) · 개정 2026-12-01: §5.5 미디어 삭제 보호에 파일 UUID 문자열 검사 추가 — 사용처 추적이 URL 표기 변형을 놓쳐도 삭제를 막는다 (M3-08 G2, 개발자 결정) · 개정 2026-12-01: §5.7-③ 예약 발행·예약 시각 변경도 항상 `posts`·`post:<slug>` 무효화 — 잠금 대기로 예약 시각 뒤에 커밋되면 1분 주기 작업이 놓치는 문제(#110) (M3-07 G2, 개발자 결정) · 개정 2026-12-01: §3.2 DB 이름 규칙 — 테이블 복수형 스네이크 케이스·컬럼·enum 스네이크 케이스(`@@map`·`@map`, 모델·필드 이름은 그대로) (M3-G G2, 개발자 결정) · 개정 2026-11-30: §5.1 slug 자동 생성(영문·숫자만, 없으면 `post-<id>`·`tag-<id>`)·발행한 적 없는 초안의 이전 slug 반납, §4.4·§5.1 글 없음 `404 POST_NOT_FOUND`·상태 불일치 409(`POST_ALREADY_PUBLISHED`·`POST_NOT_PUBLISHED`) (M3-05a G2, 개발자 결정) · 개정 2026-11-29: §5.6 GitHub OAuth 라이브러리(`passport-github2`) 대신 직접 요청(M3-02 G2, 개발자 결정) · 개정 2026-11-29: §4.4·§5.1 unpublish 때 작업본이 있으면 합침(`mergeDraft=true`)·폐기(`false`) 중 필수 선택 — 작업본이 남은 DRAFT 글 없음 — M3 착수 조건(M2-12 G2, 개발자 결정) · 개정 2026-11-22: §8 Dockerfile·로컬 DB 예시를 실제 파일(M0-03·M0-08) 기준으로 교체 — 하드코딩 비밀번호 예시 제거 (개발자 승인)
 > 스택: **NestJS + Prisma + PostgreSQL 17** (Node.js 24 LTS, TypeScript)
 > 공통 결정사항은 [00_overview.md](./00_overview.md)를 따른다.
 
@@ -79,6 +79,7 @@ Category ─< Post >─< PostTag >─ Tag
               └─< PostViewDaily   (post_id, date) — 통계 원본
 
 Project >─< ProjectTechStack >─ TechStack
+SiteMenu (공개 메인메뉴 활성, 고정 4행)
 Experience
 Profile (singleton)
 Media ─< MediaUsage (참조 추적)
@@ -135,7 +136,15 @@ model Category {
   name      String  @unique
   slug      String  @unique
   sortOrder Int     @default(0)
+  isActive  Boolean @default(true)            // false면 카테고리와 그 글을 공개에서 숨긴다 (§5.1-a, 2026-12-07 M3-16)
   posts     Post[]
+}
+
+enum SiteMenuKey { BLOG PROJECTS ABOUT CONTACT }  // Home은 항상 표시라 행이 없다
+
+model SiteMenu {                               // 공개 메인메뉴 활성 (2026-12-07 M3-16). 마이그레이션이 4행을 모두 활성으로 넣는다
+  key      SiteMenuKey @id
+  isActive Boolean     @default(true)          // false면 Navbar·모바일 메뉴·Footer Quick Link에서 숨긴다. 페이지는 그대로 열린다
 }
 
 model Tag {
@@ -382,7 +391,7 @@ model MediaUsage {                             // 삭제 보호용 참조 추적
 |---|---|---|---|
 | GET | `/posts` | 발행 글 목록 | `?page&size&category=slug&tag=slug&featured=true` / `status=PUBLISHED AND publishedAt<=now()` |
 | GET | `/posts/:slug` | 글 상세 **메타데이터** | `prev`/`next`(slug, title), `related`(같은 카테고리 3개) 포함. **`contentMd`는 어떤 경우에도 포함하지 않는다** (원문은 §4.5 내부 API). 이전 slug로 요청하면 `301` + `Location`(새 slug) |
-| GET | `/categories` | 카테고리 + 발행 글 수 | 필터 칩, 푸터 Category |
+| GET | `/categories` | 카테고리 + 발행 글 수 | 필터 칩, 푸터 Category. **활성 카테고리만** (§5.1-a) |
 | GET | `/tags` | 태그 + 글 수 | |
 | GET | `/search` | 검색 | `?q&page&size`, q 2자 이상. 제목 일치를 우선 정렬 |
 | GET | `/projects` | 공개 프로젝트 목록 | `?featured=true&tech=slug`. 아이템에 카드용 `summary`(한 줄), `role`, `techStacks` 상위 3개 포함 |
@@ -394,7 +403,10 @@ model MediaUsage {                             // 삭제 보호용 참조 추적
 | GET | `/posts/:slug/reactions` | `{ viewCount, likeCount, liked }` | liked는 방문자 쿠키 기준 → **`Cache-Control: private, no-store`** (§5.7) |
 | PUT | `/posts/:slug/like` | 좋아요 | 멱등. `{ likeCount, liked: true }` |
 | DELETE | `/posts/:slug/like` | 좋아요 취소 | 멱등 |
+| GET | `/site-menus` | 공개 메인메뉴 활성 | `[{ key, isActive }]` 4개(`BLOG`·`PROJECTS`·`ABOUT`·`CONTACT`, 이 순서). Home은 없다(항상 표시). 2026-12-07 M3-16 |
 | GET | `/health` | 헬스체크 (DB ping) | |
+
+- 공개 API의 "발행 글"은 모두 §5.1-a **공개 글 판정**을 따른다(비활성 카테고리의 글 제외).
 
 **목록 아이템 형태 (PostSummary)** — 카드 렌더링에 필요한 필드만 담는다:
 ```json
@@ -424,7 +436,8 @@ model MediaUsage {                             // 삭제 보호용 참조 추적
 | Post 작업본 (발행 글 편집) | `PUT /admin/posts/:id/draft` (작업본 생성·저장, 버전 규칙 §5.1) · `POST /admin/posts/:id/draft/publish` (**수정사항 발행**: 작업본 → 공개본 교체) · `DELETE /admin/posts/:id/draft` (작업본 폐기) |
 | Post 즉시 반영 동작 | `PATCH /admin/posts/:id/featured` (Featured 토글) · `POST /admin/posts/:id/slug` (주소 변경, 확인 후 즉시 반영) · `POST /admin/posts/:id/schedule` (예약 시각 변경, 예약 글만) — 모두 `expectedVersion` 필수 |
 | Cache | `GET /admin/revalidate/events?status=FAILED` · `POST /admin/revalidate/events/:id/retry` · `POST /admin/revalidate/all` (전체 캐시 갱신 이벤트 생성) |
-| Categories | `GET/POST /admin/categories` · `PATCH/DELETE /admin/categories/:id` · `PATCH /admin/categories/order` |
+| Categories | `GET/POST /admin/categories` · `PATCH/DELETE /admin/categories/:id` · `PATCH /admin/categories/order`. 활성 토글·삭제 때 글 처리(`postAction`)는 §5.1-b (2026-12-07 M3-16) |
+| Site menus | `GET /admin/site-menus` · `PATCH /admin/site-menus/:key` (`{ isActive }`). §5.1-c (2026-12-07 M3-16) |
 | Tags | `GET /admin/tags` · `PATCH/DELETE /admin/tags/:id` (생성은 글 저장 시 이름으로 upsert) |
 | Projects | `GET/POST /admin/projects` · `GET/PATCH/DELETE /admin/projects/:id` · `PATCH /admin/projects/order` |
 | Experiences | `GET/POST /admin/experiences` · `PATCH/DELETE /admin/experiences/:id` · `PATCH /admin/experiences/order` |
@@ -554,6 +567,51 @@ class CreatePostDto {
 - `@nestjs/schedule`로 **1분 주기 작업**을 돌린다. 한 트랜잭션에서 ① `JobState('scheduled_publish')`를 `FOR UPDATE`로 잠그고 ② `publishedAt`이 `(lastRunAt, now()]` 구간인 글마다 `RevalidateEvent(reason=schedule_due)`를 넣고 ③ `lastRunAt=now()`로 갱신한다. 이벤트 생성과 진행 지점 갱신이 함께 커밋되므로 재시작해도 누락이나 중복 처리가 없다.
 - 실제 캐시 무효화는 outbox 작업자가 처리한다 (§5.7-④). 노출 시점 기준은 §5.7-⑤.
 
+### 5.1-a 공개 글 판정 (2026-12-07 M3-16 G2, 개발자 결정)
+
+**공개 글** = `status=PUBLISHED` **그리고** `publishedAt <= now()` **그리고** (카테고리 없음 **또는** 카테고리 `isActive=true`).
+
+- 공개 API·내부 API·RSS·사이트맵·검색이 모두 이 판정 하나를 쓴다: `GET /posts`(Featured 포함)·`/posts/:slug`·`/categories`·`/tags`의 글 수, `/search`, `/internal/posts/:slug`, 상세의 이전/다음·관련 글, 조회·좋아요 API(M6).
+- 비활성 카테고리의 글은 공개 목록에서 빠지고 상세는 현재·이전 slug 모두 **404**다(비공개 글과 같다, 301 없음). 글의 상태·`version`·작업본은 바꾸지 않으므로 카테고리를 다시 켜면 그대로 돌아온다.
+- `GET /categories`는 활성 카테고리만 돌려준다. 비활성 카테고리로 거른 `GET /posts?category=<slug>`는 빈 목록이다(없는 slug와 같다). 프론트는 `/categories`에 없는 slug면 404를 낸다(프론트 §6.2).
+- 관리자 API(`/admin/*`)와 미리보기는 판정과 무관하게 모든 글을 다룬다.
+- 예약 발행 1분 작업·outbox는 바뀌지 않는다. 비활성 카테고리의 예약 글이 시각에 도달해도 이벤트는 생기지만 공개 결과는 판정대로 숨김이다.
+- M7 미디어 공개 여부(`Media.isPublic`)를 만들 때 "공개 글"은 이 판정을 쓴다.
+
+### 5.1-b 카테고리 관리 (2026-12-07 M3-16 G2, 개발자 결정)
+
+| 동작 | 요청 | 규칙 |
+|---|---|---|
+| 목록 | `GET /admin/categories` | 모든 카테고리(비활성 포함)를 `sortOrder`, `id` 순으로. 항목: `id`·`name`·`slug`·`sortOrder`·`isActive`·`postCount`(이 카테고리가 공개본 카테고리인 글 수, 모든 상태) |
+| 생성 | `POST /admin/categories` `{ name, slug?, isActive? }` | `name` 앞뒤 공백 제거 후 1~50자. `slug`는 `^[a-z0-9-]+$` 1~100자, 없으면 이름으로 자동 생성(§5.1 slug 자동 생성 규칙과 같다, 남는 글자가 없으면 `category-<id>`, 자동 생성이 겹치면 `-2`·`-3`…). `isActive` 기본 `true`. 새 카테고리는 맨 뒤(`sortOrder` = 최댓값 + 1). 201 + 항목 |
+| 수정 | `PATCH /admin/categories/:id` `{ name?, slug?, isActive? }` | 보낸 필드만 바꾼다. 세 필드 모두 `null` 불가(`400 VALIDATION_FAILED`). 카테고리 slug는 영구 예약하지 않고 이전 slug로 이동(301)도 하지 않는다(필터 주소만 쓰므로) |
+| 순서 | `PATCH /admin/categories/order` `{ ids: number[] }` | 모든 카테고리 id를 한 번씩 담은 배열. 중복·숫자 아님 → `400 VALIDATION_FAILED`. 서버의 카테고리 집합과 다르면(그사이 생성·삭제됨) `409 CATEGORY_ORDER_OUTDATED` + 현재 목록. 성공하면 배열 순서대로 `sortOrder`를 0부터 다시 매긴다 |
+| 삭제 | `DELETE /admin/categories/:id?postAction=&targetCategoryId=` | 아래 표 |
+
+- 오류: 없는 id → `404 CATEGORY_NOT_FOUND`. 이름·slug 중복(직접 적은 slug) → `409 CATEGORY_NAME_TAKEN` / `409 CATEGORY_SLUG_TAKEN`.
+- **활성 토글**은 확인 없이 바로 반영하는 API다. 글이 숨겨진다는 확인은 관리자 화면이 받는다(프론트 §7.2).
+- 글 에디터는 비활성 카테고리도 고를 수 있다(관리자 목록에 함께 나온다). 그 글은 카테고리를 켤 때까지 공개되지 않는다.
+
+**삭제 때 글 처리** (`postAction`)
+
+| `postAction` | 이 카테고리의 글(공개본 `categoryId`) | 이 카테고리를 고른 작업본(`PostDraft.categoryId`) |
+|---|---|---|
+| `UNSET` | 카테고리 없음(`null`), `Post.version+1` | `null`, 작업본 `version+1` |
+| `MOVE` (+ `targetCategoryId`) | 대상 카테고리로, `Post.version+1` | 대상 카테고리로, 작업본 `version+1` |
+| `DELETE_POSTS` | **글 삭제**(모든 상태). §5.1 글 삭제와 같은 처리: slug 예약 유지, 미디어 사용처 제거, 작업본·태그 연결 삭제 | 다른 카테고리 글의 작업본이면 `null`, 작업본 `version+1` |
+
+- 글도 작업본 참조도 없으면 `postAction`을 생략할 수 있다(보내도 된다). 하나라도 있는데 `postAction`이 없으면 `409 CATEGORY_HAS_POSTS` + `{ postCount }`로 거부해 화면이 선택을 받게 한다.
+- `MOVE`: `targetCategoryId`는 필수이고 존재하며 삭제 대상과 달라야 한다(아니면 `400 VALIDATION_FAILED`). 비활성 카테고리로도 옮길 수 있다(옮긴 글은 숨겨진다). `MOVE`가 아닌데 `targetCategoryId`를 보내면 `400`.
+- 버전을 올리는 이유: 열린 에디터가 이전 카테고리 값으로 덮어쓰지 않고 충돌 확인(§5.1 버전 규칙)을 거치게 한다.
+- 카테고리 삭제·글 처리·캐시 이벤트는 **한 트랜잭션**이다. 카테고리 행을 `FOR UPDATE`로 잠근 뒤 대상 글을 id 순서로 잠근다(교착 방지). 글 저장(생성·초안·작업본)은 고른 카테고리 행을 `FOR SHARE`로 잠그고 존재를 확인한다(§5.8).
+- 관리자 화면은 `DELETE_POSTS`를 고르면 삭제될 글 수를 보여 주고 카테고리 이름을 입력해야 실행한다(프론트 §7.2). API는 이 확인을 다시 검사하지 않는다.
+
+### 5.1-c 공개 메인메뉴 활성 (2026-12-07 M3-16 G2, 개발자 결정)
+
+- 대상: `BLOG`·`PROJECTS`·`ABOUT`·`CONTACT`(UI §2 메뉴). **Home은 항상 표시**하고 토글이 없다(로고도 Home으로 간다). 메뉴 추가·삭제·순서 변경은 하지 않는다.
+- `PATCH /admin/site-menus/:key` `{ isActive: boolean }` → 바뀐 항목. 없는 key → `404 SITE_MENU_NOT_FOUND`, `isActive`가 불리언이 아니면 `400 VALIDATION_FAILED`. `GET /admin/site-menus`는 공개 API와 같은 형식이다.
+- 비활성 메뉴는 Navbar·모바일 메뉴·Footer Quick Link에서만 빠진다. **페이지는 주소로 그대로 열리고** 사이트맵도 바꾸지 않는다. About과 Contact는 따로 켜고 끈다(Contact는 `/about#contact` 앵커).
+
 ### 5.2 조회수 (중복 방지)
 
 ```
@@ -584,6 +642,7 @@ POST /posts/:slug/views
 ```sql
 SELECT ... FROM "Post"
 WHERE status='PUBLISHED' AND "publishedAt" <= now()
+  AND (카테고리 없음 OR 카테고리 활성)          -- §5.1-a 공개 글 판정
   AND (title ILIKE '%' || $q || '%' OR excerpt ILIKE ... OR "contentMd" ILIKE ...)
 ORDER BY (title ILIKE '%' || $q || '%') DESC, "publishedAt" DESC
 ```
@@ -685,6 +744,7 @@ POST /admin/media (multipart)
 | `tech-stacks` | Home 기술스택 행, About 기술스택, 기술스택 필터 칩 |
 | `profile` | Hero, About, Footer, AuthorInfoBox (모든 공개 페이지의 레이아웃 fetch) |
 | `experiences` | About 경력 |
+| `site-menus` | Navbar·모바일 메뉴·Footer Quick Link (모든 공개 페이지의 레이아웃 fetch, 2026-12-07 M3-16) |
 
 **③ 이벤트별 무효화 대상**
 
@@ -698,7 +758,9 @@ POST /admin/media (multipart)
 | slug 변경 | `posts`, `post:<이전 slug>`, `post:<새 slug>` |
 | Featured 변경 | `posts` |
 | 예약 시각 변경 | `posts`, `post:<slug>` |
-| 카테고리 이름·slug·순서 변경, 삭제 | `posts` |
+| 카테고리 생성 / 이름·slug·순서·**활성** 변경 / 삭제(`UNSET`·`MOVE`) | `posts` (글 상세 fetch에도 `posts` 태그가 붙어 있어 상세의 카테고리 표시·404 전환까지 갱신된다) |
+| 카테고리 삭제(`DELETE_POSTS`) | `posts` + 삭제된 글 중 공개 글이던 것의 `post:<slug>` |
+| 공개 메인메뉴 활성 변경 | `site-menus` |
 | **태그 이름·slug 변경, 삭제** | `posts` + 해당 태그가 붙은 글들의 `post:<slug>` |
 | 프로젝트 공개 / 수정 / 비공개 / 삭제 / 순서 / slug 변경 | `projects`, `project:<slug>` (slug 변경 시 이전·새 slug 둘 다). 사이트맵은 `projects` 태그로 함께 갱신 |
 | **기술스택 이름·아이콘·순서 변경, 삭제** | `tech-stacks`, `projects` (프로젝트 카드·상세의 기술 표시) |
@@ -757,6 +819,7 @@ COMMIT
 | slug 예약 | `PostSlug.slug` PK | 같은 slug로 생성·변경 2개 동시 → 1개 성공, 1개 `SLUG_RESERVED` |
 | 미디어 공개 여부 (M7) | 재계산 대상 `Media` 행을 **ID 순서로 잠근 뒤** 참조를 다시 세어 갱신 (교착 방지), 직렬화 실패 시 최대 3회 재시도 | 같은 이미지를 참조하는 글 A 비공개 전환과 글 B 발행 동시 → 최종 `isPublic=true` / 둘 다 비공개 전환 동시 → 최종 `false` |
 | outbox 처리 | `FOR UPDATE SKIP LOCKED` | 작업자 2개 동시 → 같은 이벤트 중복 처리 없음 |
+| 카테고리 삭제 (2026-12-07 M3-16) | 카테고리 행 `FOR UPDATE` → 글 id 순서 잠금 → 글 처리·삭제·outbox, 한 트랜잭션. 글 저장은 카테고리 행 `FOR SHARE` 후 존재 확인 (§5.1-b) | 카테고리 삭제와 그 카테고리로 글 저장 동시 → 저장이 먼저면 그 글도 `postAction`대로 처리, 삭제가 먼저면 저장은 `400 VALIDATION_FAILED`. 외래 키 오류(500)·지워진 카테고리를 가리키는 글·작업본 없음 |
 
 ---
 
@@ -823,6 +886,7 @@ CMD: prisma migrate deploy && node dist/main.js   (환경값은 실행 시 주�
 | BE-05 | Admin Posts CRUD/발행, **작업본(PostDraft)·수정사항 발행**, 필드별 반영 규칙·즉시 반영 API, 버전 규칙, slug 영구 예약(`PostSlug`)/301, 태그 upsert, readingTime/excerpt | M3 |
 | BE-06 | Media 업로드 (이미지 + PDF, sharp, StorageService), MediaUsage 참조 추적·삭제 보호 | M3 |
 | BE-07 | 캐시 갱신 outbox(`RevalidateEvent` + 작업자), 이벤트별 태그, 예약 발행 1분 cron(`JobState`), 실패 배너 API | M3 |
+| BE-03b | 카테고리 관리(생성·수정·순서·활성·삭제 때 글 처리)·공개 글 판정(§5.1-a·b), 공개 메인메뉴 활성(§5.1-c) — 2026-12-07 개발자 결정으로 M4에서 당김 | M3 (M3-17·M3-19) |
 | BE-08 | Profile/TechStack/Experience/Project 공개 + 관리자 API | M4 |
 | BE-10 | E2E 테스트, 운영용 Dockerfile 작성·CI 빌드 검증, 헬스체크 | M5 |
 | BE-12 | (보류) 배포 스크립트, 운영 구성, 백업 자동화 — 배포 인프라 결정(개요 D6) 후 M-Deploy에서 계획 | M-Deploy |
