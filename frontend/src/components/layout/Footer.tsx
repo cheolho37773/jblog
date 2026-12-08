@@ -5,7 +5,7 @@ import { Icon } from '@/components/ui/Icon';
 import { cn } from '@/lib/cn';
 import { Container } from './Container';
 import { Logo } from './Logo';
-import { MENUS, RSS_HREF } from './menus';
+import { MENUS, RSS_HREF, type Menu } from './menus';
 
 const MAX_CATEGORIES = 6;
 
@@ -13,6 +13,8 @@ type FooterProps = {
   about?: string;
   contact?: { email?: string; githubUrl?: string };
   categories?: { name: string; slug: string }[];
+  /** Quick Link에 보일 메뉴(기본 전체). RSS 링크는 항상 둔다. */
+  menus?: readonly Menu[];
 };
 
 // 목록 항목 사이는 tablet 이상에서 8px(UI §5.9). 모바일에서 링크 한 줄이 44x44 터치 타겟(UI §4.2)이 되게 한다. 데스크톱은 글자 크기만큼.
@@ -80,10 +82,10 @@ function CategoryColumn({ categories }: { categories: FooterProps['categories'] 
   );
 }
 
-function QuickLinkColumn() {
+function QuickLinkColumn({ menus }: { menus: readonly Menu[] }) {
   return (
     <LinkColumn title="Quick Link">
-      {MENUS.map((menu) => (
+      {menus.map((menu) => (
         <li key={menu.href}>
           <Link href={menu.href} prefetch={menu.prefetch} className={LINK_CLASS}>
             {menu.label}
@@ -107,7 +109,7 @@ function QuickLinkColumn() {
  * 사이트 Footer (UI §5.9). 값을 받지 못한 칸은 통째로 숨긴다. 값은 API가 붙는 M2~M3에서 넘긴다.
  * role을 명시한 이유: <main> 안에 놓이면(개발 페이지 미리보기) 브라우저가 contentinfo로 보지 않는다.
  */
-export function Footer({ about, contact, categories }: FooterProps) {
+export function Footer({ about, contact, categories, menus = MENUS }: FooterProps) {
   // 495px 고정 폭과 오른쪽 붙임은 Category 칸 앞 80px을 맞추려는 규칙이다. 칸이 없으면 Quick Link가 앞 칸에서 바로 시작해야 한다.
   const hasCategories = (categories?.length ?? 0) > 0;
   const linksLayout = hasCategories
@@ -124,7 +126,7 @@ export function Footer({ about, contact, categories }: FooterProps) {
             </div>
           )}
           <div className={cn('grid grid-cols-2 gap-6 laptop:gap-20 desktop:shrink-0', linksLayout)}>
-            <QuickLinkColumn />
+            <QuickLinkColumn menus={menus} />
             <CategoryColumn categories={categories} />
           </div>
           <div className="tablet:col-span-2 laptop:col-span-1 desktop:w-[392px] desktop:shrink-0 empty:hidden">

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Footer } from '@/components/layout/Footer';
 import { Navbar } from '@/components/layout/Navbar';
 import { ProtectedShell } from '@/components/protection/ProtectedShell';
+import { loadVisibleMenus } from '@/features/site-menus/lib/load-visible-menus';
 import { loadCategories } from '@/features/posts/lib/blog-list-api';
 
 const FOOTER_CATEGORY_LIMIT = 6;
@@ -10,10 +11,13 @@ const FOOTER_CATEGORY_LIMIT = 6;
  * 사이트 공통 틀: 건너뛰기 링크 · Navbar · main · Footer.
  * (site)/layout과 루트 not-found(어느 라우트에도 맞지 않는 주소)가 함께 쓴다.
  * 전체를 ProtectedShell(복사 방지, M2-10)로 감싼다. 래퍼가 body의 세로 flex를 이어받아 Navbar(sticky)·main·Footer를 세로로 둔다. 소개·연락처는 M3에서 연결한다.
+ * 메뉴는 관리자가 끈 것을 뺀 목록이며 조회가 실패하면 모든 메뉴다(오류 페이지를 내지 않는다).
  * Footer 카테고리는 요청 시 조회한다. 호출 쪽이 connection()으로 요청 시 렌더를 보장한다(빌드 중 API 호출 금지).
  */
 export async function SiteChrome({ children }: { children: ReactNode }) {
-  const categories = (await loadCategories())
+  // 두 조회는 서로 기다릴 필요가 없어 동시에 시작한다.
+  const [allCategories, menus] = await Promise.all([loadCategories(), loadVisibleMenus()]);
+  const categories = allCategories
     .filter((category) => category.postCount > 0)
     .slice(0, FOOTER_CATEGORY_LIMIT);
 
@@ -25,11 +29,11 @@ export async function SiteChrome({ children }: { children: ReactNode }) {
       >
         본문으로 건너뛰기
       </a>
-      <Navbar />
+      <Navbar menus={menus} />
       <main id="main" className="flex-1">
         {children}
       </main>
-      <Footer categories={categories} />
+      <Footer categories={categories} menus={menus} />
     </ProtectedShell>
   );
 }
