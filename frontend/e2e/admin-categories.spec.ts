@@ -99,13 +99,19 @@ async function openPicker(page: Page, name: string) {
 }
 
 test.describe('메뉴·표', () => {
-  test('관리자 메뉴 순서는 글 → 카테고리 → 미디어 → 보안 설정이고 "카테고리"로 /admin/categories에 간다', async ({
+  test('관리자 메뉴 순서는 글 → 카테고리 → 미디어 → 메뉴 설정 → 보안 설정이고 "카테고리"로 /admin/categories에 간다', async ({
     page,
   }) => {
     await mockCategoryApi(page, base());
     await page.goto('/admin/posts');
     const menu = page.getByRole('navigation', { name: '관리자 메뉴' });
-    await expect(menu.getByRole('link')).toHaveText(['글', '카테고리', '미디어', '보안 설정']);
+    await expect(menu.getByRole('link')).toHaveText([
+      '글',
+      '카테고리',
+      '미디어',
+      '메뉴 설정',
+      '보안 설정',
+    ]);
 
     await menu.getByRole('link', { name: '카테고리' }).click();
 

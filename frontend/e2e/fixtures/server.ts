@@ -802,6 +802,20 @@ function handleHookTag(exchange: Exchange, query: URLSearchParams): boolean {
   return true;
 }
 
+// M3-20: 공개 메뉴 조회(GET /api/site-menus). 항상 5개, 모두 켜짐 — 공개 화면 시각 기준 이미지·기존 E2E가 그대로여야 한다.
+// 끈 메뉴·조회 실패는 단위 테스트와 풀스택 E2E가 맡는다(공개 화면은 서버가 조회해 page.route가 닿지 않는다).
+const SITE_MENUS_RESPONSE = ['HOME', 'BLOG', 'PROJECTS', 'ABOUT', 'CONTACT'].map((key) => ({
+  key,
+  isActive: true,
+}));
+
+// 요청과 상관없이 같은 값을 돌려주는 공개 조회.
+const PUBLIC_STATIC_RESPONSES: Record<string, unknown> = {
+  '/api/categories': CATEGORIES_RESPONSE,
+  '/api/tags': TAGS_RESPONSE,
+  '/api/site-menus': SITE_MENUS_RESPONSE,
+};
+
 function handlePublicApi(exchange: Exchange, pathname: string, query: URLSearchParams) {
   const { res } = exchange;
   const ok = (body: unknown, cacheControl: string = CACHE_CONTROL.public) =>
@@ -814,8 +828,7 @@ function handlePublicApi(exchange: Exchange, pathname: string, query: URLSearchP
     const list = listPosts(query, exchange.featuredHidden);
     return list ? ok(list) : sendError(exchange, INVALID_QUERY);
   }
-  if (pathname === '/api/categories') return ok(CATEGORIES_RESPONSE);
-  if (pathname === '/api/tags') return ok(TAGS_RESPONSE);
+  if (pathname in PUBLIC_STATIC_RESPONSES) return ok(PUBLIC_STATIC_RESPONSES[pathname]);
   if (pathname === '/api/search') return handleSearch(exchange, query);
 
   const slug = slugAfter(pathname, '/api/posts/');
