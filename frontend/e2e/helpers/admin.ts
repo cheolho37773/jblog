@@ -233,7 +233,7 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
         await mockSiteMenuApi(page, FIXED_SITE_MENUS);
         await page.goto('/admin/settings/menus');
         await expect(page.getByRole('heading', { level: 1, name: '메뉴 설정' })).toBeVisible();
-        await expect(page.getByRole('switch')).toHaveCount(5);
+        await expect(page.getByRole('main').getByRole('switch')).toHaveCount(5);
         await expect(page.getByRole('switch', { name: 'Home 표시' })).toHaveAttribute(
           'aria-checked',
           'true',
