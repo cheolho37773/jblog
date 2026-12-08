@@ -1813,6 +1813,168 @@ describe('삭제 결과: 글 처리 선택 창 (규약 12)', () => {
   });
 });
 
+// ───────────────────────── 닫힌 창의 요청 응답 (Codex r2) ─────────────────────────
+
+// 요청 중에도 취소·Esc는 쓸 수 있다. 앞 요청의 응답은 목록·무효화·표 위 안내에는 반영하되,
+// 그 요청을 시작한 창이 이미 닫혔으면 지금 열린 창을 닫지도 바꾸지도 그 안에 오류를 넣지도 않는다.
+describe('요청을 시작한 창을 닫은 뒤 응답이 오면 지금 열린 창은 그대로다 (Codex r2)', () => {
+  async function cancelDialog(title: string) {
+    const dialog = screen.queryByRole('dialog', { name: title });
+    if (!dialog) return; // 요청을 시작하자마자 창이 닫히는 구현이면 이미 닫혀 있다.
+    fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: title })).toBeNull());
+  }
+
+  async function openCreateAndType(value: string) {
+    const dialog = await openCreate();
+    typeInto(nameField(dialog), value);
+    return dialog;
+  }
+
+  const stillOpenWith = (title: string, value: string) => {
+    const dialog = screen.getByRole('dialog', { name: title });
+    expect(nameField(dialog)).toHaveValue(value);
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+    return dialog;
+  };
+
+  it('참조 없는 삭제 204: 새 "새 카테고리" 창을 닫지 않고, 목록·안내는 반영한다', async () => {
+    const gate = deferred();
+    fake.onDelete = async () => {
+      await gate.gate;
+      fake.items = fake.items.filter((item) => item.id !== 4);
+      return emptyResponse(204);
+    };
+    await openManager();
+    fireEvent.click(button('빈 분류 삭제'));
+    await confirmIn(TEXT.deleteConfirmTitle);
+    await waitFor(() => expect(deleteCalls()).toHaveLength(1));
+    await cancelDialog(TEXT.deleteConfirmTitle);
+    await openCreateAndType('입력 중인 이름');
+
+    gate.release();
+
+    await waitFor(() => expect(within(table()).queryByText('빈 분류')).toBeNull());
+    await waitFor(() => expect(politeText()).toContain(TEXT.deleted));
+    stillOpenWith('새 카테고리', '입력 중인 이름');
+  });
+
+  it('참조 없는 삭제 409 HAS_POSTS: 새 창이 글 처리 선택 창으로 바뀌지 않는다', async () => {
+    const gate = deferred();
+    fake.onDelete = async () => {
+      await gate.gate;
+      return conflict('CATEGORY_HAS_POSTS', { postCount: 4, draftOnlyCount: 0 });
+    };
+    await openManager();
+    fireEvent.click(button('빈 분류 삭제'));
+    await confirmIn(TEXT.deleteConfirmTitle);
+    await waitFor(() => expect(deleteCalls()).toHaveLength(1));
+    await cancelDialog(TEXT.deleteConfirmTitle);
+    await openCreateAndType('입력 중인 이름');
+
+    gate.release();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    expect(screen.queryByRole('dialog', { name: TEXT.pickerTitle })).toBeNull();
+    stillOpenWith('새 카테고리', '입력 중인 이름');
+  });
+
+  it('글 처리 선택 창 삭제 204: 새 창을 닫지 않는다', async () => {
+    const gate = deferred();
+    fake.onDelete = async () => {
+      await gate.gate;
+      fake.items = fake.items.filter((item) => item.id !== 1);
+      return emptyResponse(204);
+    };
+    await openManager();
+    const picker = await openPicker('백엔드');
+    fireEvent.click(radio(picker, '카테고리 없음으로'));
+    fireEvent.click(pickerDelete(picker));
+    await waitFor(() => expect(deleteCalls()).toHaveLength(1));
+    await cancelDialog(TEXT.pickerTitle);
+    await openCreateAndType('입력 중인 이름');
+
+    gate.release();
+
+    await waitFor(() => expect(within(table()).queryByText('백엔드')).toBeNull());
+    await waitFor(() => expect(politeText()).toContain(TEXT.deleted));
+    stillOpenWith('새 카테고리', '입력 중인 이름');
+  });
+
+  it('생성 201: 다른 창(편집)을 닫지 않고, 안내·목록은 반영한다', async () => {
+    const gate = deferred();
+    fake.onCreate = async () => {
+      await gate.gate;
+      const created = make(9, ['먼저 만든 분류', 'first-made']);
+      fake.items = [...fake.items, created];
+      return jsonResponse(201, created);
+    };
+    await openManager();
+    const form = await openCreateAndType('먼저 만든 분류');
+    save(form);
+    await waitFor(() => expect(createCalls()).toHaveLength(1));
+    await cancelDialog('새 카테고리');
+    const edit = await openEdit('프론트엔드');
+    typeInto(nameField(edit), '편집 중인 이름');
+
+    gate.release();
+
+    await waitFor(() => expect(politeText()).toContain(TEXT.created));
+    expect(await screen.findByText('먼저 만든 분류')).toBeInTheDocument();
+    stillOpenWith('카테고리 편집', '편집 중인 이름');
+  });
+
+  it('편집 200: 새 "새 카테고리" 창을 닫지 않는다', async () => {
+    const gate = deferred();
+    fake.onUpdate = async (call) => {
+      await gate.gate;
+      fake.items = fake.items.map((item) => (item.id === 1 ? { ...item, ...bodyOf(call) } : item));
+      return jsonResponse(
+        200,
+        fake.items.find((item) => item.id === 1),
+      );
+    };
+    await openManager();
+    const edit = await openEdit('백엔드');
+    typeInto(nameField(edit), '서버');
+    save(edit);
+    await waitFor(() => expect(updateCalls()).toHaveLength(1));
+    await cancelDialog('카테고리 편집');
+    await openCreateAndType('입력 중인 이름');
+
+    gate.release();
+
+    await waitFor(() => expect(politeText()).toContain(TEXT.saved));
+    expect(await within(table()).findByText('서버')).toBeInTheDocument();
+    stillOpenWith('새 카테고리', '입력 중인 이름');
+  });
+
+  it('생성 409 이름 중복: 새 창에 필드 오류가 들어가지 않는다', async () => {
+    const gate = deferred();
+    fake.onCreate = async () => {
+      await gate.gate;
+      return conflict('CATEGORY_NAME_TAKEN', {});
+    };
+    await openManager();
+    const form = await openCreateAndType('백엔드');
+    save(form);
+    await waitFor(() => expect(createCalls()).toHaveLength(1));
+    await cancelDialog('새 카테고리');
+    const next = await openCreateAndType('다른 이름');
+
+    gate.release();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    expect(within(next).queryByText(TEXT.nameTaken)).toBeNull();
+    expect(nameField(next)).not.toHaveAttribute('aria-invalid', 'true');
+    stillOpenWith('새 카테고리', '다른 이름');
+  });
+});
+
 // ───────────────────────── 안내 지우기 (규약 13) ─────────────────────────
 
 describe('표 위 안내 지우기 (규약 13)', () => {
