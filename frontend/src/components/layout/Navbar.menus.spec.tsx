@@ -1,10 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { MENUS, type Menu } from './menus';
+import { MENUS } from './menus';
 import { Navbar } from './Navbar';
-
-// 구현 전에도 컴파일되도록(menus prop이 아직 타입에 없다) 느슨한 타입으로 넘긴다. next build가 spec도 타입 검사한다.
-const menusProp = (menus: readonly Menu[]) => ({ menus }) as Record<string, unknown>;
 
 /**
  * M3-20 ① 선작성: Navbar의 menus prop (지시서 동작 규약 12).
@@ -35,14 +32,14 @@ describe('Navbar menus prop', () => {
   });
 
   it('받은 menus를 데스크톱 메뉴와 모바일 메뉴에 똑같이 보인다', () => {
-    render(<Navbar {...menusProp(visible)} />);
+    render(<Navbar menus={visible} />);
 
     expect(linksIn('주요 메뉴')).toEqual(['Home', 'Projects', 'About']);
     expect(linksIn('모바일 메뉴')).toEqual(['Home', 'Projects', 'About']);
   });
 
   it('Home을 꺼도 로고는 "/" 링크로 남고 나머지 메뉴는 그대로다', () => {
-    render(<Navbar {...menusProp(MENUS.filter((menu) => menu.label !== 'Home'))} />);
+    render(<Navbar menus={MENUS.filter((menu) => menu.label !== 'Home')} />);
 
     const banner = screen.getByRole('banner');
     expect(linksIn('주요 메뉴')).toEqual(['Blog', 'Projects', 'About', 'Contact']);
@@ -51,7 +48,7 @@ describe('Navbar menus prop', () => {
   });
 
   it('menus가 빈 목록이어도 로고는 "/" 링크이고 메뉴 링크는 없다', () => {
-    render(<Navbar {...menusProp([])} />);
+    render(<Navbar menus={[]} />);
 
     const banner = screen.getByRole('banner');
     const links = within(banner).getAllByRole('link', { hidden: true });
@@ -60,7 +57,7 @@ describe('Navbar menus prop', () => {
   });
 
   it('menus가 빈 목록이어도 검색·테마 토글·햄버거는 그대로다', () => {
-    render(<Navbar {...menusProp([])} />);
+    render(<Navbar menus={[]} />);
 
     const banner = screen.getByRole('banner');
     expect(within(banner).getByRole('link', { name: 'jblog 홈' })).toBeInTheDocument();

@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { CSRF_HEADERS, loginAsTestAdmin, resetFullstackData, runBackendJobs } from './helpers';
 
@@ -180,6 +181,11 @@ test('② 다섯 개를 모두 끄면 Navbar·모바일 메뉴에 메뉴 링크�
     false,
   ]);
   await expectPublicMenus({ page, request }, []);
+  // 메뉴가 빈 공개 화면(빈 nav·빈 목록이 없어야 한다)도 접근성 위반이 없다.
+  await page.setViewportSize(DESKTOP);
+  await page.goto('/');
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations.map((violation) => violation.id)).toEqual([]);
   expect(await statusOf(request, '/')).toBe(OK);
   expect(await statusOf(request, '/blog')).toBe(OK);
   // 로고는 메뉴와 상관없이 홈 링크이고, 눌러 홈으로 간다.
