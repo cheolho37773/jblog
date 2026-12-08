@@ -348,8 +348,9 @@ model MediaUsage {
   @@map("media_usages")
 }
 
-// 공개 메인메뉴 (§3.2·§5.1-c). Home은 항상 표시라 값에 없다. 행이 없는 key는 활성으로 본다.
+// 공개 메인메뉴 (§3.2·§5.1-c). Home도 켜고 끈다. 행이 없는 key는 활성으로 본다.
 enum SiteMenuKey {
+  HOME
   BLOG
   PROJECTS
   ABOUT

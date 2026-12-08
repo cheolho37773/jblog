@@ -1626,6 +1626,7 @@
           },
           "key": {
             "enum": [
+              "HOME",
               "BLOG",
               "PROJECTS",
               "ABOUT",
@@ -4438,6 +4439,7 @@
             "required": true,
             "schema": {
               "enum": [
+                "HOME",
                 "BLOG",
                 "PROJECTS",
                 "ABOUT",
@@ -4996,7 +4998,7 @@
             "description": ""
           }
         },
-        "summary": "공개 메인메뉴 표시 여부 (BLOG·PROJECTS·ABOUT·CONTACT 순, Home 제외)",
+        "summary": "공개 메인메뉴 표시 여부 (HOME·BLOG·PROJECTS·ABOUT·CONTACT 순)",
         "tags": [
           "site-menus"
         ]

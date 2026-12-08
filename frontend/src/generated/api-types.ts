@@ -546,7 +546,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 공개 메인메뉴 표시 여부 (BLOG·PROJECTS·ABOUT·CONTACT 순, Home 제외) */
+        /** 공개 메인메뉴 표시 여부 (HOME·BLOG·PROJECTS·ABOUT·CONTACT 순) */
         get: operations["SiteMenusController_list"];
         put?: never;
         post?: never;
@@ -1141,7 +1141,7 @@ export interface components {
             /** @description false면 공개 Navbar·Footer에서 숨긴다(페이지는 그대로 열린다) */
             isActive: boolean;
             /** @enum {string} */
-            key: "BLOG" | "PROJECTS" | "ABOUT" | "CONTACT";
+            key: "HOME" | "BLOG" | "PROJECTS" | "ABOUT" | "CONTACT";
         };
         SlugReservedErrorDto: {
             /** @example SERVICE_UNAVAILABLE */
@@ -2887,7 +2887,7 @@ export interface operations {
                 "X-Requested-With": "jblog";
             };
             path: {
-                key: "BLOG" | "PROJECTS" | "ABOUT" | "CONTACT";
+                key: "HOME" | "BLOG" | "PROJECTS" | "ABOUT" | "CONTACT";
             };
             cookie?: never;
         };
