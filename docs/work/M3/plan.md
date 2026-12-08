@@ -71,7 +71,8 @@
 | **M3-17** | **카테고리 계약·백엔드**(공유 계약, `contract/`)<br>• `Category.isActive` 마이그레이션, 관리자 API 생성·수정·순서·삭제(`postAction` `UNSET`·`MOVE`·`DELETE_POSTS`), 오류 코드<br>• 공개 글 판정(§5.1-a)을 공개·내부 API·검색·RSS·사이트맵 조회에 적용, 캐시 이벤트(§5.7-③), 카테고리 삭제 동시 시나리오(§5.8)<br>• OpenAPI·생성 타입 | 공유 계약 · test-engineer → backend-dev → test-engineer | 높음 · Opus | M3-16 |
 | **M3-18** | **관리자 카테고리 화면·공개 반영**<br>• `/admin/categories`(표·순서·활성 확인·생성·편집·삭제 3가지 선택), AdminShell 메뉴, 에디터 "(비활성)" 표시·안내<br>• 공개: 비활성 카테고리 칩·Footer·글 숨김 풀스택 E2E, axe, 기준 이미지(CI 수동 실행 작업) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M3-17 |
 | **M3-19** | **공개 메뉴 계약·백엔드**(공유 계약, `contract/`)<br>• `SiteMenu`(4행 활성) 마이그레이션, `GET /site-menus`, `GET/PATCH /admin/site-menus`, `site-menus` 캐시 이벤트<br>• OpenAPI·생성 타입 | 공유 계약 · test-engineer → backend-dev → test-engineer | 낮음 · Sonnet | M3-18 |
-| **M3-20** | **메뉴 설정 화면·공개 메뉴 반영**<br>• `/admin/settings/menus`(Home 항상 표시, 4개 스위치), AdminShell 메뉴<br>• `(site)` 레이아웃 `site-menus` fetch(실패 시 모든 메뉴), Navbar·모바일 메뉴·Footer Quick Link 반영, 끈 메뉴 페이지는 그대로 열림<br>• axe, 기준 이미지(CI 수동 실행 작업) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M3-19 |
+| **M3-19b** | **Home 메뉴 키 계약·백엔드**(2026-12-08 개발자 결정 G2, 공유 계약 `contract/`)<br>• 기획 백엔드 v0.4.1·프론트 v0.6.7, `SiteMenuKey`에 `HOME`(마이그레이션), 응답 5개<br>• OpenAPI·생성 타입 | 공유 계약 · orchestrator(기획) → test-engineer → backend-dev → test-engineer | 낮음 · Sonnet | M3-19 |
+| **M3-20** | **메뉴 설정 화면·공개 메뉴 반영**<br>• `/admin/settings/menus`(5개 스위치, Home 포함 — M3-19b), AdminShell 메뉴<br>• `(site)` 레이아웃 `site-menus` fetch(실패 시 모든 메뉴), Navbar·모바일 메뉴·Footer Quick Link 반영, 끈 메뉴 페이지는 그대로 열림<br>• axe, 기준 이미지(CI 수동 실행 작업) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M3-19b |
 
 - 화면 작업(M3-10~M3-13) 지시서에는 "필요 토큰"(기존 토큰 대조)과 "테스트 대상 인터페이스"를 **반드시** 적는다(협업 §5.3·§4.3). 관리자 화면에 없는 토큰이 필요하면 토큰 계약 PR을 먼저 연다
 - 백엔드 서비스 로직은 Controller가 아닌 Service에 둔다(백엔드 §9 M7 대비 메모)
@@ -84,7 +85,7 @@ M3-01 (계약) → M3-02 (인증 기반) → M3-03 (세션) → M3-04 (outbox) �
 → M3-05a (계약 보완) → M3-05 (초안·발행) → M3-06 (작업본) → M3-F (테스트 DB 통일) → M3-G (DB 이름 규칙) → M3-07 (즉시 반영) → M3-08 (미디어)
 → M3-09 (revalidate·RSS·사이트맵) → M3-10 (관리자 인증 화면) → M3-11a (초안 null 비우기) → M3-11 (에디터) → M3-11b (확장 문법) → M3-12a (이미지·선택 창) → M3-12c0 (미사용 필터 계약) → M3-12c (미디어 화면) → M3-12b1 (충돌 확인창) → M3-12b2 (즉시 반영·비공개 확인창) → M3-12d (블로그 상단 카드 Featured만) → M3-12b3 (캐시 실패 배너)
 → M3-13a (완료 기준 검증) → M3-13b0 (기준 이미지 생성 작업) → M3-13b (관리자 디자인 검수) → M3-14 (report)
-→ M3-16 (기획 변경) → M3-17 (카테고리 계약·백엔드) → M3-18 (카테고리 화면) → M3-19 (메뉴 계약·백엔드) → M3-20 (메뉴 화면) — 2026-12-07 개발자 결정, M4 전
+→ M3-16 (기획 변경) → M3-17 (카테고리 계약·백엔드) → M3-18 (카테고리 화면) → M3-19 (메뉴 계약·백엔드) → M3-19b (Home 메뉴 키, 2026-12-08 G2) → M3-20 (메뉴 화면) — 2026-12-07 개발자 결정, M4 전
 (M3-15 보류한 정리는 2026-12-07 개발자 결정으로 다시 보류, 추후 고려)
 ```
 
@@ -126,6 +127,7 @@ M3-01 (계약) → M3-02 (인증 기반) → M3-03 (세션) → M3-04 (outbox) �
 | M3-17 | 카테고리 생성·수정·순서·활성·삭제 3가지, 비활성 카테고리 글이 공개·내부 API·검색·RSS·사이트맵에서 빠짐, 캐시 이벤트 | 글 있는 카테고리를 `postAction` 없이 삭제 → 409, 순서 집합 불일치 409, 삭제·저장 동시에 500·끊긴 참조 없음, 관리자 API는 모든 글 |
 | M3-18 | 관리자 카테고리 화면 전 동작, 에디터 "(비활성)" 안내, 공개 칩·Footer·글 숨김 | 글까지 삭제는 이름 입력 전 실행 불가, 기본 선택 없음, axe 0·가로 넘침 없음 |
 | M3-19 | 메뉴 4개 조회·토글, `site-menus` 이벤트 | 없는 key 404, 불리언 아님 400, Home 행 없음 |
+| M3-19b | 메뉴 5개(HOME 포함) 조회·토글, 기존 4행 그대로 | 없는 key 404, 소문자 `home` 404, 불리언 아님 400 |
 | M3-20 | 끈 메뉴가 Navbar·모바일·Footer Quick Link에서 빠짐, 페이지는 열림 | 메뉴 조회 실패 시 모든 메뉴 표시(오류 페이지 아님), axe 0 |
 
 ## 5. 시드·테스트 데이터
