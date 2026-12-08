@@ -44,6 +44,7 @@ const TABLES: Record<string, string> = {
   Profile: 'profiles',
   Media: 'media',
   MediaUsage: 'media_usages',
+  SiteMenu: 'site_menus',
 };
 // Prisma 가 소유한 이력 테이블: 이름(과 그 인덱스·제약 `_prisma_migrations_pkey`)을 바꿀 수 없어 이름 규칙 검사에서 뺀다.
 const PRISMA_TABLE = '_prisma_migrations';
@@ -53,6 +54,7 @@ const ENUMS: Record<string, string[]> = {
   post_status: ['DRAFT', 'PUBLISHED'],
   revalidate_event_status: ['PENDING', 'DONE', 'FAILED'],
   media_kind: ['IMAGE', 'DOCUMENT'],
+  site_menu_key: ['BLOG', 'PROJECTS', 'ABOUT', 'CONTACT'],
 };
 
 // 규칙 4: 새 테이블 기준의 이름 (직접 지정한 인덱스 포함)
@@ -85,14 +87,14 @@ describe('DB 이름 규칙 (실제 PostgreSQL, 로컬 테스트 DB)', () => {
     ((await db.prisma.$queryRawUnsafe(query)) as NameRow[]).map((row) => row.name);
 
   describe('마이그레이션을 모두 적용한 public 스키마의 이름', () => {
-    it('테이블은 대응표의 21개와 _prisma_migrations 뿐이다', async () => {
+    it('테이블은 대응표의 22개와 _prisma_migrations 뿐이다', async () => {
       const tables = await names(
         `SELECT table_name AS name FROM information_schema.tables
          WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1`,
       );
 
       expect(tables).toEqual([...Object.values(TABLES), PRISMA_TABLE].sort());
-      expect(Object.keys(TABLES)).toHaveLength(21);
+      expect(Object.keys(TABLES)).toHaveLength(22);
     });
 
     it('모든 컬럼 이름이 소문자 스네이크 케이스다', async () => {

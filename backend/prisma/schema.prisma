@@ -347,3 +347,20 @@ model MediaUsage {
   @@index([ownerType, ownerId])
   @@map("media_usages")
 }
+
+// 공개 메인메뉴 (§3.2·§5.1-c). Home은 항상 표시라 값에 없다. 행이 없는 key는 활성으로 본다.
+enum SiteMenuKey {
+  BLOG
+  PROJECTS
+  ABOUT
+  CONTACT
+
+  @@map("site_menu_key")
+}
+
+model SiteMenu {
+  key      SiteMenuKey @id
+  isActive Boolean     @default(true) @map("is_active")
+
+  @@map("site_menus")
+}

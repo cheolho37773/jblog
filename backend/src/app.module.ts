@@ -12,6 +12,7 @@ import { HealthModule } from './modules/health/health.module';
 import { MediaModule } from './modules/media/media.module';
 import { PostsModule } from './modules/posts/posts.module';
 import { RevalidateModule } from './modules/revalidate/revalidate.module';
+import { SiteMenusModule } from './modules/site-menus/site-menus.module';
 import type { RevalidateTransport } from './modules/revalidate/revalidate-transport';
 import { PrismaModule } from './prisma/prisma.module';
 
@@ -62,6 +63,7 @@ export class AppModule {
         AuthModule.register({ githubOAuthClient: options.githubOAuthClient }),
         AdminPostsModule,
         MediaModule,
+        SiteMenusModule,
         RevalidateModule.register({ revalidateTransport: options.revalidateTransport }),
         ...testOnlyImports(env),
         ...(options.imports ?? []),
