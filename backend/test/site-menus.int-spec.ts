@@ -253,6 +253,15 @@ describe('공개 메뉴 조회·토글 (실제 PostgreSQL)', () => {
       expect(await eventsOf(h.prisma)).toEqual([SITE_MENU_CHANGED_EVENT]);
     });
 
+    it('HOME 을 끈 뒤에도 공개 조회의 Cache-Control 은 그대로다', async () => {
+      await toggle('HOME', { isActive: false });
+
+      const response = await publicList();
+
+      expect(response.status).toBe(OK);
+      expect(response.headers['cache-control']).toBe(CACHE_CONTROL_PUBLIC);
+    });
+
     it('HOME 을 다시 켜면 반영하고 이벤트가 한 건 더 생긴다', async () => {
       await insertMenu(h.prisma, 'HOME', false);
 
