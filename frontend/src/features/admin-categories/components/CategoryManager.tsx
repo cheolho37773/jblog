@@ -179,12 +179,27 @@ function ListBody({
 export function CategoryManager() {
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  // 창을 열 때마다 새 번호를 붙인다. 요청은 시작한 창의 번호를 기억해 두고, 응답이 왔을 때 그 창이 아직 열려 있을 때만
+  // 창 상태를 바꾼다. 요청 중에도 취소·Esc로 닫을 수 있어서, 앞 요청의 응답이 그 사이 연 다른 창을 닫거나 바꾸면 안 된다.
+  const openDialogId = useRef<number | null>(null);
+  const lastDialogId = useRef(0);
   const [notice, setNotice] = useState<Notice | null>(null);
   const tableRef = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<{ id: number; direction: OrderDirection } | null>(null);
 
   const list = useQuery({ queryKey: CATEGORY_QUERY_KEY, queryFn: fetchAdminCategories });
   const categories = list.data ?? [];
+
+  function showDialog(next: OpenDialog | null) {
+    openDialogId.current = next ? ++lastDialogId.current : null;
+    setDialog(next);
+  }
+
+  /** 지금 열린 창을 기억하고, 나중에 "그 창이 아직 열려 있는가"를 답하는 함수를 돌려준다. */
+  function trackOpenDialog(): () => boolean {
+    const startedIn = openDialogId.current;
+    return () => startedIn !== null && openDialogId.current === startedIn;
+  }
 
   const refreshCategories = () => queryClient.invalidateQueries({ queryKey: CATEGORY_QUERY_KEY });
   const status = (text: string) => setNotice({ kind: 'status', text });
@@ -266,20 +281,20 @@ export function CategoryManager() {
     clearNotice();
     const turningOff = category.isActive;
     if (turningOff && category.postCount > 0) {
-      setDialog({ type: 'deactivate', category });
+      showDialog({ type: 'deactivate', category });
       return;
     }
     void setActive(category, !category.isActive);
   }
 
   function confirmDeactivate(category: AdminCategory) {
-    setDialog(null);
+    showDialog(null);
     void setActive(category, false);
   }
 
   function startDelete(category: AdminCategory) {
     clearNotice();
-    setDialog(
+    showDialog(
       hasReferences(category)
         ? { type: 'deletePicker', category, counts: category }
         : { type: 'deleteConfirm', category },
@@ -289,14 +304,16 @@ export function CategoryManager() {
   // 생성·편집 창이 쓴다: 성공이면 닫고 안내하며, 이미 지워진 카테고리(404)도 닫는다. 그 밖의 실패는 창이 보이도록 던진다.
   async function create(input: { name: string; slug?: string; isActive: boolean }) {
     clearNotice();
+    const isStillOpen = trackOpenDialog();
     await createCategory(input);
-    setDialog(null);
+    if (isStillOpen()) showDialog(null);
     status(MESSAGES.created);
     void refreshCategories();
   }
 
   async function update(category: AdminCategory, patch: Parameters<typeof updateCategory>[1]) {
     clearNotice();
+    const isStillOpen = trackOpenDialog();
     try {
       await updateCategory(category.id, patch);
       status(MESSAGES.saved);
@@ -304,18 +321,19 @@ export function CategoryManager() {
       if (!isApiError(error, HTTP_NOT_FOUND)) throw error;
       alert(MESSAGES.gone);
     }
-    setDialog(null);
+    if (isStillOpen()) showDialog(null);
     void refreshCategories();
   }
 
   // 글 처리 선택 창이 쓴다. 이미 지워졌으면(404) 닫고, 옮길 카테고리가 사라졌으면(400) 목록만 다시 불러온다.
   async function remove(category: AdminCategory, options?: DeleteCategoryOptions) {
     clearNotice();
+    const isStillOpen = trackOpenDialog();
     try {
       await deleteCategory(category.id, options);
     } catch (error) {
       if (isApiError(error, HTTP_NOT_FOUND)) {
-        setDialog(null);
+        if (isStillOpen()) showDialog(null);
         alert(MESSAGES.gone);
         void refreshCategories();
         return;
@@ -323,7 +341,7 @@ export function CategoryManager() {
       if (isApiError(error, HTTP_BAD_REQUEST)) void refreshCategories();
       throw error;
     }
-    setDialog(null);
+    if (isStillOpen()) showDialog(null);
     status(MESSAGES.deleted);
     void queryClient.invalidateQueries({ queryKey: CATEGORY_QUERY_KEY });
     void queryClient.invalidateQueries({ queryKey: POST_LIST_QUERY_KEY });
@@ -342,6 +360,7 @@ export function CategoryManager() {
     if (deletingRef.current) return;
     deletingRef.current = true;
     setDeleting(true);
+    const isStillOpen = trackOpenDialog();
     try {
       await remove(category);
     } catch (error) {
@@ -349,11 +368,11 @@ export function CategoryManager() {
       const counts =
         isApiError(error, HTTP_CONFLICT) && error.code === HAS_POSTS_CODE && error.counts;
       if (counts) {
-        // 확인하는 사이 참조가 생겼다: 서버가 알려 준 수로 글 처리 선택 창을 연다.
-        setDialog({ type: 'deletePicker', category, counts });
+        // 확인하는 사이 참조가 생겼다: 서버가 알려 준 수로 글 처리 선택 창을 연다(확인창이 아직 열려 있을 때만).
+        if (isStillOpen()) showDialog({ type: 'deletePicker', category, counts });
         return;
       }
-      setDialog(null);
+      if (isStillOpen()) showDialog(null);
       alert(MESSAGES.deleteFailed);
     } finally {
       deletingRef.current = false;
@@ -370,7 +389,7 @@ export function CategoryManager() {
           className="px-4 py-2"
           onClick={() => {
             clearNotice();
-            setDialog({ type: 'create' });
+            showDialog({ type: 'create' });
           }}
         >
           새 카테고리
@@ -389,7 +408,7 @@ export function CategoryManager() {
             onToggleActive: toggleActive,
             onEdit: (category) => {
               clearNotice();
-              setDialog({ type: 'edit', category });
+              showDialog({ type: 'edit', category });
             },
             onDelete: startDelete,
           }}
@@ -404,7 +423,7 @@ export function CategoryManager() {
         onConfirmDeactivate={confirmDeactivate}
         onConfirmDelete={(category) => void confirmDeleteWithoutReferences(category)}
         onDelete={remove}
-        onClose={() => setDialog(null)}
+        onClose={() => showDialog(null)}
       />
     </section>
   );
