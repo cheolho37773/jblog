@@ -683,12 +683,76 @@ describe('카테고리 삭제·생성 동시 실행 (실제 PostgreSQL)', () => 
       },
     );
 
+    // #159: 삭제(UNSET)가 먼저 실행되면 대상 글 version 이 +1 되므로(§5.1-b "버전을 올리는 이유") 뒤따르는 Featured 켜기의
+    // expectedVersion: 1 은 낡은 값이다. 서버 규칙대로 409 VERSION_CONFLICT 이며 Featured 는 원래 글 그대로다.
+    // 아래 두 테스트는 이 순서를 고정해서 확인하고, 병렬 테스트는 두 순서(저장 먼저·삭제 먼저)를 모두 받아들인다.
+    // featured-lock.ts 의 FEATURED_SLOT_LOCK_KEY 와 같은 값(구현 상수는 import 하지 않는다).
+    const FEATURED_ADVISORY_LOCK_KEY = 5_730_001n;
+
     it.each<FeaturedRoute>(['draft PATCH', 'featured API'])(
-      `%s 와 삭제(UNSET) 병렬 ${ROUNDS}라운드: 교착·500 없이 200·204, Featured 는 한 글뿐`,
+      '%s: 삭제(UNSET)가 먼저 실행되면 Featured 켜기는 409 VERSION_CONFLICT, Featured 는 원래 글 그대로 (#159)',
+      async (route) => {
+        const { c, featured, other } = await seedFeaturedPair(route);
+        let firstBlocked = false;
+        let bothBlocked = false;
+        let holderError: unknown = null;
+        let pendingSave: Promise<request.Response> | undefined;
+        let pendingDelete: Promise<request.Response> | undefined;
+
+        // 순서 고정: 테스트가 Featured 잠금을 쥔다 → 삭제를 먼저 보내 대기시킨다 → 저장을 보내 대기시킨다 → 푼다.
+        // advisory 잠금 대기열은 먼저 온 쪽부터 깨우므로 삭제가 먼저 실행된다.
+        await h.prisma
+          .$transaction(
+            async (tx) => {
+              await tx.$executeRawUnsafe(`SET LOCAL lock_timeout = '${HOLDER_LOCK_TIMEOUT}'`);
+              await tx.$executeRaw`SELECT pg_advisory_xact_lock(${FEATURED_ADVISORY_LOCK_KEY}::bigint)`;
+              pendingDelete = inFlight(deleteCategory(h, c.id, { postAction: 'UNSET' }));
+              firstBlocked = await waitForLockWaiters(h.prisma, 1);
+              pendingSave = inFlight(turnOnFeatured(route, other.id));
+              bothBlocked = await waitForLockWaiters(h.prisma, 2);
+            },
+            { timeout: HOLDER_TRANSACTION_TIMEOUT_MS },
+          )
+          .catch((error: unknown) => {
+            holderError = error;
+          });
+        const saved = await (pendingSave as Promise<request.Response>);
+        const removed = await (pendingDelete as Promise<request.Response>);
+
+        expect({
+          firstBlocked,
+          bothBlocked,
+          holderError,
+          save: outcomeOf(saved),
+          remove: outcomeOf(removed),
+        }).toEqual({
+          firstBlocked: true,
+          bothBlocked: true,
+          holderError: null,
+          save: { status: CONFLICT, code: 'VERSION_CONFLICT' },
+          remove: { status: NO_CONTENT, code: undefined },
+        });
+        expect(await featuredIds()).toEqual([featured.id]);
+        const posts = await h.prisma.post.findMany({
+          where: { id: { in: [featured.id, other.id] } },
+          select: { id: true, categoryId: true, version: true },
+          orderBy: { id: 'asc' },
+        });
+        expect(posts).toEqual([
+          { id: featured.id, categoryId: null, version: 2 },
+          { id: other.id, categoryId: null, version: 2 },
+        ]);
+        expect(await categoryExists(h.prisma, c.id)).toBe(false);
+        await expectNoDanglingReferences();
+      },
+    );
+
+    it.each<FeaturedRoute>(['draft PATCH', 'featured API'])(
+      `%s 와 삭제(UNSET) 병렬 ${ROUNDS}라운드: 저장 먼저 [200,204] 또는 삭제 먼저 [409 VERSION_CONFLICT,204], 교착·500 없음, Featured 는 한 글뿐 (#159)`,
       async (route) => {
         for (let round = 0; round < ROUNDS; round += 1) {
           await h.reset();
-          const { c, other } = await seedFeaturedPair(route);
+          const { c, featured, other } = await seedFeaturedPair(route);
 
           const [saved, removed] = await Promise.all([
             turnOnFeatured(route, other.id),
@@ -696,8 +760,17 @@ describe('카테고리 삭제·생성 동시 실행 (실제 PostgreSQL)', () => 
           ]);
 
           expectNoServerError(saved, removed);
-          expect([saved.status, removed.status]).toEqual([OK, NO_CONTENT]);
-          expect(await featuredIds()).toEqual([other.id]);
+          expect(outcomeOf(removed)).toEqual({ status: NO_CONTENT, code: undefined });
+          // 두 순서 중 하나만 허용한다. 그 밖의 조합(500·다른 409·둘 다 200 아님 등)은 실패.
+          const savedFirst = outcomeOf(saved).status === OK;
+          if (savedFirst) {
+            // 저장이 먼저: Featured 는 켠 글.
+            expect(await featuredIds()).toEqual([other.id]);
+          } else {
+            // 삭제가 먼저: version 이 올라 expectedVersion 이 낡았다. Featured 는 원래 글.
+            expect(outcomeOf(saved)).toEqual({ status: CONFLICT, code: 'VERSION_CONFLICT' });
+            expect(await featuredIds()).toEqual([featured.id]);
+          }
           expect(await h.prisma.post.count({ where: { categoryId: { not: null } } })).toBe(0);
           await expectNoDanglingReferences();
         }
