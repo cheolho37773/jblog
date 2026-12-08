@@ -69,6 +69,7 @@ const ME_BODY = {
 };
 const NAV_ITEMS = [
   { name: '글', href: '/admin/posts' },
+  { name: '카테고리', href: '/admin/categories' },
   { name: '미디어', href: '/admin/media' },
   { name: '보안 설정', href: '/admin/settings/security' },
 ];
@@ -218,7 +219,7 @@ describe('AdminShell: 내비게이션', () => {
     expect(new Set(names)).toEqual(new Set(NAV_ITEMS.map((item) => item.name)));
   });
 
-  it('메뉴 순서는 "글" → "미디어" → "보안 설정"이다 (M3-12c 규약 1)', async () => {
+  it('메뉴 순서는 "글" → "카테고리" → "미디어" → "보안 설정"이다 (M3-18 규약 1)', async () => {
     meOk();
     await renderLayout();
     await screen.findByText(CHILD_TEXT);
@@ -226,7 +227,7 @@ describe('AdminShell: 내비게이션', () => {
     const labels = within(screen.getAllByRole('navigation')[0]!)
       .getAllByRole('link')
       .map((link) => link.textContent?.trim());
-    expect(labels).toEqual(['글', '미디어', '보안 설정']);
+    expect(labels).toEqual(['글', '카테고리', '미디어', '보안 설정']);
   });
 
   it.each([
@@ -236,6 +237,8 @@ describe('AdminShell: 내비게이션', () => {
     ['/admin/settings/security', '보안 설정', '글'],
     ['/admin/media', '미디어', '글'],
     ['/admin/media/anything', '미디어', '보안 설정'],
+    ['/admin/categories', '카테고리', '글'],
+    ['/admin/categories/anything', '카테고리', '미디어'],
   ])('%s 에서는 "%s"만 aria-current="page"다', async (pathname, current, other) => {
     meOk();
     await renderLayout(pathname);

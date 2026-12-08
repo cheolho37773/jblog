@@ -17,7 +17,7 @@ import {
   type ImageLayout,
   type MarkdownCommand,
 } from '../lib/markdown-commands';
-import { fetchAdminCategories } from '../lib/post-api';
+import { CATEGORY_QUERY_KEY, fetchAdminCategories } from '@/lib/categories/category-api';
 import { ConflictDialog } from './ConflictDialog';
 import { EditorToolbar } from './EditorToolbar';
 import { ForcePublishDialog } from './ForcePublishDialog';
@@ -57,7 +57,6 @@ const VIEW_TABS: ReadonlyArray<{ view: PaneMode; label: string }> = [
 // 태블릿 폭(--breakpoint-tablet) 미만은 두 칸을 나란히 둘 자리가 없어 Edit·Preview만 둔다(규약 11).
 const TABLET_QUERY = '(min-width: 768px)';
 
-const CATEGORY_QUERY_KEY = ['admin', 'categories'] as const;
 const CATEGORY_STALE_MS = 5 * 60_000;
 
 function useTabletUp(): boolean {

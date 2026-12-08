@@ -1,13 +1,16 @@
 import type { components } from '@/generated/api-types';
 import { adminApi } from '@/lib/api/client';
 import { CSRF_HEADERS } from '@/lib/auth/refresh-session';
-import type { AdminCategory, AdminPostDetail } from './editor-fields';
+import type { AdminPostDetail } from './editor-fields';
 import type { SaveRequest } from './save-request';
 
 // 관리자 글 API 호출 모음 (지시서 M3-11 계약 기준). 모두 adminApi(쿠키·CSRF 헤더·401 refresh 1회 재시도)를 쓴다.
 // 실패는 PostApiError(상태·오류 코드)로 던져 화면이 코드별 안내를 고르게 한다. 충돌 409는 서버의 지금 상태(latest)도
 // 함께 담아 에디터가 확인창에서 비교·선택하게 한다(지시서 M3-12b1 규약 1, 백엔드 §5.1). 주소 예약 거부(SLUG_RESERVED)는
 // 대안 주소(suggestions)를 담는다(M3-12b2 규약 5).
+
+// 목록 조회는 카테고리 화면과 함께 쓰므로 admin-categories 쪽으로 옮겼다(M3-18 규약 15). 기존 import 호환을 위해 다시 내보낸다.
+export { fetchAdminCategories } from '@/lib/categories/category-api';
 
 type Schemas = components['schemas'];
 export type AdminPostList = Schemas['AdminPostListResponseDto'];
@@ -135,10 +138,6 @@ export async function fetchPostList(query: {
 
 export async function fetchPostDetail(id: number): Promise<AdminPostDetail> {
   return dataOrThrow(await adminApi.GET('/api/admin/posts/{id}', { params: { path: { id } } }));
-}
-
-export async function fetchAdminCategories(): Promise<AdminCategory[]> {
-  return dataOrThrow(await adminApi.GET('/api/admin/categories'));
 }
 
 /** buildSaveRequest가 만든 요청을 보낸다. 응답은 저장 뒤의 글 상세다. */

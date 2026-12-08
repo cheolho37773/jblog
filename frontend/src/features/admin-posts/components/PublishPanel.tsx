@@ -35,6 +35,9 @@ const INPUT_CLASS =
   'text-b4 bg-input-bg text-body placeholder:text-input-placeholder border-border-strong w-full rounded-md border px-3 py-2 not-[select]:read-only:opacity-70';
 const LABEL_CLASS = 'text-b5-medium text-strong';
 const HINT_CLASS = 'text-b5 text-muted';
+const INACTIVE_SUFFIX = ' (비활성)';
+// 비활성 카테고리의 글은 공개 사이트에서 숨겨진다(M3-18 규약 16). 고를 수는 있으므로 선택 후에 알린다.
+const INACTIVE_CATEGORY_HINT = '이 카테고리는 비활성이라 발행해도 공개 사이트에 보이지 않습니다.';
 
 // 발행·폐기 요청 중에는 모든 입력을 잠근다(판정 8). 필드마다 넘기지 않고 패널 안에서 함께 읽는다.
 const LockedContext = createContext(false);
@@ -115,7 +118,10 @@ function CategorySelect({
   onChange: (value: number | null) => void;
 }) {
   const selectId = useId();
+  const hintId = useId();
   const locked = useContext(LockedContext);
+  const selected = categories.find((category) => category.id === value);
+  const selectedInactive = selected !== undefined && !selected.isActive;
   return (
     <div className="flex flex-col gap-2">
       <label htmlFor={selectId} className={LABEL_CLASS}>
@@ -125,16 +131,22 @@ function CategorySelect({
         id={selectId}
         value={value === null ? '' : String(value)}
         disabled={locked}
+        aria-describedby={selectedInactive ? hintId : undefined}
         onChange={(event) => onChange(event.target.value ? Number(event.target.value) : null)}
         className={INPUT_CLASS}
       >
         <option value="">카테고리 없음</option>
         {categories.map((category) => (
           <option key={category.id} value={category.id}>
-            {category.name}
+            {category.isActive ? category.name : `${category.name}${INACTIVE_SUFFIX}`}
           </option>
         ))}
       </select>
+      {selectedInactive && (
+        <p id={hintId} className={HINT_CLASS}>
+          {INACTIVE_CATEGORY_HINT}
+        </p>
+      )}
     </div>
   );
 }
