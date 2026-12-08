@@ -15,7 +15,8 @@ const CSRF_HEADER_NAME = 'X-Requested-With';
 const PUBLIC_PATH = '/api/site-menus';
 const ADMIN_LIST_PATH = '/api/admin/site-menus';
 const ADMIN_ITEM_PATH = '/api/admin/site-menus/{key}';
-const MENU_KEYS = ['ABOUT', 'BLOG', 'CONTACT', 'PROJECTS'];
+// M3-19b 규약 1: HOME 이 더해진 다섯 값(정렬한 목록으로 비교한다).
+const MENU_KEYS = ['ABOUT', 'BLOG', 'CONTACT', 'HOME', 'PROJECTS'];
 
 interface SchemaNode {
   $ref?: string;
@@ -108,17 +109,16 @@ describe('OpenAPI 계약: 공개 메뉴 (M3-19)', () => {
       expect([...required].sort()).toEqual(['isActive', 'key']);
     });
 
-    it('isActive 는 null 불가 불리언, key 는 BLOG·PROJECTS·ABOUT·CONTACT enum 이다', () => {
+    it('isActive 는 null 불가 불리언, key 는 HOME·BLOG·PROJECTS·ABOUT·CONTACT enum 5개다', () => {
       const { properties } = fields();
 
       expect(properties.isActive?.type).toBe('boolean');
       expect(properties.isActive?.nullable).toBeUndefined();
       expect(properties.key?.nullable).toBeUndefined();
       expect(enumValuesOf(properties.key)).toEqual(MENU_KEYS);
-      expect(enumValuesOf(properties.key)).not.toContain('HOME');
     });
 
-    it('생성 타입 SiteMenuDto 의 key 는 네 값의 문자열 합집합이고 isActive 는 boolean 이다', () => {
+    it('생성 타입 SiteMenuDto 의 key 는 다섯 값의 문자열 합집합이고 isActive 는 boolean 이다', () => {
       const block = generatedSchemaBlock('SiteMenuDto');
 
       expect(block).toMatch(/\n\s+isActive: boolean;/);
@@ -207,13 +207,22 @@ describe('OpenAPI 계약: 공개 메뉴 (M3-19)', () => {
       );
     });
 
-    it('경로 매개변수 key 는 필수 문자열이다', () => {
+    it('경로 매개변수 key 는 필수 문자열이고 enum 은 HOME 을 포함한 5개다 (M3-19b 규약 6)', () => {
       const key = operation('PATCH', ADMIN_ITEM_PATH).parameters?.find(
         (p) => p.in === 'path' && p.name === 'key',
       );
 
       expect(key?.required).toBe(true);
       expect(deref(key?.schema)?.type).toBe('string');
+      expect(enumValuesOf(key?.schema)).toEqual(MENU_KEYS);
+    });
+
+    it('생성 타입의 PATCH 경로 key 매개변수에도 HOME 이 있다', () => {
+      // 경로 매개변수는 operations 절에 있고, 그 요청 본문(UpdateSiteMenuDto) 바로 앞에 나온다.
+      const bodyAt = generatedTypes.indexOf('components["schemas"]["UpdateSiteMenuDto"]');
+      const block = generatedTypes.slice(Math.max(0, bodyAt - 600), bodyAt);
+
+      expect(block).toMatch(/key: [^\n]*"HOME"/);
     });
 
     it('생성 타입에 세 경로가 있다', () => {

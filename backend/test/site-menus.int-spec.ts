@@ -19,7 +19,7 @@ import {
   withInactive,
 } from './fixtures/site-menus';
 
-// M3-19 규약 3~9: 공개 메뉴 조회·관리자 토글 (백엔드 §3.2·§4.2·§5.1-c·§5.7). 실제 PostgreSQL.
+// M3-19·M3-19b 규약 3~9: 공개 메뉴 조회·관리자 토글 (백엔드 §3.2·§4.2·§5.1-c·§5.7). 실제 PostgreSQL.
 // 결과는 응답과 DB(원시 SQL)로, 캐시 이벤트는 revalidate_events(outbox)로 확인한다.
 // resetDatabase 가 site_menus 도 비우므로 각 테스트는 "행 없음"에서 시작한다(규약 3: 행 없음 = 활성).
 
@@ -66,20 +66,21 @@ describe('공개 메뉴 조회·토글 (실제 PostgreSQL)', () => {
   }
 
   describe('조회 (규약 3~5)', () => {
-    it('표가 비어 있어도 공개 조회는 4개 모두 활성으로 BLOG·PROJECTS·ABOUT·CONTACT 순서다', async () => {
+    it('표가 비어 있어도 공개 조회는 5개 모두 활성으로 HOME·BLOG·PROJECTS·ABOUT·CONTACT 순서다(HOME 행이 없어도 활성)', async () => {
       const response = await publicList();
 
       expect(response.status).toBe(OK);
       expect(response.body).toEqual(allActive());
     });
 
-    it('항목은 key·isActive 두 필드뿐이고 Home 은 없다', async () => {
+    it('항목은 key·isActive 두 필드뿐이고 HOME 이 맨 앞인 5개다', async () => {
       const response = await publicList();
 
       const items = response.body as SiteMenuBody[];
       expect(items).toHaveLength(MENU_KEYS.length);
       for (const item of items) expect(Object.keys(item).sort()).toEqual(SITE_MENU_KEYS_SORTED);
-      expect(items.map((item) => item.key)).not.toContain('HOME');
+      expect(items).toHaveLength(5);
+      expect(items[0]?.key).toBe('HOME');
     });
 
     it('공개 조회는 로그인 없이 되고 Cache-Control 이 다른 공개 목록과 같다', async () => {
@@ -218,7 +219,7 @@ describe('공개 메뉴 조회·토글 (실제 PostgreSQL)', () => {
       expect((await publicList()).body).toEqual(allActive());
     });
 
-    it('다섯 번째 key 를 만들지 않는다: 토글 뒤에도 행은 최대 4개다', async () => {
+    it('여섯 번째 key 를 만들지 않는다: 토글 뒤에도 행은 최대 5개다', async () => {
       for (const key of MENU_KEYS) await toggle(key, { isActive: false });
 
       const rows = await h.prisma.$queryRaw<{ total: number }[]>`
@@ -227,8 +228,95 @@ describe('공개 메뉴 조회·토글 (실제 PostgreSQL)', () => {
     });
   });
 
+  describe('HOME 토글 (M3-19b 규약 3·4)', () => {
+    it('HOME 행이 없어도 공개·관리자 조회에서 HOME 이 맨 앞이고 활성이다', async () => {
+      await insertMenu(h.prisma, 'BLOG', false);
+
+      for (const response of [await publicList(), await adminList()]) {
+        const items = response.body as SiteMenuBody[];
+        expect(items.map((item) => item.key)).toEqual([...MENU_KEYS]);
+        expect(items[0]).toEqual({ key: 'HOME', isActive: true });
+        expect(items).toEqual(withInactive('BLOG'));
+      }
+    });
+
+    it('HOME 을 끄면 200·DB·공개/관리자 조회에 반영하고 이벤트가 한 건이다(행은 upsert)', async () => {
+      expect(await storedMenu(h.prisma, 'HOME')).toBeNull();
+
+      const response = await toggle('HOME', { isActive: false });
+
+      expect(response.status).toBe(OK);
+      expect(response.body).toEqual({ key: 'HOME', isActive: false });
+      expect(await storedMenu(h.prisma, 'HOME')).toBe(false);
+      expect((await publicList()).body).toEqual(withInactive('HOME'));
+      expect((await adminList()).body).toEqual(withInactive('HOME'));
+      expect(await eventsOf(h.prisma)).toEqual([SITE_MENU_CHANGED_EVENT]);
+    });
+
+    it('HOME 을 다시 켜면 반영하고 이벤트가 한 건 더 생긴다', async () => {
+      await insertMenu(h.prisma, 'HOME', false);
+
+      const response = await toggle('HOME', { isActive: true });
+
+      expect(response.status).toBe(OK);
+      expect(response.body).toEqual({ key: 'HOME', isActive: true });
+      expect(await storedMenu(h.prisma, 'HOME')).toBe(true);
+      expect((await publicList()).body).toEqual(allActive());
+      expect(await eventsOf(h.prisma)).toEqual([SITE_MENU_CHANGED_EVENT]);
+    });
+
+    it('HOME 을 같은 값으로 PATCH 하면 200 이고 이벤트가 없다(행 없음 + true 포함)', async () => {
+      const missingRowTrue = await toggle('HOME', { isActive: true });
+      await insertMenu(h.prisma, 'HOME', false);
+      const sameFalse = await toggle('HOME', { isActive: false });
+
+      expect(missingRowTrue.body).toEqual({ key: 'HOME', isActive: true });
+      expect(sameFalse.body).toEqual({ key: 'HOME', isActive: false });
+      expect(await eventsOf(h.prisma)).toEqual([]);
+    });
+
+    it('HOME 을 꺼도 다른 key 는 그대로다', async () => {
+      await insertMenu(h.prisma, 'ABOUT', false);
+
+      await toggle('HOME', { isActive: false });
+
+      expect(await storedMenu(h.prisma, 'ABOUT')).toBe(false);
+      expect((await adminList()).body).toEqual(withInactive('HOME', 'ABOUT'));
+    });
+
+    it.each([
+      ['isActive 가 문자열 "false"', { isActive: 'false' }],
+      ['isActive 가 숫자 0', { isActive: 0 }],
+      ['isActive 가 빠짐', {}],
+    ])('HOME 도 %s 이면 400 VALIDATION_FAILED 이고 바꾸지 않는다', async (_name, body) => {
+      const response = await toggle('HOME', body);
+
+      await expectValidationFailed(response, 'HOME');
+      expect(await storedMenu(h.prisma, 'HOME')).toBeNull();
+      expect(await eventsOf(h.prisma)).toEqual([]);
+    });
+
+    it('HOME 토글도 쿠키가 없으면 401, CSRF 헤더가 없으면 403 이고 바꾸지 않는다', async () => {
+      const anonymous = await h
+        .anonymous()
+        .patch(adminMenuPath('HOME'))
+        .set(CSRF_HEADER, CSRF_VALUE)
+        .send({ isActive: false });
+      const noCsrf = await withAccess(
+        request(h.app.getHttpServer()).patch(adminMenuPath('HOME')),
+        h.admin.access,
+      ).send({ isActive: false });
+
+      expect(anonymous.status).toBe(UNAUTHORIZED);
+      expect(noCsrf.status).toBe(FORBIDDEN);
+      expect(noCsrf.body.code).toBe('CSRF_REQUIRED');
+      expect(await storedMenu(h.prisma, 'HOME')).toBeNull();
+      expect(await eventsOf(h.prisma)).toEqual([]);
+    });
+  });
+
   describe('거부 (규약 6·7)', () => {
-    it.each(['HOME', 'home', 'blog', 'Blog', 'UNKNOWN'])(
+    it.each(['home', 'Home', 'HOMEPAGE', 'blog', 'Blog', 'UNKNOWN'])(
       'key %s 는 404 SITE_MENU_NOT_FOUND 이고 아무것도 만들지 않는다',
       async (key) => {
         const response = await toggle(key, { isActive: false });
@@ -244,9 +332,9 @@ describe('공개 메뉴 조회·토글 (실제 PostgreSQL)', () => {
       ['isActive 가 문자열 "true"', { isActive: 'true' }],
       ['isActive 가 숫자 1', { isActive: 1 }],
     ])('없는 key 는 본문 검사보다 먼저 404 다 (%s)', async (_name, body) => {
-      const response = await toggle('HOME', body);
+      const response = await toggle('home', body);
 
-      await expectNotFound(response, 'HOME');
+      await expectNotFound(response, 'home');
     });
 
     it.each([

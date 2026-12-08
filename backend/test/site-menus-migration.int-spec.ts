@@ -13,12 +13,26 @@ import {
 const MIGRATIONS_DIR = resolve(__dirname, '../prisma/migrations');
 const CATEGORY_IS_ACTIVE_MIGRATION = '20261208000000_category_is_active';
 const SITE_MENU_KEYS = ['BLOG', 'PROJECTS', 'ABOUT', 'CONTACT'];
+// M3-19b 규약 1·2: 두 번째 마이그레이션이 HOME 을 맨 앞에 더한다(행은 넣지 않는다).
+const SITE_MENU_KEYS_WITH_HOME = ['HOME', ...SITE_MENU_KEYS];
+const HOME_MIGRATION_SUFFIX = /_site_menu_home$/;
+const SCRATCH_SCHEMA_HOME = 'm3_19b_migration_check';
 const SNAKE_CASE = /^[a-z][a-z0-9_]*$/;
 const SCRATCH_SCHEMA = 'm3_19_migration_check';
 const ROLLBACK = 'rollback-scratch-schema';
 
 function siteMenuMigrations(): string[] {
   return readdirSync(MIGRATIONS_DIR).filter((name) => /_site_menus$/.test(name));
+}
+
+function homeMigrations(): string[] {
+  return readdirSync(MIGRATIONS_DIR).filter((name) => HOME_MIGRATION_SUFFIX.test(name));
+}
+
+function homeMigrationSql(): string {
+  const [name] = homeMigrations();
+  if (!name) throw new Error('마이그레이션 <타임스탬프>_site_menu_home 이 없다');
+  return readFileSync(resolve(MIGRATIONS_DIR, name, 'migration.sql'), 'utf8');
 }
 
 function migrationSql(): string {
@@ -87,7 +101,7 @@ describe('공개 메뉴 마이그레이션 (실제 PostgreSQL)', () => {
     expect(rows).toEqual([...SITE_MENU_KEYS].sort().map((key) => ({ key, is_active: true })));
   });
 
-  it('적용된 DB 에 site_menus 표(key·is_active 열)와 site_menu_key enum(4개 값)이 있다', async () => {
+  it('적용된 DB 에 site_menus 표(key·is_active 열)와 site_menu_key enum(HOME 포함 5개 값, HOME 이 맨 앞)이 있다', async () => {
     const columns = await db.prisma.$queryRaw<{ column_name: string; data_type: string }[]>`
       SELECT column_name, data_type FROM information_schema.columns
        WHERE table_schema = 'public' AND table_name = 'site_menus'
@@ -98,7 +112,54 @@ describe('공개 메뉴 마이그레이션 (실제 PostgreSQL)', () => {
 
     expect(columns.map((column) => column.column_name)).toEqual(['is_active', 'key']);
     expect(columns.find((column) => column.column_name === 'is_active')?.data_type).toBe('boolean');
-    expect(enumValues.map((row) => row.enumlabel)).toEqual(SITE_MENU_KEYS);
+    expect(enumValues.map((row) => row.enumlabel)).toEqual(SITE_MENU_KEYS_WITH_HOME);
+  });
+
+  describe('HOME 마이그레이션 (M3-19b 규약 1·2)', () => {
+    it('마이그레이션은 정확히 하나이고 site_menus(20261209000000)보다 뒤다', () => {
+      const names = homeMigrations();
+
+      expect(names).toHaveLength(1);
+      expect(names[0]?.split('_')[0] ?? '').toMatch(/^\d{14}$/);
+      expect((names[0] ?? '') > (siteMenuMigrations()[0] ?? '')).toBe(true);
+    });
+
+    it('SQL 은 enum 에 HOME 을 BLOG 앞에 더하고 HOME 행을 넣지 않는다', () => {
+      const sql = statementsOf(homeMigrationSql()).join(';\n');
+
+      expect(sql).toMatch(/ALTER TYPE "site_menu_key" ADD VALUE 'HOME' BEFORE 'BLOG'/);
+      expect(sql).not.toMatch(/INSERT INTO/i);
+    });
+
+    // PostgreSQL 12+ 는 트랜잭션 안의 ADD VALUE 를 허용한다(새 값을 같은 트랜잭션에서 쓰는 것만 막는다).
+    // 그래서 기존 방식대로 임시 스키마 + 롤백으로 두 마이그레이션을 차례로 실행한다. 값 읽기는 ::text 캐스트만 쓴다.
+    it('두 SQL 을 차례로 실행하면 enum 순서가 HOME 이 맨 앞이고 기존 4행은 활성 그대로이며 HOME 행은 없다', async () => {
+      const statements = [...statementsOf(migrationSql()), ...statementsOf(homeMigrationSql())];
+      let labels: string[] = [];
+      let rows: { key: string; is_active: boolean }[] = [];
+
+      await expect(
+        db.prisma.$transaction(async (tx) => {
+          await tx.$executeRawUnsafe(`CREATE SCHEMA ${SCRATCH_SCHEMA_HOME}`);
+          await tx.$executeRawUnsafe(`SET LOCAL search_path TO ${SCRATCH_SCHEMA_HOME}`);
+          for (const statement of statements) await tx.$executeRawUnsafe(statement);
+          const enumRows = await tx.$queryRawUnsafe<{ enumlabel: string }[]>(
+            `SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+              JOIN pg_namespace n ON n.oid = t.typnamespace
+             WHERE t.typname = 'site_menu_key' AND n.nspname = '${SCRATCH_SCHEMA_HOME}'
+             ORDER BY e.enumsortorder`,
+          );
+          labels = enumRows.map((row) => row.enumlabel);
+          rows = await tx.$queryRawUnsafe<{ key: string; is_active: boolean }[]>(
+            `SELECT "key"::text AS key, is_active FROM ${SCRATCH_SCHEMA_HOME}.site_menus ORDER BY "key"::text`,
+          );
+          throw new Error(ROLLBACK);
+        }),
+      ).rejects.toThrow(ROLLBACK);
+
+      expect(labels).toEqual(SITE_MENU_KEYS_WITH_HOME);
+      expect(rows).toEqual([...SITE_MENU_KEYS].sort().map((key) => ({ key, is_active: true })));
+    });
   });
 
   it('key 가 기본 키이고 표·열·enum·제약 이름이 모두 스네이크 케이스다', async () => {

@@ -6,8 +6,8 @@ export const PUBLIC_MENUS_PATH = '/api/site-menus';
 export const ADMIN_MENUS_PATH = '/api/admin/site-menus';
 export const adminMenuPath = (key: string): string => `${ADMIN_MENUS_PATH}/${key}`;
 
-/** 규약 3: 조회가 항상 이 순서로 돌려주는 네 key. */
-export const MENU_KEYS = ['BLOG', 'PROJECTS', 'ABOUT', 'CONTACT'] as const;
+/** M3-19b 규약 1·3: 조회가 항상 이 순서로 돌려주는 다섯 key(HOME 이 맨 앞). */
+export const MENU_KEYS = ['HOME', 'BLOG', 'PROJECTS', 'ABOUT', 'CONTACT'] as const;
 export type MenuKey = (typeof MENU_KEYS)[number];
 
 export const SITE_MENU_KEYS_SORTED = ['isActive', 'key'];
