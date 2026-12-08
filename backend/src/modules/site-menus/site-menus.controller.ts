@@ -13,7 +13,7 @@ export class SiteMenusController {
 
   @Get()
   @Header('Cache-Control', CACHE_CONTROL_PUBLIC)
-  @ApiOperation({ summary: '공개 메인메뉴 표시 여부 (BLOG·PROJECTS·ABOUT·CONTACT 순, Home 제외)' })
+  @ApiOperation({ summary: '공개 메인메뉴 표시 여부 (HOME·BLOG·PROJECTS·ABOUT·CONTACT 순)' })
   @ApiOkResponse({ type: [SiteMenuDto] })
   list(): Promise<SiteMenuDto[]> {
     return this.menus.list();

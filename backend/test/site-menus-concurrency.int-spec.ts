@@ -97,6 +97,21 @@ describe('공개 메뉴 동시 토글 (실제 PostgreSQL)', () => {
     expect((await eventsOf(h.prisma)).length % 2).toBe(finalValue === false ? 1 : 0);
   });
 
+  it('HOME 행이 없을 때 동시에 끄면 모두 200, 행은 하나이고 이벤트는 정확히 한 건이다', async () => {
+    const responses = await Promise.all(
+      Array.from({ length: PARALLEL }, () => toggle('HOME', false)),
+    );
+
+    expect(responses.map((response) => response.status)).toEqual(Array(PARALLEL).fill(OK));
+    for (const response of responses)
+      expect(response.body).toEqual({ key: 'HOME', isActive: false });
+    expect(await storedMenu(h.prisma, 'HOME')).toBe(false);
+    const rows = await h.prisma.$queryRaw<{ total: number }[]>`
+      SELECT count(*)::int AS total FROM site_menus WHERE "key" = 'HOME'::site_menu_key`;
+    expect(rows[0]?.total).toBe(1);
+    expect(await eventsOf(h.prisma)).toEqual([SITE_MENU_CHANGED_EVENT]);
+  });
+
   it('서로 다른 key 를 동시에 끄면 모두 반영되고 이벤트는 key 마다 한 건이다', async () => {
     const responses = await Promise.all(MENU_KEYS.map((key) => toggle(key, false)));
 

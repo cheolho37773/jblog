@@ -54,7 +54,7 @@ const ENUMS: Record<string, string[]> = {
   post_status: ['DRAFT', 'PUBLISHED'],
   revalidate_event_status: ['PENDING', 'DONE', 'FAILED'],
   media_kind: ['IMAGE', 'DOCUMENT'],
-  site_menu_key: ['BLOG', 'PROJECTS', 'ABOUT', 'CONTACT'],
+  site_menu_key: ['HOME', 'BLOG', 'PROJECTS', 'ABOUT', 'CONTACT'],
 };
 
 // 규칙 4: 새 테이블 기준의 이름 (직접 지정한 인덱스 포함)

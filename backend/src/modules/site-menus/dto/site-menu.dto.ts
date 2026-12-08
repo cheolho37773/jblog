@@ -2,8 +2,9 @@ import { ApiProperty } from '@nestjs/swagger';
 import { IsBoolean } from 'class-validator';
 import { SiteMenuKey } from '../../../generated/prisma/client';
 
-// 공개 메뉴 key의 고정 순서(§5.1-c). Home은 항상 표시라 여기에 없다.
+// 공개 메뉴 key의 고정 순서(§5.1-c). Home도 켜고 끌 수 있어 맨 앞에 둔다.
 export const SITE_MENU_ORDER: readonly SiteMenuKey[] = [
+  SiteMenuKey.HOME,
   SiteMenuKey.BLOG,
   SiteMenuKey.PROJECTS,
   SiteMenuKey.ABOUT,

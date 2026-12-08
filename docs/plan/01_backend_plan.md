@@ -1,6 +1,6 @@
 # jblog 백엔드 기획서
 
-> 버전 v0.4.0 · 작성일 2026-11-20 · 개정 2026-12-07: 카테고리 관리·활성과 공개 메인메뉴 활성 — §3 `Category.isActive`·`SiteMenu`, §4.2 `/site-menus`, §4.4 카테고리·메뉴 관리 API, §5.1-a 공개 글 판정(비활성 카테고리의 글 숨김), §5.1-b 카테고리 관리 규칙(삭제 때 글 처리 3가지), §5.7 `site-menus` 태그·카테고리 이벤트, §5.8 카테고리 삭제 동시 시나리오(M3-16 G2, 개발자 결정) · 개정 2026-12-05: §4 Media 목록 `unused=true` — 사용처(`MediaUsage`) 0건인 미디어만(관리자 미디어 화면 "미사용" 필터, M3-12c0 G2, 개발자 결정) · 개정 2026-12-03: §5.1 저장 공통 처리 — 읽기 시간·자동 요약에서 이미지 배치 표시(`{width=… align=…}`)와 갤러리 표시 줄(`:::gallery`·`:::`)을 뺀다, 갤러리·배치 지정 이미지도 미디어 사용처에 포함(M3-11b G2, 개발자 결정) · 개정 2026-12-03: §9 보안 — JSON 요청 본문 한도 1MB(Express 기본 100KB로는 한글 약 3.3만 자 넘는 글을 저장할 수 없어 413, M3-11 G2, 개발자 결정) · 개정 2026-12-02: §5.1 초안 `PATCH`에서 비울 수 있는 필드(`coverImageUrl`·`categoryId`·`excerpt`·`seoTitle`·`seoDescription`)는 `null` = 비우기 — 한 번 넣은 커버·카테고리를 초안에서 비울 수 없던 문제(M3-11a G2, 개발자 결정) · 개정 2026-12-01: §5.5 미디어 삭제 보호에 파일 UUID 문자열 검사 추가 — 사용처 추적이 URL 표기 변형을 놓쳐도 삭제를 막는다 (M3-08 G2, 개발자 결정) · 개정 2026-12-01: §5.7-③ 예약 발행·예약 시각 변경도 항상 `posts`·`post:<slug>` 무효화 — 잠금 대기로 예약 시각 뒤에 커밋되면 1분 주기 작업이 놓치는 문제(#110) (M3-07 G2, 개발자 결정) · 개정 2026-12-01: §3.2 DB 이름 규칙 — 테이블 복수형 스네이크 케이스·컬럼·enum 스네이크 케이스(`@@map`·`@map`, 모델·필드 이름은 그대로) (M3-G G2, 개발자 결정) · 개정 2026-11-30: §5.1 slug 자동 생성(영문·숫자만, 없으면 `post-<id>`·`tag-<id>`)·발행한 적 없는 초안의 이전 slug 반납, §4.4·§5.1 글 없음 `404 POST_NOT_FOUND`·상태 불일치 409(`POST_ALREADY_PUBLISHED`·`POST_NOT_PUBLISHED`) (M3-05a G2, 개발자 결정) · 개정 2026-11-29: §5.6 GitHub OAuth 라이브러리(`passport-github2`) 대신 직접 요청(M3-02 G2, 개발자 결정) · 개정 2026-11-29: §4.4·§5.1 unpublish 때 작업본이 있으면 합침(`mergeDraft=true`)·폐기(`false`) 중 필수 선택 — 작업본이 남은 DRAFT 글 없음 — M3 착수 조건(M2-12 G2, 개발자 결정) · 개정 2026-11-22: §8 Dockerfile·로컬 DB 예시를 실제 파일(M0-03·M0-08) 기준으로 교체 — 하드코딩 비밀번호 예시 제거 (개발자 승인)
+> 버전 v0.4.1 · 작성일 2026-11-20 · 개정 2026-12-08: §3·§4.2·§5.1-c 공개 메인메뉴에 Home도 켜고 끄기 — `SiteMenuKey`에 `HOME`, 응답 5개(M3-19b G2, 개발자 결정) · 개정 2026-12-07: 카테고리 관리·활성과 공개 메인메뉴 활성 — §3 `Category.isActive`·`SiteMenu`, §4.2 `/site-menus`, §4.4 카테고리·메뉴 관리 API, §5.1-a 공개 글 판정(비활성 카테고리의 글 숨김), §5.1-b 카테고리 관리 규칙(삭제 때 글 처리 3가지), §5.7 `site-menus` 태그·카테고리 이벤트, §5.8 카테고리 삭제 동시 시나리오(M3-16 G2, 개발자 결정) · 개정 2026-12-05: §4 Media 목록 `unused=true` — 사용처(`MediaUsage`) 0건인 미디어만(관리자 미디어 화면 "미사용" 필터, M3-12c0 G2, 개발자 결정) · 개정 2026-12-03: §5.1 저장 공통 처리 — 읽기 시간·자동 요약에서 이미지 배치 표시(`{width=… align=…}`)와 갤러리 표시 줄(`:::gallery`·`:::`)을 뺀다, 갤러리·배치 지정 이미지도 미디어 사용처에 포함(M3-11b G2, 개발자 결정) · 개정 2026-12-03: §9 보안 — JSON 요청 본문 한도 1MB(Express 기본 100KB로는 한글 약 3.3만 자 넘는 글을 저장할 수 없어 413, M3-11 G2, 개발자 결정) · 개정 2026-12-02: §5.1 초안 `PATCH`에서 비울 수 있는 필드(`coverImageUrl`·`categoryId`·`excerpt`·`seoTitle`·`seoDescription`)는 `null` = 비우기 — 한 번 넣은 커버·카테고리를 초안에서 비울 수 없던 문제(M3-11a G2, 개발자 결정) · 개정 2026-12-01: §5.5 미디어 삭제 보호에 파일 UUID 문자열 검사 추가 — 사용처 추적이 URL 표기 변형을 놓쳐도 삭제를 막는다 (M3-08 G2, 개발자 결정) · 개정 2026-12-01: §5.7-③ 예약 발행·예약 시각 변경도 항상 `posts`·`post:<slug>` 무효화 — 잠금 대기로 예약 시각 뒤에 커밋되면 1분 주기 작업이 놓치는 문제(#110) (M3-07 G2, 개발자 결정) · 개정 2026-12-01: §3.2 DB 이름 규칙 — 테이블 복수형 스네이크 케이스·컬럼·enum 스네이크 케이스(`@@map`·`@map`, 모델·필드 이름은 그대로) (M3-G G2, 개발자 결정) · 개정 2026-11-30: §5.1 slug 자동 생성(영문·숫자만, 없으면 `post-<id>`·`tag-<id>`)·발행한 적 없는 초안의 이전 slug 반납, §4.4·§5.1 글 없음 `404 POST_NOT_FOUND`·상태 불일치 409(`POST_ALREADY_PUBLISHED`·`POST_NOT_PUBLISHED`) (M3-05a G2, 개발자 결정) · 개정 2026-11-29: §5.6 GitHub OAuth 라이브러리(`passport-github2`) 대신 직접 요청(M3-02 G2, 개발자 결정) · 개정 2026-11-29: §4.4·§5.1 unpublish 때 작업본이 있으면 합침(`mergeDraft=true`)·폐기(`false`) 중 필수 선택 — 작업본이 남은 DRAFT 글 없음 — M3 착수 조건(M2-12 G2, 개발자 결정) · 개정 2026-11-22: §8 Dockerfile·로컬 DB 예시를 실제 파일(M0-03·M0-08) 기준으로 교체 — 하드코딩 비밀번호 예시 제거 (개발자 승인)
 > 스택: **NestJS + Prisma + PostgreSQL 17** (Node.js 24 LTS, TypeScript)
 > 공통 결정사항은 [00_overview.md](./00_overview.md)를 따른다.
 
@@ -79,7 +79,7 @@ Category ─< Post >─< PostTag >─ Tag
               └─< PostViewDaily   (post_id, date) — 통계 원본
 
 Project >─< ProjectTechStack >─ TechStack
-SiteMenu (공개 메인메뉴 활성, 고정 4행)
+SiteMenu (공개 메인메뉴 활성, 고정 5행)
 Experience
 Profile (singleton)
 Media ─< MediaUsage (참조 추적)
@@ -140,9 +140,9 @@ model Category {
   posts     Post[]
 }
 
-enum SiteMenuKey { BLOG PROJECTS ABOUT CONTACT }  // Home은 항상 표시라 행이 없다
+enum SiteMenuKey { HOME BLOG PROJECTS ABOUT CONTACT }  // HOME은 2026-12-08 M3-19b에서 더했다
 
-model SiteMenu {                               // 공개 메인메뉴 활성 (2026-12-07 M3-16). 마이그레이션이 4행을 모두 활성으로 넣는다
+model SiteMenu {                               // 공개 메인메뉴 활성 (2026-12-07 M3-16). 행이 없는 메뉴는 활성으로 본다(M3-19는 4행을 넣었고 HOME 행은 없다)
   key      SiteMenuKey @id
   isActive Boolean     @default(true)          // false면 Navbar·모바일 메뉴·Footer Quick Link에서 숨긴다. 페이지는 그대로 열린다
 }
@@ -403,7 +403,7 @@ model MediaUsage {                             // 삭제 보호용 참조 추적
 | GET | `/posts/:slug/reactions` | `{ viewCount, likeCount, liked }` | liked는 방문자 쿠키 기준 → **`Cache-Control: private, no-store`** (§5.7) |
 | PUT | `/posts/:slug/like` | 좋아요 | 멱등. `{ likeCount, liked: true }` |
 | DELETE | `/posts/:slug/like` | 좋아요 취소 | 멱등 |
-| GET | `/site-menus` | 공개 메인메뉴 활성 | `[{ key, isActive }]` 4개(`BLOG`·`PROJECTS`·`ABOUT`·`CONTACT`, 이 순서). Home은 없다(항상 표시). 2026-12-07 M3-16 |
+| GET | `/site-menus` | 공개 메인메뉴 활성 | `[{ key, isActive }]` 5개(`HOME`·`BLOG`·`PROJECTS`·`ABOUT`·`CONTACT`, 이 순서). 2026-12-07 M3-16, HOME 2026-12-08 M3-19b |
 | GET | `/health` | 헬스체크 (DB ping) | |
 
 - 공개 API의 "발행 글"은 모두 §5.1-a **공개 글 판정**을 따른다(비활성 카테고리의 글 제외).
@@ -612,7 +612,8 @@ class CreatePostDto {
 
 ### 5.1-c 공개 메인메뉴 활성 (2026-12-07 M3-16 G2, 개발자 결정)
 
-- 대상: `BLOG`·`PROJECTS`·`ABOUT`·`CONTACT`(UI §2 메뉴). **Home은 항상 표시**하고 토글이 없다(로고도 Home으로 간다). 메뉴 추가·삭제·순서 변경은 하지 않는다.
+- 대상: `HOME`·`BLOG`·`PROJECTS`·`ABOUT`·`CONTACT`(UI §2 메뉴 5개). 메뉴 추가·삭제·순서 변경은 하지 않는다.
+- **Home도 켜고 끈다**(2026-12-08 M3-19b G2, 개발자 결정. 처음 결정은 "Home 항상 표시"였다). Home을 꺼도 Navbar 로고는 그대로 `/`로 가고 Home 페이지도 열린다. 행이 없는 메뉴는 활성으로 본다.
 - `PATCH /admin/site-menus/:key` `{ isActive: boolean }` → 바뀐 항목. 없는 key → `404 SITE_MENU_NOT_FOUND`, `isActive`가 불리언이 아니면 `400 VALIDATION_FAILED`. `GET /admin/site-menus`는 공개 API와 같은 형식이다.
 - 비활성 메뉴는 Navbar·모바일 메뉴·Footer Quick Link에서만 빠진다. **페이지는 주소로 그대로 열리고** 사이트맵도 바꾸지 않는다. About과 Contact는 따로 켜고 끈다(Contact는 `/about#contact` 앵커).
 
