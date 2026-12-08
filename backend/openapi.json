@@ -1618,6 +1618,28 @@
         ],
         "type": "object"
       },
+      "SiteMenuDto": {
+        "properties": {
+          "isActive": {
+            "description": "false면 공개 Navbar·Footer에서 숨긴다(페이지는 그대로 열린다)",
+            "type": "boolean"
+          },
+          "key": {
+            "enum": [
+              "BLOG",
+              "PROJECTS",
+              "ABOUT",
+              "CONTACT"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "isActive"
+        ],
+        "type": "object"
+      },
       "SlugReservedErrorDto": {
         "properties": {
           "code": {
@@ -1815,6 +1837,18 @@
         },
         "required": [
           "expectedVersion"
+        ],
+        "type": "object"
+      },
+      "UpdateSiteMenuDto": {
+        "properties": {
+          "isActive": {
+            "description": "필수 불리언. 문자열·숫자는 변환 없이 400",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "isActive"
         ],
         "type": "object"
       },
@@ -4344,6 +4378,160 @@
         ]
       }
     },
+    "/api/admin/site-menus": {
+      "get": {
+        "operationId": "AdminSiteMenusController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SiteMenuDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "메인메뉴 표시 여부 (공개 조회와 같은 형식·순서)",
+        "tags": [
+          "admin-site-menus"
+        ]
+      }
+    },
+    "/api/admin/site-menus/{key}": {
+      "patch": {
+        "operationId": "AdminSiteMenusController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "enum": [
+                "BLOG",
+                "PROJECTS",
+                "ABOUT",
+                "CONTACT"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSiteMenuDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteMenuDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "SITE_MENU_NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "메뉴 표시 여부 변경 (행이 없으면 만든다, 같은 값이면 이벤트 없음)",
+        "tags": [
+          "admin-site-menus"
+        ]
+      }
+    },
     "/api/auth/github": {
       "get": {
         "operationId": "AuthController_startGithubLogin",
@@ -4786,6 +4974,31 @@
         "summary": "글 검색 (백엔드 §5.4)",
         "tags": [
           "search"
+        ]
+      }
+    },
+    "/api/site-menus": {
+      "get": {
+        "operationId": "SiteMenusController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SiteMenuDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "공개 메인메뉴 표시 여부 (BLOG·PROJECTS·ABOUT·CONTACT 순, Home 제외)",
+        "tags": [
+          "site-menus"
         ]
       }
     },

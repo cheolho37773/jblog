@@ -336,6 +336,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/site-menus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 메인메뉴 표시 여부 (공개 조회와 같은 형식·순서) */
+        get: operations["AdminSiteMenusController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/site-menus/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 메뉴 표시 여부 변경 (행이 없으면 만든다, 같은 값이면 이벤트 없음) */
+        patch: operations["AdminSiteMenusController_update"];
+        trace?: never;
+    };
     "/api/auth/github": {
         parameters: {
             query?: never;
@@ -497,6 +531,23 @@ export interface paths {
         };
         /** 글 검색 (백엔드 §5.4) */
         get: operations["SearchController_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site-menus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 공개 메인메뉴 표시 여부 (BLOG·PROJECTS·ABOUT·CONTACT 순, Home 제외) */
+        get: operations["SiteMenusController_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1086,6 +1137,12 @@ export interface components {
             expectedVersion: number;
             isFeatured: boolean;
         };
+        SiteMenuDto: {
+            /** @description false면 공개 Navbar·Footer에서 숨긴다(페이지는 그대로 열린다) */
+            isActive: boolean;
+            /** @enum {string} */
+            key: "BLOG" | "PROJECTS" | "ABOUT" | "CONTACT";
+        };
         SlugReservedErrorDto: {
             /** @example SERVICE_UNAVAILABLE */
             code: string;
@@ -1166,6 +1223,10 @@ export interface components {
             /** @description 태그 이름 배열 (없으면 새로 만든다) */
             tags?: string[];
             title?: string;
+        };
+        UpdateSiteMenuDto: {
+            /** @description 필수 불리언. 문자열·숫자는 변환 없이 400 */
+            isActive: boolean;
         };
         UploadMediaDto: {
             /** Format: binary */
@@ -2781,6 +2842,107 @@ export interface operations {
             };
         };
     };
+    AdminSiteMenusController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteMenuDto"][];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminSiteMenusController_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path: {
+                key: "BLOG" | "PROJECTS" | "ABOUT" | "CONTACT";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSiteMenuDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteMenuDto"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description SITE_MENU_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
     AuthController_startGithubLogin: {
         parameters: {
             query?: never;
@@ -3089,6 +3251,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    SiteMenusController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteMenuDto"][];
                 };
             };
         };
