@@ -132,6 +132,24 @@ async function expectPublicMenus(
     .toEqual(expectedPublic(labels));
 }
 
+// 데스크톱 Navbar 안 조작 요소(검색·테마)의 오른쪽 끝. 메뉴 개수와 상관없이 컨테이너 오른쪽 끝에 붙어 있어야 한다(Codex r1).
+const NAVBAR_RIGHT_TOLERANCE_PX = 2;
+const LAPTOP = { width: 1280, height: 800 };
+
+async function navbarRightEdges(page: Page) {
+  await page.setViewportSize(LAPTOP);
+  await page.goto('/');
+  const header = page.getByRole('banner');
+  const container = await header.locator('> div').first().boundingBox();
+  const boxes = await Promise.all(
+    (await header.locator('input, button').all()).map((control) => control.boundingBox()),
+  );
+  const rights = boxes.flatMap((box) => (box ? [box.x + box.width] : []));
+  expect(container, 'Navbar 컨테이너').not.toBeNull();
+  expect(rights.length, '보이는 검색·테마 요소').toBeGreaterThan(0);
+  return { container: container!.x + container!.width, controls: Math.max(...rights) };
+}
+
 const statusOf = async (request: APIRequestContext, path: string) =>
   (await request.get(path)).status();
 
@@ -171,6 +189,7 @@ test('② 다섯 개를 모두 끄면 Navbar·모바일 메뉴에 메뉴 링크�
   request,
   context,
 }) => {
+  const withMenus = await navbarRightEdges(page);
   await setMenusOnScreen(page, ALL_LABELS, false);
 
   expect(Object.values(await adminStates(context.request))).toEqual([
@@ -188,6 +207,14 @@ test('② 다섯 개를 모두 끄면 Navbar·모바일 메뉴에 메뉴 링크�
   expect(axe.violations.map((violation) => violation.id)).toEqual([]);
   expect(await statusOf(request, '/')).toBe(OK);
   expect(await statusOf(request, '/blog')).toBe(OK);
+  // 메뉴가 없어도 검색·테마 묶음은 메뉴가 있을 때와 같은 오른쪽 끝에 있다(가운데 열로 밀리지 않는다).
+  const withoutMenus = await navbarRightEdges(page);
+  expect(withoutMenus.controls).toBeGreaterThan(
+    withoutMenus.container / 2 + NAVBAR_RIGHT_TOLERANCE_PX,
+  );
+  expect(Math.abs(withoutMenus.controls - withMenus.controls)).toBeLessThanOrEqual(
+    NAVBAR_RIGHT_TOLERANCE_PX,
+  );
   // 로고는 메뉴와 상관없이 홈 링크이고, 눌러 홈으로 간다.
   await page.setViewportSize(DESKTOP);
   await page.goto('/blog');

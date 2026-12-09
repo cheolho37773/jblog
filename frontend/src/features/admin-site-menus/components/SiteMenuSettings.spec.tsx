@@ -641,4 +641,38 @@ describe('안내 지우기 (규약 7)', () => {
     await waitFor(() => expect(politeText()).toContain(TEXT.shown('Projects')));
     expect(politeText()).not.toContain(TEXT.hidden('Blog'));
   });
+
+  // Codex r1 지적 1: 재조회 중인 옛 목록 응답이 성공한 토글 값을 덮어쓰면 안 된다.
+  it('재조회가 진행 중일 때 스위치 PATCH가 성공하면, 나중에 도착한 옛 목록 응답이 스위치를 되돌리지 않는다', async () => {
+    await openSettings();
+    expect(checked('Blog')).toBe('true');
+
+    const stale = deferred();
+    const before = seed();
+    fake.onList = async () => {
+      await stale.gate;
+      return jsonResponse(200, before);
+    };
+    const listCallsBefore = listCalls().length;
+    let refetch: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      refetch = client.refetchQueries();
+    });
+    await waitFor(() => expect(listCalls().length).toBe(listCallsBefore + 1));
+
+    fireEvent.click(toggle('Blog'));
+    await waitFor(() => expect(checked('Blog')).toBe('false'));
+    expect(updateCalls()).toHaveLength(1);
+
+    await act(async () => {
+      stale.release();
+      await refetch;
+    });
+    // 늦은 응답이 캐시에 반영되고 화면이 다시 그려질 때까지 기다린 뒤 확인한다.
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await act(async () => {});
+
+    expect(checked('Blog')).toBe('false');
+    expect(screen.getByText(TEXT.hidden('Blog'))).toBeTruthy();
+  });
 });
