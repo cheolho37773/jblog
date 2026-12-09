@@ -5,13 +5,20 @@ import { useCallback, useId, useRef, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { cn } from '@/lib/cn';
 import { ICON_BUTTON_CLASS } from './icon-button';
+import { MENUS, type Menu } from './menus';
 import { NavLinks } from './NavLinks';
 import { useModalDialog } from './useModalDialog';
 
 const LAPTOP_MIN_WIDTH = 1024; // 이 폭부터 메뉴 링크가 Navbar에 직접 보인다
 
 /** < 1024px의 햄버거 버튼과 오른쪽 드로어 메뉴 (프론트엔드 §8). 네이티브 <dialog>를 모달로 연다. */
-export function MobileMenu({ className }: { className?: string }) {
+export function MobileMenu({
+  className,
+  menus = MENUS,
+}: {
+  className?: string;
+  menus?: readonly Menu[];
+}) {
   const menuId = useId();
   const pathname = usePathname();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -64,6 +71,7 @@ export function MobileMenu({ className }: { className?: string }) {
         </button>
         <NavLinks
           aria-label="모바일 메뉴"
+          menus={menus}
           listClassName="flex-col"
           linkClassName="w-full"
           onNavigate={close}

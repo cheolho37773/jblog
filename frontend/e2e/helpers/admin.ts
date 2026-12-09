@@ -12,14 +12,15 @@ import {
   ADMIN_SEED_PATH,
 } from '../fixtures/server';
 import { FIXED_CATEGORIES, mockCategoryApi } from './categories-mock';
+import { FIXED_SITE_MENUS, mockSiteMenuApi } from './site-menus-mock';
 import { FIXTURE_API_ORIGIN } from './post';
 import { waitForFonts, waitForTransitions } from './theme';
 
 // M3-13b: 관리자 화면 검수(B 규칙·axe·시각 회귀)가 같이 쓰는 화면 목록과 준비 도구.
-// 화면 6개: 로그인·글 목록·에디터·카테고리(M3-18)·미디어·보안 설정. 로그인 이외는 admin-posts.spec.ts의 signIn과 같은 방식으로 jb_at 쿠키를 넣는다.
+// 화면 7개: 로그인·글 목록·에디터·카테고리(M3-18)·미디어·메뉴 설정(M3-20)·보안 설정. 로그인 이외는 admin-posts.spec.ts의 signIn과 같은 방식으로 jb_at 쿠키를 넣는다.
 
 export type AdminScreenKey =
-  'login' | 'posts' | 'editor' | 'editor-preview' | 'categories' | 'media' | 'security';
+  'login' | 'posts' | 'editor' | 'editor-preview' | 'categories' | 'media' | 'menus' | 'security';
 
 export interface AdminScreenContext {
   page: Page;
@@ -222,6 +223,27 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
       key: 'media',
       name: '미디어',
       open: (screen) => openMedia(screen, rules),
+    },
+    {
+      key: 'menus',
+      name: '메뉴 설정',
+      // 공개·관리자 메뉴 상태는 백엔드 전역이므로 이 화면만 page.route로 고정 응답(Home·Blog·About 켜짐, Projects·Contact 꺼짐)을 준다.
+      open: async ({ page, context, baseURL }) => {
+        await signIn(context, baseURL);
+        await mockSiteMenuApi(page, FIXED_SITE_MENUS);
+        await page.goto('/admin/settings/menus');
+        await expect(page.getByRole('heading', { level: 1, name: '메뉴 설정' })).toBeVisible();
+        await expect(page.getByRole('main').getByRole('switch')).toHaveCount(5);
+        await expect(page.getByRole('switch', { name: 'Home 표시' })).toHaveAttribute(
+          'aria-checked',
+          'true',
+        );
+        await expect(page.getByRole('switch', { name: 'Projects 표시' })).toHaveAttribute(
+          'aria-checked',
+          'false',
+        );
+        await settle(page);
+      },
     },
     {
       key: 'security',

@@ -16,6 +16,7 @@ const ADMIN_MENUS = [
   { label: '글', href: '/admin/posts' },
   { label: '카테고리', href: '/admin/categories' },
   { label: '미디어', href: '/admin/media' },
+  { label: '메뉴 설정', href: '/admin/settings/menus' },
   { label: '보안 설정', href: '/admin/settings/security' },
 ] as const;
 

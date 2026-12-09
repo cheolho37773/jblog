@@ -19,6 +19,8 @@ type NavLinksProps = {
   className?: string;
   listClassName?: string;
   linkClassName?: string;
+  /** 보일 메뉴(기본 전체). 관리자가 끈 메뉴는 호출 쪽이 뺀다. */
+  menus?: readonly Menu[];
   /** 링크를 눌렀을 때 (모바일 메뉴를 닫는 데 쓴다) */
   onNavigate?: () => void;
 };
@@ -28,14 +30,17 @@ export function NavLinks({
   className,
   listClassName,
   linkClassName,
+  menus = MENUS,
   onNavigate,
 }: NavLinksProps) {
   const pathname = usePathname();
+  // 메뉴를 모두 끄면 빈 nav·ul(이름만 있는 landmark, 빈 목록)이 생기므로 아예 그리지 않는다.
+  if (menus.length === 0) return null;
 
   return (
     <nav aria-label={ariaLabel} className={className}>
       <ul className={cn('flex', listClassName)}>
-        {MENUS.map((menu) => {
+        {menus.map((menu) => {
           const active = isActive(pathname, menu);
           return (
             <li key={menu.href}>

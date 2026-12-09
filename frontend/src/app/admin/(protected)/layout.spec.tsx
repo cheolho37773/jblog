@@ -71,6 +71,7 @@ const NAV_ITEMS = [
   { name: '글', href: '/admin/posts' },
   { name: '카테고리', href: '/admin/categories' },
   { name: '미디어', href: '/admin/media' },
+  { name: '메뉴 설정', href: '/admin/settings/menus' },
   { name: '보안 설정', href: '/admin/settings/security' },
 ];
 const SETTLE_MS = 150;
@@ -198,7 +199,7 @@ describe('보호 레이아웃: 401이 아닌 me 실패 (④ 보강)', () => {
 });
 
 describe('AdminShell: 내비게이션', () => {
-  it('nav 랜드마크 안에 "글"(/admin/posts)·"미디어"(/admin/media)·"보안 설정"(/admin/settings/security) 링크만 있다 (M3-11 규약 1, M3-12c 규약 1)', async () => {
+  it('nav 랜드마크 안에 "글"·"카테고리"·"미디어"·"메뉴 설정"(/admin/settings/menus)·"보안 설정" 링크 5개만 있다 (M3-11 규약 1, M3-12c 규약 1, M3-20 규약 1)', async () => {
     meOk();
     await renderLayout();
     await screen.findByText(CHILD_TEXT);
@@ -219,7 +220,7 @@ describe('AdminShell: 내비게이션', () => {
     expect(new Set(names)).toEqual(new Set(NAV_ITEMS.map((item) => item.name)));
   });
 
-  it('메뉴 순서는 "글" → "카테고리" → "미디어" → "보안 설정"이다 (M3-18 규약 1)', async () => {
+  it('메뉴 순서는 "글" → "카테고리" → "미디어" → "메뉴 설정" → "보안 설정"이다 (M3-20 규약 1)', async () => {
     meOk();
     await renderLayout();
     await screen.findByText(CHILD_TEXT);
@@ -227,7 +228,7 @@ describe('AdminShell: 내비게이션', () => {
     const labels = within(screen.getAllByRole('navigation')[0]!)
       .getAllByRole('link')
       .map((link) => link.textContent?.trim());
-    expect(labels).toEqual(['글', '카테고리', '미디어', '보안 설정']);
+    expect(labels).toEqual(['글', '카테고리', '미디어', '메뉴 설정', '보안 설정']);
   });
 
   it.each([
@@ -239,6 +240,9 @@ describe('AdminShell: 내비게이션', () => {
     ['/admin/media/anything', '미디어', '보안 설정'],
     ['/admin/categories', '카테고리', '글'],
     ['/admin/categories/anything', '카테고리', '미디어'],
+    ['/admin/settings/menus', '메뉴 설정', '보안 설정'],
+    ['/admin/settings/menus/anything', '메뉴 설정', '보안 설정'],
+    ['/admin/settings/security', '보안 설정', '메뉴 설정'],
   ])('%s 에서는 "%s"만 aria-current="page"다', async (pathname, current, other) => {
     meOk();
     await renderLayout(pathname);
