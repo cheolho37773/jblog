@@ -140,7 +140,9 @@ export function SiteMenuSettings() {
     setPendingKeys(new Set(pendingRef.current));
   }
 
-  function applyResponse(updated: SiteMenu) {
+  // 진행 중인 목록 조회를 먼저 취소한다. 늦게 도착한 옛 응답이 방금 반영한 값을 되돌리면 안 된다.
+  async function applyResponse(updated: SiteMenu) {
+    await queryClient.cancelQueries({ queryKey: SITE_MENU_QUERY_KEY });
     queryClient.setQueryData<SiteMenu[]>(SITE_MENU_QUERY_KEY, (current = []) =>
       current.some((item) => item.key === updated.key)
         ? current.map((item) => (item.key === updated.key ? updated : item))
@@ -154,7 +156,7 @@ export function SiteMenuSettings() {
     markPending(menu.key, true);
     try {
       const updated = await updateSiteMenu(menu.key, !current);
-      applyResponse(updated);
+      await applyResponse(updated);
       setNotice({
         kind: 'status',
         text: updated.isActive ? MESSAGES.shown(menu.label) : MESSAGES.hidden(menu.label),
