@@ -11,6 +11,7 @@ import {
 
 // 실제 DB에 붙은 헬스체크 (M0-06 규약 8, 백엔드 §6). DB 불가 503은 test/health.e2e-spec.ts.
 const HEALTH_PATH = '/api/health';
+const HEALTH_LIVE_PATH = '/api/health/live';
 
 function discardLogs(): Writable {
   return new Writable({
@@ -54,5 +55,12 @@ describe('GET /api/health (실제 PostgreSQL)', () => {
     const response = await request(app.getHttpServer()).get(HEALTH_PATH);
 
     expect([401, 403]).not.toContain(response.status);
+  });
+
+  it('live 는 DB 가 있어도 200 이고 본문은 { status: ok } 이다', async () => {
+    const response = await request(app.getHttpServer()).get(HEALTH_LIVE_PATH);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'ok' });
   });
 });

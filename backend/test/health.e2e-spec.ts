@@ -9,6 +9,7 @@ import { expectErrorShape } from './fixtures/error-body';
 
 // DB가 없는 상태의 헬스체크 (M0-06 규약 7·8). 실제 DB가 붙은 200 확인은 test/health.int-spec.ts.
 const HEALTH_PATH = '/api/health';
+const HEALTH_LIVE_PATH = '/api/health/live';
 // 닫힌 포트라 연결 거부가 바로 오지만, 드라이버 재시도가 있어도 여유를 둔다.
 const HEALTH_TIMEOUT_MS = 20_000;
 
@@ -82,6 +83,28 @@ describe('GET /api/health (DB에 연결할 수 없을 때)', () => {
       await new Promise((resolve) => setImmediate(resolve));
 
       expect(logs.output().includes(UNREACHABLE_DATABASE.password)).toBe(false);
+    },
+    HEALTH_TIMEOUT_MS,
+  );
+
+  it(
+    'live 는 DB 연결 불가여도 503 이 되지 않고 200 { status: ok } 를 돌려준다 (재시작 방지)',
+    async () => {
+      const response = await request(app.getHttpServer()).get(HEALTH_LIVE_PATH);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ status: 'ok' });
+    },
+    HEALTH_TIMEOUT_MS,
+  );
+
+  it(
+    'live 호출 뒤에도 ready(/api/health)는 DB 불가로 503 을 유지한다',
+    async () => {
+      await request(app.getHttpServer()).get(HEALTH_LIVE_PATH);
+      const response = await request(app.getHttpServer()).get(HEALTH_PATH);
+
+      expect(response.status).toBe(503);
     },
     HEALTH_TIMEOUT_MS,
   );
