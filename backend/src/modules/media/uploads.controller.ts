@@ -88,7 +88,8 @@ export class UploadsController {
     if (object === null) throw mediaNotFound();
 
     this.applyHeaders(response, key, object.size);
-    // 전송 중 저장소 스트림이 깨지면 이미 보낸 헤더를 되돌릴 수 없어 연결을 끊는다.
+    // Codex MD1-04 r1: 열기 실패는 위 read()에서 404/503으로 이미 돌려줬다.
+    // 연결 종료는 전송이 시작된 뒤 스트림이 깨질 때만 쓴다(보낸 헤더를 되돌릴 수 없다).
     object.stream.on('error', (error) => {
       this.logger.error(`Stream failed for ${key}: ${error.message}`);
       response.destroy();

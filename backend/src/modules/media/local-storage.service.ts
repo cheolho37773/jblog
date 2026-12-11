@@ -1,5 +1,4 @@
-import { createReadStream, type Stats } from 'node:fs';
-import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
+import { type FileHandle, mkdir, open, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve, sep } from 'node:path';
 import type { StorageService, StoredObject } from './storage.service';
 
@@ -31,9 +30,22 @@ export class LocalStorageService implements StorageService {
 
   async get(relativePath: string): Promise<StoredObject | null> {
     const target = this.resolveInside(relativePath);
-    const info = await statOrNull(target);
-    if (info === null || !info.isFile()) return null;
-    return { stream: createReadStream(target), size: info.size };
+    // Codex MD1-04 r1: 파일을 먼저 열어 열기 실패를 호출자(404/503 계약)에게 돌려준다.
+    // 크기와 스트림을 같은 핸들에서 얻으므로, 이후 파일이 지워져도 읽던 내용은 끝까지 간다.
+    const openedFile = await openOrNull(target);
+    if (openedFile === null) return null;
+    try {
+      const info = await openedFile.stat();
+      if (!info.isFile()) {
+        await openedFile.close();
+        return null;
+      }
+      // autoClose(기본): 스트림이 끝나거나 오류·destroy 되면 핸들도 닫힌다.
+      return { stream: openedFile.createReadStream(), size: info.size };
+    } catch (error) {
+      await openedFile.close().catch(() => undefined);
+      throw error;
+    }
   }
 
   async delete(relativePath: string): Promise<void> {
@@ -56,10 +68,10 @@ export class LocalStorageService implements StorageService {
   }
 }
 
-// 파일이 없는 것(ENOENT)만 null로 보고, 그 밖의 오류는 저장소 장애라 그대로 던진다.
-async function statOrNull(target: string): Promise<Stats | null> {
+// 파일이 없는 것(ENOENT)만 null로 보고, 그 밖의 열기 실패(권한 등)는 저장소 장애라 그대로 던진다.
+async function openOrNull(target: string): Promise<FileHandle | null> {
   try {
-    return await stat(target);
+    return await open(target, 'r');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
