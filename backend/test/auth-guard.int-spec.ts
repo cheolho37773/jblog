@@ -413,6 +413,10 @@ describe('글로벌 AuthGuard·CSRF (실제 PostgreSQL)', () => {
       expect((await request(app.getHttpServer()).get('/api/health')).status).toBe(200);
     });
 
+    it('@Public GET /api/health/live: 자격 없이 200', async () => {
+      expect((await request(app.getHttpServer()).get('/api/health/live')).status).toBe(200);
+    });
+
     it('@OAuthFlow GET /api/auth/github: 자격 없이 302', async () => {
       const response = await request(app.getHttpServer())
         .get('/api/auth/github')

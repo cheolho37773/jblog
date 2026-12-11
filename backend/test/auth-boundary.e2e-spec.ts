@@ -299,13 +299,30 @@ describe('M3-02 인증 경계 (DB 없음, NODE_ENV=test)', () => {
   });
 
   describe('@Public: 공개 경로는 자격을 요구하지 않는다 (규약 3)', () => {
-    it.each(['/api/health', '/api/posts', '/api/categories', '/api/tags', '/api/search?q=a'])(
+    it.each([
+      '/api/health',
+      '/api/health/live',
+      '/api/posts',
+      '/api/categories',
+      '/api/tags',
+      '/api/search?q=a',
+    ])(
       'GET %s 는 자격 없이 401·403 이 아니다 (DB 가 없어 5xx 여도 가드는 통과)',
       async (url) => {
         const response = await request(app.getHttpServer()).get(url);
 
         expect({ url, status: response.status }).not.toEqual({ url, status: 401 });
         expect({ url, status: response.status }).not.toEqual({ url, status: 403 });
+      },
+      APP_TIMEOUT_MS,
+    );
+
+    it(
+      'GET /api/health/live 는 DB 가 없어도 자격 없이 200 이다 (MD1-02)',
+      async () => {
+        const response = await request(app.getHttpServer()).get('/api/health/live');
+
+        expect(response.status).toBe(200);
       },
       APP_TIMEOUT_MS,
     );

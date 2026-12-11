@@ -807,6 +807,7 @@ describe('M3-01 계약: 인증·관리자 API (OpenAPI 문서)', () => {
       ['GET', '/api/auth/github/callback'],
       ['GET', '/api/auth/me'],
       ['GET', '/api/health'],
+      ['GET', '/api/health/live'],
       ['GET', '/internal/posts/{slug}'],
       ['GET', '/api/posts'],
       ['GET', '/api/posts/{slug}'],
@@ -905,6 +906,7 @@ describe('M3-01 계약: 인증·관리자 API (OpenAPI 문서)', () => {
       '/api/search',
       '/internal/posts/{slug}',
       '/api/health',
+      '/api/health/live',
     ])('%s 는 여전히 문서에 있다', (path) => {
       expect(document.paths[path]).toBeDefined();
     });
