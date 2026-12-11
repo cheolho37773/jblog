@@ -22,6 +22,16 @@
  */
 export const CACHE_MAX_BYTES = 32 * 1024 * 1024;
 
+/**
+ * 태그 무효화 기록(태그 → 무효화 번호·만료 시각)의 최대 개수(서로 다른 태그 수 기준).
+ * 왜 두나(Codex MD1-03 r1 1): 기록은 캐시 항목 크기에 합산되지 않아, 발행·삭제·slug 변경으로 서로 다른
+ * `post:<slug>`·`project:<slug>` 태그가 늘면 항목이 없어져도 프로세스 끝까지 쌓였다. 기록도 메모리 상한 안에 둔다.
+ * 2000: 기록은 "그보다 오래된 살아 있는 항목"이 있는 동안만 남으므로(pruneInvalidations) 보통은 수십 개 이하다.
+ * 개인 블로그의 글·프로젝트 slug 태그 전체 수(수백 이하 예상)보다 넉넉히 잡아 정상 운영에서는 정리 ②가 일어나지 않게 했고,
+ * 태그 하나당 수백 바이트라 꽉 차도 1 MiB 안팎이다.
+ */
+export const MAX_INVALIDATION_RECORDS = 2000;
+
 // Next가 페이지·route 항목의 태그를 실어 보내는 헤더(next/dist/lib/constants의 NEXT_CACHE_TAGS_HEADER).
 const CACHE_TAGS_HEADER = 'x-next-cache-tags';
 const CACHE_TAGS_SEPARATOR = ',';
@@ -146,6 +156,34 @@ function evictUntilWithinLimit(store) {
   }
 }
 
+function oldestLiveGeneration(store) {
+  let oldest = Infinity;
+  for (const entry of store.entries.values()) oldest = Math.min(oldest, entry.generation);
+  return oldest;
+}
+
+// 정리 ①: 기록은 그보다 먼저 저장된(번호가 작은) 살아 있는 항목에만 영향을 준다(isInvalidated의 번호 비교).
+// 살아 있는 항목의 최소 번호 이하인 기록은 어떤 항목도 무효화할 수 없으므로 지워도 결과가 같다(캐시가 비면 전부).
+// - softTags 안전성: 암시적 태그는 항목에 기록되지 않고 조회 때만 알 수 있으므로, "태그가 항목에 있는지"가 아니라
+//   번호 비교로만 판단한다. 더 오래된 항목이 하나라도 있으면 어느 태그 기록이든 남긴다.
+// - expire > 0(만료 예정) 기록도 같다: 만료 시각이 지나도 그 기록보다 먼저 저장된 항목에만 적용되므로,
+//   그런 항목이 없으면 만료 전후 어느 때든 영향이 없다.
+function pruneInvalidations(store) {
+  const oldest = oldestLiveGeneration(store);
+  for (const [tag, invalidation] of store.invalidations) {
+    if (invalidation.generation <= oldest) store.invalidations.delete(tag);
+  }
+}
+
+// 정리 ②: 그래도 상한을 넘으면 항목과 기록을 모두 비운다. 빈 캐시에는 되살아날 옛 값이 없으므로
+// 즉시 만료 보장이 깨지지 않는다(다음 요청이 새로 가져올 뿐). 인스턴스별 revalidatedTags는 저장소와 무관해 영향이 없다.
+function clearIfOverRecordLimit(store) {
+  if (store.invalidations.size <= MAX_INVALIDATION_RECORDS) return;
+  store.entries.clear();
+  store.invalidations.clear();
+  store.totalBytes = 0;
+}
+
 export default class MemoryCacheHandler {
   /** @param {{ revalidatedTags?: string[] }} ctx */
   constructor(ctx) {
@@ -201,6 +239,10 @@ export default class MemoryCacheHandler {
     const generation = nextGeneration(store);
 
     for (const tag of tagList) store.invalidations.set(tag, { generation, expiresAt });
+    // 기록이 늘어나는 곳은 여기뿐이라 정리도 여기서만 한다. 최소 번호 계산은 항목 수만큼(O(n)) 돌지만
+    // 무효화는 관리자 발행·수정 때만 일어나 드물고, 항목 수도 CACHE_MAX_BYTES로 묶여 있어 단순하게 둔다.
+    pruneInvalidations(store);
+    clearIfOverRecordLimit(store);
   }
 
   // 요청 단위 임시 캐시가 없으므로 할 일이 없다. 저장된 항목은 요청 사이에 유지한다.
