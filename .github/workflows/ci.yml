@@ -232,6 +232,22 @@ jobs:
     name: docker
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # MD1-02: 이미지 안 migrate deploy·서버 기동 검사용 PostgreSQL. 일회용 CI 값이며 비밀이 아니다.
+    # 운영 DB 버전(18)으로 올리는 것은 MD1-07에서 한다.
+    services:
+      postgres:
+        image: postgres:17.12
+        env:
+          POSTGRES_USER: jblog_img
+          POSTGRES_PASSWORD: jblog_img_ci
+          POSTGRES_DB: jblog_image
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U jblog_img -d jblog_image"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -242,7 +258,7 @@ jobs:
         run: docker build -f backend/Dockerfile -t jblog-backend:ci .
       # M3-08: 운영 의존성만 담긴 Alpine(musl) 이미지에서 sharp 사전 빌드 바이너리가 로드되고 동작하는지 확인한다.
       # 이 단계는 backend-dev가 sharp를 backend dependencies에 추가한 뒤에야 통과한다.
-      # CMD를 덮어써 마이그레이션·서버 기동 없이 변환만 실행한다(WORKDIR /app/backend에서 require 해석).
+      # CMD를 덮어써 서버 기동 없이 변환만 실행한다(WORKDIR /app/backend에서 require 해석).
       - name: backend 이미지 안 sharp 변환 검사
         run: |
           docker run --rm jblog-backend:ci node -e "
@@ -256,6 +272,86 @@ jobs:
             console.log('sharp webp ok', info.width + 'x' + info.height);
           })().catch((e) => { console.error(e); process.exit(1); });
           "
+      # MD1-02: 플랫폼(개요 §6-a)이 이미지에 요구하는 실행 조건을 설정으로 확인한다.
+      # 숫자 UID, HEALTHCHECK 없음(probe는 플랫폼이 한다), 시작 명령에 마이그레이션 없음, 쓰기 가능한 HOME, migration Job이 쓰는 WORKDIR.
+      - name: backend 이미지 설정 검사 (운영 실행 조건)
+        run: |
+          fail() { echo "::error title=backend 이미지 설정::$1"; exit 1; }
+          config=$(docker inspect --format '{{json .Config}}' jblog-backend:ci)
+          echo "$config" | jq '{User, WorkingDir, Cmd, Entrypoint, Healthcheck, Env}'
+          [[ "$(echo "$config" | jq -r '.User')" == "10001" ]] || fail "User가 10001이 아닙니다"
+          [[ "$(echo "$config" | jq -r '.Healthcheck // "none"')" == "none" ]] || fail "HEALTHCHECK가 있습니다"
+          [[ "$(echo "$config" | jq -r '[.Cmd[]?, .Entrypoint[]?] | map(select(contains("migrate"))) | length')" == "0" ]] || fail "시작 명령에 migrate가 있습니다"
+          echo "$config" | jq -e '.Env | index("HOME=/tmp")' >/dev/null || fail "Env에 HOME=/tmp가 없습니다"
+          [[ "$(echo "$config" | jq -r '.WorkingDir')" == "/app/backend" ]] || fail "WorkingDir가 /app/backend가 아닙니다"
+
+      # MD1-02: 플랫폼 migration Job과 같은 조건(읽기 전용·UID 10001·이미지 WORKDIR·같은 명령)으로 실행한다.
+      # 서비스 컨테이너의 5432에 닿도록 --network host를 쓴다. 두 번째 실행은 적용할 마이그레이션이 없어야 한다.
+      - name: backend 이미지 migrate deploy 두 번 (읽기 전용·UID 10001)
+        env:
+          CI_DB_USER: jblog_img
+          CI_DB_PASS: jblog_img_ci
+        run: |
+          DATABASE_URL="postgresql://${CI_DB_USER}:${CI_DB_PASS}@127.0.0.1:5432/jblog_image?schema=public"
+          for attempt in 1 2; do
+            echo "::group::migrate deploy ${attempt}회차"
+            docker run --rm --network host --read-only --tmpfs /tmp --user 10001 \
+              -e DATABASE_URL="$DATABASE_URL" \
+              jblog-backend:ci node_modules/.bin/prisma migrate deploy | tee "$RUNNER_TEMP/migrate-${attempt}.log"
+            echo "::endgroup::"
+          done
+          grep -q 'No pending migrations to apply' "$RUNNER_TEMP/migrate-2.log" || {
+            echo "::error title=migrate deploy::두 번째 실행에 적용할 것이 남아 있습니다"
+            exit 1
+          }
+
+      # MD1-02: 운영과 같은 조건으로 서버를 띄워 live(DB 없이도 200)·ready(DB 포함 200)를 확인한다.
+      # 환경값은 모두 명백한 더미다(env.validation 최소 길이만 충족). 실패해도 컨테이너는 반드시 정리한다.
+      - name: backend 이미지 서버 기동 검사 (읽기 전용·UID 10001)
+        env:
+          CI_DB_USER: jblog_img
+          CI_DB_PASS: jblog_img_ci
+          SERVER_PORT: '8080'
+          WAIT_SECONDS: '120'
+        run: |
+          DATABASE_URL="postgresql://${CI_DB_USER}:${CI_DB_PASS}@127.0.0.1:5432/jblog_image?schema=public"
+          container=$(docker run -d --network host --read-only --tmpfs /tmp --user 10001 \
+            -e NODE_ENV=production \
+            -e API_PORT="$SERVER_PORT" \
+            -e DATABASE_URL="$DATABASE_URL" \
+            -e INTERNAL_API_KEY=dummy-internal-api-key-for-ci \
+            -e JWT_ACCESS_SECRET=dummy-jwt-access-signing-value-for-ci-only \
+            -e JWT_REFRESH_SECRET=dummy-jwt-refresh-signing-value-for-ci-only \
+            -e GITHUB_CLIENT_ID=dummy-github-client-id \
+            -e GITHUB_CLIENT_SECRET=dummy-github-client-value \
+            -e GITHUB_CALLBACK_URL=http://localhost:8080/api/auth/github/callback \
+            -e ADMIN_GITHUB_ID=1 \
+            -e WEB_REVALIDATE_URL=http://localhost:3000/internal/revalidate \
+            -e REVALIDATE_SECRET=dummy-revalidate-shared-value-for-ci-only \
+            -e UPLOAD_DIR=/tmp/uploads \
+            -e PUBLIC_UPLOAD_BASE_URL=/uploads \
+            jblog-backend:ci)
+          cleanup() { docker rm -f "$container" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+
+          deadline=$((SECONDS + WAIT_SECONDS))
+          until curl -fsS "http://127.0.0.1:${SERVER_PORT}/api/health/live" >/dev/null 2>&1 \
+            && curl -fsS "http://127.0.0.1:${SERVER_PORT}/api/health" >/dev/null 2>&1; do
+            if (( SECONDS >= deadline )); then
+              echo "::error title=서버 기동 검사::${WAIT_SECONDS}초 안에 /api/health/live·/api/health가 200이 되지 않았습니다"
+              docker logs "$container" || true
+              exit 1
+            fi
+            # 기동 중 죽었으면 남은 시간을 기다리지 않고 바로 실패한다.
+            if [[ "$(docker inspect --format '{{.State.Running}}' "$container")" != "true" ]]; then
+              echo "::error title=서버 기동 검사::컨테이너가 기동 중 종료되었습니다"
+              docker logs "$container" || true
+              exit 1
+            fi
+            sleep 2
+          done
+          echo "live·ready 모두 200 (${SECONDS}s 경과)"
+
       - name: frontend 이미지 빌드
         run: docker build -f frontend/Dockerfile -t jblog-frontend:ci .
 
