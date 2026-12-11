@@ -48,3 +48,36 @@ describe('createNextConfig allowedDevOrigins', () => {
     expect(() => createNextConfig(PHASE_DEVELOPMENT_SERVER)).toThrow(VARIABLE_NAME);
   });
 });
+
+describe('createNextConfig 읽기 전용 실행 설정 (MD1-03)', () => {
+  beforeEach(() => {
+    for (const [key, value] of Object.entries(DUMMY_ENV)) vi.stubEnv(key, value);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('운영 빌드 단계에서 cacheHandler가 cache-handler.mjs를 가리킨다', () => {
+    const { cacheHandler } = createNextConfig(PHASE_PRODUCTION_BUILD);
+
+    expect(cacheHandler).toMatch(/[\\/]cache-handler\.mjs$/);
+  });
+
+  it('운영 빌드 단계에서 기본 메모리 캐시를 끈다(cacheMaxMemorySize 0)', () => {
+    expect(createNextConfig(PHASE_PRODUCTION_BUILD).cacheMaxMemorySize).toBe(0);
+  });
+
+  it('운영 빌드 단계에서 이미지 최적화기를 끈다(images.unoptimized)', () => {
+    expect(createNextConfig(PHASE_PRODUCTION_BUILD).images?.unoptimized).toBe(true);
+  });
+
+  it('개발 서버 단계에서도 rewrites(/api, /uploads)는 그대로다', async () => {
+    const rewrites = await createNextConfig(PHASE_DEVELOPMENT_SERVER).rewrites?.();
+
+    expect(rewrites).toEqual([
+      { source: '/api/:path*', destination: 'http://api.dummy.invalid:4000/api/:path*' },
+      { source: '/uploads/:path*', destination: 'http://api.dummy.invalid:4000/uploads/:path*' },
+    ]);
+  });
+});
