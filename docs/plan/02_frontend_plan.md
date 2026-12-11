@@ -1,6 +1,6 @@
 # jblog 프론트엔드 기획서
 
-> 버전 v0.6.7 · 작성일 2026-11-20 · 개정 2026-12-08: §5.2·§7.2 Home 메뉴도 켜고 끄기 — 로고는 Home을 꺼도 `/` 링크 유지(M3-19b G2, 개발자 결정, 백엔드 v0.4.1 §5.1-c) · 개정 2026-12-07: 카테고리 관리·활성과 공개 메인메뉴 활성 — §4 레이아웃 fetch `site-menus` 태그, §5.2 Navbar·Footer 메뉴 활성, §6.2 비활성 카테고리, §7.2 카테고리·메뉴 설정 화면, §7.3 에디터의 비활성 카테고리 표시(M3-16 G2, 개발자 결정, 백엔드 v0.4.0 §5.1-a~c) · 개정 2026-12-06: §6.2 Blog 목록 상단 Overlay 카드는 Featured 글이 있을 때만 — 없으면 최신 글로 대신하지 않고 카드를 생략(M3-12d G2, 개발자 결정) · 개정 2026-12-05: §7.3 충돌 확인창의 비교는 `diff`(jsdiff) 줄 단위로 계산하고 관리자 에디터에서만 불러온다(M3-12b G2, 개발자 결정) · 개정 2026-12-04: §7.3 업로드 중 표시 — placeholder `![업로드 중...](uploading-<n>)`(번호는 본문에 남은 표시와 겹치지 않게), 렌더러는 이 주소의 이미지를 요청하지 않고 "업로드 중…" 상자로 그린다(M3-12a Codex r1 G2, 개발자 결정) · 개정 2026-12-03: §5.3 Markdown 확장 문법(이미지 폭·정렬 `{width=… align=…}`, 갤러리 `:::gallery`) · §7.3 도구 모음 [이미지 배치]·[갤러리], 이미지 선택 창(내 컴퓨터에서 = 자동 업로드 / 업로드한 이미지에서 고르기, 커버·본문 공용) · §7.2 미디어 화면을 M4에서 M3로 당김(M3-11b·M3-12 분할 G2, 개발자 결정) · 개정 2026-12-02: §7.1 refresh 조정 — 잠금을 기다려 얻은 탭은 알림이 없어도 refresh 전에 `GET /api/auth/me`로 쿠키가 이미 갱신됐는지 확인(알림 지연 시 새 refresh 쿠키로 회전이 두 번 일어나는 문제, M3-10 Codex r1 G2, 개발자 결정) · 개정 2026-11-29: §7.3 비공개 전환 확인창(작업본 합침·폐기 선택, M2-12 G2, 개발자 결정) · 개정 2026-11-27: §6.2 목록 로딩 UI — `loading.tsx` 대신 필터 전환 중 그리드 스켈레톤(M2-07 G2, 개발자 결정) · 개정 2026-11-26: §5.3·§8 `/uploads` 이미지는 일반 `<img>` + 서버 WebP(M2-05 G2, 개발자 결정) · 개정 2026-11-24: §4 빌드와 데이터 — 빌드는 API 무의존, 상세 사전 생성 제거(M2 G1 결정 6, 개발자 승인) · 개정 2026-11-21: 디렉터리 구조를 기능별(`features/`)로 전환 (§3, 개요 D26), `revalidateTag` 시그니처 확인 완료 (§4, 개요 Q5)
+> 버전 v0.7.0 · 작성일 2026-11-20 · 개정 2026-12-11: 운영 배포 대응 — §4 경로 라우팅 표(운영 = Ingress·Cloudflare), 읽기 전용 실행과 캐시 저장 위치, 헬스 경로 `/healthz`, §5.3 `/uploads` 제공 주체, §11 컨테이너(UID 10001·`HOME=/tmp`·HEALTHCHECK 없음·빌드 인자), §12 FE-14 (M-Deploy 1차 MD1-00 G2, 개요 v0.16 D6·§6-a) · 개정 2026-12-08: §5.2·§7.2 Home 메뉴도 켜고 끄기 — 로고는 Home을 꺼도 `/` 링크 유지(M3-19b G2, 개발자 결정, 백엔드 v0.4.1 §5.1-c) · 개정 2026-12-07: 카테고리 관리·활성과 공개 메인메뉴 활성 — §4 레이아웃 fetch `site-menus` 태그, §5.2 Navbar·Footer 메뉴 활성, §6.2 비활성 카테고리, §7.2 카테고리·메뉴 설정 화면, §7.3 에디터의 비활성 카테고리 표시(M3-16 G2, 개발자 결정, 백엔드 v0.4.0 §5.1-a~c) · 개정 2026-12-06: §6.2 Blog 목록 상단 Overlay 카드는 Featured 글이 있을 때만 — 없으면 최신 글로 대신하지 않고 카드를 생략(M3-12d G2, 개발자 결정) · 개정 2026-12-05: §7.3 충돌 확인창의 비교는 `diff`(jsdiff) 줄 단위로 계산하고 관리자 에디터에서만 불러온다(M3-12b G2, 개발자 결정) · 개정 2026-12-04: §7.3 업로드 중 표시 — placeholder `![업로드 중...](uploading-<n>)`(번호는 본문에 남은 표시와 겹치지 않게), 렌더러는 이 주소의 이미지를 요청하지 않고 "업로드 중…" 상자로 그린다(M3-12a Codex r1 G2, 개발자 결정) · 개정 2026-12-03: §5.3 Markdown 확장 문법(이미지 폭·정렬 `{width=… align=…}`, 갤러리 `:::gallery`) · §7.3 도구 모음 [이미지 배치]·[갤러리], 이미지 선택 창(내 컴퓨터에서 = 자동 업로드 / 업로드한 이미지에서 고르기, 커버·본문 공용) · §7.2 미디어 화면을 M4에서 M3로 당김(M3-11b·M3-12 분할 G2, 개발자 결정) · 개정 2026-12-02: §7.1 refresh 조정 — 잠금을 기다려 얻은 탭은 알림이 없어도 refresh 전에 `GET /api/auth/me`로 쿠키가 이미 갱신됐는지 확인(알림 지연 시 새 refresh 쿠키로 회전이 두 번 일어나는 문제, M3-10 Codex r1 G2, 개발자 결정) · 개정 2026-11-29: §7.3 비공개 전환 확인창(작업본 합침·폐기 선택, M2-12 G2, 개발자 결정) · 개정 2026-11-27: §6.2 목록 로딩 UI — `loading.tsx` 대신 필터 전환 중 그리드 스켈레톤(M2-07 G2, 개발자 결정) · 개정 2026-11-26: §5.3·§8 `/uploads` 이미지는 일반 `<img>` + 서버 WebP(M2-05 G2, 개발자 결정) · 개정 2026-11-24: §4 빌드와 데이터 — 빌드는 API 무의존, 상세 사전 생성 제거(M2 G1 결정 6, 개발자 승인) · 개정 2026-11-21: 디렉터리 구조를 기능별(`features/`)로 전환 (§3, 개요 D26), `revalidateTag` 시그니처 확인 완료 (§4, 개요 Q5)
 > 스택: **Next.js (App Router) + React + TypeScript + Tailwind CSS v4**
 > 화면/토큰/컴포넌트 스펙의 기준: [UI 디자인 기획서](../ui_design/ui_design_spec.md) · API 계약: [백엔드 기획서 §4](./01_backend_plan.md#4-api-명세)
 
@@ -66,7 +66,7 @@ frontend/src/                         # frontend/ 루트에는 public/, e2e/, pa
 │   │       ├── media/page.tsx
 │   │       ├── profile/page.tsx
 │   │       └── preview/[id]/page.tsx # 드래프트 미리보기
-│   ├── internal/revalidate/route.ts  # 백엔드 webhook 수신 (Nginx가 /internal/ 외부 차단)
+│   ├── internal/revalidate/route.ts  # 백엔드 webhook 수신 (운영: Cloudflare가 /internal 외부 차단, 개요 §6-a)
 │   ├── feed.xml/route.ts             # RSS
 │   ├── sitemap.ts · robots.ts
 │   ├── opengraph-image.tsx           # 기본 OG 이미지 (blog/[slug]에도 개별 생성)
@@ -160,15 +160,21 @@ for (const t of body.tags) revalidateTag(t, { expire: 0 });   // 즉시 만료: 
 
 **경로 라우팅 규칙** (요청을 누가 받는가)
 
-| 경로 | 운영 (Nginx) | 로컬 (`pnpm dev`) |
+| 경로 | 운영 (Cloudflare → NGINX Ingress, 개요 §6-a) | 로컬 (`pnpm dev`) |
 |---|---|---|
 | `/api/*` | NestJS | Next.js `rewrites` → `localhost:4000` |
-| `/mcp` | NestJS | 직접 `localhost:4000/mcp` |
-| `/uploads/*` | Nginx 정적 서빙 | Next.js `rewrites` → `localhost:4000/uploads` (api가 dev에서만 정적 서빙) |
-| `/internal/*` | **외부 차단 (404)**. web↔api는 내부망 주소로만 호출 | 외부 노출 없음 (각 서버 포트로 직접 호출) |
+| `/mcp` (M7) | NestJS (M7 때 Ingress 경로 추가를 관리자에게 요청) | 직접 `localhost:4000/mcp` |
+| `/uploads/*` | NestJS (저장소에서 읽어 응답, 백엔드 §5.5) | Next.js `rewrites` → `localhost:4000/uploads` (운영과 같은 backend 라우트) |
+| `/internal/*` | **외부 차단**: Cloudflare 규칙이 403. backend의 `/internal/*`는 Ingress 경로 밖. web↔api는 클러스터 내부 주소로만 호출 | 외부 노출 없음 (각 서버 포트로 직접 호출) |
+| `/healthz` | Next.js (플랫폼 probe 전용, 아래) | Next.js |
 | 그 외 `/` | Next.js | Next.js |
 
-Next.js 쪽에는 `/api/*` Route Handler를 두지 않는다. 그래서 `/api/*`는 항상 NestJS가 받는다. 확인 기준: E2E에서 `GET /internal/revalidate`와 `GET /internal/posts/x`가 외부 주소로 404인지 검사한다.
+Next.js 쪽에는 `/api/*`·`/uploads/*` Route Handler를 두지 않는다. 그래서 두 경로는 항상 NestJS가 받는다. 확인 기준: E2E에서 `GET /internal/revalidate`와 `GET /internal/posts/x`가 외부 주소로 404인지 검사한다(로컬). 운영의 외부 403은 관리자 시험(docs/06 T-J9)으로 확인한다.
+
+**운영 실행 조건** (2026-12-11 M-Deploy 1차, 개요 §6-a)
+- **읽기 전용 루트 파일시스템**: Next.js가 실행 중 쓰는 캐시(ISR 결과·fetch 데이터 캐시·route 캐시, `.next/cache`와 `.next/server/app` 아래 갱신분)를 **사용자 정의 `cacheHandler`**로 `/tmp`(또는 메모리)에 둔다. 이미지 최적화기는 쓰지 않으므로(§5.3 일반 `<img>`) `images.unoptimized`로 캐시 쓰기를 없앤다. 이미지 루트에 쓰는 경로가 하나라도 남으면 운영에서 오류로 종료되므로, 읽기 전용 실행 시험(`docker run --read-only --tmpfs /tmp --user 10001`)으로 확인한다.
+- 캐시는 파드 안에만 있고 파드가 바뀌면 사라진다(다시 만들어진다). 태그 무효화가 한 파드에만 닿으므로 **frontend 복제는 1개**로 운영한다. 롤링 교체 중 잠시 두 파드가 공존하는 동안의 갱신은 운영 시험(docs/06 T-J1)으로 확인한다.
+- **`GET /healthz`**: 플랫폼 startup·readiness·liveness probe가 쓴다. backend를 호출하지 않고 200(`no-store`)만 응답한다 — backend가 내려가도 frontend가 재시작되지 않게.
 
 **예약 발행**: 예약 시각이 지나면 백엔드의 1분 주기 작업이 캐시 갱신 이벤트를 만들고, 작업자가 처리한 뒤부터 새 요청에 노출된다 (정상 상태에서 예약 시각 후 1분 남짓). 공개 전에 해당 slug로 들어온 요청이 404로 캐시돼도, 같은 무효화(`post:<slug>`)로 지워진다.
 
@@ -273,7 +279,7 @@ contentMd
 ```
 - 같은 파이프라인을 **공개 상세 페이지(RSC)와 관리자 에디터 프리뷰(Client)** 가 함께 쓴다. 프리뷰에서는 shiki를 lazy-load하고 300ms debounce를 건다.
 - 헤딩 목록은 `extractHeadings()`로 따로 뽑아 TOC에 전달한다.
-- `MdImage`: **일반 `<img loading="lazy" decoding="async">`를 쓴다**(2026-11-26 개발자 결정, M2-05 G2). `/uploads/*`는 운영에서 Nginx가 직접 제공하므로 Next 이미지 최적화기가 상대 경로 원본을 가져올 수 없다(standalone·E2E에서 404 확인). 이미지 최적화는 업로드할 때 백엔드가 만드는 WebP(백엔드 §5.5, M3)로 대신한다. 카드 썸네일 등 `/uploads/*` 이미지 전체에 같은 방식을 쓴다. M7 비공개 미디어도 브라우저가 원본을 직접 받으므로 이 방식과 맞는다.
+- `MdImage`: **일반 `<img loading="lazy" decoding="async">`를 쓴다**(2026-11-26 개발자 결정, M2-05 G2). `/uploads/*`는 운영에서 Next.js가 아니라 backend가 제공하므로(처음 설계는 Nginx) Next 이미지 최적화기가 상대 경로 원본을 가져올 수 없다(standalone·E2E에서 404 확인). 이미지 최적화는 업로드할 때 백엔드가 만드는 WebP(백엔드 §5.5, M3)로 대신한다. 카드 썸네일 등 `/uploads/*` 이미지 전체에 같은 방식을 쓴다. M7 비공개 미디어도 브라우저가 원본을 직접 받으므로 이 방식과 맞는다.
 - **확장 문법** (2026-12-03 개발자 결정 G2, M3-11b — 원문을 표준 Markdown에 가깝게 두고 자주 쓰는 배치만 지원한다. 블록 편집기·자유 배치는 하지 않는다)
   - 이미지 폭·정렬: `![설명](주소){width=50% align=center}`. 이미지 바로 뒤(공백 없이)의 `{키=값 …}`만 배치 표시로 읽는다. 값은 허용 목록만(폭 `25%`·`33%`·`50%`·`75%`·`100%`, 정렬 `left`·`center`·`right`), 목록 밖 키·값은 무시한다. 문단에 그 이미지만 있을 때(캡션 이미지 포함) 적용하고, 글자와 섞인 이미지·표·헤딩 안에서는 표시만 지우고 적용하지 않는다. 글 감싸기(float)는 없고 좁은 화면은 폭 100%(UI 기획 §7.3)
   - 갤러리: 한 줄 전체가 `:::gallery`인 줄과 `:::`인 줄 사이에 이미지 2~3장(한 줄에 하나, 빈 줄 허용)만 있으면 가로로 나란히 놓는다. 문서 최상위에서만 읽는다. 닫히지 않았거나, 이미지가 아닌 내용이 섞였거나, 1장·4장 이상이면 바꾸지 않고 적은 그대로 보여 준다(작성자가 미리보기에서 바로 알아챈다)
@@ -492,10 +498,13 @@ lib/api/client.ts: 모든 요청 credentials:'include', 'X-Requested-With: jblog
 ## 11. 컨테이너
 
 ```
-Dockerfile (multi-stage): deps → build(turbo build --filter=web) → runner(node:24-alpine, .next/standalone + static + public, 비root)
-환경변수: API_INTERNAL_URL=http://api:4000, NEXT_PUBLIC_SITE_URL, REVALIDATE_SECRET
-next.config.ts images.remotePatterns: 자기 도메인 /uploads/** (또는 localPatterns)
+Dockerfile (multi-stage): deps → build(turbo build --filter=web) → runner(node:24-alpine, .next/standalone + static + public)
+runner: USER 10001, HOME=/tmp, PORT는 실행 시 주입(운영 8080), HEALTHCHECK 없음(플랫폼 probe가 /healthz)
+빌드 인자: NEXT_PUBLIC_SITE_URL(운영 https://jblog.jsnspace.com). API_INTERNAL_URL은 빌드 때 형식 검사만 하고 실행 값은 env에서 읽는다
+실행 환경변수: API_INTERNAL_URL(운영 http://jblog-backend:8080), NEXT_PUBLIC_SITE_URL, 비밀값 INTERNAL_API_KEY·JWT_ACCESS_SECRET·REVALIDATE_SECRET
+next.config.ts: cacheHandler(/tmp 또는 메모리), images.unoptimized
 ```
+- 운영 값과 비밀값 주입 방식은 개요 §6-a.
 
 ---
 
@@ -516,5 +525,6 @@ next.config.ts images.remotePatterns: 자기 도메인 /uploads/** (또는 local
 | FE-10c | 관리자 카테고리 화면(생성·수정·순서·활성·삭제 때 글 처리), 에디터 비활성 표시, 메뉴 설정 화면과 공개 메뉴 반영 — 2026-12-07 개발자 결정으로 FE-10에서 당김 | M3 (M3-18·M3-20) |
 | FE-10 | 포트폴리오 관리자 폼 (프로필+이력서 PDF, 프로젝트+본문 템플릿, 경력, 기술스택, 미디어 사용처. 카테고리는 FE-10c) | M4 |
 | FE-12 | 시각 회귀(컴포넌트/페이지 기준 분리) + 디자인 차이 수정, E2E(M5 범위), axe, Lighthouse 튜닝, Dockerfile | M5 |
+| FE-14 | 운영 배포 대응: 읽기 전용 실행(`cacheHandler`·`images.unoptimized`), `/healthz`, Dockerfile UID 10001·`HOME=/tmp` (개요 §6-a) | M-Deploy 1차 |
 | FE-11 | `FEATURE_REACTIONS` 스위치, ViewTracker, LikeButton, 대시보드 통계(조회수 정의 표시), M6 E2E | M6 |
 | FE-13 | AI 초안함, 프로필 제안 diff 승인, MCP 설정(토큰/연결 스니펫/작성 가이드/활동 로그), AI 배지·발행 체크리스트 — [03_ai_authoring_mcp_plan.md §7](./03_ai_authoring_mcp_plan.md) | M7 |
