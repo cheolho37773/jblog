@@ -270,3 +270,132 @@ describe('캐시 처리기: 읽기 전용 파일시스템', () => {
     expect(writeSpies.calls).toEqual([]);
   });
 });
+
+describe('캐시 처리기: 무효화 기록 상한 (Codex r1 1)', () => {
+  // 상한을 조금만 넘겨도 정리가 일어나는지 보면 되므로, 큰 상한에서도 느려지지 않게 여유분만 더한다.
+  const OVER_LIMIT = 50;
+  const FALLBACK_LIMIT = 200;
+
+  type Store = { entries: Map<string, unknown>; invalidations: Map<string, unknown> };
+
+  function getStore(): Store {
+    return (globalThis as Record<symbol, unknown>)[Symbol.for('jblog.cacheHandler.store')] as Store;
+  }
+
+  async function loadLimit() {
+    const mod = (await loadModule()) as unknown as { MAX_INVALIDATION_RECORDS: number };
+    return mod.MAX_INVALIDATION_RECORDS;
+  }
+
+  // 상수가 아직 없어도 나머지 테스트가 "상수 없음"이 아닌 동작 때문에 실패하도록 임시 상한을 쓴다.
+  async function loadLimitOrFallback() {
+    return (await loadLimit()) ?? FALLBACK_LIMIT;
+  }
+
+  // 정리 동작을 일으키려고 서로 다른 태그를 즉시 만료로 무효화한다.
+  async function invalidateManyTags(handler: Handler, prefix: string, count: number) {
+    for (let i = 0; i < count; i += 1) {
+      await handler.revalidateTag([`${prefix}-${i}`], { expire: 0 });
+    }
+  }
+
+  beforeEach(async () => {
+    await createHandler(); // 저장소를 만든다
+    getStore()?.entries.clear();
+    getStore()?.invalidations.clear();
+  });
+
+  it('상한 상수는 양의 정수이다', async () => {
+    const limit = await loadLimit();
+
+    expect(Number.isInteger(limit)).toBe(true);
+    expect(limit).toBeGreaterThan(0);
+  });
+
+  it('캐시가 빈 상태에서 서로 다른 태그를 상한 넘게 무효화해도 기록 수는 상한을 넘지 않는다', async () => {
+    const limit = await loadLimitOrFallback();
+    const handler = await createHandler();
+
+    await invalidateManyTags(handler, 'empty', limit + OVER_LIMIT);
+
+    expect(getStore().invalidations.size).toBeLessThanOrEqual(limit);
+  });
+
+  it('살아 있는 항목이 있어도 다른 태그를 상한 넘게 무효화하면 기록 수는 상한 이하이고 무효화되지 않은 항목은 값 또는 null만 낸다', async () => {
+    const limit = await loadLimitOrFallback();
+    const handler = await createHandler();
+    const a = fetchEntry('a-body', ['tag-A']);
+    await handler.set('a-key', a.entry, a.ctx);
+
+    await invalidateManyTags(handler, 'other', limit + OVER_LIMIT);
+
+    expect(getStore().invalidations.size).toBeLessThanOrEqual(limit);
+    const hit = await handler.get('a-key', FETCH_GET_CTX);
+    // 정리 ① 이면 그대로, 정리 ② 이면 전체가 비워져 null. 어느 쪽이든 다른 값이 나오면 안 된다.
+    expect(hit === null || JSON.stringify(hit.value) === JSON.stringify(a.entry)).toBe(true);
+  });
+
+  it('정리가 일어난 뒤에도 무효화된 항목은 다시 반환되지 않는다', async () => {
+    const limit = await loadLimitOrFallback();
+    const handler = await createHandler();
+    const x = fetchEntry('x-body', ['tag-T']);
+    await handler.set('x-key', x.entry, x.ctx);
+    await handler.revalidateTag(['tag-T'], { expire: 0 });
+
+    await invalidateManyTags(handler, 'noise', limit + OVER_LIMIT);
+
+    expect(await handler.get('x-key', FETCH_GET_CTX)).toBeNull();
+  });
+
+  it('정리 동작 직전까지 무효화된 항목도 정리를 일으키는 저장 뒤에 반환되지 않는다', async () => {
+    const handler = await createHandler();
+    const x = fetchEntry('x-body', ['tag-T']);
+    await handler.set('x-key', x.entry, x.ctx);
+    await handler.revalidateTag(['tag-T'], { expire: 0 });
+
+    const other = fetchEntry('other-body', ['tag-O']);
+    await handler.set('other-key', other.entry, other.ctx);
+    await handler.revalidateTag(['tag-U'], { expire: 0 });
+
+    expect(await handler.get('x-key', FETCH_GET_CTX)).toBeNull();
+  });
+
+  it('암시적 태그(softTags)로 무효화된 태그 없는 항목은 정리 동작 뒤에도 반환되지 않는다', async () => {
+    const handler = await createHandler();
+    const y = fetchEntry('y-body', []);
+    await handler.set('y-key', y.entry, y.ctx);
+    await handler.revalidateTag(['_N_T_/soft'], { expire: 0 });
+
+    const other = fetchEntry('other-body', ['tag-O']);
+    await handler.set('other-key', other.entry, other.ctx);
+    await invalidateManyTags(handler, 'noise', 5);
+
+    expect(await handler.get('y-key', { ...FETCH_GET_CTX, softTags: ['_N_T_/soft'] })).toBeNull();
+  });
+
+  it('암시적 태그 기록은 항목이 살아 있는 동안 상한 정리(②)가 아니면 지워지지 않는다', async () => {
+    const handler = await createHandler();
+    const y = fetchEntry('y-body', []);
+    await handler.set('y-key', y.entry, y.ctx);
+    await handler.revalidateTag(['_N_T_/soft'], { expire: 0 });
+
+    await invalidateManyTags(handler, 'noise', 5);
+
+    expect(getStore().invalidations.has('_N_T_/soft')).toBe(true);
+  });
+
+  it('항목이 다시 저장된 뒤에는 그보다 오래된 무효화 기록이 정리되고 항목은 새 값으로 반환된다', async () => {
+    const handler = await createHandler();
+    const before = fetchEntry('before', ['tag-T']);
+    await handler.set('x-key', before.entry, before.ctx);
+    await handler.revalidateTag(['tag-T'], { expire: 0 });
+    const after = fetchEntry('after', ['tag-T']);
+    await handler.set('x-key', after.entry, after.ctx);
+
+    // 정리를 일으키는 동작(다른 태그 무효화)
+    await handler.revalidateTag(['tag-U'], { expire: 0 });
+
+    expect(getStore().invalidations.has('tag-T')).toBe(false);
+    expect((await handler.get('x-key', FETCH_GET_CTX))?.value).toEqual(after.entry);
+  });
+});
