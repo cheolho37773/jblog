@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +10,22 @@ import { join } from 'node:path';
 interface StorageLike {
   put(relativePath: string, buffer: Buffer): Promise<unknown>;
   delete(relativePath: string): Promise<unknown>;
+}
+
+// MD1-04: put 은 contentType 을 셋째 인자로 받고, get 은 { stream, size } 또는 null 을 돌려준다.
+interface StoredObjectLike {
+  stream: Readable;
+  size: number;
+}
+interface ReadableStorageLike {
+  put(relativePath: string, buffer: Buffer, contentType: string): Promise<unknown>;
+  get(relativePath: string): Promise<StoredObjectLike | null>;
+}
+
+async function readAll(stream: Readable): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks);
 }
 
 function createStorage(uploadDir: string): StorageLike {
@@ -108,6 +125,48 @@ describe('LocalStorageService (임시 폴더)', () => {
       await expect(storage.delete(target)).rejects.toThrow();
 
       expect(existsSync(target)).toBe(true);
+    });
+  });
+
+  // MD1-04
+  describe('put(relativePath, buffer, contentType)', () => {
+    it('contentType 인자를 받아도 로컬 저장은 같은 파일을 쓴다', async () => {
+      await (storage as unknown as ReadableStorageLike).put('docs/a.pdf', bytes, 'application/pdf');
+
+      expect(readFileSync(join(uploadDir, 'docs', 'a.pdf')).equals(bytes)).toBe(true);
+    });
+  });
+
+  describe('get', () => {
+    const readable = (): ReadableStorageLike => storage as unknown as ReadableStorageLike;
+
+    it('있는 파일은 내용을 스트리밍하고 크기를 준다', async () => {
+      await readable().put('2026/12/abc.webp', bytes, 'image/webp');
+
+      const stored = await readable().get('2026/12/abc.webp');
+
+      expect(stored).not.toBeNull();
+      expect(stored?.size).toBe(bytes.length);
+      expect((await readAll(stored?.stream as Readable)).equals(bytes)).toBe(true);
+    });
+
+    it('없는 파일(ENOENT)은 null 이다', async () => {
+      expect(await readable().get('2026/12/missing.webp')).toBeNull();
+    });
+
+    it('없는 폴더 아래 파일도 null 이다', async () => {
+      expect(await readable().get('docs/missing.pdf')).toBeNull();
+    });
+
+    it.each([
+      ['부모 폴더 이동', '../outside/keep.txt'],
+      ['절대 경로', '/etc/hosts'],
+      ['윈도 식 부모 이동', '..\\outside\\keep.txt'],
+      ['빈 경로', ''],
+    ])('폴더 밖을 가리키는 경로(%s)는 null 이 아니라 예외다', async (_name, relativePath) => {
+      writeFileSync(join(outside, 'keep.txt'), 'keep');
+
+      await expect(readable().get(relativePath)).rejects.toThrow();
     });
   });
 });

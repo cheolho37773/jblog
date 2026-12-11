@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Writable } from 'node:stream';
 import request from 'supertest';
 import { createApiDocument, createApp } from '../src/bootstrap';
+import { ERROR_CODES } from '../src/common/errors/error-codes';
 import { buildUnreachableDatabaseUrl } from './fixtures/database-url';
 import { withAuthEnv } from './fixtures/auth-env';
 import { TEST_INTERNAL_KEY } from './fixtures/internal-key';
@@ -234,7 +235,10 @@ const OPERATIONS: OperationRow[] = [
     'SiteMenuDto',
     ['400', '401', '403', '404'],
   ],
-  ['POST', '/api/admin/media', null, '201', 'MediaDto', ['400', '413']],
+  // MD1-04: 저장소 오류는 503 MEDIA_STORAGE_UNAVAILABLE.
+  ['POST', '/api/admin/media', null, '201', 'MediaDto', ['400', '413', '503']],
+  // MD1-04: 업로드 파일 공개 라우트. 전역 prefix(/api) 밖, 인증 없음.
+  ['GET', '/uploads/{key}', null, '200', null, ['404', '503']],
   ['GET', '/api/admin/media', null, '200', 'MediaListResponseDto', []],
   ['DELETE', '/api/admin/media/{id}', null, '204', null, ['404', '409']],
   ['GET', '/api/admin/revalidate/events', null, '200', 'RevalidateEventListResponseDto', []],
@@ -907,8 +911,21 @@ describe('M3-01 계약: 인증·관리자 API (OpenAPI 문서)', () => {
       '/internal/posts/{slug}',
       '/api/health',
       '/api/health/live',
+      '/uploads/{key}',
     ])('%s 는 여전히 문서에 있다', (path) => {
       expect(document.paths[path]).toBeDefined();
+    });
+
+    it('MD1-04: GET /uploads/{key} 는 보안 스킴을 요구하지 않고 key 는 path 파라미터다', () => {
+      const op = operation(document, 'GET', '/uploads/{key}');
+      expect(op.security ?? []).toEqual([]);
+      expect(parameter(op, 'key').in).toBe('path');
+    });
+
+    it('MD1-04: 오류 코드 MEDIA_STORAGE_UNAVAILABLE 이 정의돼 있다', () => {
+      expect((ERROR_CODES as Record<string, string>).MEDIA_STORAGE_UNAVAILABLE).toBe(
+        'MEDIA_STORAGE_UNAVAILABLE',
+      );
     });
 
     it('공개 경로(/api/posts·categories·tags·search)에는 GET 외 메서드가 없다', () => {

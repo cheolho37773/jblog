@@ -327,6 +327,19 @@ describe('M3-02 인증 경계 (DB 없음, NODE_ENV=test)', () => {
       APP_TIMEOUT_MS,
     );
 
+    it(
+      'MD1-04: GET /uploads/{key} 는 자격 없이 접근된다 (없는 파일이면 401·403 이 아니라 404 MEDIA_NOT_FOUND)',
+      async () => {
+        const key = '2026/12/00000000-0000-4000-8000-000000000000.webp';
+
+        const response = await request(app.getHttpServer()).get(`/uploads/${key}`);
+
+        expect(response.status).toBe(404);
+        expect(response.body.code).toBe('MEDIA_NOT_FOUND');
+      },
+      APP_TIMEOUT_MS,
+    );
+
     it('/api/docs(문서)는 자격 없이 200 이다', async () => {
       const response = await request(app.getHttpServer()).get('/api/docs');
 
