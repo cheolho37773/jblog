@@ -539,6 +539,18 @@
         ],
         "type": "object"
       },
+      "HealthLiveResponseDto": {
+        "properties": {
+          "status": {
+            "example": "ok",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
       "HealthResponseDto": {
         "properties": {
           "details": {
@@ -4782,6 +4794,27 @@
               }
             },
             "description": "DB 연결 실패"
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/api/health/live": {
+      "get": {
+        "operationId": "HealthController_live",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthLiveResponseDto"
+                }
+              }
+            },
+            "description": "프로세스가 요청을 받을 수 있음"
           }
         },
         "tags": [
