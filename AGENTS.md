@@ -12,7 +12,7 @@
 
 | 문서 | 확인할 것 |
 |---|---|
-| `docs/plan/00_overview.md` | 결정사항(D1~), 민감 정보 규칙 §6-b, 배포 보류 범위 §6-a |
+| `docs/plan/00_overview.md` | 결정사항(D1~), 민감 정보 규칙 §6-b, 운영 배포 구성 §6-a |
 | `docs/plan/01_backend_plan.md` | API 계약, 데이터 모델, 상태·버전 규칙(§5.1), 인증·CSRF(§5.6), 캐시(§5.7), 동시 실행 보장(§5.8) |
 | `docs/plan/02_frontend_plan.md` | 렌더링·캐시(§4), 토큰(§5), 에디터·충돌 처리(§7) |
 | `docs/plan/03_ai_authoring_mcp_plan.md` | MCP 권한·보안 (M7) |

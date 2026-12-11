@@ -280,7 +280,7 @@
 - [x] 배포 인프라 결정 (개요 Q0) — u-server k3s, 방식 2 (2026-12-11)
 - [x] 도메인 결정 (개요 Q1) — `jblog.jsnspace.com` (등록·공개는 관리자, 백업 단계 11 뒤)
 - [x] MD1-00 기획 변경(G2)·계획(G1) — #170, 2026-12-11
-- [ ] MD1-01 작업 규칙 반영: `CLAUDE.md`·설정·DevOps 역할·릴리스 절차 (J9)
+- [x] MD1-01 작업 규칙 반영: `CLAUDE.md`·설정·DevOps 역할·릴리스 절차 (J9) — #172, 2026-12-11
 - [ ] MD1-02 backend 운영 이미지·헬스 live/ready (J1·J2, BE-12)
 - [ ] MD1-03 frontend 읽기 전용 실행·`/healthz` (J3·J4, FE-14)
 - [ ] MD1-04 `/uploads` 라우트·저장소 선택 계약 (J5)

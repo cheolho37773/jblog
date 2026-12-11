@@ -12,7 +12,8 @@ description: "jblog 오케스트레이터 작업 절차. 마일스톤 시작(예
 - 기획 문서(`docs/plan/*`, `docs/ui_design/*`)가 단일 기준이다. 문서에 없는 결정은 내리지 않는다 → G2
 - 개발자 승인 관문: **G1** 마일스톤 계획, **G2** 기획 변경, **G3** Claude·Codex 의견 충돌, **G4** Merge
 - **PR 생성과 Merge는 개발자가 GitHub에서 직접 한다.** 오케스트레이터는 `gh pr create`·`gh pr merge`를 실행하지 않는다 (협업 C17)
-- 모든 작업 PR은 `dev` 대상. `dev` → `main` Merge는 하지 않는다
+- 모든 작업 PR은 `dev` 대상. `dev` → `main`은 개발자가 만드는 릴리스 PR(merge commit)로만 바뀐다. 배포 태그는 개발자가 지시할 때만 (§6)
+- 작업을 시작할 때 관리자 소통 파일(`~/IdeaProjects/toy_project/1_infra/docs/comms/jblog.md`)의 `상태: 열림` 메시지를 확인한다 (협업 C18)
 - 에러 수정은 루프마다 **3회까지**, 넘으면 개발자 승인 요청 (§8 형식)
 - 민감 정보 하드코딩 금지, `.env`로만 (개요 §6-b)
 - 보고할 때 완료 / 실패 / 보류를 섞지 않는다
@@ -93,3 +94,10 @@ description: "jblog 오케스트레이터 작업 절차. 마일스톤 시작(예
 ## 5. 마일스톤 종료
 
 개요 §7 완료 기준 확인 → 다음 마일스톤 착수 조건 확인 → docs-writer가 `docs/work/<M>/report.md` 작성 → 체크리스트 진행 현황 갱신 → 개발자 보고
+
+## 6. 릴리스·배포 (협업 §5.7, 배포 가이드)
+
+1. **릴리스 PR**: 릴리스할 변경 목록과 마이그레이션 호환성(개요 §6-a: 이전 backend ↔ 새 DB, 이전 frontend ↔ 새 backend, 되돌릴 수 없는 변경 여부)을 개발자에게 보고 → 개발자가 `dev` → `main` PR 생성·`main` 대상 CI 확인·**merge commit**으로 Merge. `main` → `dev` 역머지는 하지 않는다
+2. **배포 태그**(개발자가 "vX.Y.Z 배포해줘"라고 할 때만): 배포 가이드 §4 — `kubectl --context agent-jblog auth whoami` 확인 → 최신 `main`·깨끗한 작업 트리 → 기존 최고 태그보다 높은 버전 → `main`의 릴리스 머지 커밋에 태그 push(한 번에 하나) → 워크플로 → `infra-apps`의 `deploy(jblog): vX.Y.Z` 커밋 → 이미지·migration Job·롤아웃 확인 → 보고. 실패하면 임의 재실행하지 않고 로그 요약과 함께 보고
+3. **설정 변경·롤백**(개발자 지시): `infra-apps`의 `change/jblog/<설명>` 브랜치 PR → 자동 Merge(배포 가이드 §6·§7). jblog 저장소의 PR 금지 규칙의 유일한 예외
+4. **관리자 요청**: comms 파일에 `질문`·`보고`를 추가하고 개발자에게 알린다. 그 파일 말고 관리자 저장소는 수정하지 않는다
