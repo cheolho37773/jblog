@@ -1,9 +1,12 @@
-# jblog backend 이미지 (백엔드 §8, M0-08 동작 규약 7). 배포는 보류(개요 §6-a): 빌드 검증까지만 한다.
+# jblog backend 이미지 (백엔드 §8, 개요 §6-a). 운영 플랫폼(u-server k3s)의 실행 조건을 지킨다:
+#   비root 숫자 UID 10001, HOME=/tmp, 읽기 전용 루트 파일시스템(쓰기는 /tmp·마운트 볼륨만), HEALTHCHECK 없음.
+#   상태 확인은 플랫폼 probe가 한다(/api/health/live, /api/health).
 #
 # 빌드(저장소 루트에서): docker build -f backend/Dockerfile -t jblog-backend .
-# 실행: 환경값(NODE_ENV, API_PORT, DATABASE_URL)은 실행 시 주입한다. 이미지에는 넣지 않는다 (개요 §6-b).
-#   docker run --env-file <파일> -p 4000:4000 jblog-backend
-# 시작하면 prisma migrate deploy로 마이그레이션을 적용한 뒤 서버를 띄운다.
+# 실행: 환경값(NODE_ENV, API_PORT, DATABASE_URL 등)은 실행 시 주입한다. 이미지에는 넣지 않는다 (개요 §6-b).
+#   docker run --read-only --tmpfs /tmp --user 10001 --env-file <파일> -p 4000:4000 jblog-backend
+# 시작 명령은 서버만 띄운다. 마이그레이션은 시작 명령에 없다: 플랫폼 migration Job이 이 이미지의
+# WORKDIR(/app/backend)에서 node_modules/.bin/prisma migrate deploy를 실행한다(백엔드 §8, 개요 §6-a).
 
 # 저장소 Node 버전(.nvmrc 24)과 맞춘 정확한 태그. 움직이는 태그는 쓰지 않는다 (개요 §2.1).
 ARG NODE_IMAGE=node:24.22.3-alpine
@@ -48,19 +51,19 @@ COPY backend/package.json backend/prisma.config.ts backend/
 COPY backend/prisma backend/prisma
 COPY backend/src/config/env.source.ts backend/src/config/
 
-# 운영 기본 업로드 폴더(M3-08). 경로 값은 ENV로 넣지 않고 실행 시 UPLOAD_DIR로 주입한다.
-# 볼륨을 /data/uploads에 마운트하면 최초 생성 시 이 소유권(node)을 이어받는다.
-RUN mkdir -p /data/uploads && chown -R node:node /data
+# 운영 기본 업로드 폴더(로컬 디스크 저장소용). 경로 값은 ENV로 넣지 않고 실행 시 UPLOAD_DIR로 주입한다.
+# 볼륨을 /data/uploads에 마운트하면 최초 생성 시 이 소유권(10001)을 이어받는다.
+# 위에서 COPY한 앱 파일은 root 소유·모두 읽기 가능이라 UID 10001이 읽을 수 있다(쓸 수는 없다 — 읽기 전용 운영 조건과 맞다).
+RUN mkdir -p /data/uploads && chown -R 10001:10001 /data
 
 WORKDIR /app/backend
-USER node
+# 플랫폼은 숫자 UID로 실행을 검사한다(이름 'node'가 아닌 숫자). 읽기 전용 루트에서 npm·corepack 등이
+# 홈 폴더에 쓰려 할 때를 위해 HOME을 쓰기 가능한 /tmp로 둔다(실행 시 --tmpfs /tmp).
+USER 10001
+ENV HOME=/tmp
 
 # API_PORT의 로컬 기본값(개요 §6). 실제 포트는 실행 시 주입한 API_PORT를 따른다.
 EXPOSE 4000
 
-# /api/health는 DB 연결까지 확인한다(503이면 비정상). 마이그레이션 시간을 고려해 start-period를 둔다.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-  CMD ["node", "-e", "fetch(`http://127.0.0.1:${process.env.API_PORT}/api/health`).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
-
-# exec: node가 PID 1을 이어받아 종료 신호(SIGTERM)를 직접 받는다.
-CMD ["sh", "-c", "node_modules/.bin/prisma migrate deploy && exec node dist/main.js"]
+# exec 형식: node가 PID 1이 되어 종료 신호(SIGTERM)를 직접 받는다. 마이그레이션은 하지 않는다.
+CMD ["node", "dist/main.js"]
