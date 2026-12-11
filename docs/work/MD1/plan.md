@@ -1,6 +1,6 @@
 # M-Deploy 1차 (MD1) 블로그 배포 준비 — 작업 계획서
 
-> 작성 2026-12-11 · 상태: **G1 승인 대기** · Issue #170
+> 작성 2026-12-11 · 상태: **G1 승인됨 (2026-12-11, 개발자 — MD1-00 PR #171 Merge, §3 결정은 추천안)** · Issue #170
 >
 > **기준 문서**
 > - [개요](../../plan/00_overview.md) v0.16 D6·D7·D18·§6-a(운영 배포 구성)
@@ -40,7 +40,7 @@
 | **MD1-05** | **S3 저장소 (J5)**<br>• `S3StorageService`(AWS SDK v3 `@aws-sdk/client-s3`, path-style, 쓰기·삭제 RW 키, 읽기 RO 키), `S3_*` 시작 검사(값 로그 금지)<br>• 업로드 실패 시 DB 기록 없음, DB 기록 실패 시 보상 삭제, 삭제 실패 시 객체 키 구조화 로그(고아 객체), 스트리밍 응답<br>• 테스트는 결정 1 | 서브에이전트 조합 · test-engineer → backend-dev → test-engineer | 높음 · Opus | MD1-04 |
 | **MD1-06** | **프록시 헤더·관리자 헤더 회귀 시험 (J6·J7)**<br>• `trust proxy 1`: NGINX처럼 XFF 오른쪽에 실제 IP를 붙인 요청 → `req.ip`가 그 값, 위조한 앞부분 무시(로그인 Throttle 키)<br>• `/admin/**` `X-Robots-Tag`·`no-store`, 비로그인 리다이렉트를 운영 빌드(standalone)에서 확인 — 이미 있는 시험이면 대응표만 | 단일 실행 · test-engineer | 낮음 · Sonnet | MD1-03 |
 | **MD1-07** | **CI PostgreSQL 18** (결정 2)<br>• CI 통합·E2E 서비스 컨테이너를 운영과 같은 `postgres:18.7`로. 로컬 DB(17)는 그대로<br>• 필수 검사 8개 이름 유지, 시험용 브랜치로 먼저 확인(협업 §5.4) | 단일 실행 · devops-engineer | 낮음 · Sonnet | MD1-05 |
-| **MD1-08** | **CI 배포 연결 (J8)**<br>• `pull_request` 대상에 `main`, `push`에 `main`·`v*.*.*` 태그(작업 브랜치 push는 유지), `deploy` 잡: docs/06 §2-2대로 `needs` 8개·`uses:` 관리자 워크플로 SHA(comms "배포 워크플로" 값)·`frontend-build-args`·`DEPLOY_BOT_PRIVATE_KEY`<br>• `ownership-check`·SHA 검사가 `main` 대상 PR·태그 이벤트에서 의미 있게 동작하는지(아니면 이벤트별 조건)<br>• 시험용 브랜치로 확인. **태그는 push하지 않는다**(태그 경로는 관리자 P3b 시험) | 단일 실행 · devops-engineer | 보통 · Sonnet | MD1-07, MD1-01 |
+| **MD1-08** | **CI 배포 연결 (J8)**<br>• `pull_request` 대상에 `main`, `push`에 `main`·`v*.*.*` 태그(작업 브랜치 push는 유지), `deploy` 잡: docs/06 §2-2대로 `needs` 8개·`uses:` 관리자 워크플로 SHA(comms "배포 워크플로" 값)·`frontend-build-args`·`DEPLOY_BOT_PRIVATE_KEY`<br>• `ownership-check` **릴리스 판정**: 릴리스 PR(`dev` → `main`)·`main`·태그 push에서는 작업별 판정 대신 범위의 merge 아닌 커밋이 모두 `origin/dev`에 있는지 확인(지금은 릴리스 PR에서 위반 1196건으로 실패 — comms [jblog-4]). SHA 검사도 이 이벤트에서 확인<br>• Merge 뒤 comms에 `보고` → 관리자가 `main` 필수 검사 8개 추가(strict 끔)<br>• 시험용 브랜치로 확인. **태그는 push하지 않는다**(태그 경로는 관리자 P3b 시험) | 단일 실행 · devops-engineer | 보통 · Sonnet | MD1-07, MD1-01 |
 | **MD1-09** | **마무리**: 깨끗한 클론에서 두 이미지 읽기 전용 실행 확인(완료 기준 2), MD1 report, 체크리스트, **릴리스 PR 안내**(개발자가 `dev` → `main` 생성·Merge), comms `보고` | 단일 실행 · orchestrator (+ docs-writer) | 보통 · Opus | MD1-08 |
 
 진행 순서: MD1-00 → MD1-01 → MD1-02 → MD1-03 → MD1-04 → MD1-05 → MD1-06 → MD1-07 → MD1-08 → MD1-09. 개발자 검토 대기 PR은 최대 3개(협업 §4.4).
@@ -55,6 +55,6 @@
 |---|---|---|---|
 | 1 | S3 저장소 테스트 방법 | **SDK 모의 객체(`aws-sdk-client-mock`)로 단위·통합 테스트, 실제 Garage는 운영 시험(P4 T-J5)에서** | 로컬에 S3 서버 컨테이너를 새로 띄우지 않는다(로컬 실행 위생). 대안: CI에만 S3 호환 서비스 컨테이너 추가(실제 동작은 더 확실하지만 CI 시간·설정 증가) |
 | 2 | PostgreSQL 버전 차이(운영 18 고정, 로컬·CI 17) | **CI만 18로(MD1-07), 로컬은 17 유지** | 운영과 같은 버전으로 마이그레이션·검색을 검사한다. 로컬을 올리려면 데이터 이전이 필요한데 볼륨은 지우지 않는 규칙이라 지금은 하지 않는다 |
-| 3 | 릴리스 PR Merge 방식 | **merge commit** (관리자에게 `main` 규칙 변경 요청 중, comms [jblog-2]) | squash면 `main`·`dev`가 릴리스마다 갈라진다 |
-| 4 | 관리자 템플릿 deny 중 jblog 흐름과 부딪치는 항목 | **`Edit(./.claude/**)`·`Edit(./CLAUDE.md)`는 넣지 않는다** — 나머지는 합친다 | `.claude/.current-role`(소유권 훅)과 규칙 파일 수정이 막힌다. 이 두 파일의 변경은 지금처럼 PR 검토(G2)로 통제한다. 대안: 넣고 그때마다 개발자가 직접 수정 |
+| 3 | 릴리스 PR Merge 방식 | **merge commit** — 확정(comms [A-2]·[A-3], `main`은 merge만, 관리자가 개발자 승인 후 적용) | squash면 `main`·`dev`가 릴리스마다 갈라진다 |
+| 4 | 관리자 템플릿 deny 중 jblog 흐름과 부딪치는 항목 | **`Edit(./.claude/**)`·`Edit(./CLAUDE.md)`는 넣지 않는다** — 나머지는 합친다. MD1-01에서 하나 더: `Edit(~/.claude/**)`는 메모리 기록(`~/.claude/projects/…/memory`)을 막으므로 `Edit(~/.claude/settings.json)`·`Edit(~/.claude/settings.local.json)`으로 좁힌다(이 PR 검토 때 확인) | `.claude/.current-role`(소유권 훅)과 규칙 파일 수정이 막힌다. 이 두 파일의 변경은 지금처럼 PR 검토(G2)로 통제한다. 대안: 넣고 그때마다 개발자가 직접 수정 |
 | 5 | 로컬에서 쓴 글을 운영으로 옮기기 | **지금 정하지 않음** — P6 전에 별도로(관리자 백업·복원 절차와 함께) | 운영 DB·버킷 접근은 관리자 몫이고, 방법(DB 덤프 복원 / 관리자 화면에서 다시 작성)이 관리자 절차에 달려 있다 |
