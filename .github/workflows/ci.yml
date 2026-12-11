@@ -232,6 +232,15 @@ jobs:
     name: docker
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # MD1-02·03: backend·frontend 서버 기동 검사가 함께 쓰는 값. 모두 명백한 더미이며 비밀이 아니다
+    # (두 서버의 최소 길이만 충족). backend와 frontend는 같은 값을 써야 서로 호출·검증이 맞는다.
+    env:
+      INTERNAL_API_KEY: dummy-internal-api-key-for-ci
+      JWT_ACCESS_SECRET: dummy-jwt-access-signing-value-for-ci-only
+      REVALIDATE_SECRET: dummy-revalidate-shared-value-for-ci-only
+      # --network host라 두 서버가 같은 호스트 포트를 나눠 쓴다. 겹치지 않게 따로 둔다.
+      BACKEND_PORT: '8080'
+      FRONTEND_PORT: '8081'
     # MD1-02: 이미지 안 migrate deploy·서버 기동 검사용 PostgreSQL. 일회용 CI 값이며 비밀이 아니다.
     # 운영 DB 버전(18)으로 올리는 것은 MD1-07에서 한다.
     services:
@@ -306,46 +315,45 @@ jobs:
           }
 
       # MD1-02: 운영과 같은 조건으로 서버를 띄워 live(DB 없이도 200)·ready(DB 포함 200)를 확인한다.
-      # 환경값은 모두 명백한 더미다(env.validation 최소 길이만 충족). 실패해도 컨테이너는 반드시 정리한다.
+      # 환경값은 모두 명백한 더미다(env.validation 최소 길이만 충족, 공통 값은 잡 env).
+      # MD1-03: 뒤의 frontend 검사가 이 backend를 호출하므로 컨테이너를 지우지 않고 둔다.
+      # 정리는 마지막 `if: always()` 단계가 한다(실패해도 반드시 실행).
       - name: backend 이미지 서버 기동 검사 (읽기 전용·UID 10001)
         env:
           CI_DB_USER: jblog_img
           CI_DB_PASS: jblog_img_ci
-          SERVER_PORT: '8080'
           WAIT_SECONDS: '120'
         run: |
           DATABASE_URL="postgresql://${CI_DB_USER}:${CI_DB_PASS}@127.0.0.1:5432/jblog_image?schema=public"
-          container=$(docker run -d --network host --read-only --tmpfs /tmp --user 10001 \
+          docker run -d --name jblog-backend-ci --network host --read-only --tmpfs /tmp --user 10001 \
             -e NODE_ENV=production \
-            -e API_PORT="$SERVER_PORT" \
+            -e API_PORT="$BACKEND_PORT" \
             -e DATABASE_URL="$DATABASE_URL" \
-            -e INTERNAL_API_KEY=dummy-internal-api-key-for-ci \
-            -e JWT_ACCESS_SECRET=dummy-jwt-access-signing-value-for-ci-only \
+            -e INTERNAL_API_KEY \
+            -e JWT_ACCESS_SECRET \
             -e JWT_REFRESH_SECRET=dummy-jwt-refresh-signing-value-for-ci-only \
             -e GITHUB_CLIENT_ID=dummy-github-client-id \
             -e GITHUB_CLIENT_SECRET=dummy-github-client-value \
-            -e GITHUB_CALLBACK_URL=http://localhost:8080/api/auth/github/callback \
+            -e GITHUB_CALLBACK_URL="http://localhost:${BACKEND_PORT}/api/auth/github/callback" \
             -e ADMIN_GITHUB_ID=1 \
-            -e WEB_REVALIDATE_URL=http://localhost:3000/internal/revalidate \
-            -e REVALIDATE_SECRET=dummy-revalidate-shared-value-for-ci-only \
+            -e WEB_REVALIDATE_URL="http://localhost:${FRONTEND_PORT}/internal/revalidate" \
+            -e REVALIDATE_SECRET \
             -e UPLOAD_DIR=/tmp/uploads \
             -e PUBLIC_UPLOAD_BASE_URL=/uploads \
-            jblog-backend:ci)
-          cleanup() { docker rm -f "$container" >/dev/null 2>&1 || true; }
-          trap cleanup EXIT
+            jblog-backend:ci >/dev/null
 
           deadline=$((SECONDS + WAIT_SECONDS))
-          until curl -fsS "http://127.0.0.1:${SERVER_PORT}/api/health/live" >/dev/null 2>&1 \
-            && curl -fsS "http://127.0.0.1:${SERVER_PORT}/api/health" >/dev/null 2>&1; do
+          until curl -fsS "http://127.0.0.1:${BACKEND_PORT}/api/health/live" >/dev/null 2>&1 \
+            && curl -fsS "http://127.0.0.1:${BACKEND_PORT}/api/health" >/dev/null 2>&1; do
             if (( SECONDS >= deadline )); then
               echo "::error title=서버 기동 검사::${WAIT_SECONDS}초 안에 /api/health/live·/api/health가 200이 되지 않았습니다"
-              docker logs "$container" || true
+              docker logs jblog-backend-ci || true
               exit 1
             fi
             # 기동 중 죽었으면 남은 시간을 기다리지 않고 바로 실패한다.
-            if [[ "$(docker inspect --format '{{.State.Running}}' "$container")" != "true" ]]; then
+            if [[ "$(docker inspect --format '{{.State.Running}}' jblog-backend-ci)" != "true" ]]; then
               echo "::error title=서버 기동 검사::컨테이너가 기동 중 종료되었습니다"
-              docker logs "$container" || true
+              docker logs jblog-backend-ci || true
               exit 1
             fi
             sleep 2
@@ -354,6 +362,88 @@ jobs:
 
       - name: frontend 이미지 빌드
         run: docker build -f frontend/Dockerfile -t jblog-frontend:ci .
+
+      # MD1-03: 플랫폼(개요 §6-a)이 이미지에 요구하는 실행 조건을 설정으로 확인한다.
+      - name: frontend 이미지 설정 검사 (운영 실행 조건)
+        run: |
+          fail() { echo "::error title=frontend 이미지 설정::$1"; exit 1; }
+          config=$(docker inspect --format '{{json .Config}}' jblog-frontend:ci)
+          echo "$config" | jq '{User, WorkingDir, Cmd, Entrypoint, Healthcheck, Env}'
+          [[ "$(echo "$config" | jq -r '.User')" == "10001" ]] || fail "User가 10001이 아닙니다"
+          [[ "$(echo "$config" | jq -r '.Healthcheck // "none"')" == "none" ]] || fail "HEALTHCHECK가 있습니다"
+          echo "$config" | jq -e '.Env | index("HOME=/tmp")' >/dev/null || fail "Env에 HOME=/tmp가 없습니다"
+          echo "$config" | jq -e '.Env | index("NEXT_TELEMETRY_DISABLED=1")' >/dev/null || fail "Env에 NEXT_TELEMETRY_DISABLED=1이 없습니다"
+          [[ "$(echo "$config" | jq -c '.Cmd')" == '["node","frontend/server.js"]' ]] || fail "Cmd가 node frontend/server.js가 아닙니다"
+
+      # MD1-03: 운영과 같은 조건(읽기 전용·UID 10001·tmpfs /tmp)으로 frontend를 띄워, 위에서 떠 있는 backend와 함께 확인한다.
+      # 공개 페이지 조회와 캐시 갱신(revalidate) 뒤 재조회까지 실행 중 파일 쓰기 없이 동작해야 한다(로그에 쓰기 오류 없음).
+      - name: frontend 이미지 서버 기동 검사 (읽기 전용·UID 10001)
+        env:
+          WAIT_SECONDS: '120'
+        run: |
+          base="http://127.0.0.1:${FRONTEND_PORT}"
+          docker run -d --name jblog-frontend-ci --network host --read-only --tmpfs /tmp --user 10001 \
+            -e PORT="$FRONTEND_PORT" \
+            -e API_INTERNAL_URL="http://127.0.0.1:${BACKEND_PORT}" \
+            -e NEXT_PUBLIC_SITE_URL=http://localhost:3000 \
+            -e INTERNAL_API_KEY \
+            -e JWT_ACCESS_SECRET \
+            -e REVALIDATE_SECRET \
+            jblog-frontend:ci >/dev/null
+
+          fail() { echo "::error title=frontend 서버 기동 검사::$1"; exit 1; }
+          # 상태 코드만 돌려준다. 연결 실패는 000이다.
+          status_of() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          expect_status() {
+            local expected="$1"; shift
+            local actual
+            actual=$(status_of "$@")
+            [[ "$actual" == "$expected" ]] || fail "기대 ${expected}, 실제 ${actual}: $*"
+          }
+
+          deadline=$((SECONDS + WAIT_SECONDS))
+          until [[ "$(status_of "$base/healthz")" == "200" ]]; do
+            (( SECONDS < deadline )) || fail "${WAIT_SECONDS}초 안에 /healthz가 200이 되지 않았습니다"
+            # 기동 중 죽었으면 남은 시간을 기다리지 않고 바로 실패한다.
+            [[ "$(docker inspect --format '{{.State.Running}}' jblog-frontend-ci)" == "true" ]] || fail "컨테이너가 기동 중 종료되었습니다"
+            sleep 2
+          done
+          echo "/healthz 200 (${SECONDS}s 경과)"
+
+          # 같은 페이지를 두 번 조회한다: 처음은 캐시를 채우고 두 번째는 캐시에서 나온다.
+          for path in / /blog; do
+            expect_status 200 "$base$path"
+            expect_status 200 "$base$path"
+          done
+
+          # 캐시 갱신: 올바른 비밀값은 200, 틀린 값은 401. 갱신 뒤에도 조회가 되어야 한다.
+          expect_status 200 -X POST "$base/internal/revalidate" \
+            -H "x-revalidate-secret: ${REVALIDATE_SECRET}" -H 'content-type: application/json' \
+            -d '{"tags":["posts"]}'
+          expect_status 401 -X POST "$base/internal/revalidate" \
+            -H 'x-revalidate-secret: wrong-dummy-value-for-ci' -H 'content-type: application/json' \
+            -d '{"tags":["posts"]}'
+          expect_status 200 "$base/blog"
+
+          if docker logs jblog-frontend-ci 2>&1 | grep -E 'EROFS|EACCES|read-only file system'; then
+            fail "컨테이너 로그에 파일 쓰기 오류가 있습니다"
+          fi
+          echo "읽기 전용 실행 확인 완료"
+
+      # 실패한 실행에서 원인을 볼 수 있게 두 서버의 로그를 남긴다.
+      - name: 서버 컨테이너 로그 (실패 시)
+        if: failure()
+        run: |
+          for name in jblog-backend-ci jblog-frontend-ci; do
+            echo "::group::${name} 로그"
+            docker logs "$name" 2>&1 || true
+            echo "::endgroup::"
+          done
+
+      # 앞 단계가 실패하거나 건너뛰어져도 서버 컨테이너를 남기지 않는다.
+      - name: 서버 컨테이너 정리
+        if: always()
+        run: docker rm -f jblog-backend-ci jblog-frontend-ci >/dev/null 2>&1 || true
 
   ownership-check:
     name: ownership-check
