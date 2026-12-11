@@ -1,5 +1,13 @@
 import { Readable } from 'node:stream';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -156,6 +164,33 @@ describe('LocalStorageService (임시 폴더)', () => {
 
     it('없는 폴더 아래 파일도 null 이다', async () => {
       expect(await readable().get('docs/missing.pdf')).toBeNull();
+    });
+
+    // Codex r1 1: 파일을 먼저 열어야 열기 실패(EACCES)가 get 의 거부로 드러난다(root 는 권한 검사를 건너뛰므로 제외).
+    const runsAsRoot = typeof process.getuid === 'function' && process.getuid() === 0;
+    (runsAsRoot ? it.skip : it)(
+      '읽기 권한이 없는 파일(EACCES)은 스트림이 아니라 Promise 거부다',
+      async () => {
+        await readable().put('docs/locked.pdf', bytes, 'application/pdf');
+        const locked = join(uploadDir, 'docs', 'locked.pdf');
+        chmodSync(locked, 0o000);
+
+        try {
+          await expect(readable().get('docs/locked.pdf')).rejects.toThrow();
+        } finally {
+          chmodSync(locked, 0o600);
+        }
+      },
+    );
+
+    it('get 이 성공한 뒤 파일을 지워도 스트림은 열린 핸들로 끝까지 읽힌다', async () => {
+      await readable().put('docs/gone.pdf', bytes, 'application/pdf');
+
+      const stored = await readable().get('docs/gone.pdf');
+      rmSync(join(uploadDir, 'docs', 'gone.pdf'));
+
+      expect(stored?.size).toBe(bytes.length);
+      expect((await readAll(stored?.stream as Readable)).equals(bytes)).toBe(true);
     });
 
     it.each([

@@ -1,8 +1,9 @@
+import { chmodSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { LocalStorageService } from '../src/modules/media/local-storage.service';
 import { expectErrorShape } from './fixtures/error-body';
 import { makeImage } from './fixtures/media-images';
-import { createMediaHarness, type MediaHarness, storedFiles } from './fixtures/media-app';
+import { createMediaHarness, fileOf, type MediaHarness, storedFiles } from './fixtures/media-app';
 
 // MD1-04 저장소 오류: 조회 중 저장소 실패 → 503 MEDIA_STORAGE_UNAVAILABLE, 업로드의 put 실패도 같은 503 이고 DB 에 기록하지 않는다.
 // 가정(구현자 확인): 앱 부팅 API 에 저장소 주입 옵션이 없어, 기본 저장소 구현(LocalStorageService)의 prototype 메서드를
@@ -123,5 +124,39 @@ describe('저장소 오류 (실제 PostgreSQL)', () => {
     expect(relativePath).toMatch(/^\d{4}\/\d{2}\/[0-9a-f-]{36}\.webp$/);
     expect(Buffer.isBuffer(buffer)).toBe(true);
     expect(contentType).toBe('image/webp');
+  });
+  // Codex r1 1: 파일이 있지만 열 수 없으면(EACCES) 전송 전에 503 으로 끝나야 한다(연결 종료 금지). root 는 권한 검사를 건너뛴다.
+  const runsAsRoot = typeof process.getuid === 'function' && process.getuid() === 0;
+  describe.each(['get', 'head'] as const)('읽기 권한이 없는 파일 (%s)', (method) => {
+    (runsAsRoot ? it.skip : it)(
+      '503 MEDIA_STORAGE_UNAVAILABLE 공통 오류 형식으로 응답한다',
+      async () => {
+        const uploaded = await h.upload({
+          kind: 'image',
+          file: await validImage(),
+          filename: 'a.png',
+          contentType: 'image/png',
+        });
+        expect(uploaded.status).toBe(CREATED);
+        const url: string = uploaded.body.url;
+        const stored = fileOf(url.slice('/uploads/'.length));
+        chmodSync(stored, 0o000);
+
+        try {
+          const response = await h.anonymous()[method](url);
+
+          expect(response.status).toBe(SERVICE_UNAVAILABLE);
+          if (method === 'get') {
+            expectErrorShape(response.body, {
+              statusCode: SERVICE_UNAVAILABLE,
+              code: UNAVAILABLE_CODE,
+              path: url,
+            });
+          }
+        } finally {
+          chmodSync(stored, 0o600);
+        }
+      },
+    );
   });
 });
