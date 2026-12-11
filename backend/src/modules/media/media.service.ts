@@ -11,7 +11,7 @@ import type {
   MediaListResponseDto,
   MediaUsageDto,
 } from './dto/media.dto';
-import { mediaInUse, mediaInvalid, mediaNotFound } from './media-errors';
+import { mediaInUse, mediaInvalid, mediaNotFound, mediaStorageUnavailable } from './media-errors';
 import { detectAllowedMimeType, type UploadedFile } from './media-file-inspector';
 import { convertToWebp, readImageSize } from './media-image-processor';
 import { STORAGE_SERVICE, type StorageService } from './storage.service';
@@ -130,7 +130,7 @@ export class MediaService {
 
   // 파일을 먼저 저장하고 행을 만든다. 행 생성이 실패하면 방금 저장한 파일을 지워 고아 파일을 남기지 않는다.
   private async storeAndRecord(prepared: PreparedMedia, originalName: string): Promise<Media> {
-    await this.storage.put(prepared.relativePath, prepared.buffer);
+    await this.putOrUnavailable(prepared);
     try {
       return await this.prisma.media.create({
         data: {
@@ -146,6 +146,18 @@ export class MediaService {
     } catch (error) {
       await this.deleteFileQuietly(prepared.relativePath);
       throw error;
+    }
+  }
+
+  // 저장소 실패는 503으로 바꾼다. 아직 DB에 기록하기 전이라 정리할 것이 없다. 원인은 로그에만 남긴다.
+  private async putOrUnavailable(prepared: PreparedMedia): Promise<void> {
+    try {
+      await this.storage.put(prepared.relativePath, prepared.buffer, prepared.mimeType);
+    } catch (error) {
+      this.logger.error(
+        `Failed to store file ${prepared.relativePath}: ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
+      throw mediaStorageUnavailable();
     }
   }
 

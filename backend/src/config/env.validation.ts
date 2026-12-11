@@ -5,6 +5,7 @@ import {
   IsNotEmpty,
   IsString,
   Matches,
+  ValidateIf,
   Max,
   MinLength,
   Min,
@@ -15,6 +16,9 @@ import {
 
 export const NODE_ENVIRONMENTS = ['development', 'test', 'production'] as const;
 export type NodeEnvironment = (typeof NODE_ENVIRONMENTS)[number];
+
+export const MEDIA_STORAGE_KINDS = ['local', 's3'] as const;
+export type MediaStorageKind = (typeof MEDIA_STORAGE_KINDS)[number];
 
 const MIN_PORT = 1;
 const MAX_PORT = 65535;
@@ -144,8 +148,13 @@ export class AppEnv {
   @MinLength(MIN_REVALIDATE_SECRET_LENGTH)
   REVALIDATE_SECRET!: string;
 
-  // 미디어 업로드(M3-08 규약 1). 둘 다 필수이고 기본값이 없다.
-  // 저장 폴더. 절대·상대 경로 모두 받는다(상대 경로는 실행 폴더 기준).
+  // 미디어 저장소 종류(MD1-04). 생략하면 local(백엔드 §5.5 "기본"). 잘못된 값은 부팅 실패.
+  @IsIn(MEDIA_STORAGE_KINDS)
+  MEDIA_STORAGE: MediaStorageKind = 'local';
+
+  // 미디어 업로드(M3-08 규약 1). 기본값이 없다.
+  // 저장 폴더. local 저장소일 때만 필요하다. 절대·상대 경로 모두 받는다(상대 경로는 실행 폴더 기준).
+  @ValidateIf((env: AppEnv) => env.MEDIA_STORAGE === 'local')
   @IsString()
   @IsNotEmpty()
   UPLOAD_DIR!: string;
@@ -157,12 +166,25 @@ export class AppEnv {
   PUBLIC_UPLOAD_BASE_URL!: string;
 }
 
+// S3 저장소는 MD1-05에서 구현한다. 그때까지 s3를 고르면 조용히 로컬로 동작하지 않고 부팅을 멈춘다.
+// NestFactory 안(프로바이더)에서 던지면 프로세스가 abort되므로 Nest 생성 전에 검증으로 막는다.
+function rejectUnimplementedStorage(env: AppEnv): void {
+  if (env.MEDIA_STORAGE === 's3') {
+    throw new Error(
+      '환경변수가 올바르지 않습니다: MEDIA_STORAGE=s3 저장소는 MD1-05에서 구현합니다. local을 사용하세요',
+    );
+  }
+}
+
 // 기본값을 채우지 않는다: 없거나 틀리면 부팅을 실패시킨다.
 // 메시지에는 변수 이름과 규칙만 담고 입력값은 담지 않는다(민감 정보 유출 방지).
 export function validateEnv(raw: Record<string, unknown>): AppEnv {
   const env = plainToInstance(AppEnv, raw);
   const errors = validateSync(env);
-  if (errors.length === 0) return env;
+  if (errors.length === 0) {
+    rejectUnimplementedStorage(env);
+    return env;
+  }
 
   const problems = errors.map((error) => Object.values(error.constraints ?? {}).join(', '));
   throw new Error(`환경변수가 올바르지 않습니다: ${problems.join('; ')}`);

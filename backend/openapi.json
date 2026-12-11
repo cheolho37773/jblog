@@ -2542,6 +2542,16 @@
               }
             },
             "description": "MEDIA_TOO_LARGE"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "MEDIA_STORAGE_UNAVAILABLE"
           }
         },
         "security": [
@@ -5127,6 +5137,57 @@
         "summary": "글 원문 조회 (내부 전용)",
         "tags": [
           "internal"
+        ]
+      }
+    },
+    "/uploads/{key}": {
+      "get": {
+        "operationId": "UploadsController_download",
+        "parameters": [
+          {
+            "description": "예: 2026/12/{uuid}.webp, docs/{uuid}.pdf",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "파일 본문(webp·gif·pdf)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "MEDIA_NOT_FOUND"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "MEDIA_STORAGE_UNAVAILABLE"
+          }
+        },
+        "summary": "업로드 파일 내려받기 (공개, 스트리밍)",
+        "tags": [
+          "uploads"
         ]
       }
     }

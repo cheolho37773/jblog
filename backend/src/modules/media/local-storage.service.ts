@@ -1,6 +1,7 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { createReadStream, type Stats } from 'node:fs';
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve, sep } from 'node:path';
-import type { StorageService } from './storage.service';
+import type { StorageService, StoredObject } from './storage.service';
 
 // 경로 구분자는 플랫폼과 관계없이 '/'와 '\\' 둘 다 나눠서 본다: '..\\x' 같은 윈도 식 이동도 막는다.
 const PATH_SEPARATORS = /[\\/]/;
@@ -20,10 +21,19 @@ export class LocalStorageService implements StorageService {
     this.rootDir = resolve(uploadDir);
   }
 
-  async put(relativePath: string, buffer: Buffer): Promise<void> {
+  // 디스크는 파일 형식을 따로 저장하지 않아 contentType을 쓰지 않는다(서빙 때 확장자로 정한다).
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- StorageService 시그니처를 맞추기 위한 인자
+  async put(relativePath: string, buffer: Buffer, _contentType: string): Promise<void> {
     const target = this.resolveInside(relativePath);
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, buffer);
+  }
+
+  async get(relativePath: string): Promise<StoredObject | null> {
+    const target = this.resolveInside(relativePath);
+    const info = await statOrNull(target);
+    if (info === null || !info.isFile()) return null;
+    return { stream: createReadStream(target), size: info.size };
   }
 
   async delete(relativePath: string): Promise<void> {
@@ -43,6 +53,16 @@ export class LocalStorageService implements StorageService {
     // 위 검사를 통과해도 최종 경로가 업로드 폴더 아래인지 한 번 더 확인한다.
     if (!target.startsWith(this.rootDir + sep)) throw new Error('Invalid storage path');
     return target;
+  }
+}
+
+// 파일이 없는 것(ENOENT)만 null로 보고, 그 밖의 오류는 저장소 장애라 그대로 던진다.
+async function statOrNull(target: string): Promise<Stats | null> {
+  try {
+    return await stat(target);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
   }
 }
 
