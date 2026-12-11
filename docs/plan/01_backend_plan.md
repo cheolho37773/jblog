@@ -1,6 +1,6 @@
 # jblog 백엔드 기획서
 
-> 버전 v0.4.1 · 작성일 2026-11-20 · 개정 2026-12-08: §3·§4.2·§5.1-c 공개 메인메뉴에 Home도 켜고 끄기 — `SiteMenuKey`에 `HOME`, 응답 5개(M3-19b G2, 개발자 결정) · 개정 2026-12-07: 카테고리 관리·활성과 공개 메인메뉴 활성 — §3 `Category.isActive`·`SiteMenu`, §4.2 `/site-menus`, §4.4 카테고리·메뉴 관리 API, §5.1-a 공개 글 판정(비활성 카테고리의 글 숨김), §5.1-b 카테고리 관리 규칙(삭제 때 글 처리 3가지), §5.7 `site-menus` 태그·카테고리 이벤트, §5.8 카테고리 삭제 동시 시나리오(M3-16 G2, 개발자 결정) · 개정 2026-12-05: §4 Media 목록 `unused=true` — 사용처(`MediaUsage`) 0건인 미디어만(관리자 미디어 화면 "미사용" 필터, M3-12c0 G2, 개발자 결정) · 개정 2026-12-03: §5.1 저장 공통 처리 — 읽기 시간·자동 요약에서 이미지 배치 표시(`{width=… align=…}`)와 갤러리 표시 줄(`:::gallery`·`:::`)을 뺀다, 갤러리·배치 지정 이미지도 미디어 사용처에 포함(M3-11b G2, 개발자 결정) · 개정 2026-12-03: §9 보안 — JSON 요청 본문 한도 1MB(Express 기본 100KB로는 한글 약 3.3만 자 넘는 글을 저장할 수 없어 413, M3-11 G2, 개발자 결정) · 개정 2026-12-02: §5.1 초안 `PATCH`에서 비울 수 있는 필드(`coverImageUrl`·`categoryId`·`excerpt`·`seoTitle`·`seoDescription`)는 `null` = 비우기 — 한 번 넣은 커버·카테고리를 초안에서 비울 수 없던 문제(M3-11a G2, 개발자 결정) · 개정 2026-12-01: §5.5 미디어 삭제 보호에 파일 UUID 문자열 검사 추가 — 사용처 추적이 URL 표기 변형을 놓쳐도 삭제를 막는다 (M3-08 G2, 개발자 결정) · 개정 2026-12-01: §5.7-③ 예약 발행·예약 시각 변경도 항상 `posts`·`post:<slug>` 무효화 — 잠금 대기로 예약 시각 뒤에 커밋되면 1분 주기 작업이 놓치는 문제(#110) (M3-07 G2, 개발자 결정) · 개정 2026-12-01: §3.2 DB 이름 규칙 — 테이블 복수형 스네이크 케이스·컬럼·enum 스네이크 케이스(`@@map`·`@map`, 모델·필드 이름은 그대로) (M3-G G2, 개발자 결정) · 개정 2026-11-30: §5.1 slug 자동 생성(영문·숫자만, 없으면 `post-<id>`·`tag-<id>`)·발행한 적 없는 초안의 이전 slug 반납, §4.4·§5.1 글 없음 `404 POST_NOT_FOUND`·상태 불일치 409(`POST_ALREADY_PUBLISHED`·`POST_NOT_PUBLISHED`) (M3-05a G2, 개발자 결정) · 개정 2026-11-29: §5.6 GitHub OAuth 라이브러리(`passport-github2`) 대신 직접 요청(M3-02 G2, 개발자 결정) · 개정 2026-11-29: §4.4·§5.1 unpublish 때 작업본이 있으면 합침(`mergeDraft=true`)·폐기(`false`) 중 필수 선택 — 작업본이 남은 DRAFT 글 없음 — M3 착수 조건(M2-12 G2, 개발자 결정) · 개정 2026-11-22: §8 Dockerfile·로컬 DB 예시를 실제 파일(M0-03·M0-08) 기준으로 교체 — 하드코딩 비밀번호 예시 제거 (개발자 승인)
+> 버전 v0.5.0 · 작성일 2026-11-20 · 개정 2026-12-11: 운영 배포 대응 — §2 미디어 구현체, §4.2 `/health/live`, §4.5 외부 차단 방식, §5.5 저장소 선택(`MEDIA_STORAGE`)·S3 저장·`/uploads/*` backend 응답, §5.6 헬스 경로, §5.7 업로드 캐시, §6 헬스체크, §8 운영 이미지·마이그레이션 분리, §9 BE-12 (M-Deploy 1차 MD1-00 G2, 개요 v0.16 D6·D7·§6-a) · 개정 2026-12-08: §3·§4.2·§5.1-c 공개 메인메뉴에 Home도 켜고 끄기 — `SiteMenuKey`에 `HOME`, 응답 5개(M3-19b G2, 개발자 결정) · 개정 2026-12-07: 카테고리 관리·활성과 공개 메인메뉴 활성 — §3 `Category.isActive`·`SiteMenu`, §4.2 `/site-menus`, §4.4 카테고리·메뉴 관리 API, §5.1-a 공개 글 판정(비활성 카테고리의 글 숨김), §5.1-b 카테고리 관리 규칙(삭제 때 글 처리 3가지), §5.7 `site-menus` 태그·카테고리 이벤트, §5.8 카테고리 삭제 동시 시나리오(M3-16 G2, 개발자 결정) · 개정 2026-12-05: §4 Media 목록 `unused=true` — 사용처(`MediaUsage`) 0건인 미디어만(관리자 미디어 화면 "미사용" 필터, M3-12c0 G2, 개발자 결정) · 개정 2026-12-03: §5.1 저장 공통 처리 — 읽기 시간·자동 요약에서 이미지 배치 표시(`{width=… align=…}`)와 갤러리 표시 줄(`:::gallery`·`:::`)을 뺀다, 갤러리·배치 지정 이미지도 미디어 사용처에 포함(M3-11b G2, 개발자 결정) · 개정 2026-12-03: §9 보안 — JSON 요청 본문 한도 1MB(Express 기본 100KB로는 한글 약 3.3만 자 넘는 글을 저장할 수 없어 413, M3-11 G2, 개발자 결정) · 개정 2026-12-02: §5.1 초안 `PATCH`에서 비울 수 있는 필드(`coverImageUrl`·`categoryId`·`excerpt`·`seoTitle`·`seoDescription`)는 `null` = 비우기 — 한 번 넣은 커버·카테고리를 초안에서 비울 수 없던 문제(M3-11a G2, 개발자 결정) · 개정 2026-12-01: §5.5 미디어 삭제 보호에 파일 UUID 문자열 검사 추가 — 사용처 추적이 URL 표기 변형을 놓쳐도 삭제를 막는다 (M3-08 G2, 개발자 결정) · 개정 2026-12-01: §5.7-③ 예약 발행·예약 시각 변경도 항상 `posts`·`post:<slug>` 무효화 — 잠금 대기로 예약 시각 뒤에 커밋되면 1분 주기 작업이 놓치는 문제(#110) (M3-07 G2, 개발자 결정) · 개정 2026-12-01: §3.2 DB 이름 규칙 — 테이블 복수형 스네이크 케이스·컬럼·enum 스네이크 케이스(`@@map`·`@map`, 모델·필드 이름은 그대로) (M3-G G2, 개발자 결정) · 개정 2026-11-30: §5.1 slug 자동 생성(영문·숫자만, 없으면 `post-<id>`·`tag-<id>`)·발행한 적 없는 초안의 이전 slug 반납, §4.4·§5.1 글 없음 `404 POST_NOT_FOUND`·상태 불일치 409(`POST_ALREADY_PUBLISHED`·`POST_NOT_PUBLISHED`) (M3-05a G2, 개발자 결정) · 개정 2026-11-29: §5.6 GitHub OAuth 라이브러리(`passport-github2`) 대신 직접 요청(M3-02 G2, 개발자 결정) · 개정 2026-11-29: §4.4·§5.1 unpublish 때 작업본이 있으면 합침(`mergeDraft=true`)·폐기(`false`) 중 필수 선택 — 작업본이 남은 DRAFT 글 없음 — M3 착수 조건(M2-12 G2, 개발자 결정) · 개정 2026-11-22: §8 Dockerfile·로컬 DB 예시를 실제 파일(M0-03·M0-08) 기준으로 교체 — 하드코딩 비밀번호 예시 제거 (개발자 승인)
 > 스택: **NestJS + Prisma + PostgreSQL 17** (Node.js 24 LTS, TypeScript)
 > 공통 결정사항은 [00_overview.md](./00_overview.md)를 따른다.
 
@@ -49,7 +49,7 @@ backend/
 │       ├── experiences/
 │       ├── tech-stacks/
 │       ├── profile/
-│       ├── media/               # StorageService(인터페이스) + LocalStorageService
+│       ├── media/               # StorageService(인터페이스) + LocalStorageService(개발·테스트) + S3StorageService(운영), /uploads/* 응답
 │       ├── reactions/           # views, likes
 │       ├── search/
 │       ├── revalidate/          # Next.js webhook 클라이언트, 재시도, 예약 발행 cron
@@ -404,7 +404,8 @@ model MediaUsage {                             // 삭제 보호용 참조 추적
 | PUT | `/posts/:slug/like` | 좋아요 | 멱등. `{ likeCount, liked: true }` |
 | DELETE | `/posts/:slug/like` | 좋아요 취소 | 멱등 |
 | GET | `/site-menus` | 공개 메인메뉴 활성 | `[{ key, isActive }]` 5개(`HOME`·`BLOG`·`PROJECTS`·`ABOUT`·`CONTACT`, 이 순서). 2026-12-07 M3-16, HOME 2026-12-08 M3-19b |
-| GET | `/health` | 헬스체크 (DB ping) | |
+| GET | `/health` | 헬스체크 ready (DB ping) | 실패 시 503. 플랫폼 readiness probe |
+| GET | `/health/live` | 헬스체크 live (DB 확인 없음) | 항상 200(프로세스가 응답하면). 플랫폼 startup·liveness probe — DB가 잠시 내려가도 backend가 재시작되지 않게 (2026-12-11 M-Deploy 1차) |
 
 - 공개 API의 "발행 글"은 모두 §5.1-a **공개 글 판정**을 따른다(비활성 카테고리의 글 제외).
 
@@ -475,7 +476,7 @@ class CreatePostDto {
 - 상세 페이지는 이 내부 API **한 번만** 호출한다. 메타와 원문을 따로 받으면 발행 순간 서로 다른 버전을 받을 수 있다. 서버는 글 본문·메타를 **한 번의 조회**로 읽고, 이전/다음·관련 글까지 일관되게 보려면 **읽기 전용 `REPEATABLE READ` 트랜잭션**(하나의 스냅샷)에서 읽는다. PostgreSQL 기본 격리 수준(`READ COMMITTED`)에서는 같은 트랜잭션 안의 연속 조회도 서로 다른 시점을 볼 수 있기 때문이다 (§5.8).
 - 공개 API `/api/posts/:slug`는 브라우저·외부 클라이언트용 메타 전용으로 남긴다 (원문 없음).
 
-- 전역 prefix `/api`에서 제외된 경로다. **Nginx는 `/internal/` 경로를 외부에 노출하지 않는다** (`location /internal/ { return 404; }`).
+- 전역 prefix `/api`에서 제외된 경로다. **외부에 노출하지 않는다**: 운영 Ingress는 `/api`·`/uploads`만 backend로 보내므로 `/internal/*`는 backend에 닿지 않고, Cloudflare 규칙이 `/internal`로 시작하는 외부 요청을 403으로 막는다 (개요 §6-a). 처음 설계의 Nginx `location /internal/ { return 404; }`는 이 방식으로 바뀌었다(2026-12-11).
 - `InternalKeyGuard`: 헤더 `X-Internal-Key`가 `INTERNAL_API_KEY`와 일치해야 한다 (네트워크 분리와 이중 방어).
 - 응답 헤더 `Cache-Control: private, no-store` (Next.js 데이터 캐시는 태그로 별도 관리, §5.7).
 
@@ -660,13 +661,26 @@ ORDER BY (title ILIKE '%' || $q || '%') DESC, "publishedAt" DESC
 POST /admin/media (multipart)
  [image]    크기 ≤10MB, MIME image/jpeg|png|webp|gif + 매직바이트 검사(file-type)
             sharp: EXIF 제거, 긴 변 최대 2000px, WebP(q=82) 변환 (GIF는 원본 유지)
-            저장: {UPLOAD_DIR}/{yyyy}/{mm}/{uuid}.webp
+            저장 키: {yyyy}/{mm}/{uuid}.webp
  [document] 크기 ≤10MB, MIME application/pdf + 매직바이트(%PDF-) 검사, 변환 없음
-            저장: {UPLOAD_DIR}/docs/{uuid}.pdf  (Nginx가 Content-Disposition: attachment로 서빙)
- → Media 행 생성 → { id, url, width?, height? }
+            저장 키: docs/{uuid}.pdf  (응답에 Content-Disposition: attachment)
+ → 저장소에 저장 → Media 행 생성 → { id, url, width?, height? }   (URL은 /uploads/{저장 키})
 ```
+
+**저장소 선택 (2026-12-11 M-Deploy 1차, 개요 D7)**
+
+| `MEDIA_STORAGE` | 구현체 | 쓰는 곳 | 설정 |
+|---|---|---|---|
+| `local` (기본) | `LocalStorageService` | 로컬 개발·테스트 | `UPLOAD_DIR` 아래 `{저장 키}` |
+| `s3` | `S3StorageService` | 운영 | 플랫폼이 넣는 `S3_ENDPOINT`·`S3_REGION`·`S3_BUCKET`, 쓰기·삭제는 `S3_RW_*` 키, 읽기는 `S3_RO_*` 키, path-style 주소. `S3_*` 이름은 플랫폼 규칙이라 jblog가 정하지 않는다 |
+
+- 시작할 때 고른 저장소에 필요한 환경변수를 검사한다(없으면 시작 실패, 값은 로그에 남기지 않음). `s3`일 때 `UPLOAD_DIR`는 요구하지 않는다.
+- **`GET /uploads/{저장 키}`**: backend가 전역 prefix 밖의 공개 경로로 응답한다(`@Public()`, 운영 Ingress `backendPaths`에 `/uploads`). 저장소에서 읽어 **스트리밍**하고(전체를 메모리에 올리지 않는다), `Content-Type`은 저장할 때 정한 값, `Cache-Control: public, max-age=31536000, immutable`(§5.7), PDF는 `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`. 키 형식(`{yyyy}/{mm}/{uuid}.{ext}`·`docs/{uuid}.pdf`) 밖이거나 없는 객체는 404(경로 조작 차단). `HEAD`도 같은 규칙.
+- 로컬 개발에서 이미 쓰던 개발 전용 정적 제공(`dev-static-assets`)은 이 라우트로 바꾼다. 로컬도 운영과 같은 경로를 탄다.
+- **저장과 DB 기록의 순서**는 저장소와 관계없이 같다: 저장소에 먼저 쓰고 → `Media` 행 기록 → 기록이 실패하면 방금 쓴 객체를 **보상 삭제**한다. 보상 삭제나 일반 삭제가 실패하면 객체 키를 담은 구조화 로그(`warn`)를 남겨 고아 객체를 찾을 수 있게 한다. 고아 정리는 관리자 요청 때 수동 절차로 한다(자동 정리 기능은 두지 않는다).
+- 저장소 오류(연결 실패·권한·버킷 용량 초과)는 업로드에서 `503`과 오류 코드(이름은 계약 작업에서 정한다)로 응답하고 DB에는 기록하지 않는다. 조회 중 저장소 오류도 `503`(없는 객체는 404).
 - 이력서(Download CV)는 `kind=document`로 업로드한 URL을 `Profile.resumeUrl`에 저장한다. 외부 URL(Google Drive 등)을 직접 입력해도 된다.
-- `StorageService` 인터페이스(`put`, `delete`, `publicUrl`)와 `LocalStorageService` 구현을 둔다. S3로 옮길 때는 구현체만 교체한다.
+- `StorageService` 인터페이스(`put`, `delete`, `publicUrl`, 그리고 조회용 `get`(스트림·크기·타입))에 `LocalStorageService`·`S3StorageService` 두 구현을 둔다. 업로드·사용처·삭제 로직은 구현체를 모른다.
 - 반응형 srcset은 Next.js Image Optimization이 담당한다 (원본 1장만 저장). 단, M7에서 도입하는 **비공개 이미지는 최적화를 거치지 않는다** (최적화기는 원본을 받을 때 관리자 쿠키를 전달하지 않기 때문, [03 §4.3](./03_ai_authoring_mcp_plan.md#43-비공개-미디어-m7-선행-과제)).
 
 **참조 추적 & 삭제 보호**
@@ -676,8 +690,8 @@ POST /admin/media (multipart)
 - 사용처 없는 미디어가 30일 넘게 남아 있으면 관리자 미디어 화면에 "미사용" 표시 (자동 삭제는 하지 않음).
 
 **공개 범위 (현재와 M7 전 과제)**
-- 현재(M3~M6): 업로드 파일은 추측 불가능한 UUID 경로로 Nginx가 공개 서빙한다. 초안에 넣은 이미지도 **URL을 아는 사람은 볼 수 있다**. 관리자 1인이 직접 올리는 이미지이므로 이 수준을 허용한다.
-- **M7 착수 전 필수**: AI가 레포 스크린샷을 올리면 비공개 정보가 섞일 위험이 커진다. 그래서 M7 전에 `Media.isPublic`과 Nginx `auth_request` 기반 비공개 미디어를 도입한다. 공개된 콘텐츠가 참조하는 미디어만 누구나 볼 수 있고, 나머지는 관리자 세션이 있어야 볼 수 있다. URL은 바뀌지 않는다. 인증 결과 캐시 금지, 공개 철회의 범위, 유출 대응 절차는 [03 §4.3](./03_ai_authoring_mcp_plan.md#43-비공개-미디어-m7-선행-과제)을 따른다.
+- 현재(M3~M6): 업로드 파일은 추측 불가능한 UUID 경로로 backend가 공개 응답한다(운영 2026-12-11부터. 처음 설계는 Nginx 정적 서빙). 초안에 넣은 이미지도 **URL을 아는 사람은 볼 수 있다**. 관리자 1인이 직접 올리는 이미지이므로 이 수준을 허용한다.
+- **M7 착수 전 필수**: AI가 레포 스크린샷을 올리면 비공개 정보가 섞일 위험이 커진다. 그래서 M7 전에 `Media.isPublic` 기반 비공개 미디어를 도입한다(처음 설계는 Nginx `auth_request`였으나 운영에서 backend가 `/uploads/*`를 직접 응답하므로 같은 라우트에서 판정한다. 03 §4.3의 판정 규칙은 그대로). 공개된 콘텐츠가 참조하는 미디어만 누구나 볼 수 있고, 나머지는 관리자 세션이 있어야 볼 수 있다. URL은 바뀌지 않는다. 인증 결과 캐시 금지, 공개 철회의 범위, 유출 대응 절차는 [03 §4.3](./03_ai_authoring_mcp_plan.md#43-비공개-미디어-m7-선행-과제)을 따른다.
 
 ### 5.6 인증 상세
 
@@ -711,7 +725,8 @@ POST /admin/media (multipart)
 | `/internal/**` | `@InternalOnly()` | `X-Internal-Key` 일치. JWT 보지 않음 | 해당 없음 (쿠키 미사용) |
 | `/internal/media-auth` (M7) | `@InternalOnly()` + 자체 판정 | 내부 키 + 03 §4.3 판정 흐름 | 해당 없음 |
 | `/mcp` (M7) | `@McpAuth()` | Bearer MCP 토큰 + scope + 발급자 허용 목록 | 해당 없음 (쿠키 미사용, Bearer) |
-| `GET /api/health` | `@Public()` | 없음 | 해당 없음 |
+| `GET /api/health`, `GET /api/health/live` | `@Public()` | 없음 | 해당 없음 |
+| `GET·HEAD /uploads/*` | `@Public()` | 없음 (M7 이후 비공개 미디어는 관리자 JWT 판정, 03 §4.3) | 해당 없음 |
 
 - 한 라우트에 인증 데코레이터가 둘 이상 붙거나, 컨트롤러와 메서드에서 서로 다른 방식을 지정하면 **앱 시작 시 오류**로 막는다 (부팅 시 라우트 메타데이터 검사).
 - 테스트: 위 표의 각 행에 대해 "올바른 자격 증명 → 통과", "다른 방식의 자격 증명(예: `/internal`에 관리자 JWT, `/mcp`에 쿠키) → 401", "CSRF 헤더 누락 → 403"을 검사한다.
@@ -732,7 +747,7 @@ POST /admin/media (multipart)
 | 관리자 / 인증 | `/api/admin/*`, `/api/auth/*` | `private, no-store` |
 | 내부 원문 | `/internal/*` | `private, no-store` (외부 비노출) |
 | 검색 | `GET /search` | `public, max-age=30` |
-| 업로드 파일 | `/uploads/*` (Nginx) | `public, max-age=31536000, immutable` (파일명이 UUID라 내용이 바뀌지 않음). M7 이후 비공개 미디어는 `private, no-store` ([03 §4.3](./03_ai_authoring_mcp_plan.md#43-비공개-미디어-m7-선행-과제)) |
+| 업로드 파일 | `/uploads/*` (backend, §5.5) | `public, max-age=31536000, immutable` (파일명이 UUID라 내용이 바뀌지 않음). M7 이후 비공개 미디어는 `private, no-store` ([03 §4.3](./03_ai_authoring_mcp_plan.md#43-비공개-미디어-m7-선행-과제)) |
 
 - 방문자 쿠키(`jb_vid`)나 인증 쿠키를 읽는 응답은 예외 없이 `private, no-store`다. `NoStoreInterceptor`를 해당 컨트롤러에 적용한다.
 
@@ -837,7 +852,7 @@ COMMIT
 | 성능 | 공개 목록 API p95 < 100ms (로컬 기준). 목록 쿼리는 `select`로 `contentMd`를 제외한다 |
 | 캐시 | 응답 유형별 정책과 무효화 규칙은 §5.7. 방문자별·관리자·내부 응답은 공유 캐시에서 제외 |
 | 로깅 | pino JSON, 요청 ID(`x-request-id`) 전파, 운영 레벨 `info`. 민감정보(비밀번호, 토큰, 쿠키)는 redact 처리 |
-| 헬스체크 | `GET /api/health` (DB ping). Docker `HEALTHCHECK`에 연결 |
+| 헬스체크 | ready `GET /api/health`(DB ping), live `GET /api/health/live`(DB 확인 없음). 운영은 플랫폼 probe가 쓴다(이미지에 Docker `HEALTHCHECK`를 두지 않는다, §8) |
 | 종료 | `enableShutdownHooks()`로 graceful shutdown |
 
 ---
@@ -864,9 +879,12 @@ COMMIT
 ```
 base(node:24.x-alpine 정확한 태그) → manifests(package.json·lock) → build(nest build, prisma generate)
                                    → prod-deps(운영 의존성) → runtime
-runtime: 비root(node) 사용자, dist + 운영 node_modules + prisma/ + prisma.config.ts, HEALTHCHECK(/api/health)
-CMD: prisma migrate deploy && node dist/main.js   (환경값은 실행 시 주입, 이미지에 넣지 않음)
+runtime: USER 10001, HOME=/tmp, dist + 운영 node_modules(Prisma CLI 포함) + prisma/ + prisma.config.ts
+CMD: node dist/main.js   (환경값은 실행 시 주입, 이미지에 넣지 않음. HEALTHCHECK 없음)
 ```
+- 운영 조건(개요 §6-a): 루트 파일시스템 읽기 전용, 쓰기는 `/tmp`만, 포트는 `API_PORT=8080`.
+- **마이그레이션은 앱 시작에서 하지 않는다** (2026-12-11, 처음엔 CMD에서 `prisma migrate deploy`). 운영은 배포마다 플랫폼 migration Job이 같은 이미지로 `node_modules/.bin/prisma migrate deploy`를 owner 계정으로 실행하고, backend는 DDL 권한이 없는 app 계정으로 뜬다. 로컬·CI·풀스택 E2E는 지금처럼 `pnpm`의 마이그레이션 명령을 따로 실행한다. `pg_trgm`은 신뢰 확장이라 owner가 만들 수 있다(운영에서 확인, docs/06 T-J2).
+- 마이그레이션 작성 규칙(개요 §6-a): 트랜잭션 안에서 실행되게, 이전 backend가 새 스키마에서 동작하게(expand → migrate → contract), 되돌릴 수 없는 변경은 태그 전에 개발자 승인 + 관리자 백업.
 
 **로컬 DB (`infra/docker-compose.yml` — M0-03, 실제 파일이 기준)**
 - 이미지 `postgres:17.12`(정확한 태그), 서비스 `db`, 볼륨 `pgdata`
@@ -875,7 +893,7 @@ CMD: prisma migrate deploy && node dist/main.js   (환경값은 실행 시 주�
 - healthcheck: `pg_isready -h 127.0.0.1`(초기화용 임시 서버를 정상으로 오판하지 않게 TCP로 확인)
 - 사용법: `infra/README.md`, 루트 `pnpm db:up`·`db:down`·`db:psql`
 
-**배포는 보류**한다 (개요 D6, [§6-a](./00_overview.md#6-a-배포-보류-범위)). 지금은 Dockerfile 작성과 CI에서의 이미지 빌드 검증까지만 한다. 배포 파이프라인, 운영 구성, 백업 자동화는 인프라가 정해진 뒤 별도 마일스톤에서 계획한다. 백업 요구사항(DB 일 1회 이상, 업로드 파일 포함, 외부 보관)은 그때의 기준으로 유지한다.
+**배포**는 개요 D6·[§6-a](./00_overview.md#6-a-운영-배포-구성-m-deploy-1차)를 따른다(2026-12-11 확정). jblog는 이미지·CI·워크플로 호출부까지 맡고, 클러스터 구성·백업은 플랫폼 관리자가 맡는다. 백업 요구사항(DB 일 1회 이상, 업로드 파일 포함, 외부 보관)은 관리자 백업 단계 11의 기준으로 넘기고, 그 전에는 실데이터를 넣지 않는다.
 
 ---
 
@@ -894,7 +912,7 @@ CMD: prisma migrate deploy && node dist/main.js   (환경값은 실행 시 주�
 | BE-03b | 카테고리 관리(생성·수정·순서·활성·삭제 때 글 처리)·공개 글 판정(§5.1-a·b), 공개 메인메뉴 활성(§5.1-c) — 2026-12-07 개발자 결정으로 M4에서 당김 | M3 (M3-17·M3-19) |
 | BE-08 | Profile/TechStack/Experience/Project 공개 + 관리자 API | M4 |
 | BE-10 | E2E 테스트, 운영용 Dockerfile 작성·CI 빌드 검증, 헬스체크 | M5 |
-| BE-12 | (보류) 배포 스크립트, 운영 구성, 백업 자동화 — 배포 인프라 결정(개요 D6) 후 M-Deploy에서 계획 | M-Deploy |
+| BE-12 | 운영 배포 대응: 마이그레이션 분리·UID 10001(Dockerfile), `/health/live`, S3 저장소·`/uploads/*` 응답 (배포 스크립트·운영 구성·백업은 플랫폼 담당, 개요 §6-a) | M-Deploy 1차 |
 | BE-09 | Reactions (views/likes, visitor 쿠키, cron 정리), `PostViewDaily` 집계, Admin Stats. 기능 스위치 `FEATURE_REACTIONS`가 꺼져 있으면 관련 라우트가 404 | M6 |
 | BE-11 | AI 자동 작성 MCP 서버 (`McpModule`, MCP 토큰, Tools/Prompts, 시크릿 스캐너, 스키마 변경) — [03_ai_authoring_mcp_plan.md §3, §4, §6, §9](./03_ai_authoring_mcp_plan.md) | M7 |
 

@@ -1,6 +1,6 @@
 # jblog 개발 기획 – 개요 & 공통 결정사항
 
-> 버전 v0.15 · 작성일 2026-11-20 · 개정 2026-11-21 ([1차](./feedback/2026-11-20_plan_review.md)·[2차](./feedback/2026-11-20_plan_review_02.md) 기획 검토 피드백 반영)
+> 버전 v0.16 · 작성일 2026-11-20 · 개정 2026-12-11: 배포 결정 — D6·D7·D18, §2·§3·§6·§6-a·§7·§8 (M-Deploy 1차 MD1-00 G2, 개발자 결정·인프라 온보딩 계획 docs/06 v0.3) · 개정 2026-11-21 ([1차](./feedback/2026-11-20_plan_review.md)·[2차](./feedback/2026-11-20_plan_review_02.md) 기획 검토 피드백 반영)
 > 관련 문서: [UI 디자인 기획서](../ui_design/ui_design_spec.md) · [백엔드 기획서](./01_backend_plan.md) · [프론트엔드 기획서](./02_frontend_plan.md) · [AI 자동 작성](./03_ai_authoring_mcp_plan.md) · [접근 통제 & 복사 방지](./04_access_control_and_content_protection.md) · [협업 아키텍처](./05_collaboration_architecture.md)
 
 ---
@@ -26,8 +26,8 @@
 | D3 | DB | **PostgreSQL** (로컬 Docker) | 사용자 |
 | D4 | 콘텐츠 작성 | **관리자 페이지 + Markdown 에디터 → DB 저장** | 사용자 |
 | D5 | 부가기능 | **조회수 / 좋아요** — 처음엔 MVP로 정했으나 D17·D18에 따라 **MVP 직후(M6)** 에 기능 스위치로 켠다 | 사용자 (2차 피드백 후 조정 승인) |
-| D6 | 배포 | **보류 (인프라 미정, 추후 결정)**. 처음엔 단일 VPS + Docker Compose로 정했으나 사용자가 보류로 변경. 배포에 의존하는 항목은 §6-a "배포 보류 범위"를 따른다 | 사용자 (2026-11-21 변경) |
-| D7 | 이미지 저장 | 개발 중에는 로컬 볼륨. `StorageService` 추상화로 인프라 결정 후 로컬 볼륨 / S3 호환 저장소 중 선택 | 추천 (D6 보류에 따라 확정 보류) |
+| D6 | 배포 | **개발자 개인 인프라 `u-server`(k3s + ArgoCD, 관리자가 운영하는 별도 저장소 `infra`·`infra-apps`)에 올린다.** 외부 주소 `https://jblog.jsnspace.com`(Cloudflare → 터널 → NGINX Ingress). 배포 방식은 **한 저장소형(방식 2)**: `main` 커밋의 `vX.Y.Z` 태그 하나로 backend·frontend 이미지를 함께 만들고, 관리자 워크플로(deploy-bot)가 `infra-apps`에 반영하면 ArgoCD가 migration Job → backend → frontend 순서로 배포한다. 플랫폼 규칙은 관리자 문서(배포 가이드, 온보딩 계획 docs/06)가 기준이고, jblog 쪽 구성은 §6-a. 이력: 단일 VPS + Docker Compose(v0.1) → 보류(2026-11-21) → 이 결정 | 사용자 (2026-12-11 확정, 온보딩 계획 U1~U7) |
+| D7 | 이미지 저장 | **운영은 플랫폼의 S3 호환 저장소(Garage, 버킷 `jblog-media`)**, 로컬 개발·테스트는 로컬 디스크. `StorageService` 구현체를 `MEDIA_STORAGE`(`local`·`s3`)로 고른다. 공개 URL `/uploads/…`는 그대로 두고 **backend가 저장소에서 읽어 응답**한다(직접 공개 URL 없음, [백엔드 §5.5](./01_backend_plan.md#55-미디어-업로드-이미지--이력서-pdf)) | 사용자 (2026-12-11, D6에 따라 확정) |
 | D8 | 저장소 구조 | pnpm workspace 모노레포 + Turborepo | 추천 |
 | D9 | AI 자동 작성 | **jblog MCP 서버** 제공 → Claude Code / Claude Desktop / Codex가 접속해 **초안까지만** 작성. M7에 개발. 상세: [03_ai_authoring_mcp_plan.md](./03_ai_authoring_mcp_plan.md) | 사용자 |
 | D10 | 작성 서비스 접근 | **본인 1명**, **GitHub OAuth + 허용 목록**(GitHub 숫자 ID), 네트워크 차단 없이 앱 인증만. 상세: [04 Part 1](./04_access_control_and_content_protection.md) | 사용자 |
@@ -38,7 +38,7 @@
 | D15 | 공개본/작업본 분리 | 발행 글 편집은 작업본(`PostDraft`)에 저장, **"수정사항 발행"** 을 눌러야 공개. 모든 저장은 `version` 기반 충돌 검사 | 피드백 반영 |
 | D16 | 캐시 정책 | 응답 유형별 `Cache-Control` 분리, 원문은 `/internal/*` 별도 엔드포인트, 공개 페이지는 태그 무효화 중심, 예약 발행은 1분 주기 작업 | 피드백 반영 |
 | D17 | 마일스톤 순서 | 품질·릴리스 준비(M5)를 통계(M6)보다 먼저 | 피드백 반영 |
-| D18 | MVP 정의 | **MVP = M0~M5 (릴리스 준비 완료)**. 실제 배포는 D6 결정 후. 조회수·좋아요는 `FEATURE_REACTIONS=false` 상태로 개발 완료 → M6에서 켬. 스위치가 꺼져 있으면 관련 API 404, UI·대시보드 위젯 미노출 | 추천 (사용자 승인) |
+| D18 | MVP 정의 | **MVP = M0~M5 (릴리스 준비 완료)**. 다만 **블로그 기능만으로 1차 배포(M-Deploy 1차)를 M4보다 먼저 한다**(2026-12-09 개발자 결정, 글을 먼저 올리기 위해). 아직 없는 메뉴(Projects·About·Contact)는 메인메뉴 설정(M3-20)으로 숨긴다. 실데이터 반입·외부 공개는 관리자 백업(단계 11) 뒤. 조회수·좋아요는 `FEATURE_REACTIONS=false` 상태로 개발 완료 → M6에서 켬. 스위치가 꺼져 있으면 관련 API 404, UI·대시보드 위젯 미노출 | 추천 (사용자 승인) |
 | D19 | 캐시 갱신 신뢰성 | 콘텐츠 변경과 같은 트랜잭션에 캐시 갱신 이벤트 저장(outbox), 작업자가 처리·재시도 | 2차 피드백 반영 |
 | D20 | slug 정책 | 한 번 쓴 slug는 영구 예약(재사용 금지), **같은 글의 이전 slug 복귀도 금지**(301 순환 방지, 2026-11-21 사용자 확정), 이전 주소는 현재 slug로 직접 301, 비공개·삭제 글 404 | 추천 (사용자 승인) |
 | D21 | 공개 철회 정의 | 미디어 공개 철회 = 앞으로의 원본 접근 차단. 이미 퍼진 사본은 회수 보장하지 않고, 유출 시 긴급 교체 절차로 대응 | 추천 (사용자 승인) |
@@ -77,14 +77,14 @@
 | 로깅 | **nestjs-pino** (pino) | JSON 구조화 로그 |
 | Rate limit | **@nestjs/throttler** | 좋아요/조회수/로그인 남용 방지 |
 | 보안 헤더 | **helmet** | |
-| DB | **PostgreSQL 17** + 확장 `pg_trgm` | 한글 부분일치 검색 |
+| DB | **PostgreSQL** + 확장 `pg_trgm` — 운영 18(플랫폼 고정), 로컬 17 | 한글 부분일치 검색. CI 통합·E2E는 운영과 같은 18로 검사한다 (M-Deploy 1차) |
 | BE 테스트 | **Jest + Supertest + Testcontainers(PostgreSQL)** | NestJS 기본. 실 DB로 통합 테스트 |
 | FE 테스트 | **Vitest + Testing Library**, E2E/시각 회귀 **Playwright** | 디자인 검수(UI 기획서 §11)에도 Playwright를 쓴다 |
 | 코드 품질 | **ESLint (flat config) + Prettier**, **Husky + lint-staged**, **commitlint**(Conventional Commits) | |
-| 컨테이너 | **Docker / Docker Compose** | 로컬과 운영의 구성을 동일하게 맞춘다 |
-| 리버스 프록시 | **보류** (D6). 후보: Nginx + Certbot / Caddy / 클라우드 로드밸런서. 어떤 것을 고르든 §6-a의 요구사항을 만족해야 한다 | |
-| CI | **GitHub Actions** (lint · typecheck · test · build) | CD(배포 자동화)는 D6 결정 후 |
-| 운영 보조 | DB 백업: `pg_dump` cron + 외부 보관 / 모니터링: 헬스체크 + **Uptime Kuma**(선택) | |
+| 컨테이너 | **Docker** (로컬 DB는 Docker Compose) | 운영은 플랫폼(k3s)이 이미지를 실행한다. 이미지는 UID 10001·읽기 전용 루트 파일시스템에서 동작해야 한다 (§6-a) |
+| 리버스 프록시 | **플랫폼 제공** (D6): Cloudflare(HTTPS·WAF·rate limit) → 터널 → NGINX Ingress(`/api`·`/uploads` → backend, 나머지 → frontend) | jblog 저장소에는 프록시 설정을 두지 않는다. 요구사항 충족 방식은 §6-a |
+| CI / CD | **GitHub Actions** (lint · typecheck · test · build) + 태그 push 때 관리자 재사용 워크플로 `deploy-mono.yml`(커밋 SHA 고정) 호출 | 이미지는 GHCR, 배포 반영은 deploy-bot → ArgoCD (D6) |
+| 운영 보조 | DB·미디어 백업과 모니터링은 **플랫폼(관리자) 담당**: 백업 단계 11(실데이터 반입 전 필수), 로그 검색(Loki, 14일), 외부 감시(UptimeRobot, 공개 때) | jblog는 헬스 엔드포인트(live·ready)를 제공한다 |
 | 분석 (선택) | **Umami**(셀프호스팅, 같은 Postgres 사용 가능) | 쿠키 없는 방문 통계. MVP 이후 |
 
 > 버전 고정: 프로젝트 초기화 시점의 최신 안정 버전을 `package.json`/`Dockerfile`에 정확히 명시한다 (`^` 범위 대신 lockfile로 고정).
@@ -95,7 +95,7 @@
 |---|---|
 | Redis (조회수 버퍼, 캐시) | 개인 블로그 트래픽에서는 Postgres만으로 충분하다. 운영 컴포넌트 수를 줄이는 쪽을 택했다. 트래픽이 늘면 도입한다 |
 | Elasticsearch / Meilisearch | 글 수백 개 규모에서는 `pg_trgm`으로 충분하다 |
-| MinIO (S3 호환 저장소) | 단일 서버에서는 로컬 볼륨이 가장 단순하다. `StorageService` 인터페이스로 추상화해 S3/R2로 전환할 수 있게 둔다 |
+| MinIO (S3 호환 저장소) | 단일 서버에서는 로컬 볼륨이 가장 단순하다고 봤다. 운영 플랫폼이 Garage(S3 호환)를 제공하므로 운영은 S3로 바꿨다(D7, 2026-12-11). 직접 MinIO를 운영하지는 않는다 |
 | Headless CMS (Strapi 등) | 관리자 1인 + 자체 백엔드가 있으므로 불필요하다. 직접 구현하는 것 자체가 포트폴리오 가치도 있다 |
 | GraphQL | 엔드포인트 수가 적고 캐시 전략이 단순해 REST가 적합하다 |
 
@@ -103,22 +103,28 @@
 
 ## 3. 시스템 아키텍처
 
+운영(D6, 2026-12-11):
+
 ```
-                          ┌──────────────────────────── VPS (Docker Compose) ───────────────────────────┐
-  Browser ──HTTPS──▶ Nginx │  /            ──▶ web  (Next.js :3000)  ──(SSR fetch, 내부망)──┐           │
-   (방문자/관리자)         │  /api/*       ──▶ api  (NestJS  :4000)  ◀───────────────────────┘           │
-                          │  /mcp         ──▶ api  (MCP 서버, M7)  ◀── Claude Code / Codex (Bearer 토큰) │
-                          │  /uploads/*   ──▶ 정적 파일 (volume: uploads)                                │
-                          │                    api ──▶ db (PostgreSQL :5432, volume: pgdata)            │
-                          │                    api ──(revalidate webhook)──▶ web                         │
-                          └─────────────────────────────────────────────────────────────────────────────┘
+                                          ┌──────────── u-server k3s · namespace svc-jblog ─────────────┐
+  Browser ─HTTPS─▶ Cloudflare ─터널─▶ NGINX │  /api/* · /uploads/* ─▶ backend (NestJS :8080)           │
+ (방문자/관리자)   (WAF: /internal 403,     │  그 밖의 경로        ─▶ frontend (Next.js SSR :8080)      │
+                  /api rate limit)         │  frontend ──(SSR fetch, API_INTERNAL_URL)──▶ backend      │
+                                          │  backend ──(revalidate webhook)──▶ frontend               │
+                                          │  backend ──▶ jblog-postgres (PostgreSQL 18)               │
+                                          │  backend ──▶ Garage S3 (버킷 jblog-media, 클러스터 내부)   │
+                                          │  backend ──▶ 인터넷 TCP 443만 (GitHub OAuth)              │
+                                          │  migration Job(배포마다 먼저, owner 계정) ─▶ DB           │
+                                          └──────────────────────────────────────────────────────────┘
 ```
 
-- **동일 오리진**: 브라우저는 `https://도메인/api/*`로 API를 호출한다. Nginx가 프록시하므로 **CORS가 필요 없고** 인증 쿠키를 `SameSite=Lax`로 쓸 수 있다.
-- **SSR fetch**: Next.js 서버는 내부망 주소(`http://api:4000`)로 API를 직접 호출한다.
-- **캐시 무효화**: 공개 상태가 바뀌는 이벤트(발행, 수정사항 발행, 예약 시각 도달, 비공개 전환, 삭제, slug 변경)마다 API가 내부망으로 web의 `/internal/revalidate`(시크릿 헤더)를 호출해 태그 캐시를 지운다. 초안·작업본 저장은 호출하지 않는다. 실패하면 재시도하고 관리자 화면에 표시한다 ([백엔드 §5.7](./01_backend_plan.md#57-캐시-정책--무효화)).
-- **내부 경로**: `/internal/*`는 web↔api 내부 통신 전용이다 (원문 Markdown 조회, revalidate webhook). Nginx는 `location /internal/ { return 404; }`로 외부 요청을 막는다.
-- **이미지**: API가 `/data/uploads`에 저장하고, Nginx가 `/uploads/*`로 직접 서빙한다 (UUID 파일명 + 장기 캐시 헤더). M7 전에 비공개 미디어(`auth_request`)를 도입한다 ([03 §4.3](./03_ai_authoring_mcp_plan.md#43-비공개-미디어-m7-선행-과제)).
+- **동일 오리진**: 브라우저는 `https://jblog.jsnspace.com/api/*`로 API를 호출한다. Ingress가 경로로 나누므로 **CORS가 필요 없고** 인증 쿠키를 `SameSite=Lax`로 쓸 수 있다.
+- **SSR fetch**: Next.js 서버는 클러스터 내부 주소(`API_INTERNAL_URL=http://jblog-backend:8080`)로 API를 직접 호출한다. 두 방향 통신은 NetworkPolicy로 허용된 것만 된다.
+- **캐시 무효화**: 공개 상태가 바뀌는 이벤트(발행, 수정사항 발행, 예약 시각 도달, 비공개 전환, 삭제, slug 변경)마다 API가 내부망으로 web의 `/internal/revalidate`(시크릿 헤더)를 호출해 태그 캐시를 지운다. 초안·작업본 저장은 호출하지 않는다. 실패하면 재시도하고 관리자 화면에 표시한다 ([백엔드 §5.7](./01_backend_plan.md#57-캐시-정책--무효화)). frontend는 **복제 1개**로 운영한다(태그 캐시가 파드 안에 있어서, §6-a).
+- **내부 경로**: `/internal/*`는 web↔api 내부 통신 전용이다 (원문 Markdown 조회, revalidate webhook). 외부 요청은 Cloudflare 규칙이 403으로 막고, backend의 `/internal/*`는 Ingress 경로(`/api`·`/uploads`)에 없어 외부에서 닿지 않는다 (§6-a).
+- **이미지**: API가 S3 저장소(운영) 또는 로컬 디스크(개발)에 저장하고, `/uploads/*` 요청은 **backend가 저장소에서 읽어 응답**한다 (UUID 파일명 + 장기 캐시 헤더). M7 전 비공개 미디어도 이 경로에서 backend가 판정한다 ([03 §4.3](./03_ai_authoring_mcp_plan.md#43-비공개-미디어-m7-선행-과제)).
+- **로컬 개발**: §6 local 행. 운영 구조 중 경로 나눔만 Next.js `rewrites`로 재현한다.
+- 처음 설계(v0.1~v0.15)의 "VPS + Docker Compose + Nginx" 그림은 D6 변경 이력으로만 남는다. 각 기획 문서의 "Nginx" 표기는 §6-a 요구사항의 예시였고, 운영의 실제 구현은 §6-a 표를 따른다.
 
 ---
 
@@ -203,7 +209,7 @@ jblog/
 | 환경 | 구성 |
 |---|---|
 | **local** | `docker compose up db` 로 PostgreSQL만 띄우고, `pnpm dev`로 web(3000)과 api(4000)를 호스트에서 실행한다. web의 `/api/*`는 Next.js `rewrites`로 4000에 프록시해 운영의 동일 오리진 구조를 재현한다 |
-| **prod** | **보류 (D6)**. 인프라가 정해지면 아래 §6-a 요구사항으로 구성한다 |
+| **prod** | u-server k3s (D6). 환경변수는 플랫폼이 넣는다: 공통 `PORT`, backend `DATABASE_URL`·`PG*`·`S3_*`(이름은 §6-a), 그 밖의 값은 관리자 저장소 `infra-apps`의 `apps/jblog/` 값 파일(`env`)과 봉인된 비밀값(SealedSecret, backend·frontend 따로). 운영 값 목록은 §6-a |
 
 공통 환경변수 (`.env.example`):
 
@@ -224,7 +230,8 @@ GITHUB_CLIENT_SECRET=
 GITHUB_CALLBACK_URL=http://localhost:3000/api/auth/github/callback
 ADMIN_GITHUB_ID=                 # 허용할 GitHub 숫자 ID (login 아님)
 INTERNAL_API_KEY=                # web→api 내부 요청 전용 (contentMd 조회)
-UPLOAD_DIR=/data/uploads
+MEDIA_STORAGE=local             # 미디어 저장소: local(개발·테스트, UPLOAD_DIR) | s3(운영, 플랫폼이 넣는 S3_* 사용) (D7)
+UPLOAD_DIR=/data/uploads         # MEDIA_STORAGE=local일 때만
 PUBLIC_UPLOAD_BASE_URL=/uploads
 WEB_REVALIDATE_URL=http://web:3000/internal/revalidate   # 로컬: http://localhost:3000/internal/revalidate
 REVALIDATE_SECRET=
@@ -244,26 +251,63 @@ INTERNAL_API_KEY=
 # JBLOG_DEV_ALLOWED_ORIGINS=     # 개발 서버(pnpm dev)만. 같은 네트워크의 휴대폰 등에서 접속할 호스트(쉼표 구분, 예: 192.168.0.10). 비우면 localhost만 (#77)
 ```
 
-### 6-a. 배포 보류 범위
+### 6-a. 운영 배포 구성 (M-Deploy 1차)
 
-배포 인프라(D6)는 추후 결정한다. 그때까지 다음처럼 다룬다.
+> 제목 변경: "배포 보류 범위"(v0.4~v0.15) → 이 절 (D6 확정, 2026-12-11). 앵커가 바뀌었으니 다른 문서의 링크는 이 절을 가리킨다.
 
-| 구분 | 내용 |
+플랫폼 규칙은 관리자 문서가 기준이다: 배포 가이드(`1_infra/agent/DEPLOY-GUIDE.md`), 온보딩 계획(`1_infra/docs/06-onboarding-jblog-space-hub.md`, 이하 docs/06), 관리자와의 요청·답변(`1_infra/docs/comms/jblog.md`). jblog 저장소는 관리자 저장소를 수정하지 않는다.
+
+**역할 나눔**
+
+| jblog (이 저장소) | 플랫폼 관리자 |
 |---|---|
-| **지금 진행** | 로컬 개발 환경(Docker Compose로 PostgreSQL), GitHub Actions CI, 운영용 Dockerfile 작성과 빌드 검증, 애플리케이션 쪽 보안·캐시 요구사항 구현 |
-| **보류** | 서버·호스팅 선택, 리버스 프록시 구성, 도메인·HTTPS, CD 파이프라인(이미지 레지스트리·배포 자동화), 운영 백업 자동화, 모니터링 |
-| **인프라와 무관하게 유지하는 요구사항** | 어떤 인프라를 고르든 다음을 만족해야 한다. 각 기획 문서의 "Nginx" 표기는 이 요구사항의 예시 구현이다 |
+| 앱 코드·Dockerfile·마이그레이션, CI와 배포 워크플로 호출부, 릴리스 PR·태그 | 클러스터·차트·Ingress·NetworkPolicy, Cloudflare(HTTPS·WAF·route), DB·버킷 생성, 백업, 메모리 한도, 재사용 워크플로 |
+| `infra-apps/apps/jblog/`의 env·replicas·size·비밀값 PR (배포 가이드 §6, 자동 머지) | 관리자 고정값(probe 경로, migration 명령, SSR, backendPaths, quota) |
 
-| 요구사항 | 출처 |
+**앱이 지켜야 하는 실행 조건** (차트가 강제)
+
+| 항목 | jblog 구현 |
 |---|---|
-| 브라우저 기준 web과 api의 **동일 오리진** (`/api/*` → api, 나머지 → web) | §3 |
-| `/internal/*` 경로의 **외부 차단** | §3, 백엔드 §4.5 |
-| 외부 요청의 `X-Internal-Key` 헤더 제거 | 04 §2.2-④ |
-| `X-Forwarded-For` 전달 (조회수 중복 판정, Throttle) | 백엔드 §5.2 |
-| 업로드 파일 서빙 + 비공개 미디어 인증 서브요청(M7) | 백엔드 §5.5, 03 §4.3 |
-| `/admin/**` 응답 `X-Robots-Tag`, `Cache-Control: no-store` | 04 §1.4 |
-| HTTPS (Secure 쿠키 전제) | 04 §1.3 |
-| DB·업로드 파일 백업 | 백엔드 §8 |
+| 포트 8080 | backend는 `API_PORT=8080`(env), frontend는 플랫폼이 넣는 `PORT=8080` |
+| 실행 사용자 UID 10001, 루트 파일시스템 읽기 전용, 쓰기는 `/tmp`만(512Mi, 파드 교체 시 사라짐) | 두 Dockerfile `USER 10001`·`HOME=/tmp`. Next.js 캐시(ISR·fetch·route)는 사용자 정의 `cacheHandler`로 `/tmp` 또는 메모리. 영구 데이터는 DB·S3에만 |
+| 헬스 체크 | backend: live `GET /api/health/live`(DB 확인 없음) · ready `GET /api/health`(DB ping). frontend: `GET /healthz`(backend 호출 없음). Dockerfile `HEALTHCHECK`는 두지 않는다(플랫폼 probe가 대신) |
+| 마이그레이션 | 앱 시작 때 실행하지 않는다. 배포마다 migration Job이 이미지 안의 `prisma migrate deploy`를 owner 계정으로 먼저 실행하고, backend는 app 계정으로 뜬다 |
+| 종료 | SIGTERM에 연결 정리 후 30초 안에 종료 |
+| 로그 | stdout JSON(pino). 비밀번호·토큰 금지 (로그는 AI 제공자도 읽는다) |
+| 이미지 안 비밀값 금지 | 빌드 인자는 `NEXT_PUBLIC_SITE_URL`(비밀 아님)만. `.dockerignore`에 `.env*` |
+
+**배포·호환 규칙** (docs/06 §2-1·§2-3)
+
+- 태그 하나로 두 컴포넌트가 함께 배포되지만 **원자적이지 않다.** migration 동안 이전 backend가, backend 교체 동안 이전 frontend가 돈다. 그래서 **이전 backend ↔ 새 DB**, **이전 frontend ↔ 새 backend**가 동작해야 한다. 컬럼 삭제·이름 변경, API 삭제 같은 깨지는 변경은 두 번의 릴리스로 나눈다(expand → migrate → contract).
+- 다운 마이그레이션은 쓰지 않는다. 되돌림은 앞으로 가는 새 마이그레이션이다. migration이 SQL 실행 중 실패하면 새 태그만으로 해결되지 않는다(관리자의 `migrate resolve` 절차). 그래서 마이그레이션은 트랜잭션 안에서 실행되게 쓰고, 되돌릴 수 없는 변경은 태그 전에 개발자 승인 + 관리자 백업을 받는다.
+- frontend 복제는 1개(태그 캐시가 파드마다 따로라서). 이미지 롤백은 DB를 되돌리지 않는다.
+- 릴리스 흐름: `dev` → `main` **릴리스 PR**(개발자가 생성·머지, `main` 대상 CI 필수 통과) → `main` 커밋에 `vX.Y.Z` 태그(개발자가 지시할 때만, 배포 가이드 §4). 상세는 협업 §5.
+
+**처음 설계한 프록시 요구사항의 충족 방식**
+
+| 요구사항 | 출처 | 운영 구현 |
+|---|---|---|
+| 브라우저 기준 web과 api의 **동일 오리진** (`/api/*` → api, 나머지 → web) | §3 | Ingress `backendPaths: [/api, /uploads]`, 나머지 frontend |
+| `/internal/*` 경로의 **외부 차단** | §3, 백엔드 §4.5 | Cloudflare 보안 규칙(`/internal`로 시작하면 403). backend의 `/internal/*`는 Ingress 경로 밖이라 외부에서 닿지 않고(frontend로 가서 404), frontend `/internal/revalidate`는 비밀값 검사 + 다른 namespace는 NetworkPolicy로 거부. 공개 전에 시험한다(docs/06 T-J6·T-J9) |
+| 외부 요청의 `X-Internal-Key` 헤더 제거 | 04 §2.2-④ | **제거하지 않는다(수용).** 내부 키로 인증하는 라우트는 `/internal/*`뿐이고(`@InternalOnly`, 부팅 검사), 이 경로는 외부에서 닿지 않는다. 외부가 `/api/*`에 이 헤더를 붙여도 쓰이지 않는다 |
+| `X-Forwarded-For` 전달 (조회수 중복 판정, Throttle) | 백엔드 §5.2 | NGINX가 실제 IP를 오른쪽 끝에 붙인다 → `trust proxy 1` 유지(docs/06 J6 실측). `X-Forwarded-Proto`는 항상 `http`라 https 판단에 쓰지 않는다(쿠키 `Secure`는 항상 켬) |
+| 업로드 파일 서빙 + 비공개 미디어 인증 서브요청(M7) | 백엔드 §5.5, 03 §4.3 | backend가 `/uploads/*`를 S3에서 읽어 응답. M7 비공개 미디어도 backend가 같은 경로에서 판정한다(Nginx `auth_request` 불필요) |
+| `/admin/**` 응답 `X-Robots-Tag`, `Cache-Control: no-store` | 04 §1.4 | 앱이 이미 넣는다(frontend `proxy.ts`·`admin/layout.tsx`). 운영에서 회귀 확인 |
+| HTTPS (Secure 쿠키 전제) | 04 §1.3 | Cloudflare가 종단. 클러스터 안은 http |
+| DB·업로드 파일 백업 | 백엔드 §8 | 관리자 백업 단계 11. **완료 전에는 실데이터를 넣지 않고 합성 데이터로만 검증**한다 |
+| 업로드 크기 | 백엔드 §5.5 | 앱 한도 10MB < 플랫폼 95MB |
+| `/api` 요청 빈도 | — | Cloudflare가 IP당 10초 100회 초과 시 10초 차단(모든 서비스 공유). 프론트가 `/api`를 과도하게 호출하지 않는다 |
+
+**운영 값** (값 자체는 `infra-apps`에, 비밀값은 봉인해서. 여기에는 이름만)
+
+| 대상 | env (일반) | 비밀값 |
+|---|---|---|
+| backend | `NODE_ENV=production`, `API_PORT=8080`, `MEDIA_STORAGE=s3`, `GITHUB_CALLBACK_URL`(`https://jblog.jsnspace.com/api/auth/github/callback`), `ADMIN_GITHUB_ID`, `PUBLIC_UPLOAD_BASE_URL=/uploads`, `WEB_REVALIDATE_URL`(`http://jblog-frontend:8080/internal/revalidate`) | `INTERNAL_API_KEY`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `REVALIDATE_SECRET` |
+| frontend | `API_INTERNAL_URL`(`http://jblog-backend:8080`), `NEXT_PUBLIC_SITE_URL`(`https://jblog.jsnspace.com`, 빌드 인자로도) | `INTERNAL_API_KEY`, `JWT_ACCESS_SECRET`, `REVALIDATE_SECRET` |
+| 플랫폼이 넣음 (설정 금지) | `PORT`, `DATABASE_URL`, `PG*`, `S3_ENDPOINT`·`S3_REGION`·`S3_BUCKET`·`S3_MAX_UPLOAD_MIB`·`S3_RW_ACCESS_KEY_ID`·`S3_RW_SECRET_ACCESS_KEY`·`S3_RO_ACCESS_KEY_ID`·`S3_RO_SECRET_ACCESS_KEY` | — |
+
+- `env`·비밀값 키 규칙: `^[A-Z][A-Z0-9_]*$`. `DB_`·`S3_`·`PG`로 시작하는 키, `DATABASE_URL`, `NODE_OPTIONS`는 jblog가 정의할 수 없다(플랫폼 예약).
+- 운영 GitHub OAuth App은 로컬과 따로 등록한다(개발자). 비밀값은 개발자의 `.env`에서 봉인한다(배포 가이드 §6).
 
 ### 6-b. 민감 정보 관리 규칙 (필수)
 
@@ -315,7 +359,8 @@ INTERNAL_API_KEY=
 | **M2 블로그 읽기** | API: posts/categories/tags 공개 조회 + 검색, 원문 내부 API(`/internal/*`), 응답별 캐시 헤더. Web: Home(블로그 섹션), /blog(+태그 필터), /blog/[slug], /search, 복사 방지 | 시드 데이터로 공개 블로그 동작 |
 | **M3 관리자 & 작성** | 인증, /admin 레이아웃, 글 CRUD, **초안/작업본 분리 + 수정사항 발행 + 충돌 검사**, 에디터 + 프리뷰, 미디어(이미지·PDF, 사용처 추적), **캐시 갱신 outbox + 예약 발행 cron**, slug 영구 예약·301 | 실제로 글을 써서 발행·수정 가능. **완료 기준**: ① 발행 글을 편집해도 수정사항 발행 전에는 공개 페이지가 바뀌지 않음 ② 발행·비공개·삭제·slug 변경 시 캐시 갱신 이벤트가 같은 트랜잭션에 기록되고, 서버를 재시작해도 처리됨 ③ 이벤트 처리 완료 **이후의 새 요청**은 목록/상세/RSS/사이트맵 모두 최신 상태 (이미 열린 화면은 새로고침 시 반영, [백엔드 §5.7-⑤](./01_backend_plan.md#57-캐시-정책--무효화)) |
 | **M4 포트폴리오** | 프로필/기술스택/경력/프로젝트 API + 관리자 폼 + Home/Projects/About 페이지 | 디자인 기획서의 전체 페이지 완성 |
-| **M5 품질 & 릴리스 준비** | SEO(sitemap/RSS/OG), 디자인 검수(컴포넌트 ±2px / 재구성 페이지 규칙 검사), E2E(조회수·좋아요 제외), 운영용 Docker 이미지 빌드 검증, `FEATURE_REACTIONS=false`. **배포·리버스 프록시·HTTPS·백업 자동화는 D6 결정 후 별도 마일스톤(M-Deploy)** | **릴리스 준비 완료 (MVP 완료)** |
+| **M5 품질 & 릴리스 준비** | SEO(sitemap/RSS/OG), 디자인 검수(컴포넌트 ±2px / 재구성 페이지 규칙 검사), E2E(조회수·좋아요 제외), 운영용 Docker 이미지 빌드 검증, `FEATURE_REACTIONS=false`. **배포는 별도 마일스톤(M-Deploy). 블로그 1차 배포(M-Deploy 1차)는 M4 전에 한다(D18)** | **릴리스 준비 완료 (MVP 완료)** |
+| **M-Deploy 1차 (블로그)** | 플랫폼 실행 조건에 맞춘 앱 작업(마이그레이션 분리·UID 10001·헬스 live/ready·읽기 전용 Next.js 캐시·S3 미디어), CI 배포 워크플로 연결, 릴리스 흐름. 이어서 관리자 온보딩(합성 데이터) → 백업 단계 11 → 실데이터·공개 (§6-a, [계획](../work/MD1/plan.md)) | 블로그가 `https://jblog.jsnspace.com`에서 동작 |
 | **M6 조회수·좋아요** | 집계 API(`PostViewDaily`), 중복 방지, UI, 대시보드 통계, M6 E2E | `FEATURE_REACTIONS=true`로 켬 |
 | **M7 AI 자동 작성** | **선행: 비공개 미디어** → MCP 서버(토큰, Tools, Prompts), AI 초안함, 프로필 제안 승인, 시크릿 스캐너 ([상세](./03_ai_authoring_mcp_plan.md)) | Claude Code/Codex로 초안 작성 가능 |
 
@@ -325,8 +370,8 @@ INTERNAL_API_KEY=
 
 | # | 항목 | 기본안 (응답 없으면 이대로 진행) |
 |---|---|---|
-| Q0 | **배포 인프라 (D6)** | 보류. 결정되면 §6-a 요구사항을 기준으로 M-Deploy 계획을 세운다 |
-| Q1 | 도메인 | 미정. D6 결정 후 설정 |
+| ~~Q0~~ | ~~배포 인프라 (D6)~~ | **확정 (2026-12-11)**: u-server k3s, 방식 2 (D6, §6-a) |
+| ~~Q1~~ | ~~도메인~~ | **확정 (2026-12-11)**: `jblog.jsnspace.com` (관리자가 Cloudflare에 등록, 공개는 백업 단계 11 뒤) |
 | ~~Q2~~ | ~~관리자 로그인 방식~~ | **확정 (D10)**: GitHub OAuth + 허용 목록 |
 | Q3 | 블로그 카테고리 초기 목록 | 관리자에서 자유롭게 생성 (시드: Backend, Frontend, DevOps, Retrospect) |
 | Q4 | UI 기획서 §10 미확정 9개 항목 | Figma MCP 한도가 리셋된 뒤 확인 (M1 시작 시) |
@@ -363,3 +408,4 @@ INTERNAL_API_KEY=
 | v0.13 | 2026-11-28 | §6 환경변수 목록에 web 개발 서버 전용 `JBLOG_DEV_ALLOWED_ORIGINS` 추가 (#77, 휴대폰 접속 확인용 — 개발자 요청) |
 | v0.14 | 2026-11-30 | §6 api 환경변수에 테스트 실행 전용 `JBLOG_SKIP_ENV_FILE` 추가 (M3-E Codex r2 — 풀스택 E2E가 `.env` 파일을 읽지 않게, 개발자 결정) |
 | v0.15 | 2026-12-01 | §6 api 환경변수에 테스트 전용 `TEST_DATABASE_URL` 추가. 통합 테스트·풀스택 E2E가 임시 컨테이너 대신 로컬 DB 컨테이너 안의 테스트 전용 DB를 쓴다 (M3-F, 개발자 지시 — 임시 DB 컨테이너·이미지·볼륨 금지) |
+| v0.16 | 2026-12-11 | 배포 결정(M-Deploy 1차 MD1-00, G2): D6 u-server k3s·방식 2, D7 운영 미디어 S3(Garage)·`/uploads` backend 응답·`MEDIA_STORAGE`, D18 블로그 1차 배포를 M4 전에, §2 스택(프록시·CI/CD·운영 보조·DB 18), §3 운영 구성도, §6 prod·`MEDIA_STORAGE`, §6-a를 "운영 배포 구성"으로 재작성(실행 조건·호환 규칙·프록시 요구사항 충족 방식·운영 값 이름), §7 M-Deploy 1차 행, §8 Q0·Q1 확정 |
