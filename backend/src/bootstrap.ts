@@ -11,13 +11,18 @@ import { GLOBAL_PREFIX } from './common/http/global-prefix';
 import { requestIdMiddleware } from './common/logging/logger.options';
 import { createValidationFailedException } from './common/errors/validation-failed';
 import { type AppEnv, validateEnv } from './config/env.validation';
-import { serveSeedAssets, serveUploadedMedia } from './dev-static-assets';
+import { serveSeedAssets } from './dev-static-assets';
 
 export type CreateAppOptions = AppModuleOptions;
 
 // 내부 API(/internal/*)는 프론트 서버만 부르는 경로라 공개 API(/api)와 prefix를 나눈다.
 // 그래야 /api/internal/*가 404가 되고, 문서 경로도 /internal/posts/{slug}로 나온다(백엔드 §4.5).
-const INTERNAL_ROUTES = [{ path: 'internal/posts/:slug', method: RequestMethod.GET }];
+// /uploads/*는 브라우저가 URL로 바로 읽는 파일 경로라 마찬가지로 /api 밖에 둔다. 운영 Ingress가 /uploads를 backend로 보낸다(개요 §6-a).
+const PREFIX_EXCLUDED_ROUTES = [
+  { path: 'internal/posts/:slug', method: RequestMethod.GET },
+  { path: 'uploads/{*key}', method: RequestMethod.GET },
+  { path: 'uploads/{*key}', method: RequestMethod.HEAD },
+];
 const SWAGGER_PATH = `${GLOBAL_PREFIX}/docs`;
 
 // 앞단 프록시(Nginx) 한 단계만 믿는다. req.ip가 X-Forwarded-For의 클라이언트 IP가 된다(백엔드 §5.2).
@@ -69,7 +74,7 @@ function applyHttpSettings(app: NestExpressApplication, env: AppEnv): void {
   app.use(helmet(createHelmetOptions(env)));
   // 인증 쿠키(jb_at·jb_rt·jb_oauth_state)를 읽는다. 서명 쿠키는 쓰지 않아 서명 값을 넘기지 않는다.
   app.use(cookieParser());
-  app.setGlobalPrefix(GLOBAL_PREFIX, { exclude: INTERNAL_ROUTES });
+  app.setGlobalPrefix(GLOBAL_PREFIX, { exclude: PREFIX_EXCLUDED_ROUTES });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -81,12 +86,9 @@ function applyHttpSettings(app: NestExpressApplication, env: AppEnv): void {
   app.enableShutdownHooks();
   // 운영에서는 API 구조를 노출하지 않는다(규약 6).
   if (env.NODE_ENV !== 'production') setupSwagger(app);
-  // 시드 커버 이미지는 개발에서만 api가 서빙한다. 운영은 Nginx가 /uploads를 맡는다(M2-03 규약 8).
-  if (env.NODE_ENV !== 'production') {
-    serveSeedAssets(app);
-    // 업로드 파일도 같은 이유로 개발에서만 서빙한다. 시드 라우트(/uploads/seed)가 먼저 응답해야 해서 그 뒤에 둔다.
-    serveUploadedMedia(app, env);
-  }
+  // 시드 커버 이미지는 개발·테스트에서만 정적으로 서빙한다. 운영은 키 형식 밖이라 업로드 라우트가 404로 답한다.
+  // 이 미들웨어는 컨트롤러 라우트(init 때 등록)보다 먼저 걸려 /uploads/seed/*가 먼저 응답한다.
+  if (env.NODE_ENV !== 'production') serveSeedAssets(app);
 }
 
 // listen하지 않는다. 호출 측(main.ts, 테스트)이 init()/listen()을 고른다.

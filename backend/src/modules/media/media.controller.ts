@@ -21,6 +21,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiPayloadTooLargeResponse,
+  ApiServiceUnavailableResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import { UuidIdParamDto } from '../../common/dto/id-params.dto';
@@ -59,6 +60,10 @@ export class MediaController {
   @ApiCreatedResponse({ type: MediaDto })
   @ApiBadRequestResponse({ description: ERROR_CODES.MEDIA_INVALID, type: ErrorResponseDto })
   @ApiPayloadTooLargeResponse({ description: ERROR_CODES.MEDIA_TOO_LARGE, type: ErrorResponseDto })
+  @ApiServiceUnavailableResponse({
+    description: ERROR_CODES.MEDIA_STORAGE_UNAVAILABLE,
+    type: ErrorResponseDto,
+  })
   upload(
     @UploadedFile() file: UploadedFileData | undefined,
     @Body() body: UploadMediaFieldsDto,

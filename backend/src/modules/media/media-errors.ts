@@ -19,6 +19,15 @@ export function mediaNotFound(): AppException {
   return new AppException(HttpStatus.NOT_FOUND, ERROR_CODES.MEDIA_NOT_FOUND, 'Media not found');
 }
 
+// 원인(저장소 오류 내용)은 응답에 싣지 않고 호출 측이 로그에 남긴다.
+export function mediaStorageUnavailable(): AppException {
+  return new AppException(
+    HttpStatus.SERVICE_UNAVAILABLE,
+    ERROR_CODES.MEDIA_STORAGE_UNAVAILABLE,
+    'Media storage is unavailable',
+  );
+}
+
 // 어디서 쓰는지 사용처 목록을 함께 준다(백엔드 §5.5).
 export function mediaInUse(usages: MediaUsageDto[]): AppException {
   return new AppException(
