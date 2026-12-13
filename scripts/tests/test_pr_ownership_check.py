@@ -920,8 +920,10 @@ class MainGitIntegrationTest(unittest.TestCase):
         self.git("merge", "-q", "--no-ff", "--no-verify", "-m", "Merge dev into main", self.DEV_BRANCH)
         return self.git("rev-parse", "HEAD")
 
-    def run_release(self, base: str, head: str):
+    def run_release(self, base: str, head: str, pr_head_branch: str = None):
         argv = ["--release", "--base", base, "--head", head, "--dev-ref", self.DEV_BRANCH]
+        if pr_head_branch is not None:
+            argv += ["--pr-head-branch", pr_head_branch]
         output = io.StringIO()
         previous_cwd = os.getcwd()
         previous_env = dict(os.environ)
@@ -982,6 +984,37 @@ class MainGitIntegrationTest(unittest.TestCase):
         merge_commit = self.merge_dev_into_main()
         exit_code, output = self.run_release(self.base, merge_commit)
         self.assertEqual(exit_code, 0, output)
+
+    # --- 릴리스 PR의 head 브랜치 제한: 커밋이 모두 dev에 있어도 dev가 아닌 브랜치는 거부 ---
+
+    NON_DEV_HEAD_BRANCH = "feature/x"
+    NON_DEV_HEAD_MESSAGE = "릴리스 PR은 dev → main만"
+
+    def merged_dev_range(self):
+        self.start_dev_branch()
+        self.write("README.md", "dev change\n")
+        self.commit("docs: dev에서 만든 변경")
+        return self.base, self.merge_dev_into_main()
+
+    def test_릴리스_PR_head_브랜치가_dev면_범위_판정만_하고_종료_코드_0(self):
+        base, head = self.merged_dev_range()
+        exit_code, output = self.run_release(base, head, pr_head_branch=self.DEV_BRANCH)
+        self.assertEqual(exit_code, 0, output)
+
+    def test_릴리스_PR_head_브랜치가_dev가_아니면_커밋이_모두_dev에_있어도_종료_코드_1(self):
+        base, head = self.merged_dev_range()
+        # dev와 같은 커밋을 가리키는 다른 브랜치: 범위 판정만으로는 통과하는 경우
+        self.git("branch", self.NON_DEV_HEAD_BRANCH, head)
+        exit_code, output = self.run_release(base, head, pr_head_branch=self.NON_DEV_HEAD_BRANCH)
+        self.assertEqual(exit_code, 1, output)
+        self.assertIn(self.NON_DEV_HEAD_MESSAGE, output)
+        self.assertIn(self.NON_DEV_HEAD_BRANCH, output)
+
+    def test_릴리스_PR_head_브랜치를_생략하면_브랜치를_검사하지_않고_종료_코드_0(self):
+        base, head = self.merged_dev_range()
+        exit_code, output = self.run_release(base, head)
+        self.assertEqual(exit_code, 0, output)
+        self.assertNotIn(self.NON_DEV_HEAD_MESSAGE, output)
 
 
 if __name__ == "__main__":
