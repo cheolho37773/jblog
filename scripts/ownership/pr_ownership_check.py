@@ -45,6 +45,8 @@ ROLES_LINE_PATTERN = re.compile(r"^-\s*참여 역할:(.*)$", re.MULTILINE)
 GIT_TIMEOUT_SECONDS = 60
 DEFAULT_DEV_REF = "origin/dev"
 RELEASE_REPORT_TITLE = "릴리스 판정"
+# ci.yml ownership-check의 릴리스 PR head 브랜치와 같은 값
+RELEASE_HEAD_BRANCH = "dev"
 SHORT_SHA_LENGTH = 7
 
 
@@ -408,6 +410,10 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         action="store_true",
         help="릴리스 판정: 작업 ID·역할 판정 대신 범위의 커밋이 모두 --dev-ref에 있던 것인지만 본다",
     )
+    parser.add_argument(
+        "--pr-head-branch",
+        help="릴리스 PR의 head 브랜치 (--release와 함께). dev가 아니면 위반. 생략하면 검사하지 않는다",
+    )
     parser.add_argument("--dev-ref", default=DEFAULT_DEV_REF, help="릴리스 판정의 기준 브랜치 (기본 origin/dev)")
     parser.add_argument(
         "--contract-check-passed",
@@ -440,10 +446,13 @@ def _run_release(args: argparse.Namespace) -> int:
     print(f"{RELEASE_REPORT_TITLE}: {args.base}..{args.head} (기준 {args.dev_ref})")
     merge_base = _git("merge-base", args.base, args.head).strip()
     violations = _release_violations(merge_base, args.head, args.dev_ref)
+    # 왜: dev가 아닌 브랜치가 main으로 바로 들어오는 것을 막는다. 범위 판정이 통과해도 별개로 실패시킨다.
+    if args.pr_head_branch and args.pr_head_branch != RELEASE_HEAD_BRANCH:
+        violations.append(f"릴리스 PR은 {RELEASE_HEAD_BRANCH} → main만 (head 브랜치: {args.pr_head_branch})")
     if not violations:
         print("ownership-check 통과: 범위의 모든 커밋이 dev에서 검사를 거친 것입니다")
         return 0
-    print(f"ownership-check 실패: dev에 없는 커밋 {len(violations)}건")
+    print(f"ownership-check 실패: 위반 {len(violations)}건")
     for violation in violations:
         print(f"- {violation}")
     return 1
