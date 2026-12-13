@@ -446,6 +446,35 @@ describe('GitHub 로그인 콜백 (실제 PostgreSQL)', () => {
     );
   });
 
+  describe('프록시가 붙인 X-Forwarded-For (trust proxy 1, 백엔드 §5.2)', () => {
+    // NGINX proxy_add_x_forwarded_for 처럼 클라이언트가 보낸 값 오른쪽에 실제 IP 가 붙은 형태.
+    const FORGED_PREFIX = '203.0.113.9, 198.51.100.77';
+
+    it('위조한 앞부분을 무시하고 오른쪽 끝 실제 IP 의 해시를 로그인 기록(SUCCESS)에 남긴다', async () => {
+      const realIp = nextClientIp();
+
+      await loginAs(ADMIN_USER, `${FORGED_PREFIX}, ${realIp}`);
+
+      const rows = await auditRows();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.result).toBe('SUCCESS');
+      expect(rows[0]?.ipHash).toBe(sha256Hex(realIp));
+      expect(rows[0]?.ipHash).not.toBe(sha256Hex('203.0.113.9'));
+      expect(rows[0]?.ipHash).not.toBe(sha256Hex('198.51.100.77'));
+    });
+
+    it('허용되지 않은 ID(DENIED)도 위조한 앞부분이 아니라 실제 IP 의 해시를 남긴다', async () => {
+      const realIp = nextClientIp();
+
+      await loginAs(STRANGER, `${FORGED_PREFIX}, ${realIp}`);
+
+      const rows = await auditRows();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.result).toBe('DENIED');
+      expect(rows[0]?.ipHash).toBe(sha256Hex(realIp));
+    });
+  });
+
   describe('콜백 횟수 제한 (규약 9)', () => {
     it(`같은 IP 의 ${LOGIN_LIMIT_PER_MINUTE + 1}번째 콜백은 429 TOO_MANY_REQUESTS 다`, async () => {
       const ip = nextClientIp('203.0.113');
