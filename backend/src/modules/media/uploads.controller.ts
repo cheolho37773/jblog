@@ -13,6 +13,7 @@ import { Public } from '../../common/auth/auth-method.decorators';
 import { ERROR_CODES } from '../../common/errors/error-codes';
 import { ErrorResponseDto } from '../../common/errors/error-response.dto';
 import { mediaNotFound, mediaStorageUnavailable } from './media-errors';
+import { summarizeStorageError } from './storage-error';
 import { STORAGE_SERVICE, type StorageService, type StoredObject } from './storage.service';
 
 // 업로드 키 형식(media.service.ts가 만드는 경로). 이 밖의 요청은 저장소를 부르지 않고 404로 끝낸다.
@@ -91,7 +92,7 @@ export class UploadsController {
     // Codex MD1-04 r1: 열기 실패는 위 read()에서 404/503으로 이미 돌려줬다.
     // 연결 종료는 전송이 시작된 뒤 스트림이 깨질 때만 쓴다(보낸 헤더를 되돌릴 수 없다).
     object.stream.on('error', (error) => {
-      this.logger.error(`Stream failed for ${key}: ${error.message}`);
+      this.logger.error({ key, ...summarizeStorageError(error) }, 'Media file stream failed');
       response.destroy();
     });
     return object;
@@ -102,9 +103,7 @@ export class UploadsController {
     try {
       return await this.storage.get(key);
     } catch (error) {
-      this.logger.error(
-        `Failed to read ${key}: ${error instanceof Error ? error.message : 'unknown error'}`,
-      );
+      this.logger.error({ key, ...summarizeStorageError(error) }, 'Failed to read media file');
       throw mediaStorageUnavailable();
     }
   }

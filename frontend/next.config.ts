@@ -41,7 +41,7 @@ export default function createNextConfig(phase: string): NextConfig {
   };
 
   // 프론트엔드 §4 경로 표: 로컬 개발에서만 Next가 /api/*와 /uploads/*를 백엔드로 넘긴다.
-  // 운영은 Nginx가 맡는다(/api → Nest, /uploads → 정적 파일).
+  // 운영은 플랫폼 Ingress가 /api·/uploads를 backend로 보낸다(개요 §6-a, /uploads는 backend가 저장소에서 읽어 응답).
   // 개발 서버는 로컬 파일시스템에 쓸 수 있으므로 Next 기본 캐시를 그대로 쓴다.
   if (phase !== PHASE_DEVELOPMENT_SERVER) return { ...baseConfig, ...READ_ONLY_RUNTIME_CONFIG };
 
