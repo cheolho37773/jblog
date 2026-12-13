@@ -14,6 +14,7 @@ import type {
 import { mediaInUse, mediaInvalid, mediaNotFound, mediaStorageUnavailable } from './media-errors';
 import { detectAllowedMimeType, type UploadedFile } from './media-file-inspector';
 import { convertToWebp, readImageSize } from './media-image-processor';
+import { summarizeStorageError } from './storage-error';
 import { STORAGE_SERVICE, type StorageService } from './storage.service';
 
 const WEBP_MIME_TYPE = 'image/webp';
@@ -21,6 +22,10 @@ const GIF_MIME_TYPE = 'image/gif';
 const PDF_MIME_TYPE = 'application/pdf';
 const DOCUMENT_FOLDER = 'docs';
 const FALLBACK_FILE_NAME = 'upload';
+
+// 파일 삭제가 실패해 고아 객체가 남은 상황. 로그의 action 필드로 어느 경로였는지 구분한다.
+// compensate: 행 생성 실패 뒤 방금 저장한 파일을 지우는 보상 삭제, delete: 행 삭제 뒤의 일반 삭제.
+type OrphanCause = 'compensate' | 'delete';
 // 목록: 최신순, 같은 시각이면 id 순으로 항상 같은 순서를 보장한다.
 const MEDIA_LIST_ORDER = [
   { createdAt: 'desc' },
@@ -125,7 +130,7 @@ export class MediaService {
       await tx.media.delete({ where: { id } });
       return row.path;
     });
-    await this.deleteFileQuietly(path);
+    await this.deleteFileQuietly(path, 'delete');
   }
 
   // 파일을 먼저 저장하고 행을 만든다. 행 생성이 실패하면 방금 저장한 파일을 지워 고아 파일을 남기지 않는다.
@@ -144,30 +149,34 @@ export class MediaService {
         },
       });
     } catch (error) {
-      await this.deleteFileQuietly(prepared.relativePath);
+      await this.deleteFileQuietly(prepared.relativePath, 'compensate');
       throw error;
     }
   }
 
-  // 저장소 실패는 503으로 바꾼다. 아직 DB에 기록하기 전이라 정리할 것이 없다. 원인은 로그에만 남긴다.
+  // 저장소 실패는 503으로 바꾼다. 아직 DB에 기록하기 전이라 정리할 것이 없다.
+  // 원인은 로그에 오류 이름만 남긴다(원문에 자격 정보·서명이 섞일 수 있다).
   private async putOrUnavailable(prepared: PreparedMedia): Promise<void> {
     try {
       await this.storage.put(prepared.relativePath, prepared.buffer, prepared.mimeType);
     } catch (error) {
       this.logger.error(
-        `Failed to store file ${prepared.relativePath}: ${error instanceof Error ? error.message : 'unknown error'}`,
+        { key: prepared.relativePath, ...summarizeStorageError(error) },
+        'Failed to store media file',
       );
       throw mediaStorageUnavailable();
     }
   }
 
-  // 행은 이미 지워졌으므로 파일 삭제 실패는 요청을 실패시키지 않고 로그만 남긴다(고아 파일).
-  private async deleteFileQuietly(relativePath: string): Promise<void> {
+  // 파일 삭제 실패는 요청을 실패시키지 않는다. 보상 삭제면 원래 오류를, 일반 삭제면 성공(행은 지워짐)을 그대로 돌려준다.
+  // 남은 파일은 고아 객체라 나중에 찾아 지울 수 있도록 키를 구조화 로그로 남긴다.
+  private async deleteFileQuietly(relativePath: string, cause: OrphanCause): Promise<void> {
     try {
       await this.storage.delete(relativePath);
     } catch (error) {
       this.logger.warn(
-        `Failed to delete stored file ${relativePath}: ${error instanceof Error ? error.message : 'unknown error'}`,
+        { key: relativePath, action: cause, ...summarizeStorageError(error) },
+        'Orphaned media file: failed to delete stored file',
       );
     }
   }

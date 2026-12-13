@@ -31,8 +31,9 @@ const MIN_JWT_SIGNING_LENGTH = 32;
 const MIN_REVALIDATE_SECRET_LENGTH = 32;
 // GitHub 숫자 사용자 ID. 0으로 시작하거나 부호·소수점·공백이 있는 값은 받지 않는다.
 const POSITIVE_INTEGER_STRING = /^[1-9]\d*$/;
-// GitHub OAuth 콜백 주소로 받는 스킴. 로컬 개발은 http://localhost를 쓴다(접근 통제 04 §1.3).
-const CALLBACK_URL_PROTOCOLS = ['http:', 'https:'];
+// http(s) 주소로 받는 스킴. GitHub OAuth 콜백(로컬 개발은 http://localhost, 접근 통제 04 §1.3),
+// 캐시 갱신 주소, S3 엔드포인트(클러스터 안 주소는 http일 수 있다)에 쓴다.
+const HTTP_URL_PROTOCOLS = ['http:', 'https:'];
 
 // node-postgres(Prisma 드라이버 어댑터)가 받는 스킴. Testcontainers는 postgres://를 쓴다.
 const DATABASE_URL_PROTOCOLS = ['postgres:', 'postgresql:'];
@@ -75,22 +76,27 @@ function IsDatabaseUrl(options?: ValidationOptions): PropertyDecorator {
   };
 }
 
-function isCallbackUrl(value: unknown): boolean {
+function isHttpUrl(value: unknown): boolean {
   if (typeof value !== 'string' || !URL.canParse(value)) return false;
   const url = new URL(value);
-  return CALLBACK_URL_PROTOCOLS.includes(url.protocol) && url.hostname !== '';
+  return HTTP_URL_PROTOCOLS.includes(url.protocol) && url.hostname !== '';
 }
 
-function IsCallbackUrl(options?: ValidationOptions): PropertyDecorator {
+function IsHttpUrl(options?: ValidationOptions): PropertyDecorator {
   return (target: object, propertyName: string | symbol) => {
     registerDecorator({
-      name: 'isCallbackUrl',
+      name: 'isHttpUrl',
       target: target.constructor,
       propertyName: String(propertyName),
       options: { message: '$property must be an http:// or https:// URL with a host', ...options },
-      validator: { validate: isCallbackUrl },
+      validator: { validate: isHttpUrl },
     });
   };
+}
+
+// S3_* 변수는 MEDIA_STORAGE=s3일 때만 검사한다.
+function isS3Storage(env: AppEnv): boolean {
+  return env.MEDIA_STORAGE === 's3';
 }
 
 export class AppEnv {
@@ -131,7 +137,7 @@ export class AppEnv {
   @IsNotEmpty()
   GITHUB_CLIENT_SECRET!: string;
 
-  @IsCallbackUrl()
+  @IsHttpUrl()
   GITHUB_CALLBACK_URL!: string;
 
   // 허용 목록: 관리자 GitHub 숫자 ID. login(사용자명)은 바뀔 수 있어 쓰지 않는다(접근 통제 04 §1.2).
@@ -140,7 +146,7 @@ export class AppEnv {
   ADMIN_GITHUB_ID!: string;
 
   // 캐시 갱신(M3-04 규약 8). 둘 다 필수이고 기본값이 없다. 프론트 /internal/revalidate가 같은 비밀값을 검증한다.
-  @IsCallbackUrl()
+  @IsHttpUrl()
   WEB_REVALIDATE_URL!: string;
 
   // 요청 헤더로 보내는 공유 비밀값. 메시지에는 이름만 담는다(개요 §6-b).
@@ -164,16 +170,44 @@ export class AppEnv {
   @IsString()
   @IsNotEmpty()
   PUBLIC_UPLOAD_BASE_URL!: string;
-}
 
-// S3 저장소는 MD1-05에서 구현한다. 그때까지 s3를 고르면 조용히 로컬로 동작하지 않고 부팅을 멈춘다.
-// NestFactory 안(프로바이더)에서 던지면 프로세스가 abort되므로 Nest 생성 전에 검증으로 막는다.
-function rejectUnimplementedStorage(env: AppEnv): void {
-  if (env.MEDIA_STORAGE === 's3') {
-    throw new Error(
-      '환경변수가 올바르지 않습니다: MEDIA_STORAGE=s3 저장소는 MD1-05에서 구현합니다. local을 사용하세요',
-    );
-  }
+  // S3 저장소(MD1-05). s3일 때만 필요하고 기본값이 없다. 운영 플랫폼(Garage, 개요 D7·§6-a)이 넣는다.
+  // 플랫폼이 주는 S3_PUBLIC_ENDPOINT·S3_MAX_UPLOAD_MIB는 쓰지 않는다: 파일은 backend를 거쳐 나가고(공개 URL 없음),
+  // 업로드 한도는 앱 한도(10MB)가 더 작다.
+  @ValidateIf(isS3Storage)
+  @IsHttpUrl()
+  S3_ENDPOINT?: string;
+
+  @ValidateIf(isS3Storage)
+  @IsString()
+  @IsNotEmpty()
+  S3_REGION?: string;
+
+  @ValidateIf(isS3Storage)
+  @IsString()
+  @IsNotEmpty()
+  S3_BUCKET?: string;
+
+  // 쓰기·삭제용 키와 읽기 전용 키는 플랫폼이 따로 준다. 메시지에는 이름만 담는다(개요 §6-b).
+  @ValidateIf(isS3Storage)
+  @IsString()
+  @IsNotEmpty()
+  S3_RW_ACCESS_KEY_ID?: string;
+
+  @ValidateIf(isS3Storage)
+  @IsString()
+  @IsNotEmpty()
+  S3_RW_SECRET_ACCESS_KEY?: string;
+
+  @ValidateIf(isS3Storage)
+  @IsString()
+  @IsNotEmpty()
+  S3_RO_ACCESS_KEY_ID?: string;
+
+  @ValidateIf(isS3Storage)
+  @IsString()
+  @IsNotEmpty()
+  S3_RO_SECRET_ACCESS_KEY?: string;
 }
 
 // 기본값을 채우지 않는다: 없거나 틀리면 부팅을 실패시킨다.
@@ -181,10 +215,7 @@ function rejectUnimplementedStorage(env: AppEnv): void {
 export function validateEnv(raw: Record<string, unknown>): AppEnv {
   const env = plainToInstance(AppEnv, raw);
   const errors = validateSync(env);
-  if (errors.length === 0) {
-    rejectUnimplementedStorage(env);
-    return env;
-  }
+  if (errors.length === 0) return env;
 
   const problems = errors.map((error) => Object.values(error.constraints ?? {}).join(', '));
   throw new Error(`환경변수가 올바르지 않습니다: ${problems.join('; ')}`);
