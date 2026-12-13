@@ -16,12 +16,53 @@ const HEALTH_LIVE_PATH = '/api/health/live';
 
 const REDACTED = '[가림]';
 
-// 실패 메시지에 접속 정보(URL·비밀번호·호스트)가 섞이지 않게 가린다.
+// 실패 메시지에 접속 정보가 섞이지 않게 가린다. 인증 실패·DB 없음 같은 pg 오류 로그는
+// 사용자명·DB 이름·호스트를 URL 형태가 아니라 따로 적기 때문에 구성요소를 각각 가린다.
 function redactConnectionInfo(text: string, databaseUrl: string): string {
   const url = new URL(databaseUrl);
-  const secrets = [databaseUrl, decodeURIComponent(url.password), url.host].filter(Boolean);
-  return secrets.reduce((masked, secret) => masked.split(secret).join(REDACTED), text);
+  const secrets = [
+    databaseUrl,
+    url.host,
+    url.hostname,
+    decodeURIComponent(url.password),
+    decodeURIComponent(url.username),
+    decodeURIComponent(url.pathname.replace(/^\//, '')),
+  ];
+  // 긴 값부터 치환해야 "호스트:포트"가 호스트만 가려져 포트가 남는 일이 없다.
+  const longestFirst = secrets.filter(Boolean).sort((a, b) => b.length - a.length);
+  return longestFirst.reduce((masked, secret) => masked.split(secret).join(REDACTED), text);
 }
+
+describe('실패 메시지 가림', () => {
+  it('호스트·포트·사용자명·비밀번호·DB 이름을 가리고 원인 문구는 남긴다', () => {
+    const url = new URL('postgresql://placeholder.invalid/jblog_dummy_db');
+    url.username = 'jblog_dummy_user';
+    url.password = 'dummy-pass-123';
+    url.host = 'db.example.test:6543';
+    const log = [
+      'timeout exceeded when trying to connect',
+      'host db.example.test',
+      'endpoint db.example.test:6543',
+      'user jblog_dummy_user',
+      'password dummy-pass-123',
+      'database "jblog_dummy_db" does not exist',
+      `url ${url.href}`,
+    ].join('\n');
+
+    const masked = redactConnectionInfo(log, url.href);
+
+    for (const leaked of [
+      'jblog_dummy_user',
+      'dummy-pass-123',
+      'db.example.test',
+      '6543',
+      'jblog_dummy_db',
+    ]) {
+      expect(masked).not.toContain(leaked);
+    }
+    expect(masked).toContain('timeout exceeded');
+  });
+});
 
 describe('GET /api/health (실제 PostgreSQL)', () => {
   let db: IntegrationDatabase;
