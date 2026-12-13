@@ -65,7 +65,6 @@ describe('S3 저장소 미디어 흐름 (실제 PostgreSQL + 모의 S3)', () => 
     s3Mock = mockS3();
     app = await createApp(env, { logStream: logs.stream });
     await app.init();
-    access = (await createTestSession(app)).access;
   }, APP_TIMEOUT_MS);
 
   afterAll(async () => {
@@ -78,6 +77,8 @@ describe('S3 저장소 미디어 흐름 (실제 PostgreSQL + 모의 S3)', () => 
     await resetDatabase(db.prisma);
     s3Mock.reset();
     bucket = installFakeBucket(s3Mock);
+    // resetDatabase 가 세션 행도 지우므로 reset 뒤에 세션을 만든다(없으면 업로드가 401 이 된다).
+    access = (await createTestSession(app)).access;
   });
 
   async function upload(): Promise<request.Response> {
@@ -90,12 +91,19 @@ describe('S3 저장소 미디어 흐름 (실제 PostgreSQL + 모의 S3)', () => 
       });
   }
 
+  // 성공 업로드가 전제인 테스트용: 401 같은 엉뚱한 이유로 통과하지 않도록 201 과 Put 1회를 먼저 확인한다.
+  async function uploadOk(): Promise<request.Response> {
+    const response = await upload();
+    expect(response.status).toBe(CREATED);
+    expect(s3Mock.commandCalls(PutObjectCommand)).toHaveLength(1);
+    return response;
+  }
+
   const keyOf = (url: string): string => url.slice(UPLOAD_URL_PREFIX.length);
 
   it('업로드하면 S3 에 PutObject(버킷·키·image/webp)가 나가고 media 행이 생기며 url 이 /uploads/{key} 다', async () => {
-    const response = await upload();
+    const response = await uploadOk();
 
-    expect(response.status).toBe(CREATED);
     expect(response.body.url).toMatch(/^\/uploads\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.webp$/);
     const key = keyOf(response.body.url);
     const puts = s3Mock.commandCalls(PutObjectCommand);
@@ -110,7 +118,7 @@ describe('S3 저장소 미디어 흐름 (실제 PostgreSQL + 모의 S3)', () => 
   });
 
   it('업로드한 파일을 /uploads/{key} 로 조회하면 200 이고 저장한 본문과 헤더가 나간다(S3 주소 노출 없음)', async () => {
-    const uploaded = await upload();
+    const uploaded = await uploadOk();
     const key = keyOf(uploaded.body.url);
 
     const response = await request(app.getHttpServer()).get(uploaded.body.url).buffer(true);
@@ -151,7 +159,7 @@ describe('S3 저장소 미디어 흐름 (실제 PostgreSQL + 모의 S3)', () => 
   });
 
   it('삭제하면 행이 지워지고 S3 에 DeleteObject 가 같은 키로 나가며 이후 조회는 404 다', async () => {
-    const uploaded = await upload();
+    const uploaded = await uploadOk();
     const key = keyOf(uploaded.body.url);
 
     const deleted = await withAccess(
@@ -175,6 +183,7 @@ describe('S3 저장소 미디어 흐름 (실제 PostgreSQL + 모의 S3)', () => 
     const response = await upload();
 
     expect(response.status).toBe(SERVICE_UNAVAILABLE);
+    expect(s3Mock.commandCalls(PutObjectCommand)).toHaveLength(1);
     expectErrorShape(response.body, {
       statusCode: SERVICE_UNAVAILABLE,
       code: UNAVAILABLE_CODE,
@@ -188,8 +197,10 @@ describe('S3 저장소 미디어 흐름 (실제 PostgreSQL + 모의 S3)', () => 
   it('put 실패 로그에도 오류 원문의 자격 정보·서명이 없다', async () => {
     s3Mock.on(PutObjectCommand).rejects(sdkError('InternalError', SERVER_ERROR, LEAKY_MESSAGE));
 
-    await upload();
+    const response = await upload();
 
+    expect(response.status).toBe(SERVICE_UNAVAILABLE);
+    expect(s3Mock.commandCalls(PutObjectCommand)).toHaveLength(1);
     LEAKY_FRAGMENTS.forEach((text) => expect(logs.output()).not.toContain(text));
   });
 
@@ -216,6 +227,8 @@ describe('S3 저장소 미디어 흐름 (실제 PostgreSQL + 모의 S3)', () => 
     const response = await withFailingMediaInserts(db.prisma, upload);
 
     expect(response.status).toBeGreaterThanOrEqual(SERVER_ERROR);
+    expect(s3Mock.commandCalls(PutObjectCommand)).toHaveLength(1);
+    expect(s3Mock.commandCalls(DeleteObjectCommand)).toHaveLength(1);
     const key = String(s3Mock.commandCalls(PutObjectCommand)[0]?.args[0].input.Key);
     const written = (await waitForLog(logs.output, `"key":"${key}"`)).slice(before);
     const line = written.split('\n').find((entry) => entry.includes(`"key":"${key}"`)) ?? '';
@@ -227,7 +240,7 @@ describe('S3 저장소 미디어 흐름 (실제 PostgreSQL + 모의 S3)', () => 
   });
 
   it('일반 삭제 중 S3 삭제가 실패해도 204 이고, 구조화 경고 로그에 key 와 delete 가 남으며 자격 정보는 없다', async () => {
-    const uploaded = await upload();
+    const uploaded = await uploadOk();
     const key = keyOf(uploaded.body.url);
     s3Mock.on(DeleteObjectCommand).rejects(sdkError('AccessDenied', 403, LEAKY_MESSAGE));
     const before = logs.output().length;
