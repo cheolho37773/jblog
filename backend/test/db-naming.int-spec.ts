@@ -201,16 +201,75 @@ describe('DB 이름 규칙 (실제 PostgreSQL, 로컬 테스트 DB)', () => {
       }
     }
 
-    /** SQL 파일을 문장 단위로 나눈다(주석 줄 제거 후 `;`). 이름 변경·초기 스키마 SQL 에는 함수 본문이 없다. */
-    function statementsOf(file: string): string[] {
-      return readFileSync(file, 'utf8')
+    /** 달러 인용 여는/닫는 표지(`$$`, `$tag$`). `$1` 같은 매개변수는 숫자로 시작하므로 표지가 아니다. */
+    const DOLLAR_TAG = /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/;
+
+    /**
+     * SQL 텍스트를 문장 단위로 나눈다(주석 줄 제거 후 `;`).
+     * `DO $$ … $$` 같은 달러 인용 블록 안의 `;`는 문장 끝이 아니다. 블록을 자르면 서버가
+     * 42601(unterminated dollar-quoted string)로 거부하므로, 블록 안에서는 나누지 않는다.
+     */
+    function splitStatements(sql: string): string[] {
+      const withoutComments = sql
         .split('\n')
         .filter((line) => !line.trim().startsWith('--'))
-        .join('\n')
-        .split(';')
+        .join('\n');
+
+      const statements: string[] = [];
+      let current = '';
+      let openTag: string | null = null; // 지금 안에 있는 달러 인용의 표지. 밖이면 null
+      let index = 0;
+      while (index < withoutComments.length) {
+        const rest = withoutComments.slice(index);
+        const tag = DOLLAR_TAG.exec(rest)?.[0];
+        if (tag !== undefined && (openTag === null || tag === openTag)) {
+          openTag = openTag === null ? tag : null; // 같은 표지를 만나면 닫힌다
+          current += tag;
+          index += tag.length;
+          continue;
+        }
+        const char = withoutComments[index];
+        if (char === ';' && openTag === null) {
+          statements.push(current);
+          current = '';
+        } else {
+          current += char;
+        }
+        index += 1;
+      }
+      statements.push(current);
+
+      return statements
         .map((statement) => statement.trim())
         .filter((statement) => statement !== '');
     }
+
+    const statementsOf = (file: string): string[] => splitStatements(readFileSync(file, 'utf8'));
+
+    it('SQL 분할은 달러 인용 블록 안의 세미콜론에서 나누지 않고 주석 줄은 제거한다', () => {
+      const sql = [
+        '-- 주석 줄; 세미콜론이 있어도 무시',
+        'DO $$ BEGIN',
+        '  PERFORM 1;',
+        '  PERFORM 2;',
+        'END $$;',
+        'SELECT 1;',
+      ].join('\n');
+
+      expect(splitStatements(sql)).toEqual([
+        'DO $$ BEGIN\n  PERFORM 1;\n  PERFORM 2;\nEND $$',
+        'SELECT 1',
+      ]);
+    });
+
+    it('SQL 분할은 이름 붙은 달러 인용($tag$) 안의 $$ 와 세미콜론도 나누지 않는다', () => {
+      const sql = 'DO $body$ BEGIN PERFORM $$a;b$$; END $body$; SELECT 2;';
+
+      expect(splitStatements(sql)).toEqual([
+        'DO $body$ BEGIN PERFORM $$a;b$$; END $body$',
+        'SELECT 2',
+      ]);
+    });
 
     const newMigrations = (): string[] =>
       readdirSync(MIGRATIONS_DIR)
