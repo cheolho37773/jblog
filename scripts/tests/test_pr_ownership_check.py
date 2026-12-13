@@ -906,6 +906,116 @@ class MainGitIntegrationTest(unittest.TestCase):
         self.assertEqual(failed_code, 1, failed_output)
         self.assertIn("R6", failed_output)
 
+    # --- 릴리스 판정 (MD1-08, comms [jblog-4]): 작업 ID·역할 판정 대신 "dev에 있던 커밋인가"만 본다 ---
+
+    DEV_BRANCH = "dev"
+    RELEASE_MARKER = "릴리스 판정"
+
+    def start_dev_branch(self):
+        self.git("checkout", "-q", "-b", self.DEV_BRANCH)
+
+    def merge_dev_into_main(self) -> str:
+        """릴리스 PR의 merge commit과 같은 모양: main에 dev를 --no-ff로 합친다."""
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "--no-verify", "-m", "Merge dev into main", self.DEV_BRANCH)
+        return self.git("rev-parse", "HEAD")
+
+    def run_release(self, base: str, head: str, pr_head_branch: str = None):
+        argv = ["--release", "--base", base, "--head", head, "--dev-ref", self.DEV_BRANCH]
+        if pr_head_branch is not None:
+            argv += ["--pr-head-branch", pr_head_branch]
+        output = io.StringIO()
+        previous_cwd = os.getcwd()
+        previous_env = dict(os.environ)
+        os.chdir(self.workdir)
+        os.environ.update(self.git_env)
+        try:
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+                exit_code = checker.main(argv)
+        finally:
+            os.chdir(previous_cwd)
+            os.environ.clear()
+            os.environ.update(previous_env)
+        return exit_code, output.getvalue()
+
+    def test_릴리스_dev에_있던_커밋과_main_머지_커밋_범위는_종료_코드_0(self):
+        self.start_dev_branch()
+        self.write("frontend/src/app/page.tsx", "export default function Page() { return null; }\n")
+        self.commit("feat: dev에서 만든 첫 변경")
+        self.write("README.md", "dev change\n")
+        self.commit("docs: dev에서 만든 두 번째 변경")
+        merge_commit = self.merge_dev_into_main()
+        exit_code, output = self.run_release(self.base, merge_commit)
+        self.assertEqual(exit_code, 0, output)
+        self.assertIn(self.RELEASE_MARKER, output.splitlines()[0])
+
+    def test_릴리스_dev에_없는_커밋이_섞이면_그_SHA가_위반이고_종료_코드_1(self):
+        self.write("README.md", "직접 main에 넣은 변경\n")
+        stray_commit = self.commit("fix: main에 직접 넣은 커밋")
+        self.start_dev_branch()
+        self.git("reset", "-q", "--hard", self.base)
+        self.write("scripts/tests/test_dummy.py", "# dummy\n")
+        dev_commit = self.commit("test: dev에서 만든 변경")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "--no-verify", "-m", "Merge dev into main", self.DEV_BRANCH)
+        merge_commit = self.git("rev-parse", "HEAD")
+        exit_code, output = self.run_release(self.base, merge_commit)
+        self.assertEqual(exit_code, 1, output)
+        self.assertIn(stray_commit[:7], output)
+        self.assertNotIn(dev_commit[:7], output)
+
+    def test_릴리스_merge_커밋만_있는_범위는_종료_코드_0(self):
+        self.start_dev_branch()
+        self.write("README.md", "dev change\n")
+        dev_tip = self.commit("docs: dev에서 만든 변경")
+        merge_commit = self.merge_dev_into_main()
+        # 태그가 main의 머지 커밋을 가리키는 경우: 범위(dev 끝..머지 커밋)에는 merge 커밋뿐이다
+        exit_code, output = self.run_release(dev_tip, merge_commit)
+        self.assertEqual(exit_code, 0, output)
+
+    def test_릴리스_역할_범위_밖_파일도_dev에_있던_커밋이면_종료_코드_0(self):
+        self.start_dev_branch()
+        self.write(BACKEND_SOURCE, "export const dummy = 1;\n")
+        self.write(LOCK_FILE, "lockfileVersion: dummy\n")
+        head = self.commit("feat: 작업 ID가 없는 dev 커밋")
+        # 대조: 같은 범위를 기존 작업 판정으로 보면 위반이다 (브랜치가 dev라 작업 ID가 없다)
+        task_code, task_output = self.run_main(head, branch=self.DEV_BRANCH)
+        self.assertEqual(task_code, 1, task_output)
+        merge_commit = self.merge_dev_into_main()
+        exit_code, output = self.run_release(self.base, merge_commit)
+        self.assertEqual(exit_code, 0, output)
+
+    # --- 릴리스 PR의 head 브랜치 제한: 커밋이 모두 dev에 있어도 dev가 아닌 브랜치는 거부 ---
+
+    NON_DEV_HEAD_BRANCH = "feature/x"
+    NON_DEV_HEAD_MESSAGE = "릴리스 PR은 dev → main만"
+
+    def merged_dev_range(self):
+        self.start_dev_branch()
+        self.write("README.md", "dev change\n")
+        self.commit("docs: dev에서 만든 변경")
+        return self.base, self.merge_dev_into_main()
+
+    def test_릴리스_PR_head_브랜치가_dev면_범위_판정만_하고_종료_코드_0(self):
+        base, head = self.merged_dev_range()
+        exit_code, output = self.run_release(base, head, pr_head_branch=self.DEV_BRANCH)
+        self.assertEqual(exit_code, 0, output)
+
+    def test_릴리스_PR_head_브랜치가_dev가_아니면_커밋이_모두_dev에_있어도_종료_코드_1(self):
+        base, head = self.merged_dev_range()
+        # dev와 같은 커밋을 가리키는 다른 브랜치: 범위 판정만으로는 통과하는 경우
+        self.git("branch", self.NON_DEV_HEAD_BRANCH, head)
+        exit_code, output = self.run_release(base, head, pr_head_branch=self.NON_DEV_HEAD_BRANCH)
+        self.assertEqual(exit_code, 1, output)
+        self.assertIn(self.NON_DEV_HEAD_MESSAGE, output)
+        self.assertIn(self.NON_DEV_HEAD_BRANCH, output)
+
+    def test_릴리스_PR_head_브랜치를_생략하면_브랜치를_검사하지_않고_종료_코드_0(self):
+        base, head = self.merged_dev_range()
+        exit_code, output = self.run_release(base, head)
+        self.assertEqual(exit_code, 0, output)
+        self.assertNotIn(self.NON_DEV_HEAD_MESSAGE, output)
+
 
 if __name__ == "__main__":
     unittest.main()

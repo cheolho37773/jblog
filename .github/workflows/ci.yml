@@ -1,23 +1,28 @@
-# jblog CI (작업 M0-08, 동작 규약 1~5). 배포·이미지 push는 하지 않는다 (개요 §6-a).
+# jblog CI (작업 M0-08, 동작 규약 1~5). 이미지 배포는 태그(vX.Y.Z)에서만 관리자 재사용 워크플로로 한다 (deploy 잡, 개요 §6-a).
 #
 # 잡 이름이 GitHub 상태 검사 이름이 된다. 브랜치 보호의 필수 검사가 이 이름을 쓰므로 바꾸지 않는다:
 #   lint · test · integration · e2e · build · contract · docker · ownership-check
+# deploy 잡은 필수 검사가 아니다(태그에서만 실행). 태그는 개발자가 지시할 때만 단다(협업 §5.7).
 # 로컬에서 같은 검사: pnpm verify (lint·test·build·contract), pnpm verify:full (+ integration·e2e·docker)
 # GitHub Secrets는 쓰지 않는다. 테스트 DB는 서비스 컨테이너(TEST_DATABASE_URL), 빌드용 환경값은 명백한 더미다.
 name: CI
 
 on:
-  # 작업 브랜치 push. dev·main은 PR로만 바뀌므로 push 이벤트에서는 제외한다.
+  # 작업 브랜치 push. dev는 PR로만 바뀌므로 제외한다. main은 릴리스 머지 뒤 검사(릴리스 판정)를 위해 허용한다.
+  # 태그(vX.Y.Z) push는 deploy 잡을 실행한다.
   push:
     branches-ignore:
       - dev
-      - main
-  # dev 대상 PR. 포크 PR에 쓰기 권한·비밀값을 주는 pull_request_target은 쓰지 않는다.
+    tags:
+      - 'v*.*.*'
+  # dev 대상 PR(작업 PR)과 main 대상 PR(릴리스 PR). 포크 PR에 쓰기 권한·비밀값을 주는 pull_request_target은 쓰지 않는다.
   pull_request:
     branches:
       - dev
+      - main
 
 # 같은 브랜치·같은 이벤트의 이전 실행은 취소한다. push와 PR은 서로 다른 그룹이라 함께 돈다.
+# 태그·main push는 ref_name(태그 이름·main)이 달라 서로 취소하지 않는다.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
@@ -56,7 +61,9 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_REF: ${{ github.head_ref }}
+          PR_BASE_REF: ${{ github.base_ref }}
           PUSH_REF_NAME: ${{ github.ref_name }}
+          PUSH_REF: ${{ github.ref }}
         run: scripts/ci/resolve-shas.sh --summary
 
       - uses: ./.github/actions/setup-workspace
@@ -264,7 +271,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # 빌드만 검증한다. 레지스트리 push는 하지 않는다(배포 보류).
+      # 빌드만 검증한다. 레지스트리 push는 deploy 잡(관리자 재사용 워크플로)만 한다.
       - name: backend 이미지 빌드
         run: docker build -f backend/Dockerfile -t jblog-backend:ci .
       # M3-08: 운영 의존성만 담긴 Alpine(musl) 이미지에서 sharp 사전 빌드 바이너리가 로드되고 동작하는지 확인한다.
@@ -469,22 +476,36 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_REF: ${{ github.head_ref }}
+          PR_BASE_REF: ${{ github.base_ref }}
           PUSH_REF_NAME: ${{ github.ref_name }}
+          PUSH_REF: ${{ github.ref }}
         run: scripts/ci/resolve-shas.sh
 
-      - name: PR 단위 소유권 판정 (R1~R9)
+      # task 모드: 작업 PR·작업 브랜치 push는 R1~R9. release 모드(main 대상 PR·main push·태그 push)는
+      # 범위의 커밋이 모두 dev에 있던 것인지만 본다(comms [jblog-4]: 릴리스 PR은 작업 ID가 없다).
+      - name: PR 단위 소유권 판정 (R1~R9 또는 릴리스 판정)
         env:
           BASE_SHA: ${{ steps.shas.outputs.base }}
           HEAD_SHA: ${{ steps.shas.outputs.head }}
           BRANCH: ${{ steps.shas.outputs.branch }}
+          MODE: ${{ steps.shas.outputs.mode }}
+          EVENT_NAME: ${{ github.event_name }}
           CONTRACT_RESULT: ${{ needs.contract.result }}
         run: |
-          args=(--base "$BASE_SHA" --head "$HEAD_SHA" --branch "$BRANCH")
-          if [[ "$CONTRACT_RESULT" == "success" ]]; then
-            args+=(--contract-check-passed)
+          if [[ "$MODE" == "release" ]]; then
+            args=(--release --base "$BASE_SHA" --head "$HEAD_SHA")
+            # 릴리스 PR은 dev → main만. 판정은 스크립트가 한다(태그·main push에는 PR head가 없어 PR일 때만 넘긴다).
+            if [[ "$EVENT_NAME" == "pull_request" ]]; then
+              args+=(--pr-head-branch "$BRANCH")
+            fi
+          else
+            args=(--base "$BASE_SHA" --head "$HEAD_SHA" --branch "$BRANCH")
+            if [[ "$CONTRACT_RESULT" == "success" ]]; then
+              args+=(--contract-check-passed)
+            fi
           fi
           {
-            echo "### ownership-check (contract: ${CONTRACT_RESULT})"
+            echo "### ownership-check (mode: ${MODE}, contract: ${CONTRACT_RESULT})"
             echo
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
@@ -496,3 +517,23 @@ jobs:
           # ④ 결정 3: 규칙 확대 경고(실패 아님)는 요약 외에 주석으로도 띄워 Codex 검수·Merge 확인에서 보이게 한다.
           grep '^- 경고:' "$report" | sed 's/^- /::warning title=ownership-check::/' || true
           exit "$status"
+
+  # 태그(vX.Y.Z) push에서만. 이미지 빌드·push·infra-apps PR은 관리자 재사용 워크플로가 한다(이 저장소에서 고치지 않는다).
+  # 호출 계약: 관리자 docs/06 §2-2. 워크플로는 커밋 SHA로 고정하며, 입력·secrets 이름은 바꾸지 않는다.
+  # 이 잡만 packages: write를 받는다(전역은 contents: read). 필수 검사가 아니므로 main 규칙에 넣지 않는다.
+  deploy:
+    name: deploy
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [lint, test, integration, e2e, build, contract, docker, ownership-check]
+    permissions:
+      contents: read
+      packages: write
+    uses: cheolho37773/infra/.github/workflows/deploy-mono.yml@4027e63449ac0598a4bfff406f25becad827e6a2
+    with:
+      service: jblog
+      backend-dockerfile: backend/Dockerfile
+      frontend-dockerfile: frontend/Dockerfile
+      frontend-build-args: |
+        NEXT_PUBLIC_SITE_URL=https://jblog.jsnspace.com
+    secrets:
+      deploy-bot-private-key: ${{ secrets.DEPLOY_BOT_PRIVATE_KEY }}
