@@ -43,6 +43,9 @@ ADDED = "A"
 BRANCH_LINE_PATTERN = re.compile(r"브랜치:\s*`([^`\s]+)`")
 ROLES_LINE_PATTERN = re.compile(r"^-\s*참여 역할:(.*)$", re.MULTILINE)
 GIT_TIMEOUT_SECONDS = 60
+DEFAULT_DEV_REF = "origin/dev"
+RELEASE_REPORT_TITLE = "릴리스 판정"
+SHORT_SHA_LENGTH = 7
 
 
 def _load_hook_module():
@@ -399,13 +402,51 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="PR 단위 소유권 판정 (R1~R9)")
     parser.add_argument("--base", required=True, help="대상 브랜치 쪽 커밋 (merge-base를 계산한다)")
     parser.add_argument("--head", required=True, help="PR head 커밋")
-    parser.add_argument("--branch", required=True, help="PR 브랜치 이름 (작업 ID 판정, contract/ 판정)")
+    parser.add_argument("--branch", help="PR 브랜치 이름 (작업 ID 판정, contract/ 판정). --release에서는 쓰지 않는다")
+    parser.add_argument(
+        "--release",
+        action="store_true",
+        help="릴리스 판정: 작업 ID·역할 판정 대신 범위의 커밋이 모두 --dev-ref에 있던 것인지만 본다",
+    )
+    parser.add_argument("--dev-ref", default=DEFAULT_DEV_REF, help="릴리스 판정의 기준 브랜치 (기본 origin/dev)")
     parser.add_argument(
         "--contract-check-passed",
         action="store_true",
         help="같은 CI에서 계약 생성 결과 일치 검사가 통과했음 (R6)",
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if not args.release and not args.branch:
+        parser.error("--branch는 필수입니다 (--release가 아닐 때)")
+    return args
+
+
+def _release_violations(merge_base: str, head: str, dev_ref: str) -> list[str]:
+    """범위의 merge 아닌 커밋 중 dev에 없던 것.
+
+    왜: 릴리스 PR의 각 커밋은 dev PR에서 이미 소유권 검사를 통과했다. 릴리스 PR은 브랜치가 dev라
+    작업 ID가 없어 작업 판정을 하면 모든 변경이 위반이 된다. 대신 dev를 거치지 않고 main에 들어온 커밋만 막는다.
+    merge 커밋(릴리스 머지 커밋 자체)은 dev에 없는 것이 정상이라 건너뛴다.
+    """
+    # dev의 조상이 아닌 커밋 = dev에서 도달할 수 없는 커밋 (--is-ancestor를 커밋마다 부르는 것과 같다)
+    outside_dev = _git("rev-list", "--reverse", "--no-merges", f"{merge_base}..{head}", f"^{dev_ref}").split()
+    violations = []
+    for revision in outside_dev:
+        subject = _git("log", "-1", "--format=%s", revision).strip()
+        violations.append(f"{revision[:SHORT_SHA_LENGTH]} {subject}: {dev_ref}에 없는 커밋 (dev PR을 거치지 않음)")
+    return violations
+
+
+def _run_release(args: argparse.Namespace) -> int:
+    print(f"{RELEASE_REPORT_TITLE}: {args.base}..{args.head} (기준 {args.dev_ref})")
+    merge_base = _git("merge-base", args.base, args.head).strip()
+    violations = _release_violations(merge_base, args.head, args.dev_ref)
+    if not violations:
+        print("ownership-check 통과: 범위의 모든 커밋이 dev에서 검사를 거친 것입니다")
+        return 0
+    print(f"ownership-check 실패: dev에 없는 커밋 {len(violations)}건")
+    for violation in violations:
+        print(f"- {violation}")
+    return 1
 
 
 def _print_report(task_id, roles, violations, warnings) -> None:
@@ -422,6 +463,8 @@ def _print_report(task_id, roles, violations, warnings) -> None:
 
 def main(argv: list[str]) -> int:
     args = _parse_args(argv)
+    if args.release:
+        return _run_release(args)
     root = Path.cwd()
     briefs = _load_briefs(root)
     try:
