@@ -25,7 +25,7 @@
 | M5 품질 & 릴리스 준비 (MVP 완료) | ⬜ | |
 | M6 조회수·좋아요 | ⬜ | |
 | M7 AI 자동 작성 | ⬜ | |
-| M-Deploy 1차 (블로그) | 🔄 진행 중 | 2026-12-11 시작, `docs/work/MD1/plan.md` · 관리자 요청 [A-1] (u-server, 배포 태그는 관리자 온보딩 뒤) · 2026-12-14 구현·확인 완료(`docs/work/MD1/report.md`), 릴리스 PR(`dev` → `main`) 대기 |
+| M-Deploy 1차 (블로그) | ✅ 완료 | 2026-12-14, `docs/work/MD1/report.md` · 릴리스 PR #192 → `main` merge commit `1c0b3b9` · 다음: 관리자 P3b(시험 태그)·P4 온보딩 뒤 첫 배포 `v0.1.0`(개발자 지시) |
 
 상태 표기: ⬜ 시작 전 · 🔄 진행 중 · ✅ 완료 · ⏸ 보류
 
@@ -292,7 +292,7 @@
 - [x] MD1-09 마무리: 읽기 전용 실행 확인, report(`docs/work/MD1/report.md`), 릴리스 PR 안내, comms 보고 — #190, 2026-12-14
 
 **MD1 뒤 (관리자 진행에 따라, 개발자 지시로)**
-- [ ] 릴리스 PR(`dev` → `main`, merge commit, 개발자) — 관리자의 `main` 필수 검사 8개 추가 공지 뒤(comms [A-7]), Merge 뒤 comms에 `main` 반영 보고 → M-Deploy 1차 ✅
+- [x] 릴리스 PR(`dev` → `main`, merge commit, 개발자) — PR #192, merge commit `1c0b3b9`, 2026-12-14 (MD1-10 #193 기록, comms `main` 반영 보고)
 - [ ] 관리자 온보딩(P4) 뒤 첫 배포 `v0.1.0`(합성 데이터), 운영 시험 확인
 - [ ] 백업 단계 11 뒤 실데이터 반입 방법 결정·반입, 외부 공개
 
