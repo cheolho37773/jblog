@@ -1,0 +1,101 @@
+import { BACKSLASH_BREAK_MARKUP, type MarkdownToken } from './markdown-parser';
+
+// 이미지 배치·갤러리 확장 문법(M3-11b 규약 1·6·9)에서 요약·읽기 시간이 글자로 세지 않을 부분을 가려낸다.
+// 원문은 고치지 않고 파서가 만든 인라인 토큰만 보므로 문단·코드 구조는 파서가 처리한 그대로다.
+// 이스케이프한 글자는 text_special 토큰이라 일반 text 토큰만 "이스케이프 없는 글자"로 취급된다
+// (이 토큰을 얻으려면 `parseMarkdownKeepingEscapes`로 파싱해야 한다).
+
+// 배치 표시 `{키=값 …}`: 키는 [a-z]+, 값은 [A-Za-z0-9%.-]+, 쌍은 공백·탭으로 나눈다.
+// 값에 다른 글자(이스케이프·서식 기호·문자 참조 등)가 하나라도 있으면 표시가 아니라 글자다(M3-11b r3 판정 1).
+// 값의 허용 여부(width·align 목록)와 중복 키는 백엔드가 보지 않는다.
+const MARKER_AT_START = /^\{[a-z]+=[A-Za-z0-9%.-]+(?:[ \t]+[a-z]+=[A-Za-z0-9%.-]+)*\}/;
+
+// 한 줄 전체가 `:::gallery` 또는 `:::`인 줄. 갤러리가 성립하는지는 따지지 않는다.
+const GALLERY_FENCE_LINE = /^\s*:::(?:gallery)?\s*$/;
+
+/** 표시를 뺀 뒤에도 남는 토큰과 그 글자. 글자는 원래 `token.content`에서 표시를 뺀 값이다. */
+export interface KeptToken {
+  token: MarkdownToken;
+  content: string;
+}
+
+export interface StrippedInline {
+  kept: KeptToken[];
+  /** 뺀 표시 글자(배치 표시, 갤러리 표시 줄). 읽기 시간이 원문 글자 수에서 뺀다. */
+  removedText: string;
+}
+
+const isBreak = (token: MarkdownToken): boolean =>
+  token.type === 'softbreak' || token.type === 'hardbreak';
+
+interface InlineLine {
+  tokens: MarkdownToken[];
+  breakAfter: MarkdownToken | null;
+}
+
+// 인라인 토큰을 softbreak·hardbreak 기준 줄로 나눈다.
+function splitLines(children: MarkdownToken[]): InlineLine[] {
+  const lines: InlineLine[] = [{ tokens: [], breakAfter: null }];
+  for (const child of children) {
+    const current = lines[lines.length - 1] as InlineLine;
+    if (!isBreak(child)) current.tokens.push(child);
+    else {
+      current.breakAfter = child;
+      lines.push({ tokens: [], breakAfter: null });
+    }
+  }
+  return lines;
+}
+
+// 이스케이프·코드·이미지 같은 토큰이 없고 일반 글자만으로 `:::gallery`·`:::`인 줄.
+function isGalleryFenceLine(line: InlineLine): boolean {
+  if (line.tokens.length === 0 || !line.tokens.every((token) => token.type === 'text'))
+    return false;
+  return GALLERY_FENCE_LINE.test(line.tokens.map((token) => token.content).join(''));
+}
+
+// 줄 뒤 줄바꿈이 백슬래시로 만든 강제 줄바꿈이면 그 줄은 표시 줄이 아니라 일반 글자다(M3-11b r5 판정 1).
+// 공백 두 칸으로 만든 강제 줄바꿈은 줄 끝 공백 허용 규칙대로 표시 줄로 인정한다.
+const endsWithBackslashBreak = (line: InlineLine): boolean =>
+  line.breakAfter?.type === 'hardbreak' && line.breakAfter.markup === BACKSLASH_BREAK_MARKUP;
+
+// 이미지 토큰 바로 다음 일반 글자 토큰 하나 안에서 배치 표시가 완결되면 그 표시를 뗀다.
+// 이스케이프(text_special)나 다른 토큰이 끼면 한 토큰 안에서 완결되지 않으므로 표시가 아니다.
+function stripMarkersAfterImages(tokens: MarkdownToken[]): StrippedInline {
+  const kept: KeptToken[] = [];
+  let removedText = '';
+  tokens.forEach((token, index) => {
+    const marker =
+      token.type === 'text' && tokens[index - 1]?.type === 'image'
+        ? MARKER_AT_START.exec(token.content)?.[0]
+        : undefined;
+    if (marker === undefined) {
+      kept.push({ token, content: token.content });
+      return;
+    }
+    removedText += marker;
+    kept.push({ token, content: token.content.slice(marker.length) });
+  });
+  return { kept, removedText };
+}
+
+/** 한 인라인 토큰의 자식에서 갤러리 표시 줄과 이미지 뒤 배치 표시를 뺀다. */
+export function stripLayoutSyntax(children: MarkdownToken[]): StrippedInline {
+  const lines = splitLines(children);
+  const isFenceLine = (line: InlineLine): boolean =>
+    isGalleryFenceLine(line) && !endsWithBackslashBreak(line);
+  const keptLines = lines.filter((line) => !isFenceLine(line));
+  let removedText = lines
+    .filter(isFenceLine)
+    .map((line) => line.tokens.map((token) => token.content).join(''))
+    .join('');
+  const kept: KeptToken[] = [];
+  keptLines.forEach((line, index) => {
+    const stripped = stripMarkersAfterImages(line.tokens);
+    kept.push(...stripped.kept);
+    removedText += stripped.removedText;
+    const hasNext = index < keptLines.length - 1;
+    if (hasNext && line.breakAfter !== null) kept.push({ token: line.breakAfter, content: '' });
+  });
+  return { kept, removedText };
+}

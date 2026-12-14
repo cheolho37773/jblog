@@ -1,0 +1,77 @@
+name: 시각 회귀 기준 이미지 생성
+
+# M3-13b0: 로컬에서 시각 회귀를 돌리지 않으므로, CI와 같은 러너·고정 컨테이너에서 기준 이미지를 만든다.
+# 결과는 아티팩트로만 내보낸다. 저장소에 쓰지 않으며(contents: read), 받아서 커밋하는 것은 사람이 한다.
+on:
+  workflow_dispatch:
+    inputs:
+      grep:
+        description: "Playwright --grep 값(선택). 예: 관리자"
+        required: false
+        default: ""
+        type: string
+      mode:
+        description: "missing=없는 기준 이미지만 생성, all=대상 전체 재생성"
+        required: false
+        default: missing
+        type: choice
+        options:
+          - missing
+          - all
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    name: baseline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+
+      # 입력값은 셸 스크립트에 직접 끼우지 않고 env로만 받는다(스크립트 주입 방지).
+      - name: 러너 CPU 모델 기록
+        run: lscpu | grep 'Model name'
+
+      - name: 기준 이미지 생성 (고정 컨테이너)
+        env:
+          UPDATE_MODE: ${{ inputs.mode }}
+          VISUAL_GREP: ${{ inputs.grep }}
+        run: scripts/visual/run.sh update
+
+      # 새로 생기거나 바뀐 기준 이미지만 고른다. 추적 중인 변경(M)과 새 파일(??)을 모두 포함한다.
+      - name: 바뀐 기준 이미지 선별
+        id: changed
+        run: |
+          dir="frontend/e2e/visual/__screenshots__"
+          mkdir -p "$RUNNER_TEMP/baseline-out"
+          git -c core.quotepath=false status --porcelain --untracked-files=all -- "$dir" | cut -c4- > "$RUNNER_TEMP/changed.txt"
+          while IFS= read -r file; do
+            [ -n "$file" ] || continue
+            mkdir -p "$RUNNER_TEMP/baseline-out/$(dirname "$file")"
+            cp "$file" "$RUNNER_TEMP/baseline-out/$file"
+          done < "$RUNNER_TEMP/changed.txt"
+          if [ -s "$RUNNER_TEMP/changed.txt" ]; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "### 바뀐 기준 이미지"
+              echo
+              sed 's/^/- `/; s/$/`/' "$RUNNER_TEMP/changed.txt"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "변경 없음" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: 기준 이미지 아티팩트 업로드
+        if: steps.changed.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-baseline-${{ github.run_id }}
+          path: ${{ runner.temp }}/baseline-out/
+          retention-days: 3
+          if-no-files-found: error

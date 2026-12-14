@@ -1,0 +1,62 @@
+{
+  "name": "jblog",
+  "private": true,
+  "description": "jblog 모노레포 루트 (개요 §4)",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "lint": "turbo run //#lint:root lint",
+    "lint:root": "eslint .",
+    "typecheck:root": "tsc -p tsconfig.json",
+    "test:root": "node --test \"scripts/eslint/*.test.mjs\" \"scripts/api-types/*.test.mjs\"",
+    "typecheck": "turbo run //#typecheck:root typecheck",
+    "test": "turbo run //#test:root test",
+    "gen:api-types": "node scripts/api-types/generate.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:up": "docker compose -f infra/docker-compose.yml --env-file infra/.env up -d --wait db",
+    "db:down": "docker compose -f infra/docker-compose.yml --env-file infra/.env down",
+    "db:psql": "docker compose -f infra/docker-compose.yml --env-file infra/.env exec db sh -c 'psql -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\"'",
+    "prepare": "husky",
+    "test:e2e": "pnpm --filter @jblog/frontend test:e2e",
+    "test:e2e:fullstack": "scripts/e2e/fullstack.sh",
+    "test:api-e2e": "pnpm --filter @jblog/backend test:e2e",
+    "test:visual": "scripts/visual/run.sh compare",
+    "test:visual:update": "scripts/visual/run.sh update",
+    "test:integration": "pnpm --filter @jblog/backend test:integration",
+    "test:scripts": "python3 -m unittest discover -s scripts/tests && python3 scripts/ownership/pr_common_allow.py --self-test",
+    "build:verify": "API_INTERNAL_URL=http://localhost:4999 NEXT_PUBLIC_SITE_URL=http://localhost:3100 turbo run build",
+    "contract:check": "pnpm gen:api-types --check && pnpm --filter @jblog/backend openapi:generate && git diff --exit-code -- backend/openapi.json",
+    "docker:build": "docker build -f backend/Dockerfile -t jblog-backend:local . && docker build -f frontend/Dockerfile -t jblog-frontend:local .",
+    "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm test:api-e2e && pnpm test:scripts && pnpm build:verify && pnpm contract:check",
+    "verify:full": "pnpm verify && pnpm test:integration && pnpm test:e2e && pnpm docker:build"
+  },
+  "lint-staged": {
+    "*.{js,mjs,cjs,ts,tsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,yaml,yml,css}": "prettier --write"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.2.4",
+    "@commitlint/config-conventional": "21.2.4",
+    "@eslint/js": "10.0.1",
+    "@next/eslint-plugin-next": "16.4.6",
+    "@types/node": "24.19.2",
+    "eslint": "10.15.0",
+    "eslint-config-prettier": "10.1.8",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "husky": "9.1.7",
+    "lint-staged": "17.6.1",
+    "prettier": "3.10.1",
+    "turbo": "2.11.13",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.73.0"
+  }
+}

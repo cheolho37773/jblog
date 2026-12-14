@@ -5,27 +5,27 @@
 
 ## 사용법
 
-- **체크 시점**: 작업 PR이 `dev`에 Merge되고(G4) 이슈가 닫힌 뒤에 체크한다. 진행 중에는 체크하지 않는다.
-- **표기**: 체크할 때 줄 끝에 이슈·PR 번호와 날짜를 남긴다. 예: `- [x] BE-03 ... — #12 / PR #15 (2026-12-02)`
+- **체크 방법**: `dev`는 직접 push가 막혀 있으므로, **작업 PR 안에서 자기 항목을 체크**한다 (기록 단계, 검수 전 커밋). PR이 Merge되면 체크도 함께 반영되고, Merge되지 않으면 반영되지 않는다. 즉 `dev`의 체크리스트에 체크된 항목 = Merge된 작업이다.
+- **표기**: 체크할 때 줄 끝에 이슈 번호와 날짜를 남긴다 (PR 번호는 이슈에 연결됨). 예: `- [x] BE-03 ... — #12 (2026-12-02)`
 - **보류·제외**: 하지 않기로 했거나 미룬 항목은 체크하지 않고 줄 끝에 `⏸ 보류: <이유>`를 적는다.
 - **작업 분할**: 한 항목을 여러 작업으로 나누면(예: BE-05 → BE-05-1, BE-05-2) 하위 항목을 추가해 각각 체크한다 (협업 §4.0-a).
-- **갱신 담당**: 오케스트레이터가 Merge 직후 갱신한다. 개발자도 직접 체크할 수 있다.
+- **갱신 담당**: 오케스트레이터(또는 docs-writer)가 작업 PR의 기록 단계에서 갱신한다. 진행 현황표(⬜/🔄/✅)는 마일스톤의 첫 작업 PR에서 🔄, 마지막 작업(마일스톤 report) PR에서 ✅로 바꾼다.
 
 ## 진행 현황
 
 | 단계 | 상태 | 완료일 |
 |---|---|---|
 | 기획 | ✅ 완료 | 2026-11-21 |
-| P1 협업 체계 준비 | ⬜ | |
-| M0 셋업 | ⬜ | |
-| M1 디자인 시스템 | ⬜ | |
-| M2 블로그 읽기 | ⬜ | |
-| M3 관리자 & 작성 | ⬜ | |
+| P1 협업 체계 준비 | ✅ 완료 | 2026-11-22 (GitHub Codex PR 리뷰 연결은 사용하지 않기로 해 보류) |
+| M0 셋업 | ✅ 완료 | 2026-11-22, `docs/work/M0/report.md` |
+| M1 디자인 시스템 | ✅ 완료 | 2026-11-24, `docs/work/M1/report.md` · 보류 1건: UI §10 확정(M1-01) → #27 |
+| M2 블로그 읽기 | ✅ 완료 | 2026-11-29, `docs/work/M2/report.md` · 보류 표기: BE-04a-2 → M4, #27 이월 |
+| M3 관리자 & 작성 | ✅ 완료 | 2026-12-09, `docs/work/M3/report.md`(2026-12-07 작성, 2026-12-09 M3-16~M3-20 보완) · 보류 1건: M3-15(간헐 실패·관리자 창 포커스 재요청, 추후 고려) · 다음: 블로그 1차 배포(M-Deploy 1차, 인프라 결정 대기·G2) |
 | M4 포트폴리오 | ⬜ | |
 | M5 품질 & 릴리스 준비 (MVP 완료) | ⬜ | |
 | M6 조회수·좋아요 | ⬜ | |
 | M7 AI 자동 작성 | ⬜ | |
-| M-Deploy 배포 | ⏸ 인프라 결정 후 | |
+| M-Deploy 1차 (블로그) | 🔄 진행 중 | 2026-12-11 시작, `docs/work/MD1/plan.md` · 관리자 요청 [A-1] (u-server, 배포 태그는 관리자 온보딩 뒤) · 2026-12-14 구현·확인 완료(`docs/work/MD1/report.md`), 릴리스 PR(`dev` → `main`) 대기 |
 
 상태 표기: ⬜ 시작 전 · 🔄 진행 중 · ✅ 완료 · ⏸ 보류
 
@@ -48,128 +48,161 @@
 
 > 저장소가 아직 없으므로 이 단계만 `dev` 직접 커밋을 허용하고, 끝나면 브랜치 보호를 켠다. (협업 §5.1, §12)
 
-**저장소**
-- [ ] `git init`, `.gitignore` (`.env`, `.env.*` 무시, `!.env.example` 예외, node_modules, .next, dist, 업로드 폴더)
-- [ ] 공개 GitHub 저장소 생성, 첫 커밋으로 `main` 생성
-- [ ] `main`에서 `dev` 생성 → GitHub 기본 브랜치를 `dev`로 변경
-- [ ] 저장소 설정: squash merge만 허용, Merge 후 브랜치 자동 삭제
-- [ ] Secret scanning + Push protection 켜기
-- [ ] 이슈 라벨(`M0`~`M7`, `BE`, `FE`, `TEST`, `DEVOPS`, `DOCS`, `type:*`)과 이슈 템플릿
-- [ ] PR 템플릿 (`.github/pull_request_template.md`, 협업 §5.5)
+**저장소** — https://github.com/cheolho37773/jblog
+- [x] `git init`, `.gitignore` (`.env`, `.env.*` 무시, `!.env.example` 예외, node_modules, .next, dist, 업로드 폴더) — 2026-11-21
+- [x] 공개 GitHub 저장소 생성, 첫 커밋으로 `main` 생성 — 2026-11-21
+- [x] `main`에서 `dev` 생성 → GitHub 기본 브랜치를 `dev`로 변경 — 2026-11-21
+- [x] 저장소 설정: squash merge만 허용, Merge 후 브랜치 자동 삭제 — 2026-11-21
+- [x] Secret scanning + Push protection 켜기 — 2026-11-21
+- [x] 이슈 라벨(`M0`~`M7`, `BE`, `FE`, `TEST`, `DEVOPS`, `DOCS`, `type:*`)과 이슈 템플릿 — 2026-11-21
+- [x] PR 템플릿 (`.github/pull_request_template.md`, 협업 §5.5) — 2026-11-21
 
 **에이전트·검수 설정** (협업 §11)
-- [ ] `.claude/agents/` 개편: architect 삭제, backend-dev·frontend-dev·devops-engineer 수정, qa-engineer → test-engineer, docs-writer 신규
-- [ ] 에이전트 frontmatter `tools`·`model` 지정 (구현·테스트·DevOps sonnet, docs haiku)
-- [ ] `.claude/skills/` 개편: fullstack-webapp → jblog-dev, component-patterns·api-security-checklist 수정, codex-review 신규
-- [ ] `.claude/CLAUDE.md` 재작성, `_workspace/` 체계 폐기
-- [ ] `.claude/settings.json`: 소유권 훅(PreToolUse), 허용 명령
-- [ ] 소유권 훅 스크립트 `scripts/hooks/check-ownership.sh`
-- [ ] 루트 `AGENTS.md` (Codex 검수 지침: 관점, 출력 형식, 민감 정보 "높음", 코드 수정 금지)
-- [ ] `scripts/codex-review.sh` (dev merge-base 기준, base·head SHA 기록)
-- [ ] GitHub Codex PR 리뷰 연결
-- [ ] pre-commit 훅: 비밀정보 패턴 검사, `.env` 커밋 차단
+- [x] `.claude/agents/` 개편: architect 삭제, backend-dev·frontend-dev·devops-engineer 수정, qa-engineer → test-engineer, docs-writer 신규 — 2026-11-21
+- [x] 에이전트 frontmatter `tools`·`model` 지정 (구현·테스트·DevOps sonnet, docs haiku) — 2026-11-21
+- [x] `.claude/skills/` 개편: fullstack-webapp → jblog-dev, component-patterns·api-security-checklist 수정, codex-review 신규 — 2026-11-21
+- [x] `.claude/CLAUDE.md` 재작성, `_workspace/` 체계 폐기 — 2026-11-21
+- [x] `.claude/settings.json`: 소유권 훅(PreToolUse), 허용 명령, `.env` 읽기 차단 — 2026-11-21
+- [x] 소유권 훅 `scripts/hooks/check-ownership.py` + 규칙 `scripts/ownership/roles.json` (테스트 21건 통과) — 2026-11-21
+- [x] 루트 `AGENTS.md` (Codex 검수 지침: 관점, 출력 형식, 민감 정보 "높음", 코드 수정 금지) — 2026-11-21
+- [x] `scripts/codex-review.sh` (dev merge-base 기준, base·head SHA 기록) — 2026-11-21
+- [ ] ~~GitHub Codex PR 리뷰 연결~~ ⏸ 보류: 사용하지 않기로 결정 (협업 C1, 2026-11-21). Codex는 로컬 검수만
+- [x] pre-commit 훅: 비밀정보 패턴 검사, `.env` 커밋 차단 (`.githooks/pre-commit`, 테스트 9건 통과) — 2026-11-21 · M0-02에서 Husky `.husky/pre-commit`으로 이전 (`pnpm install`이 설치)
 
 **마무리**
-- [ ] 브랜치 보호 켜기: `dev`(PR 필수, CI·`ownership-check` 필수, 직접·force push 금지), `main`(직접·force push 금지)
-- [ ] GitHub 계정 2FA 확인 (관리자 로그인 보안의 전제, 접근 통제 §1.2)
+- [x] 브랜치 보호 켜기 (Ruleset): `dev`·`main` PR 필수(squash만), 직접·force push·삭제 금지 — 2026-11-21
+- [x] Codex 로컬 검수 실제 1회 실행 확인 (M0 첫 작업에서) — #2 (2026-11-21, M0-01 r1·r2)
+- [x] GitHub 계정 2FA 확인 (관리자 로그인 보안의 전제, 접근 통제 §1.2) — 2026-11-21
 
 ---
 
 ## M0. 셋업
 
 > 이 단계의 작은 작업 하나로 협업 흐름 전체를 처음 시험한다 (협업 §12 P2).
+> 작업 계획: [docs/work/M0/plan.md](M0/plan.md) (작업 ID M0-01 ~ M0-09)
+
+**검수 도구**
+- [x] M0-01 `codex-review.sh` 보완: `--plan` 회차 날짜 무관 증가, Codex 실행 시간 제한, 실제 Codex 실행 파일 사용 (Issue #2) — #2 (2026-11-21)
 
 **모노레포·도구** (DevOps)
-- [ ] pnpm workspace + Turborepo, `apps/`·`packages/`·`infra/` 구조
-- [ ] ESLint(flat) + Prettier + 가독성 규칙(complexity 10, max-depth 3, max-params 3, no-explicit-any 등) + 설정 모듈 밖 `process.env` 금지 규칙
-- [ ] Husky + lint-staged + commitlint (Conventional Commits)
-- [ ] 로컬 Docker Compose (PostgreSQL 17), `infra/.env.example`, `infra/README.md`
-- [ ] 테스트 프레임워크 공통 설정: Jest(api), Vitest(web), Playwright, `pnpm test:*` 명령
-- [ ] GitHub Actions CI: lint · typecheck · test(Testcontainers) · build · Docker 빌드 검증 · `ownership-check` · 잠금 파일 검사, SHA 3종 출력, `permissions` 최소화
+- [x] pnpm workspace + Turborepo, `frontend/`·`backend/`·`infra/` 구조 (공용 코드 패키지 없음, 개요 D25) — #6 (2026-11-21) · `frontend/`·`backend/`·`infra/` 디렉터리는 M0-03~05에서 생성
+- [x] ESLint(flat) + Prettier + 가독성 규칙(complexity 10, max-depth 3, max-params 3, no-explicit-any 등) + 설정 모듈 밖 `process.env` 금지 규칙 — #6 (2026-11-21)
+- [x] Husky + lint-staged + commitlint (Conventional Commits) — #6 (2026-11-21)
+- [x] 로컬 Docker Compose (PostgreSQL 17), `infra/.env.example`, `infra/README.md` — #9 (2026-11-21)
+- [x] 테스트 프레임워크 공통 설정: Jest(api), Vitest(web), Playwright, `pnpm test:*` 명령 — Jest #11, Vitest·Playwright #13 (2026-11-21)
+- [x] GitHub Actions CI (**작업 브랜치 push 이벤트 + `dev` 대상 pull_request 이벤트** 모두 실행): lint · typecheck · test(Testcontainers) · build · Docker 빌드 검증 · `ownership-check`(`scripts/ownership/roles.json` 사용) · 잠금 파일 검사, SHA 3종 출력, `permissions` 최소화 — #21 (2026-11-21, E2E·통합 테스트·API 계약 검사 포함)
+- [x] `dev` Ruleset에 CI 잡과 `ownership-check`를 **필수 상태 검사**로 추가 (CI가 생긴 뒤) — 2026-11-22, 8개 잡(GitHub Actions 앱 한정), 최신 `dev` 기준 필수
+- [x] Husky 도입 시 pre-commit이 `scripts/hooks/check-secrets.sh`를 호출하도록 이전 — #6 (2026-11-21)
 
 **백엔드 기반**
-- [ ] BE-01 Nest 프로젝트, config(스키마 검증)/logging(pino redact)/helmet/ValidationPipe/Swagger(운영 비활성)/에러 필터
-- [ ] BE-02 Prisma 스키마, 마이그레이션, `pg_trgm`·부분 unique 인덱스 수동 SQL, seed(더미 데이터)
-- [ ] `apps/api/.env.example`
+- [x] BE-01 Nest 프로젝트, config(스키마 검증)/logging(pino redact)/helmet/ValidationPipe/Swagger(운영 비활성)/에러 필터 — #11 (2026-11-21)
+- [x] BE-02 Prisma 스키마, 마이그레이션, `pg_trgm`·부분 unique 인덱스 수동 SQL, seed(더미 데이터) — #17 (2026-11-21)
+- [x] `backend/.env.example` — #11, `DATABASE_URL` #17 (2026-11-21)
 
 **프론트엔드 기반**
-- [ ] FE-01 Next.js 앱, Tailwind v4, 폰트, next-themes, `lib/env.ts`, api-types 연동
-- [ ] `apps/web/.env.example`
-- [ ] Next.js 버전 고정 + `revalidateTag` 시그니처·즉시 만료 옵션 확인 (개요 Q5)
+- [x] FE-01 Next.js 앱, Tailwind v4, 폰트, next-themes, `lib/env.ts`, api-types 연동 — #13, api-types 연동 #19 (2026-11-21)
+- [x] `frontend/.env.example` — #13 (2026-11-21)
+- [x] M0-07 API 타입 파이프라인 (Swagger → `backend/openapi.json` → `frontend/src/generated/api-types.ts`) — #19 (2026-11-21)
+- [x] Next.js 버전 고정 + `revalidateTag` 시그니처·즉시 만료 옵션 확인 (개요 Q5) — #13 (2026-11-21, Next 16.4.6)
 
 **협업 흐름 시험** (협업 §12 P2)
-- [ ] 이슈 → `dev`에서 브랜치 → 자체 검사 → Draft PR → CI → Codex @ SHA → Ready → G4 @ SHA → `dev` Merge → 이슈 자동 종료
-- [ ] 검수 후 코드 커밋 시 재검수가 요구되는지
-- [ ] 승인 SHA와 head가 다르면 Merge가 거부되는지 (`--match-head-commit`)
-- [ ] 범위 밖 파일 변경 시 CI `ownership-check`가 실패하는지
-- [ ] CI 요약에 head·base·검사 SHA가 나오는지
+- [x] 이슈 → `dev`에서 브랜치 → 자체 검사 → Codex 최종 검수 @ SHA → push → CI → head SHA 보고 → 개발자 PR 생성·Merge → 이슈 자동 종료 — M0-01~08 (CI 단계는 #21부터)
+- [x] push 이벤트로 CI가 실행되는지 — #21 (2026-11-21)
+- [x] PR 본문의 `Closes #n`으로 Merge 시 이슈가 닫히는지 — #2 (2026-11-21, PR #5)
+- [x] 검수 후 코드 커밋(CI 실패 수정 포함) 시 재검수 후 push되는지 — M0-04·05·07·08 (Codex 지적 수정 후 r2·r3 재검수)
+- [x] 범위 밖 파일 변경 시 CI `ownership-check`가 실패하는지 — #21 (2026-11-21, 시험 브랜치로 R9·R3·R6·R7·R5 실패 확인 — R5는 run 44916305479)
+- [x] CI 요약에 head·base·검사 SHA가 나오는지 — #21 (run 44916562916)
 
 **M0 완료 확인**
-- [ ] 빈 앱 두 개가 CI 통과
-- [ ] P3: 시험 결과로 협업 문서·스킬 보정 (G2)
-- [ ] `docs/work/M0/report.md` 작성, 개발자 보고
+- [x] 빈 앱 두 개가 CI 통과 — #21 (2026-11-21)
+- [x] P3-a: 시험 결과로 실행 절차(스킬·`CLAUDE.md`) 보정 — #23 (2026-11-22)
+- [x] P3-b: 시험 결과로 협업 문서 보정 — 2026-11-22, report §8 제안 13건 개발자 승인 → 협업 v0.9·개요 v0.11 반영 (브랜치 `docs/collab-m0-feedback`)
+- [x] `docs/work/M0/report.md` 작성, 개발자 보고 — #23 (2026-11-22)
 
 ---
 
 ## M1. 디자인 시스템
 
-- [ ] UI 기획서 §10 미확정 9개 항목 확정 (Figma 재확인, 개요 Q4)
-- [ ] FE-02 디자인 토큰(`globals.css`, Light/Dark), 타이포 유틸, 그라디언트, Atom 컴포넌트(Badge·Button·Avatar·Input·ThemeToggle), `/dev/components` 페이지
-- [ ] FE-03 Navbar(모바일 메뉴·검색·테마 토글), Footer, Container/Section, PageInfo
-- [ ] 디자인 검수: 원본 컴포넌트 Figma 대비 ±2px, Light/Dark (UI §11)
+- [ ] UI 기획서 §10 미확정 9개 항목 확정 (Figma 재확인, 개요 Q4) ⏸ 보류: Figma 접근 불가 → #27
+- [x] FE-02 디자인 토큰(`globals.css`, Light/Dark), 타이포 유틸, 그라디언트, Atom 컴포넌트(Badge·Button·Avatar·Input·ThemeToggle), `/dev/components` 페이지 — 토큰 #29·#35·#41, Atom·`/dev/components` #34 (2026-11-22)
+- [x] FE-03 Navbar(모바일 메뉴·검색·테마 토글), Footer, Container/Section, PageInfo — #40, 토큰 #41 (2026-11-22)
+- [x] 디자인 검수: 원본 컴포넌트 Figma 대비 ±2px, Light/Dark (UI §11) — 로컬 참고 스크린샷 대체 비교·규칙 준수·axe·시각 회귀 기준 이미지 #45 (2026-11-22). Figma 원본 정밀 비교와 Dark 메뉴 글자색은 보류 → #27
 
 **M1 완료 확인**
-- [ ] `/dev/components`에서 모든 공통 컴포넌트를 Light/Dark·4개 브레이크포인트로 확인
-- [ ] `docs/work/M1/report.md`, 개발자 보고
+- [x] `/dev/components`에서 모든 공통 컴포넌트를 Light/Dark·4개 브레이크포인트로 확인 — #45 (2026-11-24). 근거: 시각 회귀 기준 이미지 5폭(1920·1440·1024·768·375) × Light/Dark, 4개 브레이크포인트 포함
+- [x] `docs/work/M1/report.md`, 개발자 보고 — #47 (2026-11-24)
+- [x] M1 결과로 협업 문서 보정 — report §9 제안 12건 개발자 승인(2026-11-24) → 협업 v0.10·UI 기획서 v0.6·스킬 `jblog-dev`·`codex-review` — #49 (2026-11-24)
 
 ---
 
 ## M2. 블로그 읽기
 
 **백엔드**
-- [ ] BE-03 Posts/Categories/Tags 공개 조회 + 검색(`pg_trgm`)
-- [ ] BE-04a / SEC-05 내부 API `/internal/posts/:slug`·`/internal/projects/:slug`(메타+원문 단일 응답, 스냅샷 조회) + `InternalKeyGuard`, 응답 유형별 `Cache-Control`
+- [x] BE-03 Posts/Categories/Tags 공개 조회 + 검색(`pg_trgm`) — 계약 #53, 구현 #59 (2026-11-25)
+- [ ] BE-04a / SEC-05 내부 API `/internal/posts/:slug`·`/internal/projects/:slug`(메타+원문 단일 응답, 스냅샷 조회) + `InternalKeyGuard`, 응답 유형별 `Cache-Control` ⏸ 일부 보류: BE-04a-2 → M4
+  - [x] BE-04a-1 `/internal/posts/:slug` + `InternalKeyGuard`(상수 시간 비교) + 읽기 전용 REPEATABLE READ 스냅샷 + `private, no-store` + 키 로그 마스킹 — 계약 #53, 구현 #64 (2026-11-25)
+  - [ ] BE-04a-2 `/internal/projects/:slug` ⏸ 보류: 프로젝트 공개 API와 함께 M4(BE-08)에서 (M2 계획 G1 결정 4)
 
 **프론트엔드**
-- [ ] FE-04 `packages/markdown` 파이프라인 + `.prose-jblog` + 한글 본문 폰트(Noto Serif KR)
-- [ ] FE-05 Blog 목록/상세/검색, 태그 필터, PostCard 3종, LoadMore, TOC, slug 301 처리, SEO(메타/OG/JSON-LD)
-- [ ] FE-05a / SEC-06 복사 방지(CopyGuard, 입력 요소·연락처 예외, 코드 복사 버튼, 인쇄 차단, 링크 복사)
-- [ ] Home의 블로그 섹션 (Featured 조건부, Latest Post)
+- [x] FE-04 `frontend/src/lib/markdown` 파이프라인 + `.prose-jblog` + 한글 본문 폰트(Noto Serif KR) — 토큰 #55, 구현 #66 (2026-11-26)
+- [x] FE-05 Blog 목록/상세/검색, 태그 필터, PostCard 3종, LoadMore, TOC, slug 301 처리, SEO(메타/OG/JSON-LD) — 카드 #69, 목록 #71, 상세 #73, 검색·Home #74 (OG 이미지 생성은 M5, JSON-LD 작성자는 M4 프로필 API 뒤)
+- [x] FE-05a / SEC-06 복사 방지(CopyGuard, 입력 요소·연락처 예외, 코드 복사 버튼, 인쇄 차단, 링크 복사) — #76 (iOS·Android 길게 누르기 복사 메뉴 미노출은 개발자 수동 확인, 연락처 실제 값은 M4 프로필 API 뒤)
+- [x] Home의 블로그 섹션 (Featured 조건부, Latest Post) — #74 (2026-11-28)
 
 **M2 완료 확인**
-- [ ] 시드 데이터로 공개 블로그 동작 (목록·상세·태그·검색)
-- [ ] 공개 API에 `contentMd` 없음, `/internal/*` 키 없으면 401
-- [ ] M3 착수 조건 확인: 작업본 필드·버전 규칙, outbox, 완료 기준, slug 정책 (개요 §8)
-- [ ] `docs/work/M2/report.md`, 개발자 보고
+- [x] 시드 데이터로 공개 블로그 동작 (목록·상세·태그·검색) — 실제 스택 확인, #82 (2026-11-29)
+- [x] 공개 API에 `contentMd` 없음, `/internal/*` 키 없으면 401 — 실제 스택 확인, #82 (2026-11-29)
+- [x] M3 착수 조건 확인: 작업본 필드·버전 규칙, outbox, 완료 기준, slug 정책 (개요 §8) — 4개 확정. unpublish 때 작업본 합침·폐기 필수 선택을 M2-12에서 확정(백엔드 v0.3 §4.4·§5.1, 프론트 v0.6 §7.3, G2 개발자 결정), #82 (2026-11-29)
+- [x] `docs/work/M2/report.md`, 개발자 보고 — #82 (2026-11-29)
 
 ---
 
 ## M3. 관리자 & 작성
 
 **인증·접근 통제**
-- [ ] SEC-01 GitHub OAuth + 허용 목록, state 검증, User 모델
-- [ ] SEC-02 글로벌 `AuthGuard` + 인증 방식 데코레이터 + 부팅 시 검사, 경로별 CSRF
-- [ ] BE-04 refresh 원자적 회전·10초 유예, logout, me, tokenVersion 즉시 차단
-- [ ] SEC-03 LoginAudit, 활성 세션 목록/폐기, 모든 기기 로그아웃
-- [ ] SEC-04 / FE-06 middleware JWT 검증, 로그인 페이지, AdminShell, API 클라이언트(탭 간 refresh 조정), 보안 설정 화면
+- [x] SEC-01 GitHub OAuth + 허용 목록, state 검증, User 모델 — #94 (2026-11-29)
+- [x] SEC-02 글로벌 `AuthGuard` + 인증 방식 데코레이터 + 부팅 시 검사, 경로별 CSRF — #94 (2026-11-29)
+- [x] BE-04 refresh 원자적 회전·10초 유예, logout, me, tokenVersion 즉시 차단 — #96 (2026-11-30)
+- [x] SEC-03 LoginAudit, 활성 세션 목록/폐기, 모든 기기 로그아웃 — #96 (2026-11-30)
+- [x] SEC-04 / FE-06 middleware JWT 검증, 로그인 페이지, AdminShell, API 클라이언트(탭 간 refresh 조정), 보안 설정 화면(M3-10, #123, 2026-12-02 — Next 16 `proxy.ts`, 관리자 기준 이미지·axe는 M3-13)
 
 **글 작성**
-- [ ] BE-05 Admin Posts CRUD/발행 (작업 분할 예)
-  - [ ] BE-05-1 작업본 생성·저장 (작업본 ID, `expectedPostVersion`)
-  - [ ] BE-05-2 수정사항 발행·폐기·강제 발행·충돌 처리
-  - [ ] BE-05-3 즉시 반영 동작(Featured·slug·예약 시각), slug 영구 예약·복귀 금지·301
-- [ ] BE-06 미디어 업로드(이미지·PDF), MediaUsage 참조 추적·삭제 보호
-- [ ] BE-07 캐시 갱신 outbox + 작업자, 이벤트별 태그, 예약 발행 1분 cron, 실패 배너 API
-- [ ] FE-07 글 관리 + MarkdownEditor + 이미지 업로드 + 초안/작업본 자동저장 + 수정사항 발행 + 충돌 다이얼로그 + 미리보기
-- [ ] FE-08 `/internal/revalidate`, 캐시 갱신 실패 배너, sitemap, RSS
+- [x] BE-05 Admin Posts CRUD/발행 (M3 계획 §2 분할)
+  - [x] BE-05-1 초안 글 CRUD·발행·예약·비공개·삭제, 저장 공통 처리(M3-05)
+  - [x] BE-05-2 작업본 생성·저장·수정사항 발행·폐기·강제 발행·충돌 처리, unpublish 작업본 선택(M3-06, #109, 2026-12-01)
+  - [x] BE-05-3 즉시 반영 동작(Featured·slug·예약 시각), slug 영구 예약·복귀 금지·301(M3-07, #117, 2026-12-01)
+- [x] BE-06 미디어 업로드(이미지·PDF), MediaUsage 참조 추적·삭제 보호(M3-08, #119, 2026-12-01 — 프로젝트·경력·프로필 사용처는 M4 저장 API에서 연결)
+- [x] BE-07 캐시 갱신 outbox + 작업자, 이벤트별 태그, 예약 발행 1분 cron, 실패 배너 API — #99 (2026-11-30, 이벤트별 태그 기록은 글 API M3-05~07에서 사용)
+- [x] FE-07 글 관리 + MarkdownEditor + 이미지 업로드 + 초안/작업본 자동저장 + 수정사항 발행 + 충돌 다이얼로그 + 미리보기
+  - [x] FE-07a 글 목록·MarkdownEditor·초안/작업본 자동저장·수정사항 발행·미리보기(M3-11, #127, 2026-12-03 — 관리자 카테고리 조회 구현, JSON 본문 한도 1MB(G2) 포함)
+  - [x] FE-07b Markdown 확장 문법: 이미지 폭·정렬·갤러리, 도구 모음 [이미지 배치]·[갤러리](M3-11b, #129, 2026-12-03 — 자동 요약·읽기 시간에서 표시 제외 포함)
+  - [x] FE-07c 이미지 업로드: 붙여넣기·드롭, 이미지 선택 창(내 컴퓨터에서 자동 업로드·업로드한 이미지 선택), 커버(M3-12a, #132, 2026-12-04)
+  - [x] FE-07d1 저장 충돌 확인창 5종·비교 보기(M3-12b1, #138, 2026-12-05 — 2026-12-05 개발자 결정으로 M3-12b를 셋으로 나눔)
+  - [x] FE-07d2 즉시 반영 필드(Featured·주소·예약)·비공개 확인창(M3-12b2, #140, 2026-12-05)
+  - [x] FE-07d3 캐시 갱신 실패 배너(M3-12b3, #144, 2026-12-06)
+- [x] FE-05b 블로그 상단 Overlay 카드는 Featured 글이 있을 때만(최신 글 대체 제거)(M3-12d, #141, 2026-12-06 — 2026-12-06 개발자 결정)
+- [x] FE-10m 관리자 미디어 화면(이미지/문서 탭, URL 복사, 사용처 수, 미사용 필터, 사용 중 삭제 거부 안내)(M3-12c, #136, 2026-12-05 — 2026-12-03 개발자 결정으로 M4 FE-10에서 당김, 미사용 필터 API는 M3-12c0 #134)
+- [x] FE-08 `/internal/revalidate`, 캐시 갱신 실패 배너, sitemap, RSS (M3 계획 §2 분할)
+  - [x] FE-08-1 `/internal/revalidate`(비밀값 상수 시간 비교·즉시 만료), RSS `/feed.xml`, `sitemap.xml`(`posts`·`projects` 태그)(M3-09, #121, 2026-12-02 — 사이트맵 프로젝트 항목은 M4)
+  - [x] FE-08-2 캐시 갱신 실패 배너(M3-12b3, #144, 2026-12-06 — FE-07d3과 같은 작업)
 
 **M3 완료 확인** (개요 §7)
-- [ ] 발행 글을 편집해도 수정사항 발행 전에는 공개 페이지가 바뀌지 않음
-- [ ] 상태 변경 시 캐시 이벤트가 같은 트랜잭션에 기록되고 재시작해도 처리됨
-- [ ] 이벤트 처리 후 새 요청은 목록/상세/RSS/사이트맵 모두 최신
-- [ ] 동시 실행 필수 시나리오 통과 (백엔드 §5.8)
-- [ ] M4 착수 조건 확인: 프로젝트·기술스택·사이트맵 캐시 태그
-- [ ] `docs/work/M3/report.md`, 개발자 보고
+- [x] 발행 글을 편집해도 수정사항 발행 전에는 공개 페이지가 바뀌지 않음(M3-13a 대응표, #146, 2026-12-07)
+- [x] 상태 변경 시 캐시 이벤트가 같은 트랜잭션에 기록되고 재시작해도 처리됨(M3-13a 대응표 — 통합 테스트)
+- [x] 이벤트 처리 후 새 요청은 목록/상세/RSS/사이트맵 모두 최신(M3-13a 풀스택 `completion-criteria.spec.ts`)
+- [x] 동시 실행 필수 시나리오 통과 (백엔드 §5.8)(M3-13a 대응표 — M3 범위 7개, 미디어 공개 여부는 M7)
+- [x] M4 착수 조건 확인: 프로젝트·기술스택·사이트맵 캐시 태그 — #152 (2026-12-07)
+- [x] `docs/work/M3/report.md`, 개발자 보고 — #152 (2026-12-07), M3-16~M3-20 보완 #168 (2026-12-09)
+- [x] M3-13b 관리자 화면 디자인 검수(B 규칙·axe·기준 이미지 — CI 수동 실행 작업으로 기준 이미지 생성)(#150, 2026-12-07 — 관리자 5화면 기준 이미지 50장, 가로 넘침·배지·768 탭·axe 2종·코드 블록 미리보기 결함 수정)
+- [ ] M3-15 보류한 정리: 간헐 실패 #100·#130·#115·미디어 E2E 병렬, 관리자 창 전환 재요청(2026-12-07 개발자 결정으로 보류 → 같은 날 다시 보류, 추후 고려)
+
+**카테고리·메뉴** (2026-12-07 개발자 결정 G2, M4 FE-10에서 당김)
+- [x] M3-16 기획 변경: 카테고리 관리·활성(비활성이면 글까지 숨김, 삭제 때 글 처리 3가지), 공개 메인메뉴 활성(메뉴에서만 숨김) — 백엔드 v0.4.0, 프론트 v0.6.6 — #154 (2026-12-07)
+- [x] BE-03b-1 카테고리 계약·백엔드: 관리자 생성·수정·순서·활성·삭제(`postAction`), 공개 글 판정, 캐시 이벤트, 삭제 동시 시나리오(M3-17) — #156 (2026-12-08)
+- [x] FE-10c-1 관리자 카테고리 화면, 에디터 "(비활성)" 표시, 공개 칩·Footer·글 숨김(M3-18) — #158 (2026-12-08)
+- [x] BE-03b-2 공개 메인메뉴 계약·백엔드: `SiteMenu`, `/site-menus`, 관리자 토글, `site-menus` 이벤트(M3-19) — #161 (2026-12-08)
+- [x] BE-03b-3 공개 메인메뉴 Home도 켜고 끄기: `SiteMenuKey` `HOME`, 응답 5개, 기획 백엔드 v0.4.1·프론트 v0.6.7(M3-19b, G2) — #165 (2026-12-08)
+- [x] FE-10c-2 메뉴 설정 화면(Home 포함 5개 스위치), Navbar·모바일 메뉴·Footer Quick Link 반영(M3-20) — #164 (2026-12-09)
 
 ---
 
@@ -177,7 +210,7 @@
 
 - [ ] BE-08 Profile/TechStack/Experience/Project 공개 + 관리자 API (썸네일 공개 시 필수)
 - [ ] FE-09 ProfileHero(프로젝트 보기/기술 글 읽기 + 이력서·연락하기 링크), TechLogoRow, ProjectCard(요약·역할·기술), Experience, Contact, AuthorInfoBox → Home/Projects/About
-- [ ] FE-10 포트폴리오 관리자 폼 (프로필+이력서 PDF, 프로젝트+본문 템플릿, 경력, 기술스택, 카테고리, 미디어 사용처)
+- [ ] FE-10 포트폴리오 관리자 폼 (프로필+이력서 PDF, 프로젝트+본문 템플릿, 경력, 기술스택, 미디어 사용처 — 미디어 화면 자체는 M3-12c(FE-10m), 카테고리는 M3-18(FE-10c)에서 만들고 M4는 프로젝트·경력·프로필 사용처 연결)
 
 **M4 완료 확인**
 - [ ] UI 기획서의 전체 페이지 완성 (Home·Blog·Projects·About·Search·404)
@@ -240,16 +273,28 @@
 
 ---
 
-## M-Deploy. 배포 (보류)
+## M-Deploy 1차. 블로그 배포 준비 (MD1)
 
-> 배포 인프라(개요 D6)가 결정된 뒤 이 섹션을 구체화한다. 기준은 개요 §6-a "인프라와 무관하게 유지하는 요구사항".
+> 계획: `docs/work/MD1/plan.md`. 배포 인프라 확정(개요 D6, 2026-12-11). 플랫폼 쪽(클러스터·프록시·HTTPS·백업)은 관리자 담당(개요 §6-a).
 
-- [ ] 배포 인프라 결정 (개요 Q0) ⏸
-- [ ] 도메인 결정·설정 (개요 Q1) ⏸
-- [ ] BE-12 배포 스크립트, 운영 구성, 백업 자동화 ⏸
-- [ ] 리버스 프록시 구성: 동일 오리진, `/internal/*` 차단, `X-Internal-Key` 제거, `X-Forwarded-For`, 업로드 서빙, `/admin` 헤더 ⏸
-- [ ] HTTPS, CD 파이프라인, 모니터링 ⏸
-- [ ] `dev` → `main` 첫 Merge 절차 결정 및 실행 ⏸
+- [x] 배포 인프라 결정 (개요 Q0) — u-server k3s, 방식 2 (2026-12-11)
+- [x] 도메인 결정 (개요 Q1) — `jblog.jsnspace.com` (등록·공개는 관리자, 백업 단계 11 뒤)
+- [x] MD1-00 기획 변경(G2)·계획(G1) — #170, 2026-12-11
+- [x] MD1-01 작업 규칙 반영: `CLAUDE.md`·설정·DevOps 역할·릴리스 절차 (J9) — #172, 2026-12-11
+- [x] MD1-02 backend 운영 이미지·헬스 live/ready (J1·J2, BE-12) — #174, 2026-12-11
+- [x] MD1-03 frontend 읽기 전용 실행·`/healthz` (J3·J4, FE-14) — #176, 2026-12-11
+- [x] MD1-04 `/uploads` 라우트·저장소 선택 계약 (J5) — #178, 2026-12-12
+- [x] MD1-05 S3 저장소 (J5, BE-12) — #180, 2026-12-13
+- [x] MD1-06 프록시 헤더·관리자 헤더 회귀 시험 (J6·J7) — #182, 2026-12-13
+- [x] MD1-07 CI PostgreSQL 18 — #184, 2026-12-13
+- [x] MD1-07b health 통합 시험 간헐 실패 수정 — #186, 2026-12-13
+- [x] MD1-08 CI 배포 연결 (J8) — #188, 2026-12-13
+- [x] MD1-09 마무리: 읽기 전용 실행 확인, report(`docs/work/MD1/report.md`), 릴리스 PR 안내, comms 보고 — #190, 2026-12-14
+
+**MD1 뒤 (관리자 진행에 따라, 개발자 지시로)**
+- [ ] 릴리스 PR(`dev` → `main`, merge commit, 개발자) — 관리자의 `main` 필수 검사 8개 추가 공지 뒤(comms [A-7]), Merge 뒤 comms에 `main` 반영 보고 → M-Deploy 1차 ✅
+- [ ] 관리자 온보딩(P4) 뒤 첫 배포 `v0.1.0`(합성 데이터), 운영 시험 확인
+- [ ] 백업 단계 11 뒤 실데이터 반입 방법 결정·반입, 외부 공개
 
 ---
 
@@ -265,12 +310,11 @@
 - [ ] 자체 검사: lint · typecheck · test · 변경 파일 범위 (에러 수정 3회 이내)
 - [ ] 민감 정보 하드코딩 없음, 새 환경변수는 `.env.example` 반영
 - [ ] [조건부] Docs 기록 (검수 전에 커밋)
-- [ ] Draft PR (`Closes #이슈`)
-- [ ] CI 통과 (head·base SHA 확인)
-- [ ] Codex 로컬 검수 @ head SHA → 높음 0건, 대응 기록 작성
-- [ ] Ready 전환 → Codex PR 리뷰 대응
+- [ ] 이 체크리스트(`00_master_checklist.md`)에서 해당 항목 체크 (기록 단계에 포함)
+- [ ] Codex 최종 검수 @ head SHA → push 허용 조건(협업 §6.4-a) 충족, 대응 기록 작성 (push 전)
+- [ ] 브랜치 push → CI 통과 (실패 시 수정 → 재검수 → 재push)
 - [ ] 필수 검증 항목 전부 "완료" (실패·보류 따로 보고)
-- [ ] G4 개발자 승인 (PR + SHA)
-- [ ] `dev` Merge → 이슈 자동 종료 확인 → worktree 정리
-- [ ] 이 체크리스트(`00_master_checklist.md`)에서 해당 항목 체크
+- [ ] 개발자에게 브랜치·head SHA·연결 이슈 번호 보고
+- [ ] (개발자) PR 생성 → PR CI 확인 → 최신 커밋 = 보고 SHA 확인 → Squash and merge
+- [ ] 이슈 자동 종료 확인 → worktree·로컬 브랜치 정리
 ```

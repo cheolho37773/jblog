@@ -1,6 +1,6 @@
 # jblog 백엔드 기획서
 
-> 버전 v0.1 · 작성일 2026-11-20
+> 버전 v0.5.0 · 작성일 2026-11-20 · 개정 2026-12-11: 운영 배포 대응 — §2 미디어 구현체, §4.2 `/health/live`, §4.5 외부 차단 방식, §5.5 저장소 선택(`MEDIA_STORAGE`)·S3 저장·`/uploads/*` backend 응답, §5.6 헬스 경로, §5.7 업로드 캐시, §6 헬스체크, §8 운영 이미지·마이그레이션 분리, §9 BE-12 (M-Deploy 1차 MD1-00 G2, 개요 v0.16 D6·D7·§6-a) · 개정 2026-12-08: §3·§4.2·§5.1-c 공개 메인메뉴에 Home도 켜고 끄기 — `SiteMenuKey`에 `HOME`, 응답 5개(M3-19b G2, 개발자 결정) · 개정 2026-12-07: 카테고리 관리·활성과 공개 메인메뉴 활성 — §3 `Category.isActive`·`SiteMenu`, §4.2 `/site-menus`, §4.4 카테고리·메뉴 관리 API, §5.1-a 공개 글 판정(비활성 카테고리의 글 숨김), §5.1-b 카테고리 관리 규칙(삭제 때 글 처리 3가지), §5.7 `site-menus` 태그·카테고리 이벤트, §5.8 카테고리 삭제 동시 시나리오(M3-16 G2, 개발자 결정) · 개정 2026-12-05: §4 Media 목록 `unused=true` — 사용처(`MediaUsage`) 0건인 미디어만(관리자 미디어 화면 "미사용" 필터, M3-12c0 G2, 개발자 결정) · 개정 2026-12-03: §5.1 저장 공통 처리 — 읽기 시간·자동 요약에서 이미지 배치 표시(`{width=… align=…}`)와 갤러리 표시 줄(`:::gallery`·`:::`)을 뺀다, 갤러리·배치 지정 이미지도 미디어 사용처에 포함(M3-11b G2, 개발자 결정) · 개정 2026-12-03: §9 보안 — JSON 요청 본문 한도 1MB(Express 기본 100KB로는 한글 약 3.3만 자 넘는 글을 저장할 수 없어 413, M3-11 G2, 개발자 결정) · 개정 2026-12-02: §5.1 초안 `PATCH`에서 비울 수 있는 필드(`coverImageUrl`·`categoryId`·`excerpt`·`seoTitle`·`seoDescription`)는 `null` = 비우기 — 한 번 넣은 커버·카테고리를 초안에서 비울 수 없던 문제(M3-11a G2, 개발자 결정) · 개정 2026-12-01: §5.5 미디어 삭제 보호에 파일 UUID 문자열 검사 추가 — 사용처 추적이 URL 표기 변형을 놓쳐도 삭제를 막는다 (M3-08 G2, 개발자 결정) · 개정 2026-12-01: §5.7-③ 예약 발행·예약 시각 변경도 항상 `posts`·`post:<slug>` 무효화 — 잠금 대기로 예약 시각 뒤에 커밋되면 1분 주기 작업이 놓치는 문제(#110) (M3-07 G2, 개발자 결정) · 개정 2026-12-01: §3.2 DB 이름 규칙 — 테이블 복수형 스네이크 케이스·컬럼·enum 스네이크 케이스(`@@map`·`@map`, 모델·필드 이름은 그대로) (M3-G G2, 개발자 결정) · 개정 2026-11-30: §5.1 slug 자동 생성(영문·숫자만, 없으면 `post-<id>`·`tag-<id>`)·발행한 적 없는 초안의 이전 slug 반납, §4.4·§5.1 글 없음 `404 POST_NOT_FOUND`·상태 불일치 409(`POST_ALREADY_PUBLISHED`·`POST_NOT_PUBLISHED`) (M3-05a G2, 개발자 결정) · 개정 2026-11-29: §5.6 GitHub OAuth 라이브러리(`passport-github2`) 대신 직접 요청(M3-02 G2, 개발자 결정) · 개정 2026-11-29: §4.4·§5.1 unpublish 때 작업본이 있으면 합침(`mergeDraft=true`)·폐기(`false`) 중 필수 선택 — 작업본이 남은 DRAFT 글 없음 — M3 착수 조건(M2-12 G2, 개발자 결정) · 개정 2026-11-22: §8 Dockerfile·로컬 DB 예시를 실제 파일(M0-03·M0-08) 기준으로 교체 — 하드코딩 비밀번호 예시 제거 (개발자 승인)
 > 스택: **NestJS + Prisma + PostgreSQL 17** (Node.js 24 LTS, TypeScript)
 > 공통 결정사항은 [00_overview.md](./00_overview.md)를 따른다.
 
@@ -23,7 +23,7 @@
 ## 2. 프로젝트 구조
 
 ```
-apps/api/
+backend/
 ├── prisma/
 │   ├── schema.prisma
 │   ├── migrations/
@@ -49,7 +49,7 @@ apps/api/
 │       ├── experiences/
 │       ├── tech-stacks/
 │       ├── profile/
-│       ├── media/               # StorageService(인터페이스) + LocalStorageService
+│       ├── media/               # StorageService(인터페이스) + LocalStorageService(개발·테스트) + S3StorageService(운영), /uploads/* 응답
 │       ├── reactions/           # views, likes
 │       ├── search/
 │       ├── revalidate/          # Next.js webhook 클라이언트, 재시도, 예약 발행 cron
@@ -79,6 +79,7 @@ Category ─< Post >─< PostTag >─ Tag
               └─< PostViewDaily   (post_id, date) — 통계 원본
 
 Project >─< ProjectTechStack >─ TechStack
+SiteMenu (공개 메인메뉴 활성, 고정 5행)
 Experience
 Profile (singleton)
 Media ─< MediaUsage (참조 추적)
@@ -86,6 +87,8 @@ LoginAudit · RevalidateEvent (캐시 갱신 outbox) · JobState
 ```
 
 ### 3.2 Prisma 스키마 (초안)
+
+**DB 이름 규칙** (2026-12-01 M3-G, 개발자 결정): 테이블은 **복수형 스네이크 케이스**(`posts`, `post_drafts`, `users`, `revalidate_events`, 불가산 `media`), 컬럼은 스네이크 케이스(`published_at`), enum 타입은 스네이크 케이스 단수(`post_status`)로 쓴다. Prisma 모델·필드 이름은 아래 초안대로 두고 `@@map`·`@map`으로만 DB 이름을 정한다(아래 초안에는 생략). 인덱스·제약 이름도 새 이름 기준이다. 원시 SQL은 이 DB 이름을 쓴다. 대응표는 [M3-G 지시서](../work/M3/tasks/M3-G.md)
 
 ```prisma
 generator client { provider = "prisma-client-js" }
@@ -133,7 +136,15 @@ model Category {
   name      String  @unique
   slug      String  @unique
   sortOrder Int     @default(0)
+  isActive  Boolean @default(true)            // false면 카테고리와 그 글을 공개에서 숨긴다 (§5.1-a, 2026-12-07 M3-16)
   posts     Post[]
+}
+
+enum SiteMenuKey { HOME BLOG PROJECTS ABOUT CONTACT }  // HOME은 2026-12-08 M3-19b에서 더했다
+
+model SiteMenu {                               // 공개 메인메뉴 활성 (2026-12-07 M3-16). 행이 없는 메뉴는 활성으로 본다(M3-19는 4행을 넣었고 HOME 행은 없다)
+  key      SiteMenuKey @id
+  isActive Boolean     @default(true)          // false면 Navbar·모바일 메뉴·Footer Quick Link에서 숨긴다. 페이지는 그대로 열린다
 }
 
 model Tag {
@@ -380,7 +391,7 @@ model MediaUsage {                             // 삭제 보호용 참조 추적
 |---|---|---|---|
 | GET | `/posts` | 발행 글 목록 | `?page&size&category=slug&tag=slug&featured=true` / `status=PUBLISHED AND publishedAt<=now()` |
 | GET | `/posts/:slug` | 글 상세 **메타데이터** | `prev`/`next`(slug, title), `related`(같은 카테고리 3개) 포함. **`contentMd`는 어떤 경우에도 포함하지 않는다** (원문은 §4.5 내부 API). 이전 slug로 요청하면 `301` + `Location`(새 slug) |
-| GET | `/categories` | 카테고리 + 발행 글 수 | 필터 칩, 푸터 Category |
+| GET | `/categories` | 카테고리 + 발행 글 수 | 필터 칩, 푸터 Category. **활성 카테고리만** (§5.1-a) |
 | GET | `/tags` | 태그 + 글 수 | |
 | GET | `/search` | 검색 | `?q&page&size`, q 2자 이상. 제목 일치를 우선 정렬 |
 | GET | `/projects` | 공개 프로젝트 목록 | `?featured=true&tech=slug`. 아이템에 카드용 `summary`(한 줄), `role`, `techStacks` 상위 3개 포함 |
@@ -392,7 +403,11 @@ model MediaUsage {                             // 삭제 보호용 참조 추적
 | GET | `/posts/:slug/reactions` | `{ viewCount, likeCount, liked }` | liked는 방문자 쿠키 기준 → **`Cache-Control: private, no-store`** (§5.7) |
 | PUT | `/posts/:slug/like` | 좋아요 | 멱등. `{ likeCount, liked: true }` |
 | DELETE | `/posts/:slug/like` | 좋아요 취소 | 멱등 |
-| GET | `/health` | 헬스체크 (DB ping) | |
+| GET | `/site-menus` | 공개 메인메뉴 활성 | `[{ key, isActive }]` 5개(`HOME`·`BLOG`·`PROJECTS`·`ABOUT`·`CONTACT`, 이 순서). 2026-12-07 M3-16, HOME 2026-12-08 M3-19b |
+| GET | `/health` | 헬스체크 ready (DB ping) | 실패 시 503. 플랫폼 readiness probe |
+| GET | `/health/live` | 헬스체크 live (DB 확인 없음) | 항상 200(프로세스가 응답하면). 플랫폼 startup·liveness probe — DB가 잠시 내려가도 backend가 재시작되지 않게 (2026-12-11 M-Deploy 1차) |
+
+- 공개 API의 "발행 글"은 모두 §5.1-a **공개 글 판정**을 따른다(비활성 카테고리의 글 제외).
 
 **목록 아이템 형태 (PostSummary)** — 카드 렌더링에 필요한 필드만 담는다:
 ```json
@@ -418,17 +433,18 @@ model MediaUsage {                             // 삭제 보호용 참조 추적
 
 | 리소스 | Endpoints |
 |---|---|
-| Posts | `GET /admin/posts?status&q&page` · `GET /admin/posts/:id` (작업본이 있으면 함께 반환) · `POST /admin/posts` · `PATCH /admin/posts/:id` (**DRAFT 글만**, `expectedVersion` 필수) · `DELETE /admin/posts/:id` · `POST /admin/posts/:id/publish` · `POST /admin/posts/:id/unpublish` |
+| Posts | `GET /admin/posts?status&q&page` · `GET /admin/posts/:id` (작업본이 있으면 함께 반환) · `POST /admin/posts` · `PATCH /admin/posts/:id` (**DRAFT 글만**, `expectedVersion` 필수) · `DELETE /admin/posts/:id` · `POST /admin/posts/:id/publish` · `POST /admin/posts/:id/unpublish` (`expectedVersion`, 작업본이 있으면 `mergeDraft`·`draftId`·`expectedDraftVersion` 필수 — §5.1) |
 | Post 작업본 (발행 글 편집) | `PUT /admin/posts/:id/draft` (작업본 생성·저장, 버전 규칙 §5.1) · `POST /admin/posts/:id/draft/publish` (**수정사항 발행**: 작업본 → 공개본 교체) · `DELETE /admin/posts/:id/draft` (작업본 폐기) |
 | Post 즉시 반영 동작 | `PATCH /admin/posts/:id/featured` (Featured 토글) · `POST /admin/posts/:id/slug` (주소 변경, 확인 후 즉시 반영) · `POST /admin/posts/:id/schedule` (예약 시각 변경, 예약 글만) — 모두 `expectedVersion` 필수 |
 | Cache | `GET /admin/revalidate/events?status=FAILED` · `POST /admin/revalidate/events/:id/retry` · `POST /admin/revalidate/all` (전체 캐시 갱신 이벤트 생성) |
-| Categories | `GET/POST /admin/categories` · `PATCH/DELETE /admin/categories/:id` · `PATCH /admin/categories/order` |
+| Categories | `GET/POST /admin/categories` · `PATCH/DELETE /admin/categories/:id` · `PATCH /admin/categories/order`. 활성 토글·삭제 때 글 처리(`postAction`)는 §5.1-b (2026-12-07 M3-16) |
+| Site menus | `GET /admin/site-menus` · `PATCH /admin/site-menus/:key` (`{ isActive }`). §5.1-c (2026-12-07 M3-16) |
 | Tags | `GET /admin/tags` · `PATCH/DELETE /admin/tags/:id` (생성은 글 저장 시 이름으로 upsert) |
 | Projects | `GET/POST /admin/projects` · `GET/PATCH/DELETE /admin/projects/:id` · `PATCH /admin/projects/order` |
 | Experiences | `GET/POST /admin/experiences` · `PATCH/DELETE /admin/experiences/:id` · `PATCH /admin/experiences/order` |
 | TechStacks | `GET/POST /admin/tech-stacks` · `PATCH/DELETE /admin/tech-stacks/:id` · `PATCH /admin/tech-stacks/order` |
 | Profile | `GET /admin/profile` · `PUT /admin/profile` |
-| Media | `POST /admin/media` (multipart, `file`, `kind=image\|document`) → `{ id, url, width?, height? }` · `GET /admin/media?page&kind` (각 항목에 사용처 수 포함) · `DELETE /admin/media/:id` (**사용 중이면 409** `MEDIA_IN_USE` + 사용처 목록) |
+| Media | `POST /admin/media` (multipart, `file`, `kind=image\|document`) → `{ id, url, width?, height? }` · `GET /admin/media?page&kind&unused` (각 항목에 사용처 수 포함. `unused=true`면 사용처 0건만 — 사용처 0건이어도 §5.5 삭제 보호 안전장치로 삭제가 409일 수 있다) · `DELETE /admin/media/:id` (**사용 중이면 409** `MEDIA_IN_USE` + 사용처 목록) |
 | Stats | `GET /admin/stats` → 총 글 수, 누적 조회수, 최근 30일 일별 조회수(`PostViewDaily`), 인기 글 Top 5. 조회수 정의는 §5.2 |
 | Export (P1) | `GET /admin/export/markdown` → zip |
 
@@ -460,7 +476,7 @@ class CreatePostDto {
 - 상세 페이지는 이 내부 API **한 번만** 호출한다. 메타와 원문을 따로 받으면 발행 순간 서로 다른 버전을 받을 수 있다. 서버는 글 본문·메타를 **한 번의 조회**로 읽고, 이전/다음·관련 글까지 일관되게 보려면 **읽기 전용 `REPEATABLE READ` 트랜잭션**(하나의 스냅샷)에서 읽는다. PostgreSQL 기본 격리 수준(`READ COMMITTED`)에서는 같은 트랜잭션 안의 연속 조회도 서로 다른 시점을 볼 수 있기 때문이다 (§5.8).
 - 공개 API `/api/posts/:slug`는 브라우저·외부 클라이언트용 메타 전용으로 남긴다 (원문 없음).
 
-- 전역 prefix `/api`에서 제외된 경로다. **Nginx는 `/internal/` 경로를 외부에 노출하지 않는다** (`location /internal/ { return 404; }`).
+- 전역 prefix `/api`에서 제외된 경로다. **외부에 노출하지 않는다**: 운영 Ingress는 `/api`·`/uploads`만 backend로 보내므로 `/internal/*`는 backend에 닿지 않고, Cloudflare 규칙이 `/internal`로 시작하는 외부 요청을 403으로 막는다 (개요 §6-a). 처음 설계의 Nginx `location /internal/ { return 404; }`는 이 방식으로 바뀌었다(2026-12-11).
 - `InternalKeyGuard`: 헤더 `X-Internal-Key`가 `INTERNAL_API_KEY`와 일치해야 한다 (네트워크 분리와 이중 방어).
 - 응답 헤더 `Cache-Control: private, no-store` (Next.js 데이터 캐시는 태그로 별도 관리, §5.7).
 
@@ -499,6 +515,7 @@ class CreatePostDto {
 | 예약 시각 (`publishedAt`) | **별도 동작** (예약 글만, 즉시 반영) | `POST .../schedule` | 이미 공개된 글의 발행일은 바꾸지 않는다 |
 
 - 초안(DRAFT) 글은 위 모든 필드를 `PATCH /admin/posts/:id` 한 번으로 저장한다 (공개 영향 없음).
+- **비우기 (2026-12-02 M3-11a)**: `PATCH /admin/posts/:id`는 보낸 필드만 바꾼다(빠진 필드는 그대로). 비울 수 있는 필드 `coverImageUrl`·`categoryId`·`excerpt`·`seoTitle`·`seoDescription`은 `null`을 보내면 비운다. 글 생성(`POST /admin/posts`)과 작업본 저장(`PUT .../draft`, 전체 교체)에서는 이 필드의 `null`을 "없음"으로 받는다(빠뜨린 것과 같다). 비울 수 없는 `title`·`contentMd`·`tags`와 `slug`·`isFeatured`·버전 필드의 `null`은 `400 VALIDATION_FAILED`. 커버를 비우면 그 소유자의 미디어 사용처(§5.5)도 다시 계산한다
 - **예약 글의 작업본 발행**: 수정사항 발행은 내용만 바꾸고 **기존 예약 시각을 유지**한다. 즉, 공개되지 않은 채 예약 상태가 이어진다.
 
 **버전 규칙**
@@ -522,18 +539,26 @@ class CreatePostDto {
 **저장 시 공통 처리**
 1. `readingMinutes = ceil(본문 글자수 / 500)` (한글 기준 분당 약 500자, 코드블록 제외)
 2. `excerpt`가 비어 있으면 Markdown 문법을 제거한 본문 앞 160자
+   - 1·2 모두 표시용 확장 문법(프론트 §5.3, 2026-12-03 M3-11b)을 글자로 세지 않는다: 이미지 바로 뒤의 배치 표시 `{key=value …}`, 한 줄 전체가 `:::gallery` 또는 `:::`인 줄. 렌더 결과(갤러리로 바뀌었는지)와 무관하게 뺀다
 3. 태그는 이름 배열을 `upsert` 후 PostTag 교체 (트랜잭션)
-4. 본문/커버의 미디어 URL을 파싱해 `MediaUsage` 갱신 (§5.5)
+4. 본문/커버의 미디어 URL을 파싱해 `MediaUsage` 갱신 (§5.5). 배치 표시가 붙은 이미지와 갤러리 안 이미지도 같은 이미지 문법이라 그대로 포함된다
 5. `isFeatured=true`면 다른 글의 isFeatured 해제 (1개 유지)
 
 **발행 / 비공개 / 삭제 / slug 변경**
 - `publish`: `status=PUBLISHED`, `publishedAt`이 비어 있으면 `now()`, 미래면 예약
-- `unpublish`: `status=DRAFT` (작업본이 있으면 작업본 내용을 본문으로 합칠지 선택)
+- 상태가 맞지 않는 요청은 `409`로 거부한다: 이미 `PUBLISHED`(예약 포함)인 글의 `publish` → `POST_ALREADY_PUBLISHED`, `DRAFT` 글의 `unpublish`·`featured`·`slug` → `POST_NOT_PUBLISHED`(초안은 `PATCH`로 바꾼다). 없는 글 ID는 모든 `/admin/posts/:id*` 요청에서 `404 POST_NOT_FOUND` (2026-11-30 M3-05a)
+- `unpublish`: `status=DRAFT`, `Post.version+1`. 요청: `expectedVersion=Post.version`. **작업본이 남은 DRAFT 글은 만들지 않는다**(작업본은 발행·예약 글에만 있다) (2026-11-29 M2-12 G2, 개발자 결정)
+  - 작업본이 없으면 `mergeDraft`를 보내지 않는다(보내면 `400`)
+  - 작업본이 있으면 `mergeDraft`(boolean)와 `draftId`·`expectedDraftVersion`이 **필수**다. 빠지면 `409 DRAFT_EXISTS` + 작업본을 반환해 관리자 화면이 선택을 받게 한다. `draftId`·버전 불일치는 `409 DRAFT_REPLACED` / `VERSION_CONFLICT`
+  - `mergeDraft=true`: 수정사항 발행과 같은 검사(`baseVersion == Post.version`, 아니면 `409 DRAFT_BASE_OUTDATED` → `force=true` + `confirmedPostVersion`으로 재확인)를 거쳐 작업본 내용을 본문에 반영하고 작업본을 삭제한 뒤 DRAFT로 바꾼다
+  - `mergeDraft=false`: 작업본을 폐기하고 본문은 마지막 공개본 그대로 DRAFT로 바꾼다
 - 모든 상태 변경은 같은 트랜잭션에서 `RevalidateEvent`를 생성한다. 이벤트별 태그는 §5.7 표를 따른다.
 
 **slug 정책 (영구 예약)**
 - 한 번 쓴 slug는 **다른 글이 재사용할 수 없다**. `PostSlug.slug`가 PK이므로 현재·이전 slug를 통틀어 DB 수준에서 중복이 막힌다. 글을 만들거나 slug를 바꿀 때 이미 예약된 slug면 `409 SLUG_RESERVED`를 반환한다 (관리자 화면에서 자동 생성 시 `-2`, `-3` 접미사 제안).
 - slug 변경: 기존 행 `isCurrent=false`, 새 행 `isCurrent=true`, `Post.slug` 갱신 (한 트랜잭션). 이전 주소 요청 → 현재 slug로 **301**.
+- **자동 생성** (요청에 slug가 없을 때): 제목을 소문자로 바꾸고 영문·숫자가 아닌 글자 묶음을 하이픈 하나로 바꾼 뒤 앞뒤 하이픈을 지운다 (`Next.js 16 마이그레이션` → `next-js-16`). 남는 글자가 없으면(한글만 있는 제목 등) `post-<글 id>`로 한다. 자동 생성한 slug가 이미 예약돼 있으면 `-2`, `-3`… 을 붙여 비어 있는 첫 값을 쓴다 (오류 없음). **요청에 직접 적은 slug**가 예약돼 있으면 `409 SLUG_RESERVED`. 글 저장 때 새로 만드는 태그의 slug도 같은 규칙이며 남는 글자가 없으면 `tag-<태그 id>` (태그 slug는 M4 태그 관리에서 고칠 수 있다) (2026-11-30 M3-05a G2, 개발자 결정)
+- **발행한 적 없는 초안**(`publishedAt`이 비어 있는 DRAFT)의 slug를 `PATCH`로 바꾸면 이전 slug는 **반납**한다 (`PostSlug` 행 삭제 → 다른 글이 쓸 수 있음). 공개된 적이 없어 301이 필요 없고, 자동저장 중 입력하다 만 slug가 쌓이지 않게 하기 위해서다. 한 번이라도 발행·예약된 글(`publishedAt` 있음)은 비공개 상태여도 아래 규칙대로 영구 예약한다 (2026-11-30 M3-05a G2, 개발자 결정)
 - **이전 slug로의 복귀는 금지**한다 (같은 글이라도 `409 SLUG_RESERVED`). 이전 주소는 영구 이동(301)이므로, 복귀를 허용하면 `A → B`를 캐시한 브라우저에 `B → A`가 생겨 순환 이동이 일어날 수 있다. 실수로 바꿨다면 또 다른 새 slug로 바꾼다.
 - 301 대상은 항상 **현재 slug**로 직접 보낸다 (A → B → C로 바뀌었으면 A와 B 모두 C로 한 번에 이동, 이동 체인 없음).
 - **비공개 전환된 글**: 현재·이전 slug 모두 404.
@@ -542,6 +567,56 @@ class CreatePostDto {
 **예약 발행 노출**
 - `@nestjs/schedule`로 **1분 주기 작업**을 돌린다. 한 트랜잭션에서 ① `JobState('scheduled_publish')`를 `FOR UPDATE`로 잠그고 ② `publishedAt`이 `(lastRunAt, now()]` 구간인 글마다 `RevalidateEvent(reason=schedule_due)`를 넣고 ③ `lastRunAt=now()`로 갱신한다. 이벤트 생성과 진행 지점 갱신이 함께 커밋되므로 재시작해도 누락이나 중복 처리가 없다.
 - 실제 캐시 무효화는 outbox 작업자가 처리한다 (§5.7-④). 노출 시점 기준은 §5.7-⑤.
+
+### 5.1-a 공개 글 판정 (2026-12-07 M3-16 G2, 개발자 결정)
+
+**공개 글** = `status=PUBLISHED` **그리고** `publishedAt <= now()` **그리고** (카테고리 없음 **또는** 카테고리 `isActive=true`).
+
+- 공개 API·내부 API·RSS·사이트맵·검색이 모두 이 판정 하나를 쓴다: `GET /posts`(Featured 포함)·`/posts/:slug`·`/categories`·`/tags`의 글 수, `/search`, `/internal/posts/:slug`, 상세의 이전/다음·관련 글, 조회·좋아요 API(M6).
+- 비활성 카테고리의 글은 공개 목록에서 빠지고 상세는 현재·이전 slug 모두 **404**다(비공개 글과 같다, 301 없음). 글의 상태·`version`·작업본은 바꾸지 않으므로 카테고리를 다시 켜면 그대로 돌아온다.
+- `GET /categories`는 활성 카테고리만 돌려준다. 비활성 카테고리로 거른 `GET /posts?category=<slug>`는 빈 목록이다(없는 slug와 같다). 프론트는 `/categories`에 없는 slug면 404를 낸다(프론트 §6.2).
+- 관리자 API(`/admin/*`)와 미리보기는 판정과 무관하게 모든 글을 다룬다.
+- 예약 발행 1분 작업·outbox는 바뀌지 않는다. 비활성 카테고리의 예약 글이 시각에 도달해도 이벤트는 생기지만 공개 결과는 판정대로 숨김이다.
+- M7 미디어 공개 여부(`Media.isPublic`)를 만들 때 "공개 글"은 이 판정을 쓴다.
+
+### 5.1-b 카테고리 관리 (2026-12-07 M3-16 G2, 개발자 결정)
+
+| 동작 | 요청 | 규칙 |
+|---|---|---|
+| 목록 | `GET /admin/categories` | 모든 카테고리(비활성 포함)를 `sortOrder`, `id` 순으로. 항목: `id`·`name`·`slug`·`sortOrder`·`isActive`·`postCount`(이 카테고리가 공개본 카테고리인 글 수, 모든 상태)·`draftOnlyCount`(공개본 카테고리는 다르고 작업본만 이 카테고리를 고른 글 수) |
+| 생성 | `POST /admin/categories` `{ name, slug?, isActive? }` | `name` 앞뒤 공백 제거 후 1~50자. `slug`는 `^[a-z0-9-]+$` 1~100자, 없으면 이름으로 자동 생성(§5.1 slug 자동 생성 규칙과 같다, 남는 글자가 없으면 `category-<id>`, 자동 생성이 겹치면 `-2`·`-3`…). `isActive` 기본 `true`. 새 카테고리는 맨 뒤(`sortOrder` = 최댓값 + 1). 201 + 항목 |
+| 수정 | `PATCH /admin/categories/:id` `{ name?, slug?, isActive? }` | 보낸 필드만 바꾼다. 세 필드 모두 `null` 불가(`400 VALIDATION_FAILED`). 카테고리 slug는 영구 예약하지 않고 이전 slug로 이동(301)도 하지 않는다(필터 주소만 쓰므로) |
+| 순서 | `PATCH /admin/categories/order` `{ ids: number[] }` | 모든 카테고리 id를 한 번씩 담은 배열. 중복·숫자 아님 → `400 VALIDATION_FAILED`. 서버의 카테고리 집합과 다르면(그사이 생성·삭제됨) `409 CATEGORY_ORDER_OUTDATED` + 현재 목록. 성공하면 배열 순서대로 `sortOrder`를 0부터 다시 매긴다 |
+| 삭제 | `DELETE /admin/categories/:id?postAction=&targetCategoryId=` | 아래 표 |
+
+- 오류: 없는 id → `404 CATEGORY_NOT_FOUND`. 이름·slug 중복(직접 적은 slug) → `409 CATEGORY_NAME_TAKEN` / `409 CATEGORY_SLUG_TAKEN`.
+- **활성 토글**은 확인 없이 바로 반영하는 API다. 글이 숨겨진다는 확인은 관리자 화면이 받는다(프론트 §7.2).
+- 글 에디터는 비활성 카테고리도 고를 수 있다(관리자 목록에 함께 나온다). 그 글은 카테고리를 켤 때까지 공개되지 않는다.
+
+**삭제 때 글 처리** (`postAction`)
+
+| `postAction` | 이 카테고리의 글(공개본 `categoryId`) | 이 카테고리를 고른 작업본(`PostDraft.categoryId`) |
+|---|---|---|
+| `UNSET` | 카테고리 없음(`null`), `Post.version+1` | `null`, 작업본 `version+1` |
+| `MOVE` (+ `targetCategoryId`) | 대상 카테고리로, `Post.version+1` | 대상 카테고리로, 작업본 `version+1` |
+| `DELETE_POSTS` | **글 삭제**(모든 상태). §5.1 글 삭제와 같은 처리: slug 예약 유지, 미디어 사용처 제거, 작업본·태그 연결 삭제 | 다른 카테고리 글의 작업본이면 `null`, 작업본 `version+1` |
+
+- `postCount`와 `draftOnlyCount`가 모두 0이면 `postAction`을 생략할 수 있다(보내도 된다). 하나라도 0이 아닌데 `postAction`이 없으면 `409 CATEGORY_HAS_POSTS` + `{ postCount, draftOnlyCount }`로 거부해 화면이 선택을 받게 한다(목록을 연 뒤 참조가 생긴 경우도 같다).
+- `DELETE_POSTS`는 `expectedPostCount`(화면이 보여 준 `postCount`)가 **필수**다. 실행 시점의 글 수와 다르면 `409 CATEGORY_POSTS_CHANGED` + 현재 `{ postCount, draftOnlyCount }` — 확인한 것보다 많은 글을 지우지 않게 한다. 다른 `postAction`에서 보내면 `400`.
+- `MOVE`: `targetCategoryId`는 필수이고 존재하며 삭제 대상과 달라야 한다(아니면 `400 VALIDATION_FAILED`). 비활성 카테고리로도 옮길 수 있다(옮긴 글은 숨겨진다). `MOVE`가 아닌데 `targetCategoryId`를 보내면 `400`.
+- 버전을 올리는 이유: 열린 에디터가 이전 카테고리 값으로 덮어쓰지 않고 충돌 확인(§5.1 버전 규칙)을 거치게 한다.
+- **잠금 순서는 모든 경로에서 글 → 카테고리**다(교착 방지, §5.8).
+  - 카테고리 삭제(한 트랜잭션): ① 대상 글(공개본 또는 작업본이 이 카테고리)을 id 순서로 `FOR UPDATE` ② 카테고리 행을 **id 순서로** 잠근다 — 삭제할 카테고리는 `FOR UPDATE`, `MOVE`의 이동 대상은 `FOR SHARE`. 잠근 뒤 이동 대상이 없으면(동시에 삭제됨) 롤백하고 `400 VALIDATION_FAILED`(재시도하지 않는다, 화면이 목록을 다시 불러 고른다) ③ 대상 글 집합을 다시 조회해 ①과 다르면(그사이 다른 저장이 커밋됨) 트랜잭션을 롤백하고 처음부터 다시 한다(최대 3회, 그래도 다르면 `409 CATEGORY_POSTS_CHANGED`) ④ 글 처리·카테고리 삭제·캐시 이벤트.
+  - 글 저장 중 카테고리를 쓰는 모든 경로 — 생성, 초안 `PATCH`, 작업본 저장, 수정사항 발행, `mergeDraft=true` 비공개 — 는 지금처럼 글 행을 먼저 잠근 뒤(생성은 잠글 글이 없다) 쓸 카테고리 행을 `FOR SHARE`로 잠그고 존재를 확인한다. 없으면 `400 VALIDATION_FAILED`. 카테고리를 확인 없이 외래 키 검사에만 맡기면 삭제와 겹칠 때 500이 난다.
+  - 이 순서면 삭제는 카테고리를 잡은 뒤 새 글을 기다리지 않는다(③에서 기다리지 않고 다시 시작). 카테고리 `FOR SHARE`를 기다리는 저장은 삭제가 끝나면 카테고리가 없어 `400`을 받는다.
+- 관리자 화면은 `DELETE_POSTS`를 고르면 삭제될 글 수를 보여 주고 카테고리 이름을 입력해야 실행한다(프론트 §7.2). API는 이 확인을 다시 검사하지 않는다.
+
+### 5.1-c 공개 메인메뉴 활성 (2026-12-07 M3-16 G2, 개발자 결정)
+
+- 대상: `HOME`·`BLOG`·`PROJECTS`·`ABOUT`·`CONTACT`(UI §2 메뉴 5개). 메뉴 추가·삭제·순서 변경은 하지 않는다.
+- **Home도 켜고 끈다**(2026-12-08 M3-19b G2, 개발자 결정. 처음 결정은 "Home 항상 표시"였다). Home을 꺼도 Navbar 로고는 그대로 `/`로 가고 Home 페이지도 열린다. 행이 없는 메뉴는 활성으로 본다.
+- `PATCH /admin/site-menus/:key` `{ isActive: boolean }` → 바뀐 항목. 없는 key → `404 SITE_MENU_NOT_FOUND`, `isActive`가 불리언이 아니면 `400 VALIDATION_FAILED`. `GET /admin/site-menus`는 공개 API와 같은 형식이다.
+- 비활성 메뉴는 Navbar·모바일 메뉴·Footer Quick Link에서만 빠진다. **페이지는 주소로 그대로 열리고** 사이트맵도 바꾸지 않는다. About과 Contact는 따로 켜고 끈다(Contact는 `/about#contact` 앵커).
 
 ### 5.2 조회수 (중복 방지)
 
@@ -573,6 +648,7 @@ POST /posts/:slug/views
 ```sql
 SELECT ... FROM "Post"
 WHERE status='PUBLISHED' AND "publishedAt" <= now()
+  AND (카테고리 없음 OR 카테고리 활성)          -- §5.1-a 공개 글 판정
   AND (title ILIKE '%' || $q || '%' OR excerpt ILIKE ... OR "contentMd" ILIKE ...)
 ORDER BY (title ILIKE '%' || $q || '%') DESC, "publishedAt" DESC
 ```
@@ -585,29 +661,43 @@ ORDER BY (title ILIKE '%' || $q || '%') DESC, "publishedAt" DESC
 POST /admin/media (multipart)
  [image]    크기 ≤10MB, MIME image/jpeg|png|webp|gif + 매직바이트 검사(file-type)
             sharp: EXIF 제거, 긴 변 최대 2000px, WebP(q=82) 변환 (GIF는 원본 유지)
-            저장: {UPLOAD_DIR}/{yyyy}/{mm}/{uuid}.webp
+            저장 키: {yyyy}/{mm}/{uuid}.webp
  [document] 크기 ≤10MB, MIME application/pdf + 매직바이트(%PDF-) 검사, 변환 없음
-            저장: {UPLOAD_DIR}/docs/{uuid}.pdf  (Nginx가 Content-Disposition: attachment로 서빙)
- → Media 행 생성 → { id, url, width?, height? }
+            저장 키: docs/{uuid}.pdf  (응답에 Content-Disposition: attachment)
+ → 저장소에 저장 → Media 행 생성 → { id, url, width?, height? }   (URL은 /uploads/{저장 키})
 ```
+
+**저장소 선택 (2026-12-11 M-Deploy 1차, 개요 D7)**
+
+| `MEDIA_STORAGE` | 구현체 | 쓰는 곳 | 설정 |
+|---|---|---|---|
+| `local` (기본) | `LocalStorageService` | 로컬 개발·테스트 | `UPLOAD_DIR` 아래 `{저장 키}` |
+| `s3` | `S3StorageService` | 운영 | 플랫폼이 넣는 `S3_ENDPOINT`·`S3_REGION`·`S3_BUCKET`, 쓰기·삭제는 `S3_RW_*` 키, 읽기는 `S3_RO_*` 키, path-style 주소. `S3_*` 이름은 플랫폼 규칙이라 jblog가 정하지 않는다 |
+
+- 시작할 때 고른 저장소에 필요한 환경변수를 검사한다(없으면 시작 실패, 값은 로그에 남기지 않음). `s3`일 때 `UPLOAD_DIR`는 요구하지 않는다.
+- **`GET /uploads/{저장 키}`**: backend가 전역 prefix 밖의 공개 경로로 응답한다(`@Public()`, 운영 Ingress `backendPaths`에 `/uploads`). 저장소에서 읽어 **스트리밍**하고(전체를 메모리에 올리지 않는다), `Content-Type`은 저장할 때 정한 값, `Cache-Control: public, max-age=31536000, immutable`(§5.7), PDF는 `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`. 키 형식(`{yyyy}/{mm}/{uuid}.{ext}`·`docs/{uuid}.pdf`) 밖이거나 없는 객체는 404(경로 조작 차단). `HEAD`도 같은 규칙.
+- 로컬 개발에서 이미 쓰던 개발 전용 정적 제공(`dev-static-assets`)은 이 라우트로 바꾼다. 로컬도 운영과 같은 경로를 탄다.
+- **저장과 DB 기록의 순서**는 저장소와 관계없이 같다: 저장소에 먼저 쓰고 → `Media` 행 기록 → 기록이 실패하면 방금 쓴 객체를 **보상 삭제**한다. 보상 삭제나 일반 삭제가 실패하면 객체 키를 담은 구조화 로그(`warn`)를 남겨 고아 객체를 찾을 수 있게 한다. 고아 정리는 관리자 요청 때 수동 절차로 한다(자동 정리 기능은 두지 않는다).
+- 저장소 오류(연결 실패·권한·버킷 용량 초과)는 업로드에서 `503`과 오류 코드(이름은 계약 작업에서 정한다)로 응답하고 DB에는 기록하지 않는다. 조회 중 저장소 오류도 `503`(없는 객체는 404).
 - 이력서(Download CV)는 `kind=document`로 업로드한 URL을 `Profile.resumeUrl`에 저장한다. 외부 URL(Google Drive 등)을 직접 입력해도 된다.
-- `StorageService` 인터페이스(`put`, `delete`, `publicUrl`)와 `LocalStorageService` 구현을 둔다. S3로 옮길 때는 구현체만 교체한다.
+- `StorageService` 인터페이스(`put`, `delete`, `publicUrl`, 그리고 조회용 `get`(스트림·크기·타입))에 `LocalStorageService`·`S3StorageService` 두 구현을 둔다. 업로드·사용처·삭제 로직은 구현체를 모른다.
 - 반응형 srcset은 Next.js Image Optimization이 담당한다 (원본 1장만 저장). 단, M7에서 도입하는 **비공개 이미지는 최적화를 거치지 않는다** (최적화기는 원본을 받을 때 관리자 쿠키를 전달하지 않기 때문, [03 §4.3](./03_ai_authoring_mcp_plan.md#43-비공개-미디어-m7-선행-과제)).
 
 **참조 추적 & 삭제 보호**
 - 글/작업본/프로젝트/경력/프로필을 저장할 때 본문과 필드의 `/uploads/...` URL을 파싱해 `MediaUsage`를 갱신한다.
 - `DELETE /admin/media/:id`는 사용처가 있으면 `409 MEDIA_IN_USE`와 사용처 목록을 반환한다. 사용처가 없는 미디어만 삭제된다.
+- **삭제 보호 안전장치** (2026-12-01 M3-08 G2): 사용처(`MediaUsage`)가 없더라도, 글·작업본의 본문·커버에 그 파일의 UUID 문자열이 남아 있으면 `409 MEDIA_IN_USE`(그 글·작업본을 사용처 목록에 포함)로 거부한다. 파일 이름의 UUID는 추측할 수 없고 파일마다 고유하므로, URL 표기 변형(대소문자 호스트·포트·경로 조각·문자 참조 등)으로 사용처 추적이 놓친 참조도 막는다. 사용처 추적은 목록의 사용처 수 표시에 그대로 쓴다.
 - 사용처 없는 미디어가 30일 넘게 남아 있으면 관리자 미디어 화면에 "미사용" 표시 (자동 삭제는 하지 않음).
 
 **공개 범위 (현재와 M7 전 과제)**
-- 현재(M3~M6): 업로드 파일은 추측 불가능한 UUID 경로로 Nginx가 공개 서빙한다. 초안에 넣은 이미지도 **URL을 아는 사람은 볼 수 있다**. 관리자 1인이 직접 올리는 이미지이므로 이 수준을 허용한다.
-- **M7 착수 전 필수**: AI가 레포 스크린샷을 올리면 비공개 정보가 섞일 위험이 커진다. 그래서 M7 전에 `Media.isPublic`과 Nginx `auth_request` 기반 비공개 미디어를 도입한다. 공개된 콘텐츠가 참조하는 미디어만 누구나 볼 수 있고, 나머지는 관리자 세션이 있어야 볼 수 있다. URL은 바뀌지 않는다. 인증 결과 캐시 금지, 공개 철회의 범위, 유출 대응 절차는 [03 §4.3](./03_ai_authoring_mcp_plan.md#43-비공개-미디어-m7-선행-과제)을 따른다.
+- 현재(M3~M6): 업로드 파일은 추측 불가능한 UUID 경로로 backend가 공개 응답한다(운영 2026-12-11부터. 처음 설계는 Nginx 정적 서빙). 초안에 넣은 이미지도 **URL을 아는 사람은 볼 수 있다**. 관리자 1인이 직접 올리는 이미지이므로 이 수준을 허용한다.
+- **M7 착수 전 필수**: AI가 레포 스크린샷을 올리면 비공개 정보가 섞일 위험이 커진다. 그래서 M7 전에 `Media.isPublic` 기반 비공개 미디어를 도입한다(처음 설계는 Nginx `auth_request`였으나 운영에서 backend가 `/uploads/*`를 직접 응답하므로 같은 라우트에서 판정한다. 03 §4.3의 판정 규칙은 그대로). 공개된 콘텐츠가 참조하는 미디어만 누구나 볼 수 있고, 나머지는 관리자 세션이 있어야 볼 수 있다. URL은 바뀌지 않는다. 인증 결과 캐시 금지, 공개 철회의 범위, 유출 대응 절차는 [03 §4.3](./03_ai_authoring_mcp_plan.md#43-비공개-미디어-m7-선행-과제)을 따른다.
 
 ### 5.6 인증 상세
 
 | 항목 | 값 |
 |---|---|
-| 로그인 | GitHub OAuth (`passport-github2`, scope `read:user`) + 허용 목록 `ADMIN_GITHUB_ID`. GitHub access_token은 저장하지 않음. 흐름 상세: [04 §1.3](./04_access_control_and_content_protection.md) |
+| 로그인 | GitHub OAuth (scope `read:user`, 라이브러리 없이 code 교환·사용자 조회 2회를 `GithubOAuthClient` 인터페이스 뒤에서 직접 요청 — state는 쿠키로 대조, 2026-11-29 M3-02 G2) + 허용 목록 `ADMIN_GITHUB_ID`. GitHub access_token은 저장하지 않음. 흐름 상세: [04 §1.3](./04_access_control_and_content_protection.md) |
 | 가드 | 글로벌 `AuthGuard`(기본 차단)가 라우트의 **인증 방식 메타데이터**를 읽어 해당 검증만 수행한다. 메타데이터가 없는 라우트는 관리자 JWT를 요구한다. 경로별 적용은 아래 "경로별 인증·CSRF 표" |
 | Access 토큰 | JWT 15분, 쿠키 `jb_at` (httpOnly, Secure, SameSite=Lax, Path=/). 페이로드에 `tv`(User.tokenVersion) 포함 |
 | 즉시 차단 | 관리자 JWT 검증(글로벌 `AuthGuard`의 기본 방식)이 매 관리자 요청마다 `jwt.tv === User.tokenVersion`을 확인한다 (관리자 요청량이 적어 DB 조회 비용은 무시 가능). "모든 기기 로그아웃"과 refresh 재사용 감지 시 `tokenVersion+1` → **이미 발급된 access 토큰도 즉시 무효** |
@@ -635,7 +725,8 @@ POST /admin/media (multipart)
 | `/internal/**` | `@InternalOnly()` | `X-Internal-Key` 일치. JWT 보지 않음 | 해당 없음 (쿠키 미사용) |
 | `/internal/media-auth` (M7) | `@InternalOnly()` + 자체 판정 | 내부 키 + 03 §4.3 판정 흐름 | 해당 없음 |
 | `/mcp` (M7) | `@McpAuth()` | Bearer MCP 토큰 + scope + 발급자 허용 목록 | 해당 없음 (쿠키 미사용, Bearer) |
-| `GET /api/health` | `@Public()` | 없음 | 해당 없음 |
+| `GET /api/health`, `GET /api/health/live` | `@Public()` | 없음 | 해당 없음 |
+| `GET·HEAD /uploads/*` | `@Public()` | 없음 (M7 이후 비공개 미디어는 관리자 JWT 판정, 03 §4.3) | 해당 없음 |
 
 - 한 라우트에 인증 데코레이터가 둘 이상 붙거나, 컨트롤러와 메서드에서 서로 다른 방식을 지정하면 **앱 시작 시 오류**로 막는다 (부팅 시 라우트 메타데이터 검사).
 - 테스트: 위 표의 각 행에 대해 "올바른 자격 증명 → 통과", "다른 방식의 자격 증명(예: `/internal`에 관리자 JWT, `/mcp`에 쿠키) → 401", "CSRF 헤더 누락 → 403"을 검사한다.
@@ -656,7 +747,7 @@ POST /admin/media (multipart)
 | 관리자 / 인증 | `/api/admin/*`, `/api/auth/*` | `private, no-store` |
 | 내부 원문 | `/internal/*` | `private, no-store` (외부 비노출) |
 | 검색 | `GET /search` | `public, max-age=30` |
-| 업로드 파일 | `/uploads/*` (Nginx) | `public, max-age=31536000, immutable` (파일명이 UUID라 내용이 바뀌지 않음). M7 이후 비공개 미디어는 `private, no-store` ([03 §4.3](./03_ai_authoring_mcp_plan.md#43-비공개-미디어-m7-선행-과제)) |
+| 업로드 파일 | `/uploads/*` (backend, §5.5) | `public, max-age=31536000, immutable` (파일명이 UUID라 내용이 바뀌지 않음). M7 이후 비공개 미디어는 `private, no-store` ([03 §4.3](./03_ai_authoring_mcp_plan.md#43-비공개-미디어-m7-선행-과제)) |
 
 - 방문자 쿠키(`jb_vid`)나 인증 쿠키를 읽는 응답은 예외 없이 `private, no-store`다. `NoStoreInterceptor`를 해당 컨트롤러에 적용한다.
 
@@ -673,6 +764,7 @@ POST /admin/media (multipart)
 | `tech-stacks` | Home 기술스택 행, About 기술스택, 기술스택 필터 칩 |
 | `profile` | Hero, About, Footer, AuthorInfoBox (모든 공개 페이지의 레이아웃 fetch) |
 | `experiences` | About 경력 |
+| `site-menus` | Navbar·모바일 메뉴·Footer Quick Link (모든 공개 페이지의 레이아웃 fetch, 2026-12-07 M3-16) |
 
 **③ 이벤트별 무효화 대상**
 
@@ -681,16 +773,21 @@ POST /admin/media (multipart)
 | 이벤트 | 무효화 태그 |
 |---|---|
 | 초안 저장, 작업본 저장 | **없음** |
-| 발행 / 예약 시각 도달 / 수정사항 발행 | `posts`, `post:<slug>` |
+| 발행(예약 발행 포함) / 예약 시각 도달 / 수정사항 발행 | `posts`, `post:<slug>` |
 | 비공개 전환 / 삭제 | `posts`, `post:<slug>` |
 | slug 변경 | `posts`, `post:<이전 slug>`, `post:<새 slug>` |
-| Featured 변경 / 예약 시각 변경 | `posts` |
-| 카테고리 이름·slug·순서 변경, 삭제 | `posts` |
+| Featured 변경 | `posts` |
+| 예약 시각 변경 | `posts`, `post:<slug>` |
+| 카테고리 생성 / 이름·slug·순서·**활성** 변경 / 삭제(`UNSET`·`MOVE`) | `posts` (글 상세 fetch에도 `posts` 태그가 붙어 있어 상세의 카테고리 표시·404 전환까지 갱신된다) |
+| 카테고리 삭제(`DELETE_POSTS`) | `posts` + 삭제된 글 중 공개 글이던 것의 `post:<slug>` |
+| 공개 메인메뉴 활성 변경 | `site-menus` |
 | **태그 이름·slug 변경, 삭제** | `posts` + 해당 태그가 붙은 글들의 `post:<slug>` |
 | 프로젝트 공개 / 수정 / 비공개 / 삭제 / 순서 / slug 변경 | `projects`, `project:<slug>` (slug 변경 시 이전·새 slug 둘 다). 사이트맵은 `projects` 태그로 함께 갱신 |
 | **기술스택 이름·아이콘·순서 변경, 삭제** | `tech-stacks`, `projects` (프로젝트 카드·상세의 기술 표시) |
 | 프로필 수정 | `profile` |
 | 경력 수정 | `experiences` |
+
+- **예약 발행·예약 시각 변경도 요청 시점에 이벤트를 남긴다** (2026-12-01 M3-07 G2, #110). 요청이 잠금을 기다리다 예약 시각 뒤에 커밋되면, 그 사이 1분 주기 작업은 커밋 전이라 그 글을 보지 못하고 진행 지점을 넘긴다. 요청 쪽 이벤트가 이 경우를 덮는다. 커밋이 예약 시각보다 앞이면 아직 비공개인 글의 캐시를 미리 지우는 것이라 해가 없고, 예약 시각 도달 때 주기 작업이 다시 무효화한다.
 
 **④ 처리 방식: outbox 테이블**
 
@@ -742,6 +839,7 @@ COMMIT
 | slug 예약 | `PostSlug.slug` PK | 같은 slug로 생성·변경 2개 동시 → 1개 성공, 1개 `SLUG_RESERVED` |
 | 미디어 공개 여부 (M7) | 재계산 대상 `Media` 행을 **ID 순서로 잠근 뒤** 참조를 다시 세어 갱신 (교착 방지), 직렬화 실패 시 최대 3회 재시도 | 같은 이미지를 참조하는 글 A 비공개 전환과 글 B 발행 동시 → 최종 `isPublic=true` / 둘 다 비공개 전환 동시 → 최종 `false` |
 | outbox 처리 | `FOR UPDATE SKIP LOCKED` | 작업자 2개 동시 → 같은 이벤트 중복 처리 없음 |
+| 카테고리 삭제 (2026-12-07 M3-16) | 잠금 순서 **글 → 카테고리**: 삭제는 대상 글 id 순서 잠금 → 카테고리 id 순서 잠금(삭제 대상 `FOR UPDATE`, `MOVE` 이동 대상 `FOR SHARE` 후 존재 확인) → 대상 집합 재확인(달라졌으면 롤백 후 재시도 최대 3회) → 글 처리·삭제·outbox, 한 트랜잭션. 글 저장 경로는 글 잠금 → 카테고리 `FOR SHARE` 후 존재 확인 (§5.1-b) | ① 카테고리 삭제와 그 카테고리로 글 저장(생성·초안·작업본·수정사항 발행) 동시 → 저장이 먼저면 그 글도 `postAction`대로 처리, 삭제가 먼저면 저장은 `400 VALIDATION_FAILED` ② 이미 잠긴 글의 작업본 저장과 삭제 동시(글 → 카테고리 / 카테고리 → 글 순환 대기 재현) → 교착 없이 둘 다 끝남 ③ `DELETE_POSTS` 중 새 글이 그 카테고리로 저장 → 확인한 수보다 많이 지우지 않음(`CATEGORY_POSTS_CHANGED` 또는 재시도 후 일치) ④ A를 B로 `MOVE` 삭제하는 중 B 삭제 → 하나는 성공, 다른 하나는 `400`(이동 대상 없음) 또는 처리 선택 후 성공. 공개본·작업본(작업본만 이동하는 경우 포함) 어디에도 지워진 카테고리 참조 없음 ⑤ A→B `MOVE` 삭제와 B→A `MOVE` 삭제 동시 → 교착 없이 하나 성공, 다른 하나 `400`. 모두 외래 키 오류(500)·교착 오류·지워진 카테고리를 가리키는 글·작업본 없음 |
 
 ---
 
@@ -749,12 +847,12 @@ COMMIT
 
 | 항목 | 기준 |
 |---|---|
-| 민감 정보 | 비밀값·접속 정보는 `apps/api/.env`로만 주입하고 코드에 하드코딩하지 않는다. `ConfigModule`의 스키마 검증으로 누락 시 부팅 실패, 비밀값 기본값 금지, `ConfigService` 밖에서 `process.env` 접근 금지. 상세: [개요 §6-b](./00_overview.md#6-b-민감-정보-관리-규칙-필수) |
-| 보안 | helmet, ValidationPipe(`whitelist`, `forbidNonWhitelisted`, `transform`), Prisma 파라미터 바인딩, 업로드 매직바이트 검사, 에러 응답에 스택 미노출, `.env` 미커밋. 상세는 `api-security-checklist` 스킬 기준으로 점검한다 |
+| 민감 정보 | 비밀값·접속 정보는 `backend/.env`로만 주입하고 코드에 하드코딩하지 않는다. `ConfigModule`의 스키마 검증으로 누락 시 부팅 실패, 비밀값 기본값 금지, `ConfigService` 밖에서 `process.env` 접근 금지. 상세: [개요 §6-b](./00_overview.md#6-b-민감-정보-관리-규칙-필수) |
+| 보안 | helmet, ValidationPipe(`whitelist`, `forbidNonWhitelisted`, `transform`), **JSON 요청 본문 한도 1MB**(넘으면 `413 PAYLOAD_TOO_LARGE`. 업로드는 multipart 별도 한도 §5.5, 2026-12-03 M3-11 G2), Prisma 파라미터 바인딩, 업로드 매직바이트 검사, 에러 응답에 스택 미노출, `.env` 미커밋. 상세는 `api-security-checklist` 스킬 기준으로 점검한다 |
 | 성능 | 공개 목록 API p95 < 100ms (로컬 기준). 목록 쿼리는 `select`로 `contentMd`를 제외한다 |
 | 캐시 | 응답 유형별 정책과 무효화 규칙은 §5.7. 방문자별·관리자·내부 응답은 공유 캐시에서 제외 |
 | 로깅 | pino JSON, 요청 ID(`x-request-id`) 전파, 운영 레벨 `info`. 민감정보(비밀번호, 토큰, 쿠키)는 redact 처리 |
-| 헬스체크 | `GET /api/health` (DB ping). Docker `HEALTHCHECK`에 연결 |
+| 헬스체크 | ready `GET /api/health`(DB ping), live `GET /api/health/live`(DB 확인 없음). 운영은 플랫폼 probe가 쓴다(이미지에 Docker `HEALTHCHECK`를 두지 않는다, §8) |
 | 종료 | `enableShutdownHooks()`로 graceful shutdown |
 
 ---
@@ -769,7 +867,7 @@ COMMIT
 | 캐시/outbox | Jest + Testcontainers | 콘텐츠 변경과 `RevalidateEvent`가 같은 트랜잭션(롤백 시 이벤트 없음), 작업자 재시작 후 `PENDING` 이어서 처리, 실패 시 재시도 일정·5회 후 `FAILED`, 예약 cron의 `JobState`·이벤트 동시 커밋, 이벤트별 태그 표(태그·기술스택·프로젝트 slug 변경 포함), 응답 유형별 `Cache-Control` 헤더 스냅샷 |
 | 인증 | Jest + Supertest | "모든 기기 로그아웃" 직후 기존 access 토큰으로 `/api/admin` 요청 시 401, refresh 동시 2건·응답 유실 재시도·유예 후 재사용 (§5.8) |
 | 동시 실행 | Jest + Testcontainers (실제 PostgreSQL, 병렬 요청) | §5.8 표의 필수 동시 실행 시나리오 전부 |
-| 계약 | OpenAPI 스냅샷 | CI에서 `openapi.json`을 생성해 diff를 확인하고, `packages/api-types`를 재생성한다 |
+| 계약 | OpenAPI 스냅샷 | CI에서 `backend/openapi.json`을 생성해 커밋된 파일과 diff를 확인하고, 프론트엔드 생성 타입(`frontend/src/generated/**`)도 재생성해 diff를 확인한다 |
 
 커버리지 목표: Service 레이어 80% 이상.
 
@@ -777,26 +875,25 @@ COMMIT
 
 ## 8. 컨테이너 & 배포
 
-**Dockerfile (multi-stage)**
+**Dockerfile (multi-stage, `backend/Dockerfile` — M0-08)**
 ```
-base(node:24-alpine) → deps(pnpm fetch) → build(turbo build --filter=api, prisma generate) → runner
-runner: 비root 사용자, dist + node_modules(prod) + prisma, HEALTHCHECK
-ENTRYPOINT: prisma migrate deploy && node dist/main.js
+base(node:24.x-alpine 정확한 태그) → manifests(package.json·lock) → build(nest build, prisma generate)
+                                   → prod-deps(운영 의존성) → runtime
+runtime: USER 10001, HOME=/tmp, dist + 운영 node_modules(Prisma CLI 포함) + prisma/ + prisma.config.ts
+CMD: node dist/main.js   (환경값은 실행 시 주입, 이미지에 넣지 않음. HEALTHCHECK 없음)
 ```
+- 운영 조건(개요 §6-a): 루트 파일시스템 읽기 전용, 쓰기는 `/tmp`만, 포트는 `API_PORT=8080`.
+- **마이그레이션은 앱 시작에서 하지 않는다** (2026-12-11, 처음엔 CMD에서 `prisma migrate deploy`). 운영은 배포마다 플랫폼 migration Job이 같은 이미지로 `node_modules/.bin/prisma migrate deploy`를 owner 계정으로 실행하고, backend는 DDL 권한이 없는 app 계정으로 뜬다. 로컬·CI·풀스택 E2E는 지금처럼 `pnpm`의 마이그레이션 명령을 따로 실행한다. `pg_trgm`은 신뢰 확장이라 owner가 만들 수 있다(운영에서 확인, docs/06 T-J2).
+- 마이그레이션 작성 규칙(개요 §6-a): 트랜잭션 안에서 실행되게, 이전 backend가 새 스키마에서 동작하게(expand → migrate → contract), 되돌릴 수 없는 변경은 태그 전에 개발자 승인 + 관리자 백업.
 
-**docker-compose (로컬, `infra/docker-compose.yml`)**
-```yaml
-services:
-  db:
-    image: postgres:17-alpine
-    environment: { POSTGRES_USER: jblog, POSTGRES_PASSWORD: jblog, POSTGRES_DB: jblog }
-    ports: ["5432:5432"]
-    volumes: [pgdata:/var/lib/postgresql/data]
-    healthcheck: { test: ["CMD-SHELL", "pg_isready -U jblog"], interval: 5s, retries: 10 }
-volumes: { pgdata: {} }
-```
+**로컬 DB (`infra/docker-compose.yml` — M0-03, 실제 파일이 기준)**
+- 이미지 `postgres:17.12`(정확한 태그), 서비스 `db`, 볼륨 `pgdata`
+- 포트는 `127.0.0.1:5432`에만 바인딩(같은 네트워크의 다른 기기에서 접속 불가)
+- 사용자·비밀번호·DB 이름은 `infra/.env`(커밋 금지)에서 받고 **기본값이 없다** — 없으면 시작 전에 실패 (개요 §6-b)
+- healthcheck: `pg_isready -h 127.0.0.1`(초기화용 임시 서버를 정상으로 오판하지 않게 TCP로 확인)
+- 사용법: `infra/README.md`, 루트 `pnpm db:up`·`db:down`·`db:psql`
 
-**배포는 보류**한다 (개요 D6, [§6-a](./00_overview.md#6-a-배포-보류-범위)). 지금은 Dockerfile 작성과 CI에서의 이미지 빌드 검증까지만 한다. 배포 파이프라인, 운영 구성, 백업 자동화는 인프라가 정해진 뒤 별도 마일스톤에서 계획한다. 백업 요구사항(DB 일 1회 이상, 업로드 파일 포함, 외부 보관)은 그때의 기준으로 유지한다.
+**배포**는 개요 D6·[§6-a](./00_overview.md#6-a-운영-배포-구성-m-deploy-1차)를 따른다(2026-12-11 확정). jblog는 이미지·CI·워크플로 호출부까지 맡고, 클러스터 구성·백업은 플랫폼 관리자가 맡는다. 백업 요구사항(DB 일 1회 이상, 업로드 파일 포함, 외부 보관)은 관리자 백업 단계 11의 기준으로 넘기고, 그 전에는 실데이터를 넣지 않는다.
 
 ---
 
@@ -812,9 +909,10 @@ volumes: { pgdata: {} }
 | BE-05 | Admin Posts CRUD/발행, **작업본(PostDraft)·수정사항 발행**, 필드별 반영 규칙·즉시 반영 API, 버전 규칙, slug 영구 예약(`PostSlug`)/301, 태그 upsert, readingTime/excerpt | M3 |
 | BE-06 | Media 업로드 (이미지 + PDF, sharp, StorageService), MediaUsage 참조 추적·삭제 보호 | M3 |
 | BE-07 | 캐시 갱신 outbox(`RevalidateEvent` + 작업자), 이벤트별 태그, 예약 발행 1분 cron(`JobState`), 실패 배너 API | M3 |
+| BE-03b | 카테고리 관리(생성·수정·순서·활성·삭제 때 글 처리)·공개 글 판정(§5.1-a·b), 공개 메인메뉴 활성(§5.1-c) — 2026-12-07 개발자 결정으로 M4에서 당김 | M3 (M3-17·M3-19) |
 | BE-08 | Profile/TechStack/Experience/Project 공개 + 관리자 API | M4 |
 | BE-10 | E2E 테스트, 운영용 Dockerfile 작성·CI 빌드 검증, 헬스체크 | M5 |
-| BE-12 | (보류) 배포 스크립트, 운영 구성, 백업 자동화 — 배포 인프라 결정(개요 D6) 후 M-Deploy에서 계획 | M-Deploy |
+| BE-12 | 운영 배포 대응: 마이그레이션 분리·UID 10001(Dockerfile), `/health/live`, S3 저장소·`/uploads/*` 응답 (배포 스크립트·운영 구성·백업은 플랫폼 담당, 개요 §6-a) | M-Deploy 1차 |
 | BE-09 | Reactions (views/likes, visitor 쿠키, cron 정리), `PostViewDaily` 집계, Admin Stats. 기능 스위치 `FEATURE_REACTIONS`가 꺼져 있으면 관련 라우트가 404 | M6 |
 | BE-11 | AI 자동 작성 MCP 서버 (`McpModule`, MCP 토큰, Tools/Prompts, 시크릿 스캐너, 스키마 변경) — [03_ai_authoring_mcp_plan.md §3, §4, §6, §9](./03_ai_authoring_mcp_plan.md) | M7 |
 

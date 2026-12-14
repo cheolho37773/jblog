@@ -9,10 +9,14 @@ node_modules/
 dist/
 build/
 .next/
+.next-components/
 out/
 .turbo/
 coverage/
 *.tsbuildinfo
+
+# Prisma 생성 클라이언트. postinstall·build의 `prisma generate`가 다시 만든다 (M0-06).
+backend/src/generated/
 
 # 테스트 결과물
 playwright-report/
@@ -21,7 +25,7 @@ blob-report/
 
 # 로컬 업로드 파일
 uploads/
-apps/api/uploads/
+backend/uploads/
 
 # 로그
 *.log
@@ -33,3 +37,20 @@ pnpm-debug.log*
 .idea/
 .vscode/
 *.swp
+
+# 참고 디자인 스크린샷 (Figma 템플릿, 로컬 전용 · 공개하지 않음)
+docs/ui_design/references/
+
+# Claude Code 로컬 전용 (개인 설정, 오케스트레이터가 기록하는 현재 역할)
+.claude/settings.local.json
+.claude/.current-role
+
+# Next.js가 build·dev 때마다 재생성하는 파일
+frontend/next-env.d.ts
+
+# next dev가 자동 생성하는 AI 에이전트 안내. 루트 AGENTS.md(Codex 검수 지침)와 섞이지 않게 커밋하지 않는다.
+frontend/AGENTS.md
+
+# 풀스택 E2E 프론트 빌드 복사본 (scripts/e2e/isolated-frontend.sh)
+.fullstack-frontend/
+.test-db-lock/

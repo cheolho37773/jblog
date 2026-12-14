@@ -1,6 +1,6 @@
 # jblog UI 디자인 기획서 (Portfolio + Blog)
 
-> 버전 v0.2 · 작성일 2026-11-20 · 개정 2026-11-20 ([기획 검토 피드백](../plan/feedback/2026-11-20_plan_review.md) 반영: 메타 텍스트 대비, Hero CTA, 프로젝트 카드 정보 보강, Featured 조건부, 프로젝트 목록 열 수, 태그 필터, 연락처 복사 예외, 검수 기준 분리)
+> 버전 v0.6.5 · 작성일 2026-11-20 · 개정 2026-12-07: §11-6 CI 수동 실행 작업으로 기준 이미지 만들기(M3-13b0, 개발자 결정) · 개정 2026-12-03: §7.3 본문 이미지 폭·정렬(25·33·50·75·100%, 왼쪽·가운데·오른쪽, 좁은 화면 100%)·갤러리(2~3장, gap 16, 좁은 화면 세로) 추가(M3-11b G2, 개발자 결정) · 개정 2026-11-29: §5.5 FeaturedHero 플로팅 카드 배지 ↔ 제목 간격 20(M2-11 G2, 개발자 결정) · 개정 2026-11-27: §7.2 목록 로딩 스켈레톤은 필터 전환 중에만(M2-07 G2, 개발자 결정) · 개정 2026-11-24: §3.3·§7.3 코드 블록 배경 토큰 `code-bg`, 인라인 코드·링크 글자 `primary-text`(M2-02) · 개정 2026-11-24: §11-6 시각 회귀 운용(실행 환경·허용 오차, M1 결과 보정) · 개정 2026-11-22: §3.3·§5.1·§5.9 Footer 카드 토큰(`footer-card`)·Contact Me 카드 확정·하단 정책 링크 제외·글자 로고(M1-10, 개발자 결정) · 개정 2026-11-22: §3.3·§9·§11 강조색 글자 대비 토큰과 추가 토큰(M1-08, 개발자 결정) · 개정 2026-11-22: §11 M1 한시 대체 비교(개발자 결정) · 개정 2026-11-20 ([기획 검토 피드백](../plan/feedback/2026-11-20_plan_review.md) 반영: 메타 텍스트 대비, Hero CTA, 프로젝트 카드 정보 보강, Featured 조건부, 프로젝트 목록 열 수, 태그 필터, 연락처 복사 예외, 검수 기준 분리)
 > 목적: 개인 포트폴리오 겸 기술 블로그 웹서비스의 UI 기준 문서. 프론트엔드 구현과 디자인 QA의 단일 기준(Single Source of Truth)으로 사용한다.
 
 ---
@@ -13,6 +13,8 @@
 | 포트폴리오 | [Developer Portfolio Website Design](https://www.figma.com/design/CoblNVbMcS3zrts9kMls7W/?node-id=0-1) | `CoblNVbMcS3zrts9kMls7W` | Web Design `14:4` (다크 단일 테마, 1440px) |
 
 참고 스크린샷 (Figma MCP로 추출, `./references/`):
+
+> 이 스크린샷들은 **로컬 전용**이다. 공개 저장소에 올리지 않으므로 `.gitignore`로 제외되어 있다. 저장소를 새로 받은 환경에서는 아래 이미지가 보이지 않으며, 필요하면 §0 표의 Figma 노드에서 `get_screenshot`으로 다시 추출해 같은 경로에 저장한다.
 
 | 블로그 Home (Light) | 블로그 Home (Dark) | 포트폴리오 Home |
 |---|---|---|
@@ -132,6 +134,14 @@ CSS 변수로 정의하고, `<html data-theme="light|dark">`로 전환한다.
 | `--color-footer-link` | `#3B3C4A` | `#BABABF` | Light (추정) / Dark 확정 |
 | `--color-toggle-track` | `#E8E8EA` | `#4B6BFB` | Light 확정 / Dark (추정, 스크린샷) |
 | `--color-overlay` | `rgba(20,22,36,0.4)` | `rgba(20,22,36,0.4)` | (확정) |
+| `--color-primary-strong` | `#4361EE` | `#4361EE` | **추가 (M1-08, §9)**: 채운 배경(Button primary, Badge solid, Avatar 이니셜) — 흰 글자 5.0:1 |
+| `--color-primary-text` | `#4361EE` | `#7B93FF` | **추가 (M1-08, §9)**: 강조색 글자(링크, soft 배지 글자) |
+| `--color-on-primary` | `#FFFFFF` | `#FFFFFF` | 추가 (M1-08): `primary-strong` 위 글자·아이콘 |
+| `--color-danger` | `#C81E1E` | `#F87171` | 추가 (M1-08): 입력 오류 글자·테두리 |
+| `--color-icon-button-bg` | `#696A75` | `#696A75` | 추가 (M1-08): Button `icon` 배경(§5.8 원본 값을 토큰화, 흰 아이콘 5.4:1) |
+| `--color-toggle-knob` · `--color-toggle-knob-icon` | `#FFFFFF` · `#181A2A` | 같음 | 추가 (M1-08): 테마 토글 노브와 해·달 아이콘 |
+| `--color-footer-card` | `#FFFFFF` | `#242535` | **추가 (M1-10)**: Footer 오른쪽 카드 배경. Light는 `surface-2`가 `footer-bg`와 같아 카드가 보이지 않아 분리(참고 스크린샷 흰 상자) / Dark는 `surface-2` 확정값과 같음 |
+| `--color-code-bg` | `#F6F6F7` | `#141624` | **추가 (M2-02)**: 코드 블록 배경(§7.3). Light는 `bg-subtle`과 같은 값이지만 용도가 달라 분리 |
 
 ### 3.4 그라디언트 (포트폴리오 액센트) — (추정)
 
@@ -178,7 +188,7 @@ CSS 변수로 정의하고, `<html data-theme="light|dark">`로 전환한다.
 | `Title/exp` | Poppins | 600 | 20 / 28 | 경력 항목 제목 | |
 | `Body/exp` | Poppins | 400 | 14 / 22 | 경력 설명 | |
 
-> **폰트 결정**: Work Sans(UI), Source Serif Pro(본문), Plus Jakarta Sans(푸터/로고), Poppins(포트폴리오 Display) 4종을 쓴다. 검색 placeholder의 Inter는 Work Sans 14/20으로 대체한다 (육안 차이 미미, 폰트 1종 절감).
+> **폰트 결정**: Work Sans(UI), Source Serif Pro(본문), Plus Jakarta Sans(푸터/로고), Poppins(포트폴리오 Display) 4종을 쓴다. 본문 serif 스택에는 한글 본문 폰트 Noto Serif KR 변수(`--font-noto-serif-kr`)가 들어간다. 이 변수는 글 상세에서만 정의되고, 다른 페이지에서는 기존 serif로 떨어진다(M2-05, 2026-11-26 개발자 수용). 검색 placeholder의 Inter는 Work Sans 14/20으로 대체한다 (육안 차이 미미, 폰트 1종 절감).
 > 한글: 각 영문 폰트 뒤에 `Pretendard`를 fallback으로 지정한다. 본문 세리프의 한글은 `Noto Serif KR`(400·700)이며, 글/프로젝트 상세 페이지에서만 로드한다. 한글은 이탤릭이 없으므로 인용문의 한글은 기울이지 않는다 (로딩 방식: [프론트엔드 §5.1-a](../plan/02_frontend_plan.md#51-a-한글-본문-폰트)).
 
 ### 3.6 Radius / Shadow / Spacing (확정)
@@ -244,7 +254,7 @@ Spacing 스케일 (블로그에서 실제 쓰인 값): `4 · 8 · 12 · 16 · 20
 | 요소 | 스펙 |
 |---|---|
 | 컨테이너 | `padding: 32px 0`, 내부 flex, align center |
-| Logo | 158×36 SVG. 사이트 로고("jblog")로 교체하되 높이 36 유지. Light/Dark 버전 2종 |
+| Logo | **글자 로고**("jblog", 높이 36, 토큰 색·폰트로 테마에 따라 자동 전환 — M1-10 개발자 결정). SVG 로고를 받으면 교체 |
 | 메뉴 아이템 | Work Sans 400 16/24, `--color-nav-text`. Active: `--color-primary` + 500 weight (원본에 없음, 추가) |
 | Hover | `--color-primary`, transition 150ms |
 | Search | bg `--color-input-bg`, radius 5, `padding: 8px 8px 8px 16px`, gap 12, 아이콘 16px. placeholder `--color-input-placeholder`. `aria-label="검색"`. Enter 시 `/search?q=` |
@@ -281,7 +291,7 @@ Spacing 스케일 (블로그에서 실제 쓰인 값): `4 · 8 · 12 · 16 · 20
 ### 5.5 Featured Hero Card (Home) — `2101:19788` / Dark `2143:5515`
 
 - 이미지 1216×600, radius 12, Light는 오버레이 `rgba(20,22,36,0.4)` 적용 (Dark 원본은 오버레이 없음 → 양 테마 모두 적용해 통일)
-- 플로팅 카드: `left: 64px; top: 360px` (이미지 하단에서 64px 돌출), 폭 598, padding 40, gap 24, radius 12, border 1px `--color-border`, bg `--color-surface`, shadow-md
+- 플로팅 카드: `left: 64px; top: 360px` (이미지 하단에서 64px 돌출), 폭 598, padding 40, gap 24(단 배지 ↔ 제목은 20, 모든 폭 — M2-11 대체 비교 결과, 개발자 결정), radius 12, border 1px `--color-border`, bg `--color-surface`, shadow-md
 - 내용: Badge(solid) → h1 36/40 제목 → Author Meta
 - 이 블록 총 높이 664px, 다음 섹션까지 80px
 
@@ -311,18 +321,19 @@ Spacing 스케일 (블로그에서 실제 쓰인 값): `4 · 8 · 12 · 16 · 20
 ```
 [Info 289px] ─20─ [Links 495px: Quick Link ─80─ Category] ─20─ [Newsletter 392px]
 ──────────────── border-top 1px ────────────────
-[Logo 48 + jblog / © 2026 ...]                    [Terms · Privacy · Cookie]
+[Logo + jblog / © 2026 ...]   (정책 링크 없음 — M1-10)
 ```
 
 - 컨테이너: bg `--color-footer-bg`, border-top 1px `--color-border`, padding-top 64, 상하 블록 gap 64
 - 컬럼 제목: Plus Jakarta Sans 600 18/28 `--color-text-strong`. 컬럼 제목 ↔ 리스트 gap 24, 리스트 아이템 gap 8
 - 링크 Plus Jakarta 400 16/24 `--color-footer-link`
 - Info: About 소개 (w 280, `--color-text-muted`) + Email / GitHub (원본의 Phone은 GitHub 링크로 교체). 이메일·GitHub 텍스트는 복사 방지 예외(선택 가능)
+- **동적 값**(Email·GitHub·Category, M1-10 개발자 결정): 컴포넌트가 값을 넘겨받고 **값이 없으면 그 항목·칸을 숨긴다**. API 연결은 M2~M3. `/dev/components`에서만 예시 값으로 표시
 - Quick Link: Home, Blog, Projects, About, Contact, RSS
 - Category: 블로그 카테고리 상위 6개 (동적)
-- **Newsletter 박스**: bg `--color-surface-2`, padding 32, radius 12, gap 30. 제목 h4 20/24, 설명 16/24 muted, 인풋 320px (padding 12 16, radius 6, border `--color-border-strong`, bg `--color-bg`, mail 아이콘 20) + Subscribe 버튼(primary, full width), 인풋 ↔ 버튼 gap 8.
-  → 구독 기능을 1차 범위에서 빼면 같은 박스를 **“Contact Me” 카드**(이메일 + 소셜 아이콘)로 대체한다.
-- 카피라이트: padding 32 0, 로고 48 + 텍스트 블록(gap 2). 우측 링크 gap 16, 사이에 24px 세로 디바이더
+- **Newsletter 박스**: bg `--color-footer-card`(M1-10), padding 32, radius 12, gap 30. 제목 h4 20/24, 설명 16/24 muted, 인풋 320px (padding 12 16, radius 6, border `--color-border-strong`, bg `--color-bg`, mail 아이콘 20) + Subscribe 버튼(primary, full width), 인풋 ↔ 버튼 gap 8.
+  → 뉴스레터는 MVP 제외(개요 범위)이므로 같은 박스를 **“Contact Me” 카드**(이메일 + 소셜 아이콘)로 **대체한다(확정, M1-10)**. 박스 크기·여백·배경은 위와 같다
+- 카피라이트: padding 32 0, 로고 + 저작권 문구(gap 2). 원본 우측의 Terms·Privacy·Cookie 링크는 **넣지 않는다**(정책 페이지가 IA에 없음, M1-10 개발자 결정)
 
 ---
 
@@ -430,7 +441,7 @@ About 페이지 상단과 글 상세 하단의 “작성자 소개”에 재사�
 6. Load More 버튼 (outline, 그리드 아래 32) — 클릭 시 9개씩 추가 로드. 페이지네이션 URL은 `?page=` 쿼리로 동기화
 7. Footer (원본의 Ads 영역은 제거)
 
-빈 상태: “아직 글이 없습니다” + Home 링크. 로딩: 카드 스켈레톤 (썸네일/제목 2줄/메타, bg `--color-bg-subtle`, shimmer).
+빈 상태: “아직 글이 없습니다” + Home 링크. 로딩: 카드 스켈레톤 (썸네일/제목 2줄/메타, bg `--color-bg-subtle`, shimmer). 카테고리·태그 필터를 바꾸는 화면 전환 중에만 그리드 자리에 9개를 보여 준다. 첫 방문은 완성된 화면을 받는다 ([프론트 §6.2](../plan/02_frontend_plan.md#62-blog-목록), 2026-11-27 개발자 결정).
 
 ### 7.3 글 상세 `/blog/[slug]` — `2101:22009`
 
@@ -444,9 +455,11 @@ About 페이지 상단과 글 상세 하단의 “작성자 소개”에 재사�
 | 본문 h3 (추가) | Work Sans 600 20/24 |
 | Quote | bg `--color-bg-subtle`, border-left 4px `--color-border`, padding 32, radius 12, Source Serif Pro Italic 24/32 `--color-text-strong` |
 | 본문 이미지 | 폭 100%, radius 12, 캡션(추가) 14/20 muted 가운데 |
-| 코드 블록 (추가) | 기술 블로그 필수 요소. bg Light `#F6F6F7` / Dark `#141624`, border 1px `--color-border`, radius 12, padding 20 24, JetBrains Mono 14/22, 우측 상단 복사 버튼 |
-| 인라인 코드 (추가) | bg `--color-primary-soft`, color `--color-primary`, padding 2 6, radius 4 |
-| 링크 | `--color-primary`, underline offset 3px |
+| 본문 이미지 폭·정렬 (추가, M3-11b) | 원문에서 이미지 바로 뒤 `{width=50% align=center}`로 지정. 폭은 본문 폭(800) 기준 25·33·50·75·100%(기본 100%), 정렬은 left·center·right(폭만 지정하면 center). 글 감싸기(float) 없음 — 이미지 옆에 글이 흐르지 않는다. mobile(< 768)은 지정과 무관하게 폭 100%. 캡션은 이미지 폭에 맞춘다 |
+| 갤러리 (추가, M3-11b) | `:::gallery` … `:::` 안의 이미지 2~3장을 같은 폭으로 가로 배치, gap 16, 위쪽 맞춤, 비율 유지(자르지 않음). 항목별 캡션은 본문 이미지 캡션과 같다. mobile(< 768)은 세로로 쌓고 gap 16. 블록 위아래 간격은 문단 간격(32)과 같다 |
+| 코드 블록 (추가) | 기술 블로그 필수 요소. bg `--color-code-bg`(M2-02), border 1px `--color-border`, radius 12, padding 20 24, JetBrains Mono 14/22, 우측 상단 복사 버튼 |
+| 인라인 코드 (추가) | bg `--color-primary-soft`, color `--color-primary-text`(§9 강조색 글자), padding 2 6, radius 4 |
+| 링크 | `--color-primary-text`(§9 강조색 글자), underline offset 3px |
 | 하단 | 태그 목록(soft badge, 각각 `/blog?tag=<slug>` 링크) → Author Info Box(§6.6, 폭 800으로 축소) → 이전/다음 글 2열 카드 → 관련 글 3개(카드 그리드) |
 | 목차 TOC (추가) | ≥1280px에서만 아티클 우측 sticky (폭 200, 14/20 muted, 현재 항목 primary) |
 
@@ -500,7 +513,8 @@ Page Info(“Search: {q}”, 결과 개수) + 카드 그리드. 결과 없음 �
   - **결정**: Light 모드의 `--color-text-muted`를 원본 `#97989F`(on `#FFFFFF` ≈2.9:1, 미달)에서 **`#696A75`(≈5.4:1)** 로 바꾼다. §11 디자인 검수에서 허용 차이로 취급한다.
   - Dark 모드는 원본 `#97989F` on `#181A2A`(≈5.9:1)로 기준을 충족하므로 그대로 둔다.
   - **placeholder도 텍스트이므로 대비 기준(4.5:1) 대상이다.** 원본 Light 검색 placeholder `#A1A1AA` on `#F4F4F5`는 ≈2.3:1로 미달이라 **`#696A75`(≈4.9:1)** 로 바꾼다. Dark는 `#97989F` on `#242535`(≈5.3:1)로 충족한다. `aria-label`은 접근 가능한 이름을 위한 것이며 시각적 대비 요구를 대신하지 않는다.
-  - 원본 대비 색상 변경은 이 두 가지(메타 텍스트, placeholder)뿐이다.
+  - **강조색 글자 대비 (2026-11-22 개발자 결정, M1-08)**: 원본 `#4B6BFB`는 흰 글자를 올리면 4.38:1, 흰 배경 위 글자로 4.38:1, Dark 배경 위 글자로 3.93:1로 미달이다. 그래서 `#4B6BFB`(`--color-primary`)는 **글자가 아닌 용도**(테두리·포커스 링·토글 트랙·큰 장식, 비텍스트 기준 3:1)에만 쓰고, 채운 배경 위 흰 글자는 `--color-primary-strong`(`#4361EE`), 강조색 글자는 `--color-primary-text`(Light `#4361EE` / Dark `#7B93FF`)를 쓴다.
+  - 원본 대비 색상 변경은 이 세 가지(메타 텍스트, placeholder, 강조색 글자·채운 배경)뿐이다.
 - 그라디언트 텍스트는 Light 배경에서 대비가 낮아질 수 있다. Display 사이즈(≥24px 굵게, 기준 3:1)로만 쓴다.
 - 포커스 링: `outline: 2px solid var(--color-primary); outline-offset: 2px` (모든 인터랙티브 요소).
 - 테마 토글: `role="switch"`, `aria-checked`, `aria-label="다크 모드 전환"`.
@@ -550,9 +564,25 @@ Figma MCP 호출 한도(Starter 플랜) 때문에 다음 값은 추정치다. �
    |---|---|---|
    | **A. 원본에 그대로 있는 컴포넌트** | Navbar, PostCardGrid, FeaturedHeroCard, PostCardOverlay, Article 본문, AuthorInfoBox, Footer, ProfileHero(문구 제외), TechLogoRow, ExperienceItem | 같은 뷰포트(1920 또는 1440)에서 **컴포넌트 단위로 잘라** Figma 원본과 비교. 위치/크기 **±2px**, 색상 정확히 일치. 폰트 렌더링 차이는 제외 |
    | **B. 재구성·변경한 부분** | Home 섹션 조합, `/projects` 3열, ProjectCard 정보 바 확장, Hero 보조 링크, 카테고리/태그 칩, 코드블록, TOC, 관리자 화면 | 픽셀 비교 대신 **규칙 준수** 확인: 사용한 색·폰트·간격·radius가 모두 §3 토큰인지, 섹션 간격(80)·그리드 gap·컨테이너 폭이 §4를 따르는지. 확인 후 승인한 스크린샷을 **기준 이미지**로 확정하고, 이후 변경은 시각 회귀(Playwright)로 검사 |
-   | **의도된 차이 목록** | Light `--color-text-muted` `#97989F`→`#696A75`, Light 검색 placeholder `#A1A1AA`→`#696A75`, Hero CTA 문구, ProjectCard 정보 바 확장, 광고 영역 제거 | 차이로 보고하지 않는다. 목록에 없는 차이만 수정 대상이다 |
+   | **의도된 차이 목록** | Light `--color-text-muted` `#97989F`→`#696A75`, Light 검색 placeholder `#A1A1AA`→`#696A75`, 강조색 채운 배경·글자 `#4B6BFB`→`#4361EE`(Dark 글자 `#7B93FF`, §9), Hero CTA 문구, ProjectCard 정보 바 확장, 광고 영역 제거 | 차이로 보고하지 않는다. 목록에 없는 차이만 수정 대상이다 |
 
 5. **수정 → 재캡처 → 재비교**를 A는 허용 오차 이내가 될 때까지, B는 규칙 위반이 없을 때까지 반복한다.
+6. **시각 회귀 운용** (2026-11-24 개발자 승인, M1-05·M1 report §9). 운용 절차는 [협업 §4.3-a](../plan/05_collaboration_architecture.md#43-a-테스트-환경-책임-c16)를 따른다.
+   - **실행 환경**: 고정 컨테이너(`scripts/visual/`)에서 실행한다.
+     - Playwright 공식 이미지를 태그와 digest로 고정한다.
+     - Node 버전은 `.nvmrc`를 따른다.
+     - 플랫폼은 **linux/amd64**로, CI 러너와 같다.
+   - **명령**: `pnpm test:visual`(비교), `pnpm test:visual:update`(기준 이미지 갱신)
+     - **CI에서 기준 이미지 만들기** (2026-12-07 개발자 결정, M3-13b0): 로컬에서 시각 회귀를 돌리지 않으므로 GitHub Actions의 수동 실행 작업 "시각 회귀 기준 이미지 생성"(`.github/workflows/visual-baseline.yml`)을 쓴다. 브랜치를 고르고 `grep`(대상 테스트 이름)·`mode`(`missing` 없는 것만 / `all` 전체)를 넣어 실행 → 아티팩트 `visual-baseline-<run_id>`를 받아 저장소 루트에 풀어 커밋한다(커밋은 사람이). 기존 기준 이미지를 비교하다 실패하면 아무것도 내보내지 않으므로 `grep`으로 대상을 좁힌다. 아티팩트는 Merge 뒤 지운다
+   - **허용 오차**: `threshold: 0`, `maxDiffPixels: 15`(`frontend/playwright.config.ts`)
+     - 근거: 로컬 amd64 에뮬레이션과 CI 네이티브 실행 사이에 안티앨리어싱 차이가 최대 12픽셀 났다(CI run 45028268322).
+     - 이 값에서도 시험용 변경은 검출된다. 가장 작은 변경이 245픽셀 차이였다.
+     - 값을 바꾸면 이 항목을 고친다.
+   - **고정할 것**:
+     - 저작권 연도처럼 날짜에 따라 바뀌는 부분은 마스크로 가린다.
+     - 전환 애니메이션은 끝날 때까지 기다린 뒤 캡처한다.
+
+> **M1 한시 대체 비교** (2026-11-22 개발자 결정, M1 계획 G1): Figma MCP 한도로 원본 재추출이 안 되는 동안 A 대상은 로컬 참고 스크린샷(`references/`, 원본 1920px의 축소본)과 비교한다. 캡처를 참고 스크린샷 폭으로 축소해 같은 영역을 비교하고, 위치·크기는 축소 이미지 기준 ±2px, 색은 채널별 ±3 이내로 판정한다. 판정할 수 없는 항목은 "원본 확인 불가"로 기록한다. Figma 접근이 되면 위 4번의 A 기준(±2px)으로 다시 비교한다 (Issue #27).
 
 ---
 

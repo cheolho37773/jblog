@@ -1,6 +1,6 @@
 # jblog 프론트엔드 기획서
 
-> 버전 v0.1 · 작성일 2026-11-20
+> 버전 v0.7.0 · 작성일 2026-11-20 · 개정 2026-12-11: 운영 배포 대응 — §4 경로 라우팅 표(운영 = Ingress·Cloudflare), 읽기 전용 실행과 캐시 저장 위치, 헬스 경로 `/healthz`, §5.3 `/uploads` 제공 주체, §11 컨테이너(UID 10001·`HOME=/tmp`·HEALTHCHECK 없음·빌드 인자), §12 FE-14 (M-Deploy 1차 MD1-00 G2, 개요 v0.16 D6·§6-a) · 개정 2026-12-08: §5.2·§7.2 Home 메뉴도 켜고 끄기 — 로고는 Home을 꺼도 `/` 링크 유지(M3-19b G2, 개발자 결정, 백엔드 v0.4.1 §5.1-c) · 개정 2026-12-07: 카테고리 관리·활성과 공개 메인메뉴 활성 — §4 레이아웃 fetch `site-menus` 태그, §5.2 Navbar·Footer 메뉴 활성, §6.2 비활성 카테고리, §7.2 카테고리·메뉴 설정 화면, §7.3 에디터의 비활성 카테고리 표시(M3-16 G2, 개발자 결정, 백엔드 v0.4.0 §5.1-a~c) · 개정 2026-12-06: §6.2 Blog 목록 상단 Overlay 카드는 Featured 글이 있을 때만 — 없으면 최신 글로 대신하지 않고 카드를 생략(M3-12d G2, 개발자 결정) · 개정 2026-12-05: §7.3 충돌 확인창의 비교는 `diff`(jsdiff) 줄 단위로 계산하고 관리자 에디터에서만 불러온다(M3-12b G2, 개발자 결정) · 개정 2026-12-04: §7.3 업로드 중 표시 — placeholder `![업로드 중...](uploading-<n>)`(번호는 본문에 남은 표시와 겹치지 않게), 렌더러는 이 주소의 이미지를 요청하지 않고 "업로드 중…" 상자로 그린다(M3-12a Codex r1 G2, 개발자 결정) · 개정 2026-12-03: §5.3 Markdown 확장 문법(이미지 폭·정렬 `{width=… align=…}`, 갤러리 `:::gallery`) · §7.3 도구 모음 [이미지 배치]·[갤러리], 이미지 선택 창(내 컴퓨터에서 = 자동 업로드 / 업로드한 이미지에서 고르기, 커버·본문 공용) · §7.2 미디어 화면을 M4에서 M3로 당김(M3-11b·M3-12 분할 G2, 개발자 결정) · 개정 2026-12-02: §7.1 refresh 조정 — 잠금을 기다려 얻은 탭은 알림이 없어도 refresh 전에 `GET /api/auth/me`로 쿠키가 이미 갱신됐는지 확인(알림 지연 시 새 refresh 쿠키로 회전이 두 번 일어나는 문제, M3-10 Codex r1 G2, 개발자 결정) · 개정 2026-11-29: §7.3 비공개 전환 확인창(작업본 합침·폐기 선택, M2-12 G2, 개발자 결정) · 개정 2026-11-27: §6.2 목록 로딩 UI — `loading.tsx` 대신 필터 전환 중 그리드 스켈레톤(M2-07 G2, 개발자 결정) · 개정 2026-11-26: §5.3·§8 `/uploads` 이미지는 일반 `<img>` + 서버 WebP(M2-05 G2, 개발자 결정) · 개정 2026-11-24: §4 빌드와 데이터 — 빌드는 API 무의존, 상세 사전 생성 제거(M2 G1 결정 6, 개발자 승인) · 개정 2026-11-21: 디렉터리 구조를 기능별(`features/`)로 전환 (§3, 개요 D26), `revalidateTag` 시그니처 확인 완료 (§4, 개요 Q5)
 > 스택: **Next.js (App Router) + React + TypeScript + Tailwind CSS v4**
 > 화면/토큰/컴포넌트 스펙의 기준: [UI 디자인 기획서](../ui_design/ui_design_spec.md) · API 계약: [백엔드 기획서 §4](./01_backend_plan.md#4-api-명세)
 
@@ -29,8 +29,8 @@
 | 관리자 UI | shadcn/ui (Button, Input, Dialog, Table, Select, Toast(sonner), Tabs, DropdownMenu) | 관리자 전용. 공개 사이트는 디자인 기획서 기반 자체 컴포넌트 |
 | 서버 상태 | TanStack Query (관리자, 좋아요/조회수 클라이언트 부분) | 공개 페이지 데이터는 RSC `fetch` |
 | 폼 | React Hook Form + Zod (+ `@hookform/resolvers`) | |
-| API 타입 | `openapi-typescript` + `openapi-fetch` | `packages/api-types`. 타입 안전한 fetch 클라이언트 |
-| Markdown | `unified`, `remark-parse`, `remark-gfm`, `remark-rehype`, `rehype-slug`, `rehype-autolink-headings`, `@shikijs/rehype`(듀얼 테마), `rehype-sanitize`, `rehype-react` | `packages/markdown` 공용 패키지 |
+| API 타입 | `openapi-typescript` + `openapi-fetch` | `backend/openapi.json`에서 생성한 `frontend/src/generated/api-types.ts` (수동 수정 금지). 타입 안전한 fetch 클라이언트 |
+| Markdown | `unified`, `remark-parse`, `remark-gfm`, `remark-rehype`, `rehype-slug`, `rehype-autolink-headings`, `@shikijs/rehype`(듀얼 테마), `rehype-sanitize`, `rehype-react` | `frontend/src/lib/markdown` (공개 페이지·에디터 프리뷰가 함께 쓰는 프론트엔드 내부 모듈) |
 | 에디터 | `@uiw/react-codemirror` + `@codemirror/lang-markdown` | |
 | 날짜 | `date-fns` (+ `ko` locale) | |
 | 테스트 | Vitest, @testing-library/react, MSW(API 모킹), Playwright | |
@@ -40,7 +40,7 @@
 ## 3. 디렉터리 구조
 
 ```
-apps/web/
+frontend/src/                         # frontend/ 루트에는 public/, e2e/, package.json, next.config.ts 등
 ├── app/
 │   ├── (site)/                       # 공개 사이트 레이아웃 그룹 (Navbar + Footer)
 │   │   ├── layout.tsx
@@ -66,31 +66,57 @@ apps/web/
 │   │       ├── media/page.tsx
 │   │       ├── profile/page.tsx
 │   │       └── preview/[id]/page.tsx # 드래프트 미리보기
-│   ├── internal/revalidate/route.ts  # 백엔드 webhook 수신 (Nginx가 /internal/ 외부 차단)
+│   ├── internal/revalidate/route.ts  # 백엔드 webhook 수신 (운영: Cloudflare가 /internal 외부 차단, 개요 §6-a)
 │   ├── feed.xml/route.ts             # RSS
 │   ├── sitemap.ts · robots.ts
 │   ├── opengraph-image.tsx           # 기본 OG 이미지 (blog/[slug]에도 개별 생성)
 │   ├── not-found.tsx · error.tsx
 │   ├── layout.tsx                    # <html>, ThemeProvider, 폰트
 │   └── globals.css                   # Tailwind + 토큰
-├── components/
+├── features/                         # 기능(도메인)별 폴더. 기능 하나의 화면·훅·fetch·스키마를 한곳에 둔다 (개요 D26)
+│   ├── posts/
+│   │   ├── components/               # PostCardGrid, PostCardOverlay, FeaturedHeroCard, AuthorMeta, PostGrid, LoadMoreGrid, CategoryChips, Toc
+│   │   ├── admin/                    # 글·카테고리 관리 화면 조각: PostTable, PostForm, MarkdownEditor, PublishPanel, ConflictDialog
+│   │   ├── hooks/                    # useAdminPosts, useDraftAutosave
+│   │   ├── api.ts                    # 서버용 fetch 함수 (lib/api/server.ts + 캐시 태그 posts·post:<slug>)
+│   │   └── schemas.ts                # Zod 폼 스키마
+│   ├── reactions/                    # LikeButton, ViewTracker, useLike (FEATURE_REACTIONS)
+│   ├── projects/                     # ProjectCard (+ admin/, hooks/, api.ts, schemas.ts)
+│   ├── profile/                      # ProfileHero, TechLogoRow, ExperienceItem, ContactSection, AuthorInfoBox (+ admin/: 프로필·경력·기술스택 편집)
+│   ├── media/                        # 관리자 미디어 라이브러리
+│   └── search/                       # 검색 결과 목록
+├── components/                       # 여러 기능이 함께 쓰는 것만 둔다
 │   ├── ui/                           # Atom: Badge, Button, Avatar, Input, ThemeToggle, Icon
-│   ├── blog/                         # PostCardGrid, PostCardOverlay, FeaturedHeroCard, AuthorMeta, PostGrid, CategoryChips, LikeButton, ViewTracker, Toc
-│   ├── portfolio/                    # ProfileHero, TechLogoRow, ProjectCard, ExperienceItem, ContactSection, AuthorInfoBox
 │   ├── layout/                       # Navbar, MobileMenu, SearchBox, Footer, PageInfo, Container, Section
 │   ├── markdown/                     # MarkdownRenderer, CodeBlock(복사 버튼), Callout, MdImage
 │   ├── protection/                   # CopyGuard (공개 사이트 복사 방지)
-│   └── admin/                        # AdminShell, DataTable, MarkdownEditor, ImageUploader, TagInput, SortableList, PublishPanel
+│   └── admin/                        # AdminShell, DataTable, ImageUploader, TagInput, SortableList (관리자 공용 UI)
 ├── lib/
 │   ├── api/
 │   │   ├── server.ts                 # RSC용: API_INTERNAL_URL + next: { tags } (+ /internal/* 원문 조회 시 X-Internal-Key)
 │   │   └── client.ts                 # 브라우저용: /api + credentials + X-Requested-With 헤더 + 401 시 refresh 재시도
-│   ├── queries/                      # TanStack Query 훅 (useAdminPosts, useLike ...)
+│   ├── markdown/                     # remark/rehype 파이프라인 (§5.3)
 │   ├── seo.ts                        # generateMetadata 헬퍼
+│   ├── env.ts                        # 환경변수 스키마 검증, process.env를 읽는 유일한 곳 (개요 §6-b)
 │   └── format.ts                     # 날짜, 읽는시간
-├── middleware.ts                     # /admin/** 진입 시 jb_at JWT 검증(jose), 실패 시 /admin/login?next=
-└── next.config.ts                    # rewrites(/api → localhost:4000, dev), images.remotePatterns
+├── generated/                        # api-types.ts (backend/openapi.json에서 생성, 수동 수정 금지)
+└── middleware.ts                     # /admin/** 진입 시 jb_at JWT 검증(jose), 실패 시 /admin/login?next=
+
+# frontend/next.config.ts: rewrites(/api → localhost:4000, dev), images.remotePatterns
 ```
+
+**계층 규칙 (개요 D26)** — 의존은 위에서 아래로만 흐른다. 아래 규칙은 ESLint로 오류 처리한다 (M0-02).
+
+| 계층 | import할 수 있는 것 | 하지 않는 것 |
+|---|---|---|
+| `app/` (라우트) | `features/*`, `components/*`, `lib/*`, `generated/` | 비즈니스 로직 작성. `page.tsx`는 데이터를 가져와 기능 컴포넌트에 넘기는 조립만 한다 |
+| `features/<기능>/` | 같은 기능 내부, `components/*`, `lib/*`, `generated/` | **다른 기능 import 금지.** 두 기능이 한 화면에 필요하면 `app/`에서 조립한다 (예: 글 상세 = `posts` + `reactions` + `profile`의 AuthorInfoBox) |
+| `components/`, `lib/` | `components/*`, `lib/*`, `generated/` | `features/*`·`app/` import 금지 |
+
+- **배럴 파일(`index.ts`)을 두지 않는다.** 서버 컴포넌트와 `'use client'` 컴포넌트를 한 파일에서 다시 내보내면 클라이언트 번들에 서버 코드가 섞이거나 트리 셰이킹이 깨질 수 있다. 파일 경로로 직접 import한다.
+- 처음엔 한 기능에서만 쓰던 것을 두 번째 기능이 필요로 하면, 다른 기능에서 가져오지 않고 `components/`·`lib/`로 옮긴다.
+- 관리자 화면 조각은 `features/<기능>/admin/`에 둔다. 공개 화면과 같은 기능의 fetch·스키마를 함께 쓰기 위해서다. 관리자 전용 공용 UI(shadcn/ui 기반)는 `components/admin/`.
+- 기능 폴더의 하위 구성(`components/`·`admin/`·`hooks/`·`api.ts`·`schemas.ts`)은 필요한 것만 만든다.
 
 ---
 
@@ -100,13 +126,22 @@ apps/web/
 |---|---|---|---|
 | `/` | RSC + ISR | tags `posts`, `projects`, `profile`, `tech-stacks` | profile, tech-stacks(home), projects(featured), posts(featured 1 + latest 6) |
 | `/blog` | RSC + ISR | tag `posts` | `searchParams.category / tag / page` → posts. **Load More**는 클라이언트 컴포넌트가 다음 페이지를 추가 fetch |
-| `/blog/[slug]` | RSC + ISR, `generateStaticParams`로 최근 50개 사전 생성 | tags `posts`, `post:<slug>` | 내부 API `/internal/posts/:slug` **한 번 호출**로 메타+원문+이전/다음+관련 글을 같은 버전으로 받음. `redirectTo`가 오면 `permanentRedirect()`. **조회수/좋아요는 클라이언트 아일랜드** (`FEATURE_REACTIONS` 켜졌을 때만) |
+| `/blog/[slug]` | RSC, 요청 시 렌더 + 데이터 캐시. `generateStaticParams`를 두지 않는다. 요청마다 렌더하고 반복 계산은 fetch 데이터 캐시(`revalidate: 3600` + 태그)가 막는다 (아래 "빌드와 데이터", 2026-11-28 M2-08 정정: `(site)` 레이아웃이 요청 시 데이터를 쓰므로 빈 `generateStaticParams`의 "첫 요청 때 정적 생성"은 동작하지 않는다) | tags `posts`, `post:<slug>` | 내부 API `/internal/posts/:slug` **한 번 호출**로 메타+원문+이전/다음+관련 글을 같은 버전으로 받음. `redirectTo`가 오면 `permanentRedirect()`. **조회수/좋아요는 클라이언트 아일랜드** (`FEATURE_REACTIONS` 켜졌을 때만) |
 | `/projects`, `/projects/[slug]` | RSC + ISR | tags `projects`, `project:<slug>`, `tech-stacks` | 상세는 `/internal/projects/:slug` 한 번 호출 |
 | `/about` | RSC + ISR | tags `profile`, `experiences`, `tech-stacks` | |
 | `/search` | 동적 SSR (`no-store`) | — | `?q` |
 | `/admin/**` | 클라이언트 렌더링 (CSR) | `no-store` | TanStack Query |
 | `/feed.xml` | Route Handler + ISR | tag `posts` | |
 | `/sitemap.xml` | Route Handler + ISR | tags `posts`, `projects` | 글과 프로젝트 URL 모두 포함 |
+
+- **공개 메인메뉴 활성** (2026-12-07 M3-16): `(site)` 레이아웃이 `GET /api/site-menus`를 tag `site-menus`로 받아 Navbar·모바일 메뉴·Footer Quick Link에 넘긴다(모든 공개 페이지). 조회가 실패하면 오류 페이지 대신 **모든 메뉴를 보인다** — 메뉴 숨김은 부가 기능이라 사이트 전체를 오류로 만들지 않는다(위 "조회 실패는 오류" 원칙의 예외)
+
+**빌드와 데이터 (2026-11-24 개발자 결정, M2 계획 G1 결정 6)**
+- 빌드는 API에 의존하지 않는다. 일반 빌드와 Docker 빌드는 백엔드 없이 돈다. 그래서 데이터 페이지는 빌드 때 사전 생성하지 않는다.
+  - 데이터 페이지는 요청 시 렌더한다.
+  - 같은 결과를 반복 계산하지 않도록 fetch 데이터 캐시(`revalidate: 3600` + 태그)를 쓴다.
+- 표의 "RSC + ISR"은 이 방식을 뜻한다. 태그 무효화와 즉시 만료 규칙은 그대로다. 달라지는 점은 상세 첫 방문 1회가 느려지는 것뿐이다.
+- 조회가 실패하면 빈 목록으로 숨기지 않고 오류로 처리한다(오류 페이지 또는 5xx).
 
 **캐시 원칙: 이벤트 기반 갱신이 기본, 시간 기반 갱신은 보조**
 - **기본**: 백엔드가 공개 상태를 바꾸는 이벤트(발행, 예약 시각 도달, 비공개 전환, 삭제, slug 변경 등)마다 outbox를 거쳐 정확한 태그를 무효화한다 ([백엔드 §5.7](./01_backend_plan.md#57-캐시-정책--무효화)).
@@ -120,20 +155,26 @@ if (req.headers.get('x-revalidate-secret') !== process.env.REVALIDATE_SECRET) re
 for (const t of body.tags) revalidateTag(t, { expire: 0 });   // 즉시 만료: 다음 요청은 stale 없이 새로 생성
 ```
 - webhook은 **즉시 만료** 정책을 쓴다. 기본(stale-while-revalidate) 정책은 무효화 후 첫 요청에 이전 응답을 줄 수 있어서 "무효화 이후 새 요청은 최신"이라는 기준을 깨기 때문이다.
-- `revalidateTag`의 단일 인자 형태는 최신 Next.js에서 폐기 예정이다. M0에서 Next.js 버전을 고정할 때 **해당 버전 공식 문서로 시그니처와 즉시 만료 옵션을 확인**하고 이 예시를 갱신한다.
+- `revalidateTag`의 단일 인자 형태는 폐기 예정이다. **Next.js 16.4.6에서 확인 완료 (M0-05, 2026-11-21)**: 시그니처 `revalidateTag(tag, profile)`, `profile`이 `{ expire: 0 }`이면 즉시 만료, `"max"`면 stale-while-revalidate. Server Function·Route Handler에서만 호출할 수 있다. 위 예시가 이 형태다 ([공식 문서](https://nextjs.org/docs/app/api-reference/functions/revalidateTag)).
 - 이 webhook은 서버 캐시만 지운다. 이미 열린 브라우저 화면은 갱신하지 않는다.
 
 **경로 라우팅 규칙** (요청을 누가 받는가)
 
-| 경로 | 운영 (Nginx) | 로컬 (`pnpm dev`) |
+| 경로 | 운영 (Cloudflare → NGINX Ingress, 개요 §6-a) | 로컬 (`pnpm dev`) |
 |---|---|---|
 | `/api/*` | NestJS | Next.js `rewrites` → `localhost:4000` |
-| `/mcp` | NestJS | 직접 `localhost:4000/mcp` |
-| `/uploads/*` | Nginx 정적 서빙 | Next.js `rewrites` → `localhost:4000/uploads` (api가 dev에서만 정적 서빙) |
-| `/internal/*` | **외부 차단 (404)**. web↔api는 내부망 주소로만 호출 | 외부 노출 없음 (각 서버 포트로 직접 호출) |
+| `/mcp` (M7) | NestJS (M7 때 Ingress 경로 추가를 관리자에게 요청) | 직접 `localhost:4000/mcp` |
+| `/uploads/*` | NestJS (저장소에서 읽어 응답, 백엔드 §5.5) | Next.js `rewrites` → `localhost:4000/uploads` (운영과 같은 backend 라우트) |
+| `/internal/*` | **외부 차단**: Cloudflare 규칙이 403. backend의 `/internal/*`는 Ingress 경로 밖. web↔api는 클러스터 내부 주소로만 호출 | 외부 노출 없음 (각 서버 포트로 직접 호출) |
+| `/healthz` | Next.js (플랫폼 probe 전용, 아래) | Next.js |
 | 그 외 `/` | Next.js | Next.js |
 
-Next.js 쪽에는 `/api/*` Route Handler를 두지 않는다. 그래서 `/api/*`는 항상 NestJS가 받는다. 확인 기준: E2E에서 `GET /internal/revalidate`와 `GET /internal/posts/x`가 외부 주소로 404인지 검사한다.
+Next.js 쪽에는 `/api/*`·`/uploads/*` Route Handler를 두지 않는다. 그래서 두 경로는 항상 NestJS가 받는다. 확인 기준: E2E에서 `GET /internal/revalidate`와 `GET /internal/posts/x`가 외부 주소로 404인지 검사한다(로컬). 운영의 외부 403은 관리자 시험(docs/06 T-J9)으로 확인한다.
+
+**운영 실행 조건** (2026-12-11 M-Deploy 1차, 개요 §6-a)
+- **읽기 전용 루트 파일시스템**: Next.js가 실행 중 쓰는 캐시(ISR 결과·fetch 데이터 캐시·route 캐시, `.next/cache`와 `.next/server/app` 아래 갱신분)를 **사용자 정의 `cacheHandler`**로 `/tmp`(또는 메모리)에 둔다. 이미지 최적화기는 쓰지 않으므로(§5.3 일반 `<img>`) `images.unoptimized`로 캐시 쓰기를 없앤다. 이미지 루트에 쓰는 경로가 하나라도 남으면 운영에서 오류로 종료되므로, 읽기 전용 실행 시험(`docker run --read-only --tmpfs /tmp --user 10001`)으로 확인한다.
+- 캐시는 파드 안에만 있고 파드가 바뀌면 사라진다(다시 만들어진다). 태그 무효화가 한 파드에만 닿으므로 **frontend 복제는 1개**로 운영한다. 롤링 교체 중 잠시 두 파드가 공존하는 동안의 갱신은 운영 시험(docs/06 T-J1)으로 확인한다.
+- **`GET /healthz`**: 플랫폼 startup·readiness·liveness probe가 쓴다. backend를 호출하지 않고 200(`no-store`)만 응답한다 — backend가 내려가도 frontend가 재시작되지 않게.
 
 **예약 발행**: 예약 시각이 지나면 백엔드의 1분 주기 작업이 캐시 갱신 이벤트를 만들고, 작업자가 처리한 뒤부터 새 요청에 노출된다 (정상 상태에서 예약 시각 후 1분 남짓). 공개 전에 해당 slug로 들어온 요청이 404로 캐시돼도, 같은 무효화(`post:<slug>`)로 지워진다.
 
@@ -205,7 +246,7 @@ UI 기획서 §3.3 시맨틱 토큰을 CSS 변수로 정의하고, Tailwind `@th
 
 | 컴포넌트 | UI 기획서 | 타입 | Props (요약) |
 |---|---|---|---|
-| `Navbar` | §5.1 | Client(토글/메뉴) + Server(셸) | `active: Route` |
+| `Navbar` | §5.1 | Client(토글/메뉴) + Server(셸) | `active: Route`, `menus`(활성 메뉴만, 2026-12-07 M3-16. Home도 끌 수 있고 꺼도 로고는 `/` 링크, 2026-12-08 M3-19b) |
 | `ThemeToggle` | §5.1 | Client | — (`role="switch"`) |
 | `Badge` | §5.2 | Server | `variant: solid\|soft`, `size: md\|lg`, `href?` |
 | `AuthorMeta` | §5.3 | Server | `date`, `readingMinutes`, `size: md\|sm`, `onImage?` |
@@ -214,7 +255,7 @@ UI 기획서 §3.3 시맨틱 토큰을 CSS 변수로 정의하고, Tailwind `@th
 | `PostCardOverlay` | §5.6 | Server | `post` |
 | `PageInfo` | §5.7 | Server | `title`, `breadcrumb[]` |
 | `Button` | §5.8 | Server/Client | `variant: primary\|outline\|icon\|pillSolid\|pillOutline`, `asChild` |
-| `Footer` | §5.9 | Server | categories(동적), profile |
+| `Footer` | §5.9 | Server | categories(동적, 활성만), profile, Quick Link `menus`(Navbar와 같은 활성 메뉴) |
 | `ProfileHero` | §6.1 | Server | `profile` (headline의 `**강조**` → gradient span). CTA: 프로젝트 보기 / 기술 글 읽기 + 보조 링크(이력서, 연락하기) |
 | `TechLogoRow` | §6.2 | Server | `items: TechStack[]` |
 | `ProjectCard` | §6.3 | Server | `project` (썸네일 + 이름 + **한 줄 요약 · 역할 · 핵심 기술 3개**) |
@@ -226,19 +267,23 @@ UI 기획서 §3.3 시맨틱 토큰을 CSS 변수로 정의하고, Tailwind `@th
 | `Toc` | UI §7.3 | Client | `headings[]` (IntersectionObserver로 현재 섹션 하이라이트) |
 | `LoadMoreGrid` | UI §7.2 | Client | `initial`, `query` |
 
-### 5.3 Markdown 렌더링 (`packages/markdown`)
+### 5.3 Markdown 렌더링 (`frontend/src/lib/markdown`)
 
 ```
 contentMd
- → remark-parse → remark-gfm → (커스텀) remark-callout, remark-image-caption, remark-code-title
+ → remark-parse → remark-gfm → (커스텀) remark-callout, remark-image-caption, remark-code-title, 이미지 배치·갤러리(M3-11b)
  → remark-rehype → rehype-slug → rehype-autolink-headings
  → @shikijs/rehype { themes: { light: 'github-light', dark: 'github-dark-dimmed' } }
  → rehype-sanitize (커스텀 스키마: shiki 클래스/스타일 허용)
- → rehype-react (컴포넌트 매핑: pre→CodeBlock, img→MdImage(next/image), a→외부링크 target=_blank rel=noopener)
+ → rehype-react (컴포넌트 매핑: pre→CodeBlock, img→MdImage(`<img>`, 아래 참고), a→외부링크 target=_blank rel=noopener)
 ```
 - 같은 파이프라인을 **공개 상세 페이지(RSC)와 관리자 에디터 프리뷰(Client)** 가 함께 쓴다. 프리뷰에서는 shiki를 lazy-load하고 300ms debounce를 건다.
 - 헤딩 목록은 `extractHeadings()`로 따로 뽑아 TOC에 전달한다.
-- `MdImage`: 공개 페이지는 `next/image` 최적화를 쓴다. M7에서 비공개 미디어가 도입되면 **관리자 에디터 프리뷰·미리보기에서는 `unoptimized`** 로 렌더링해 브라우저가 관리자 쿠키를 붙여 원본을 직접 받게 한다 (최적화기는 원본 요청에 쿠키를 전달하지 않음).
+- `MdImage`: **일반 `<img loading="lazy" decoding="async">`를 쓴다**(2026-11-26 개발자 결정, M2-05 G2). `/uploads/*`는 운영에서 Next.js가 아니라 backend가 제공하므로(처음 설계는 Nginx) Next 이미지 최적화기가 상대 경로 원본을 가져올 수 없다(standalone·E2E에서 404 확인). 이미지 최적화는 업로드할 때 백엔드가 만드는 WebP(백엔드 §5.5, M3)로 대신한다. 카드 썸네일 등 `/uploads/*` 이미지 전체에 같은 방식을 쓴다. M7 비공개 미디어도 브라우저가 원본을 직접 받으므로 이 방식과 맞는다.
+- **확장 문법** (2026-12-03 개발자 결정 G2, M3-11b — 원문을 표준 Markdown에 가깝게 두고 자주 쓰는 배치만 지원한다. 블록 편집기·자유 배치는 하지 않는다)
+  - 이미지 폭·정렬: `![설명](주소){width=50% align=center}`. 이미지 바로 뒤(공백 없이)의 `{키=값 …}`만 배치 표시로 읽는다. 값은 허용 목록만(폭 `25%`·`33%`·`50%`·`75%`·`100%`, 정렬 `left`·`center`·`right`), 목록 밖 키·값은 무시한다. 문단에 그 이미지만 있을 때(캡션 이미지 포함) 적용하고, 글자와 섞인 이미지·표·헤딩 안에서는 표시만 지우고 적용하지 않는다. 글 감싸기(float)는 없고 좁은 화면은 폭 100%(UI 기획 §7.3)
+  - 갤러리: 한 줄 전체가 `:::gallery`인 줄과 `:::`인 줄 사이에 이미지 2~3장(한 줄에 하나, 빈 줄 허용)만 있으면 가로로 나란히 놓는다. 문서 최상위에서만 읽는다. 닫히지 않았거나, 이미지가 아닌 내용이 섞였거나, 1장·4장 이상이면 바꾸지 않고 적은 그대로 보여 준다(작성자가 미리보기에서 바로 알아챈다)
+  - 배치 표시와 갤러리 표시 줄은 자동 요약·읽기 시간에 들어가지 않는다(백엔드 §5.1). sanitize는 이 기능이 만드는 정해진 클래스만 허용한다
 - 본문 스타일은 `.prose-jblog` 클래스에 정의한다: UI 기획서 §7.3 (Source Serif 20/32, h2 Work Sans 24/28, Quote 스타일, 문단 간격 32, 이미지 radius 12, 코드블록 스타일).
 
 ---
@@ -251,10 +296,12 @@ contentMd
 - Hero의 "기술 글 읽기"는 `/blog`로, "프로젝트 보기"는 `#projects`(Home 섹션 앵커)로 이동한다.
 
 ### 6.2 Blog 목록
-- `PageInfo` → `CategoryChips`(링크, `?category=`) → `PostCardOverlay`(featured 또는 최신 1개, 필터 없는 1페이지에만) → `PostGrid`(9) → `LoadMoreGrid`
+- **비활성 카테고리** (2026-12-07 M3-16): `/api/categories`가 활성 카테고리만 주므로 칩·Footer Category에서 빠지고, `?category=<비활성 slug>`는 없는 카테고리와 같이 404다. 그 카테고리의 글은 API가 목록·상세에서 뺀다(백엔드 §5.1-a). 카드·상세의 카테고리 배지는 바꿀 필요가 없다(숨겨진 글은 오지 않는다)
+- `PageInfo` → `CategoryChips`(링크, `?category=`) → `PostCardOverlay`(Featured 글 1개, 필터 없는 1페이지에만. **Featured 글이 없으면 카드를 생략**하고 최신 글로 대신하지 않는다 — 기본 상태는 Featured 글 없음, 2026-12-06 개발자 결정 G2, M3-12d) → `PostGrid`(9) → `LoadMoreGrid`
 - **태그 탐색**: 상세 페이지와 카드의 태그 Badge는 `/blog?tag=<slug>`로 연결한다. 태그 필터 상태에서는 PageInfo 제목을 `#태그명`으로, Breadcrumb을 `Home / Blog / #태그명`으로 표시하고 Overlay 카드는 숨긴다. `category`와 `tag`는 동시에 쓰지 않는다 (마지막 선택이 우선).
 - Load More를 누르면 URL에 `?page=n`을 `replaceState`로 반영한다. 새로고침하면 1~n 페이지를 SSR로 다시 그린다.
-- 로딩 UI: `loading.tsx`에 카드 스켈레톤 9개
+- 로딩 UI: **`loading.tsx`를 두지 않는다.** 카테고리 칩·태그 링크로 목록을 바꾸는 클라이언트 전환 중에만 그리드 자리에 카드 스켈레톤 9개를 보여 준다. 주소로 바로 들어오는 첫 요청은 완성된 HTML을 받는다 (2026-11-27 개발자 결정, M2-07 G2)
+  - 이유: 경로 단위 `loading.tsx`는 응답을 먼저 보내기 시작하므로 ① `notFound()`가 상태 코드를 바꾸지 못해 없는 카테고리·태그가 404가 아니라 200으로 나가고 ② 자바스크립트가 꺼진 환경(일부 검색 로봇 포함)에서는 목록 대신 스켈레톤만 보인다
 
 ### 6.3 Blog 상세
 - `generateMetadata`: title, description(excerpt), OG(이미지 = cover 또는 동적 OG), canonical, `article:published_time`
@@ -315,6 +362,9 @@ lib/api/client.ts: 모든 요청 credentials:'include', 'X-Requested-With: jblog
  → (여러 탭) navigator.locks.request('jb-auth-refresh', async () => {
        잠금을 얻은 뒤, 다른 탭이 방금 갱신했는지 확인:
          BroadcastChannel('jb-auth')로 받은 마지막 갱신 시각이 401을 받은 시각 이후면 → refresh 생략
+         잠금을 바로 얻지 못하고 기다렸다면 → GET /api/auth/me
+                   ├ 200 → refresh 생략 (앞 탭이 이미 회전해 쿠키가 바뀜. 알림보다 확실하다)
+                   └ 그 밖 → 아래 refresh로
          아니면 → POST /api/auth/refresh
                    ├ 200 → BroadcastChannel로 "갱신 완료(시각)" 알림
                    ├ 409 REFRESH_IN_PROGRESS → 1초 대기 후 원 요청 재시도 (다른 탭/요청이 이미 회전함)
@@ -322,6 +372,7 @@ lib/api/client.ts: 모든 요청 credentials:'include', 'X-Requested-With: jblog
      })
  → 원 요청 1회 재시도. 그래도 401이면 로그인 페이지
 ```
+- 알림(BroadcastChannel)과 잠금 넘김은 도착 순서가 보장되지 않는다. 알림이 늦으면 다음 탭이 **이미 바뀐 새 refresh 쿠키**로 refresh를 보내고, 서버는 이를 정상 회전으로 처리해 회전이 두 번 일어난다(10초 유예는 이전 토큰 재사용에만 적용). 앞 탭은 잠금을 풀기 전에 새 쿠키를 이미 받았으므로, 기다린 탭의 `me` 확인은 결과가 확정적이다 (2026-12-02 M3-10 Codex r1, 개발자 결정).
 - Web Locks API를 지원하지 않는 환경에서는 같은 탭 Promise 공유만 하고, 서버의 10초 유예가 탭 간 충돌을 흡수한다.
 - 갱신 관련 재시도도 원 요청당 1회로 제한한다 (무한 재시도 방지).
 - 관리자 페이지에는 `robots: noindex`, 응답 헤더 `X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-store`를 지정한다.
@@ -350,9 +401,10 @@ lib/api/client.ts: 모든 요청 credentials:'include', 'X-Requested-With: jblog
 | 프로젝트 | 목록(드래그 정렬, `dnd-kit`) + 폼(썸네일 업로드, **카드용 한 줄 요약(60자)**, 기간, 역할, 링크, 기술스택 멀티셀렉트(카드에는 앞 3개 노출), Markdown 본문(권장 구조 템플릿 프리필)) |
 | 경력 | 드래그 정렬 리스트 + 폼(회사, 로고, 직함, 기간, Present 체크, 설명) |
 | 기술스택 | 이름, simple-icons 키 검색/미리보기, Home 노출 토글, 정렬 |
-| 카테고리 | 이름/slug, 정렬, 글 수 표시(글이 있으면 삭제 경고) |
+| 카테고리 | **M3-18에서 만든다**(2026-12-07 개발자 결정 G2, M4 FE-10에서 당김, 백엔드 §5.1-b). AdminShell 메뉴 "카테고리"(`/admin/categories`)<br>• 표: 순서(위·아래 버튼 — 키보드로도 바꿀 수 있고 새 의존성이 없다), 이름, slug, 글 수, 활성 스위치, [편집]·[삭제]. 위에 [새 카테고리]<br>• 생성·편집 대화상자: 이름(필수), slug(비우면 자동), 활성<br>• 활성 끄기: 글이 있으면 "글 N개가 공개 사이트에서 숨겨집니다" 확인 후 반영. 켜기는 바로 반영<br>• 삭제: `postCount`와 `draftOnlyCount`가 모두 0이면 확인 한 번. 아니면 세 가지 중 고른다(기본 선택 없음, 작업본만 고른 글이 있으면 그 수도 표시). 확인 한 번으로 보냈는데 `409 CATEGORY_HAS_POSTS`가 오면(그사이 참조가 생김) 응답의 수로 선택 화면을 연다 — [카테고리 없음으로] / [다른 카테고리로 이동](대상 선택, 비활성은 "(비활성)" 표시) / [글까지 삭제](삭제될 글 N개 경고 + 카테고리 이름을 입력해야 [삭제] 활성, N을 `expectedPostCount`로 보낸다. `409 CATEGORY_POSTS_CHANGED`면 새 수로 다시 확인받는다). 순서가 그사이 바뀌어 `409 CATEGORY_ORDER_OUTDATED`면 최신 목록을 다시 불러온다 |
+| 메뉴 설정 | **M3-20에서 만든다**(2026-12-07 개발자 결정 G2, 백엔드 §5.1-c). AdminShell 메뉴 "메뉴 설정"(`/admin/settings/menus`). Home·Blog·Projects·About·Contact 활성 스위치(즉시 반영. Home 스위치는 2026-12-08 M3-19b G2로 더함 — Home을 꺼도 로고는 `/` 링크). 끈 메뉴는 공개 메뉴에서만 빠지고 페이지는 주소로 열린다는 안내 |
 | 프로필 | 이름, 직함, Hero 헤드라인(`**강조**` 문법 안내), 소개문, Bio, 아바타, 이력서(PDF 업로드 `kind=document` 또는 외부 URL 입력), 소셜 링크 반복 입력 |
-| 미디어 | 이미지/문서 탭, URL 복사, 사용처 수 표시, "미사용" 필터. 삭제 시 사용 중이면 사용처 목록과 함께 거부 안내 |
+| 미디어 | 이미지/문서 탭, URL 복사, 사용처 수 표시, "미사용" 필터. 삭제 시 사용 중이면 사용처 목록과 함께 거부 안내. **M3-12c에서 만든다**(2026-12-03 개발자 결정, M4 FE-10에서 당김). M4의 프로젝트·경력·프로필 사용처는 그 저장 API가 생길 때 표시된다 |
 
 ### 7.3 Markdown 에디터 (`MarkdownEditor`)
 
@@ -361,11 +413,13 @@ lib/api/client.ts: 모든 요청 credentials:'include', 'X-Requested-With: jblog
 │ 제목 · slug · 카테고리 · 태그(TagInput) · 요약 · 커버 · Featured · SEO │
 │ 상태 / 발행일시(예약) · [임시저장] [미리보기] [발행]                   │
 └──────────────────────────────────────────────────────────────────┘
-┌ Toolbar: H2 H3 B I Link Code Quote Image Table ┬ [Edit | Split | Preview] ┐
+┌ Toolbar: H2 H3 B I Link Code Quote Image 배치 Gallery Table ┬ [Edit | Split | Preview] ┐
 │ CodeMirror (markdown, 줄바꿈, Tab 들여쓰기)      │ MarkdownRenderer(.prose-jblog)│
 └───────────────────────────────────────────────┴──────────────────────────┘
 ```
-- **이미지**: 붙여넣기/드롭 → `![업로드 중...]()` placeholder 삽입 → `POST /api/admin/media` → URL로 치환
+- **이미지**: 붙여넣기/드롭 → `![업로드 중...](uploading-<n>)` placeholder 삽입(`n`은 본문에 이미 있는 표시와 겹치지 않는 번호) → `POST /api/admin/media` → URL로 치환. Markdown 렌더러(미리보기·공개 공통)는 `uploading-<숫자>` 주소의 이미지를 요청하지 않고 "업로드 중…" 상자로 그린다 (2026-12-04 개발자 결정 G2, M3-12a)
+  - **이미지 선택 창** (2026-12-03 개발자 결정 G2, M3-12a): 탭 두 개 — [내 컴퓨터에서](파일을 고르거나 끌어 놓으면 바로 `POST /api/admin/media`로 업로드하고 그 이미지를 선택) / [업로드한 이미지](`GET /api/admin/media?kind=image` 최신순 썸네일·페이지 이동, 눌러서 선택). 커버 칸의 [이미지 선택]과 도구 모음 이미지 버튼이 같은 창을 쓴다. 커버는 고른 이미지 URL이 커버가 되고(미리보기·[제거]), 본문은 커서 위치에 `![원본 파일 이름](URL)`을 넣는다
+  - **[배치]** (M3-11b): 폭(25·33·50·75·100%)·정렬(왼쪽·가운데·오른쪽)을 골라 커서가 있는 이미지의 배치 표시를 넣거나 바꾼다. 커서에 이미지가 없으면 배치 표시가 붙은 이미지 틀을 넣는다. **[Gallery]**: 이미지 2~3줄을 선택했으면 `:::gallery`·`:::`로 감싸고, 아니면 이미지 두 장짜리 갤러리 틀을 넣는다
 - **저장 규칙 (공개본과 작업본 분리, [백엔드 §5.1](./01_backend_plan.md#51-글-상태--저장--발행))**
 
   | 글 상태 | 자동저장 (30초, 변경 시) | 주 버튼 | 공개 페이지 영향 |
@@ -382,16 +436,18 @@ lib/api/client.ts: 모든 요청 credentials:'include', 'X-Requested-With: jblog
 
   | 필드 | UI 동작 |
   |---|---|
-  | 제목, 요약, 본문, 커버, 카테고리, 태그, SEO | 작업본에 자동저장. 옆에 "수정사항 발행 시 반영" 표시 |
+  | 제목, 요약, 본문, 커버, 카테고리, 태그, SEO | 작업본에 자동저장. 옆에 "수정사항 발행 시 반영" 표시. 카테고리 선택에는 비활성 카테고리도 "(비활성)"을 붙여 나오고, 고르면 "이 카테고리는 비활성이라 발행해도 공개 사이트에 보이지 않습니다" 안내(초안도 같다, 2026-12-07 M3-16) |
   | Featured | 토글 즉시 반영 ("즉시 반영" 라벨) |
   | slug | 읽기 전용 + [주소 변경] 버튼 → 다이얼로그("이전 주소는 새 주소로 이동합니다. 사용한 주소는 다시 쓸 수 없습니다") → 즉시 반영 |
   | 예약 시각 | 예약 글만 편집 가능, [예약 변경] 버튼으로 즉시 반영. 이미 공개된 글은 발행일 표시만 |
 
   초안(한 번도 발행 안 한 글)은 모든 필드를 한 번에 저장한다.
 - **충돌 처리**: 모든 저장 요청에 버전을 보낸다 (작업본 최초 생성은 `expectedPostVersion`, 그 외 작업본 요청은 **`draftId` + `expectedVersion`**). 에디터는 응답으로 받은 `draftId`를 상태에 보관한다.
+  - 비교(diff)는 `diff`(jsdiff) 패키지로 본문을 줄 단위로 계산한다. 관리자 에디터에서만 불러와 공개 사이트 번들에 들어가지 않게 한다 (2026-12-05 개발자 결정 G2, M3-12b1)
   - `409 VERSION_CONFLICT`: 자동저장을 멈추고 다이얼로그 — [서버 버전 불러오기] / [내 버전으로 덮어쓰기(확인 후 재저장)] / 두 버전 diff 보기
   - `409 DRAFT_REPLACED`: "다른 곳에서 작업본이 폐기되고 새로 만들어졌습니다" — 내 편집 내용을 로컬에 보관한 채 새 작업본을 불러오고, diff로 비교해 다시 적용할지 묻는다. 이전 ID로 자동 재시도하지 않는다
   - `409 DRAFT_BASE_OUTDATED`(작업본을 만든 뒤 공개본이 바뀜): 공개본 변경 diff를 보여주는 **강제 발행 확인창**. 사용자가 [그래도 발행]을 누르면 확인창에 표시한 공개본 version을 `confirmedPostVersion`으로 보낸다. 그사이 공개본이 또 바뀌어 다시 409가 오면 확인창을 새 내용으로 갱신해 재확인을 받는다
+- **비공개 전환**: 작업본이 없으면 확인창 한 번으로 `unpublish`. 작업본이 있으면 확인창에서 [작업본을 본문에 합치고 비공개] / [작업본을 버리고 비공개] 중 하나를 고르게 하고(기본 선택 없음), `mergeDraft`·`draftId`·`expectedDraftVersion`을 함께 보낸다. 오류 처리는 위 충돌 처리와 같다(`DRAFT_BASE_OUTDATED`는 강제 확인창). 비공개 뒤에는 작업본이 없으므로 에디터는 초안 저장(`PATCH`) 흐름으로 돌아간다 ([백엔드 §5.1](./01_backend_plan.md#51-글-상태--저장--발행), 2026-11-29 M2-12 G2)
 - **단축키**: `Cmd+S` 저장, `Cmd+Enter` 발행 다이얼로그, `Cmd+B/I/K`
 - **스크롤 동기화**: Split 모드에서 에디터 ↔ 프리뷰 비율 동기화 (P1)
 - 프리뷰는 공개 페이지와 같은 테마 토큰을 쓰므로, 관리자 화면 안에서 Light/Dark 결과를 모두 확인할 수 있다.
@@ -402,7 +458,7 @@ lib/api/client.ts: 모든 요청 credentials:'include', 'X-Requested-With: jblog
 
 - 브레이크포인트: `tablet 768` / `laptop 1024` / `desktop 1280` (UI 기획서 §4.2). 모바일 우선으로 작성한다.
 - 모바일 Navbar: 햄버거 → 전체화면 시트(`Dialog`), 포커스 트랩, ESC로 닫기, 열린 동안 body 스크롤 잠금
-- 썸네일은 `aspect-ratio` + `next/image`의 `sizes`(예: `(min-width:1280px) 360px, (min-width:768px) 50vw, 100vw`)
+- 썸네일은 `aspect-ratio`로 자리를 먼저 잡고(레이아웃 흔들림 방지) `<img loading="lazy">`로 받는다(§5.3 MdImage 결정과 같음). 화면 폭별 크기 변형은 백엔드 WebP 변형(M3)이 생기면 `srcset`으로 붙인다
 - 테마: `next-themes` `defaultTheme="system"`, `enableSystem`, `disableTransitionOnChange=false`. `<html suppressHydrationWarning>`. 토글 아이콘은 hydration 이후 렌더한다 (`mounted` 체크)
 - 로고와 Shiki 코드블록은 CSS 변수와 `[data-theme]` 선택자로 Light/Dark 전환 (JS 불필요)
 
@@ -416,7 +472,7 @@ lib/api/client.ts: 모든 요청 credentials:'include', 'X-Requested-With: jblog
 | OG 이미지 | `opengraph-image.tsx` (`next/og`): 글 제목 + 카테고리 + 사이트 로고, 디자인 토큰 색상 |
 | 구조화 데이터 | `Person`(About), `BlogPosting`(상세), `BreadcrumbList` |
 | 사이트맵/RSS | `sitemap.ts`(글, 프로젝트), `/feed.xml` (최근 20개, 전문 대신 요약) |
-| 민감 정보 | 비밀값(`REVALIDATE_SECRET`, `INTERNAL_API_KEY`, `JWT_ACCESS_SECRET`)은 `apps/web/.env.local`로만 주입하고 하드코딩하지 않는다. 환경변수는 `lib/env.ts` 한 곳에서 스키마 검증 후 읽는다. **`NEXT_PUBLIC_` 변수에는 비밀값을 넣지 않는다** (브라우저 번들에 포함됨). 비밀값은 서버 컴포넌트·Route Handler·middleware에서만 사용. 상세: [개요 §6-b](./00_overview.md#6-b-민감-정보-관리-규칙-필수) |
+| 민감 정보 | 비밀값(`REVALIDATE_SECRET`, `INTERNAL_API_KEY`, `JWT_ACCESS_SECRET`)은 `frontend/.env.local`로만 주입하고 하드코딩하지 않는다. 환경변수는 `frontend/src/lib/env.ts` 한 곳에서 스키마 검증 후 읽는다. **`NEXT_PUBLIC_` 변수에는 비밀값을 넣지 않는다** (브라우저 번들에 포함됨). 비밀값은 서버 컴포넌트·Route Handler·middleware에서만 사용. 상세: [개요 §6-b](./00_overview.md#6-b-민감-정보-관리-규칙-필수) |
 | 성능 목표 | Lighthouse(모바일) Performance ≥ 90, LCP < 2.5s, CLS < 0.1. Hero/커버 이미지는 `priority`, 폰트 `display: swap` + subset |
 | 번들 | 에디터, Shiki(클라이언트), Recharts는 `/admin`에서만 `dynamic import` |
 | 접근성 | UI 기획서 §9 준수. 키보드 내비게이션, 포커스 링, `aria-*`, 이미지 alt 필수(관리자 업로드 시 alt 입력 유도). axe 자동 검사(Playwright) |
@@ -442,10 +498,13 @@ lib/api/client.ts: 모든 요청 credentials:'include', 'X-Requested-With: jblog
 ## 11. 컨테이너
 
 ```
-Dockerfile (multi-stage): deps → build(turbo build --filter=web) → runner(node:24-alpine, .next/standalone + static + public, 비root)
-환경변수: API_INTERNAL_URL=http://api:4000, NEXT_PUBLIC_SITE_URL, REVALIDATE_SECRET
-next.config.ts images.remotePatterns: 자기 도메인 /uploads/** (또는 localPatterns)
+Dockerfile (multi-stage): deps → build(turbo build --filter=web) → runner(node:24-alpine, .next/standalone + static + public)
+runner: USER 10001, HOME=/tmp, PORT는 실행 시 주입(운영 8080), HEALTHCHECK 없음(플랫폼 probe가 /healthz)
+빌드 인자: NEXT_PUBLIC_SITE_URL(운영 https://jblog.jsnspace.com). API_INTERNAL_URL은 빌드 때 형식 검사만 하고 실행 값은 env에서 읽는다
+실행 환경변수: API_INTERNAL_URL(운영 http://jblog-backend:8080), NEXT_PUBLIC_SITE_URL, 비밀값 INTERNAL_API_KEY·JWT_ACCESS_SECRET·REVALIDATE_SECRET
+next.config.ts: cacheHandler(/tmp 또는 메모리), images.unoptimized
 ```
+- 운영 값과 비밀값 주입 방식은 개요 §6-a.
 
 ---
 
@@ -456,14 +515,16 @@ next.config.ts images.remotePatterns: 자기 도메인 /uploads/** (또는 local
 | FE-01 | Next.js 앱 생성, Tailwind v4, ESLint/Prettier, 폰트, next-themes, api-types 연동 | M0 |
 | FE-02 | 디자인 토큰(globals.css), 타이포 유틸, Atom 컴포넌트, `/dev/components` 확인 페이지 | M1 |
 | FE-03 | Navbar(+모바일 메뉴, 검색, 토글), Footer, Container/Section, PageInfo | M1 |
-| FE-04 | `packages/markdown` 파이프라인 + `.prose-jblog` 스타일 | M2 |
+| FE-04 | `frontend/src/lib/markdown` 파이프라인 + `.prose-jblog` 스타일 | M2 |
 | FE-05 | Blog 목록/상세/검색, 태그 필터(`?tag=`), PostCard 3종, LoadMore, TOC, 원문 내부 API 연동, slug 301 처리, SEO(메타/OG/JSON-LD) | M2 |
 | FE-05a | 복사 방지: `.content-protected`, `CopyGuard`, 연락처 `.allow-select` 예외, 코드블록 복사 버튼, 인쇄 차단, 링크 복사 버튼 (SEC-06) | M2 |
 | FE-06 | Admin 인증: middleware(JWT 검증), GitHub 로그인 페이지, AdminShell, API 클라이언트(refresh 재시도), 보안 설정 화면 (SEC-03·04) | M3 |
 | FE-07 | 글 관리 + MarkdownEditor + 이미지 업로드 + **초안/작업본 분리 자동저장 + 수정사항 발행 + 충돌 다이얼로그** + 미리보기 | M3 |
 | FE-08 | `/internal/revalidate` route, 캐시 갱신 실패 배너, sitemap, RSS | M3 |
 | FE-09 | ProfileHero(새 CTA), TechLogoRow, ProjectCard(요약·역할·기술), Experience, Contact, AuthorInfoBox → Home/Projects/About | M4 |
-| FE-10 | 포트폴리오 관리자 폼 (프로필+이력서 PDF, 프로젝트+본문 템플릿, 경력, 기술스택, 카테고리, 미디어 사용처) | M4 |
+| FE-10c | 관리자 카테고리 화면(생성·수정·순서·활성·삭제 때 글 처리), 에디터 비활성 표시, 메뉴 설정 화면과 공개 메뉴 반영 — 2026-12-07 개발자 결정으로 FE-10에서 당김 | M3 (M3-18·M3-20) |
+| FE-10 | 포트폴리오 관리자 폼 (프로필+이력서 PDF, 프로젝트+본문 템플릿, 경력, 기술스택, 미디어 사용처. 카테고리는 FE-10c) | M4 |
 | FE-12 | 시각 회귀(컴포넌트/페이지 기준 분리) + 디자인 차이 수정, E2E(M5 범위), axe, Lighthouse 튜닝, Dockerfile | M5 |
+| FE-14 | 운영 배포 대응: 읽기 전용 실행(`cacheHandler`·`images.unoptimized`), `/healthz`, Dockerfile UID 10001·`HOME=/tmp` (개요 §6-a) | M-Deploy 1차 |
 | FE-11 | `FEATURE_REACTIONS` 스위치, ViewTracker, LikeButton, 대시보드 통계(조회수 정의 표시), M6 E2E | M6 |
 | FE-13 | AI 초안함, 프로필 제안 diff 승인, MCP 설정(토큰/연결 스니펫/작성 가이드/활동 로그), AI 배지·발행 체크리스트 — [03_ai_authoring_mcp_plan.md §7](./03_ai_authoring_mcp_plan.md) | M7 |
