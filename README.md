@@ -54,7 +54,7 @@
 |---|---|
 | 언어·런타임 | TypeScript 6, Node.js 24 |
 | 모노레포 | pnpm 12 workspace, Turborepo |
-| 프론트엔드 | Next.js 16 (App Router), React 19, Tailwind CSS 4, next-themes, TanStack Query, React Hook Form + Zod |
+| 프론트엔드 | Next.js 16 (App Router), React 19, Tailwind CSS 4, next-themes, TanStack Query, Zod |
 | Markdown | unified(remark/rehype), Shiki, CodeMirror 6 |
 | 백엔드 | NestJS 12, Prisma 7, class-validator, nestjs-pino, sharp, AWS SDK(S3) |
 | DB | PostgreSQL (운영 18, 로컬 17), `pg_trgm` |
