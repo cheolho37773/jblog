@@ -1,19 +1,12 @@
 # jblog
 
-개인 기술 블로그 겸 포트폴리오 사이트다. 코드는 Claude Code 에이전트들이 쓰고, Codex가 따로 검수하고, 사람(저장소 주인)은 계획 승인과 PR Merge를 맡는 방식으로 만들고 있다.
+## 소개
+
+jblog는 개인 기술 블로그 사이트다.
 
 ![jblog Home 화면 (합성 데이터, Light 테마)](docs/assets/readme-home.png)
 
 <sub>Home 화면. 로컬에서 시드 데이터(샘플 글 13개)로 띄워 찍었다.</sub>
-
-## jblog는 어떤 사이트인가
-
-방문자는 로그인 없이 글을 읽고, 관리자 한 명(본인)이 관리자 화면에서 Markdown으로 글을 쓴다. 읽는 사람을 두 부류로 잡았다.
-
-- 채용 담당자: 역할, 성과, 연락처, 이력서를 빨리 찾는다
-- 동료 개발자: 문제를 어떻게 풀었는지와 코드를 읽는다
-
-지금은 블로그 기능까지 만들었고, 포트폴리오 페이지(Projects·About)는 다음 마일스톤(M4)에서 만든다. 배포 준비는 끝났고, 공개는 운영 서버 쪽 온보딩과 백업 설정이 끝난 뒤에 한다.
 
 ## 구현된 기능
 
@@ -57,10 +50,10 @@
 | 프론트엔드 | Next.js 16 (App Router), React 19, Tailwind CSS 4, next-themes, TanStack Query, Zod |
 | Markdown | unified(remark/rehype), Shiki, CodeMirror 6 |
 | 백엔드 | NestJS 12, Prisma 7, class-validator, nestjs-pino, sharp, AWS SDK(S3) |
-| DB | PostgreSQL (운영 18, 로컬 17), `pg_trgm` |
+| DB | PostgreSQL, `pg_trgm` |
 | 테스트 | Jest + Supertest(백엔드), Vitest + Testing Library(프론트엔드), Playwright(E2E·시각 회귀) |
 | 코드 품질 | ESLint, Prettier, Husky + lint-staged, commitlint |
-| 배포 | Docker 이미지(UID 10001, 읽기 전용 루트 파일시스템), GitHub Actions, GHCR, k3s + ArgoCD (개인 서버) |
+| 배포 | Docker 이미지(root가 아닌 사용자, 읽기 전용 루트 파일시스템), GitHub Actions, Kubernetes |
 
 정확한 버전은 각 `package.json`과 lockfile에 고정돼 있다.
 
@@ -70,19 +63,17 @@
 
 ```mermaid
 flowchart LR
-  B[브라우저] --> CF[Cloudflare]
-  CF --> IG[NGINX Ingress]
-  IG -- "/api, /uploads" --> BE[backend<br/>NestJS]
-  IG -- "그 밖의 경로" --> FE[frontend<br/>Next.js SSR]
+  B[브라우저] -- "/api, /uploads" --> BE[backend<br/>NestJS]
+  B -- "그 밖의 경로" --> FE[frontend<br/>Next.js SSR]
   FE -- "SSR 조회" --> BE
   BE -- "캐시 갱신 요청" --> FE
-  BE --> DB[(PostgreSQL 18)]
-  BE --> S3[(S3 호환 저장소)]
+  BE --> DB[(PostgreSQL)]
+  BE --> ST[(이미지 저장소)]
 ```
 
-같은 도메인에서 경로로 나누기 때문에 CORS가 필요 없다. 배포는 `main`의 릴리스 커밋에 `vX.Y.Z` 태그를 달면 시작되고, 마이그레이션 Job이 먼저 돈 다음 backend, frontend 순서로 바뀐다.
+같은 도메인에서 경로로 나누기 때문에 CORS가 필요 없다. 배포는 `main`의 릴리스 커밋에 버전 태그를 달면 시작된다.
 
-## 어떻게 만들었나: 하네스 구성
+## 하네스 구성
 
 Claude Code 메인 세션이 오케스트레이터 역할을 하고, 실제 구현은 역할별 서브에이전트에게 나눠 준다. 다 만든 결과는 Codex가 Claude의 작업 과정을 모르는 상태에서 diff와 기획 문서만 보고 검수한다. 사람은 네 군데에서 승인한다.
 
@@ -93,19 +84,34 @@ Claude Code 메인 세션이 오케스트레이터 역할을 하고, 실제 구�
 | G3 | Claude와 Codex 의견이 갈릴 때 |
 | G4 | PR Merge (사람이 GitHub에서 직접 한다) |
 
-작업 한 건은 이렇게 흘러간다.
+작업 한 건은 아래 순서로 에이전트 사이를 오간다. 오케스트레이터는 작업마다 실행 방식을 고르고, 필요한 에이전트만 부른다.
 
 ```mermaid
-flowchart LR
-  A[작업 지시서] --> B[dev에서 브랜치]
-  B --> C[서브에이전트 구현]
-  C --> D[자체 검사<br/>pnpm verify]
-  D --> E[Codex 검수]
-  E -- "지적 있음" --> C
-  E -- "통과" --> F[push]
-  F --> G[CI 8개 잡]
-  G --> H[사람이 PR 생성·Merge]
+flowchart TD
+  DEV([개발자]) -- "마일스톤 시작<br/>G1 계획 승인" --> ORC
+  ORC[오케스트레이터<br/>지시서 · 이슈 · 브랜치] --> MODE{실행 방식}
+
+  MODE -- "공유 계약 변경<br/>(스키마 · OpenAPI · 토큰)" --> CON[backend-dev 또는 frontend-dev<br/>계약 먼저 변경 · Merge]
+  MODE -- "기능 · 버그 수정" --> TE1[test-engineer<br/>실패하는 테스트 먼저]
+  MODE -- "작은 수정" --> IMP
+
+  CON --> TE1
+  TE1 --> IMP[backend-dev · frontend-dev · devops-engineer<br/>테스트를 통과시키는 구현]
+  IMP --> TE2[test-engineer<br/>완료 기준 독립 검증]
+  TE2 --> DOC[docs-writer<br/>작업 기록 · 체크리스트]
+  DOC --> CHK[오케스트레이터<br/>자체 검사 pnpm verify]
+
+  CHK --> CDX[Codex<br/>읽기 전용 독립 검수]
+  CDX -- "지적" --> IMP
+  CDX -- "의견 충돌 G3" --> DEV
+  CDX -- "통과" --> CI[push → CI 8개 잡]
+  CI -- "실패" --> IMP
+  CI -- "통과" --> MERGE([개발자<br/>PR 생성 · Merge = G4])
 ```
+
+- 구현 에이전트는 test-engineer가 쓴 테스트 파일을 고칠 수 없다. 테스트가 기획과 다르면 오케스트레이터가 기획 문서로 판정한다
+- 작은 수정은 테스트 선작성과 기록 단계를 건너뛰지만, 자체 검사와 Codex 검수, CI, Merge 승인은 어떤 경우에도 거친다
+- 기획 문서와 다르게 가야 하면 어느 단계에서든 멈추고 개발자에게 묻는다(G2)
 
 규칙은 문서에 적고, 기계가 확인할 수 있는 것은 훅과 CI로 검사한다.
 
@@ -115,7 +121,7 @@ flowchart LR
 - Codex 검수: `scripts/codex-review.sh`가 읽기 전용 샌드박스로 Codex를 돌리고 결과를 `docs/reviews/<ID>/r<N>.codex.md`에 남긴다. 이 파일은 어떤 에이전트도 고칠 수 없다. 지적마다 수정, 후속 이슈, 반박 중 하나를 대응 기록에 적어야 push할 수 있다
 - 수정 횟수 상한: 자체 검사, CI, Codex 지적 수정을 각각 3번까지만 한다. 넘으면 시도 내역을 들고 사람에게 묻는다
 - 비밀값: 커밋 훅이 비밀정보 패턴을 검사하고, 에이전트는 `.env` 파일을 읽지 못하게 설정돼 있다
-- 배포 권한: 운영 클러스터는 읽기 전용 계정으로만 본다. 서버 쪽 관리자와는 정해진 소통 파일 하나로 질문과 보고를 주고받는다
+- 배포 권한: 에이전트는 운영 환경을 직접 바꾸지 못한다. 배포는 개발자가 지시한 버전 태그로만 시작된다
 
 ## 에이전트와 스킬
 
@@ -158,8 +164,8 @@ flowchart LR
 ## 겪은 문제 몇 가지
 
 - CI에서만 6번 중 5번 실패하던 카테고리 동시성 테스트가 있었다. 두 요청이 같은 잠금을 먼저 잡으려 경쟁했고, 삭제가 먼저 끝나면 저장이 409를 받는 것이 규칙대로였다. 서버는 규칙대로 동작했고, 테스트가 한 가지 순서만 기대하고 있었다. 순서를 고정한 테스트로 원인을 확인한 뒤 두 순서를 모두 받도록 고쳤다(#159)
-- CI DB를 운영과 같은 PostgreSQL 18로 올리자 NOT NULL 제약 이름이 17과 다르게 남는 것을 발견했다. 이름을 정리하는 마이그레이션을 추가했다(MD1-07)
-- 배포 전에 두 이미지를 읽기 전용 파일시스템, UID 10001로 띄워 보다가 운영 설정값 목록에 `MEDIA_STORAGE=s3`가 빠진 것을 찾았다. 이 값이 없으면 backend는 로컬 디스크 모드로 뜨고, 운영 설정에는 디스크 경로가 없어 환경 변수 검사에서 멈춘다. 서버 관리자에게 알려 첫 배포 전에 운영 설정에 넣기로 했다(MD1-09)
+- CI의 PostgreSQL 메이저 버전을 올리자 NOT NULL 제약 이름이 로컬 DB와 다르게 남는 것을 발견했다. 이름을 정리하는 마이그레이션을 추가했다(MD1-07)
+- 배포 전에 두 이미지를 운영과 같은 제약(읽기 전용 파일시스템, root가 아닌 사용자)으로 띄워 보다가 운영 설정에서 빠진 값 하나를 찾았다. 그대로 배포했으면 backend가 시작할 때 설정 검사에서 멈췄을 것이다. 첫 배포 전에 운영 설정에 넣기로 했다(MD1-09)
 
 ## 진행 현황
 
