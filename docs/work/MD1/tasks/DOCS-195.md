@@ -41,4 +41,8 @@
 ## 인계 노트
 
 - 숫자 출처: Merge된 작업 PR 93개(`gh pr list --state merged`, base `dev`), 지시서 84개, Codex 결과 216개(`docs/reviews/*/r*.codex.md`), 테스트 수는 M3 report §4-2(M3-20 기준)
-- 에러 수정 횟수: 자체 검사 0 · CI 0 · Codex 0 (최종 검수 전 값)
+- 필수 검증 결과 (2026-12-15, 대상 `bcf4820` — 이 줄을 더한 커밋은 이 지시서만 바뀐다)
+  - 깨끗한 클론(scratchpad, `git clone --branch docs/DOCS-195-readme`) → `pnpm install --frozen-lockfile` → `pnpm verify` 종료 코드 0. 클론은 확인 뒤 지웠다
+  - 아이콘: README의 14개 ID를 `curl -s -o /dev/null -w '%{http_code}/%{size_download}' "https://skillicons.dev/icons?i=<ID>"`로 하나씩 요청, 모두 200·950~13121바이트. 뺀 `playwright`·`turborepo`는 200이지만 256바이트(빈 이미지)
+  - 상대 링크: README의 `](경로)` 11개 모두 파일 있음(셸 `[ -e ]` 검사)
+- 에러 수정 횟수: 자체 검사 0 · CI 0 · Codex 2 (r1 React Hook Form 표기 → `bcf4820`, r2 필수 검증 기록 누락 → 이 기록)
