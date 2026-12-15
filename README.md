@@ -10,8 +10,6 @@ jblog는 개인 기술 블로그 사이트다.
 
 ## 구현된 기능
 
-기능이 추가되면 이 목록을 고친다. 기준은 `dev` 브랜치다.
-
 공개 블로그
 
 - 글 목록: 카테고리 칩, 태그 필터, 더 보기(`?page=`와 동기화), Featured 글 상단 카드
@@ -54,8 +52,6 @@ jblog는 개인 기술 블로그 사이트다.
 | 테스트 | Jest + Supertest(백엔드), Vitest + Testing Library(프론트엔드), Playwright(E2E·시각 회귀) |
 | 코드 품질 | ESLint, Prettier, Husky + lint-staged, commitlint |
 | 배포 | Docker 이미지(root가 아닌 사용자, 읽기 전용 루트 파일시스템), GitHub Actions, Kubernetes |
-
-정확한 버전은 각 `package.json`과 lockfile에 고정돼 있다.
 
 ## 구조
 
