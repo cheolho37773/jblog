@@ -114,8 +114,6 @@ model Post {
   viewDaily      PostViewDaily[]
   draft          PostDraft? // 발행 글의 편집 작업본 (§5.1)
   slugs          PostSlug[] // 현재 slug + 이전 slug (영구 예약)
-  // P4b 시험용(comms [A-15]·[A-16]), v0.1.5에서 제거. @ignore: Client가 읽지 않게 해 컬럼 삭제 중에도 이전 backend가 동작
-  p4bProbe       String?         @map("p4b_probe") @ignore
   createdAt      DateTime        @default(now()) @map("created_at")
   updatedAt      DateTime        @updatedAt @map("updated_at")
 
