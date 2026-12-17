@@ -5,15 +5,15 @@
 - 작성: 오케스트레이터(MD1-09 단일 실행)
 - 근거: `docs/work/MD1/plan.md`, `docs/work/MD1/tasks/*.md`, `docs/reviews/MD1-*/**`, `git log --first-parent dev`, `gh issue list --label M-Deploy`, 관리자 소통 파일 `1_infra/docs/comms/jblog.md` [A-1]~[A-7]
 - 표기: Codex 회차 = `docs/reviews/<ID>/r*.codex.md` 파일 수. 에러 수정 = 마지막 대응 기록 값(자체 검사 / Codex / CI). 실행 방식·모델은 각 지시서 값
-- 상태: **구현 작업(MD1-00~MD1-08)은 모두 `dev`에 들어갔다. 완료 기준 1의 릴리스 PR(`dev` → `main`)만 남았다** — 관리자가 `main` 필수 검사 8개를 추가했다고 알린 뒤 개발자가 연다(comms [A-7]). 그래서 진행 현황표의 M-Deploy 행은 🔄로 둔다
+- 상태: **완료** — 2026-12-14 보완(MD1-10, 이슈 #193): 릴리스 PR #192가 `main`에 merge commit `1c0b3b9`로 들어가 완료 기준 1이 채워졌다. 처음 보고(MD1-09)는 "릴리스 PR만 남았다, M-Deploy 행 🔄"였다
 
 ## 1. 요약
 
-- 완료 11건(MD1-00 ~ MD1-08, MD1-07b, MD1-09) · 실패 0건 · 보류 0건
+- 완료 12건(MD1-00 ~ MD1-08, MD1-07b, MD1-09, MD1-10) · 실패 0건 · 보류 0건 — 2026-12-14 보완: MD1-10 추가
 - 관리자 요청 [A-1]의 J1~J9를 모두 반영했다(§3 대응표). 배포 태그는 만들지 않았다
 - 완료 기준 2(두 이미지 읽기 전용 실행)를 깨끗한 클론에서 확인했다(§4). 실패 0건
-- 남은 것: 릴리스 PR(관리자 공지 대기), comms에 `main` 반영 보고, 그 뒤 관리자 P3b·P4(§6)
-- 결정이 필요한 것: 없음. 릴리스 PR은 관리자 공지 뒤 개발자가 연다(§5)
+- 남은 것: 관리자 P3b·P4(§6) — 2026-12-14 보완: 릴리스 PR·comms `main` 반영 보고 끝남
+- 결정이 필요한 것: 없음. 첫 배포 `v0.1.0`은 관리자 P4 공지 뒤 개발자 지시로(§6)
 
 ## 2. 작업별 결과
 
@@ -29,7 +29,8 @@
 | MD1-07 | CI PostgreSQL 18 | #184 | #185 `b768c4d` | 단일 실행(+ backend-dev·test-engineer 추가 단계) · Sonnet | 4 | 0 / 1 / 4 ¹ |
 | MD1-07b | health 통합 시험 간헐 실패 수정 | #186 | #187 `46f21a5` | 단일 실행(test-engineer) · Sonnet | 2 | 1 / 1 / 0 |
 | MD1-08 | CI 배포 연결 (J8) | #188 | #189 `90fbd22` | 서브에이전트 조합 · Sonnet | 3 | 0 / 1 / 0 |
-| MD1-09 | 마무리: 읽기 전용 실행 확인·report·릴리스 PR 안내 | #190 | (이 PR) | 단일 실행(오케스트레이터) · Opus | — | 대응 기록 참고 |
+| MD1-09 | 마무리: 읽기 전용 실행 확인·report·릴리스 PR 안내 | #190 | #191 `9a5773b` | 단일 실행(오케스트레이터) · Opus | 1 | 0 / 0 / 0 |
+| MD1-10 | 완료 기록: 릴리스 PR #192 반영 (2026-12-14 보완) | #193 | (이 PR) | 단일 실행(오케스트레이터) · Opus | — | 대응 기록 참고 |
 
 ¹ 상한 도달: CI 4회 · 처리: 개발자 승인(2026-12-13) 후 health 간헐 실패 잡 재실행 1회로 통과. 원인(첫 DB 연결이 Terminus `pingCheck` 1초를 넘음)은 MD1-07b에서 시험을 고쳐 해소했다.
 
@@ -55,9 +56,9 @@
 
 | # | 기준 | 상태 |
 |---|---|---|
-| 1 | J1~J9가 `dev`에 Merge되고 릴리스 PR로 `main`에 반영 | `dev` 반영 **완료**(PR #171~#189). `main` 반영은 **대기** — 관리자 `main` 필수 검사 공지 뒤 개발자가 릴리스 PR 생성·Merge(§5) |
+| 1 | J1~J9가 `dev`에 Merge되고 릴리스 PR로 `main`에 반영 | **완료** — `dev` 반영 PR #171~#189, `main` 반영 릴리스 PR #192(merge commit `1c0b3b9`, 2026-12-14). PR CI run 49200083645·`main` push CI run 49201718484 모두 8개 통과, `deploy` 건너뜀, `ownership-check` `mode=release` |
 | 2 | 두 이미지가 `docker run --read-only --tmpfs /tmp --user 10001`로 뜨고 backend live·ready, frontend `/healthz` 200 | **완료** — 아래 |
-| 3 | comms `보고` | MD1-09 push 뒤 1차 보고(로컬 확인·Merge된 PR), 릴리스 PR Merge 뒤 `main` 반영 보고 |
+| 3 | comms `보고` | **완료** — [jblog-8](로컬 확인·Merge된 PR, `MEDIA_STORAGE=s3` 요청 → [A-8] 수용), [jblog-9](`main` 반영·CI 결과) |
 
 **기준 2 확인 (2026-12-14, MD1-09)** — 깨끗한 클론 `dev` `90fbd22`, 로컬 DB 컨테이너(17.12)의 테스트 DB, 포트 127.0.0.1:18080~18082. 실패 0건
 
@@ -70,7 +71,7 @@
 | backend (`MEDIA_STORAGE=s3`, 운영 env 이름, 닿지 않는 더미 S3) | ready · live · `/uploads` | 200(기동 2초) · 200 · 503(`MEDIA_STORAGE_UNAVAILABLE`), 로그에 오류 이름·키만 |
 | 세 컨테이너 로그 | `EROFS`·`EACCES`·`read-only file system` | 0건 |
 
-확인하지 못한 것: PostgreSQL 18에서의 이미지 실행(로컬은 17.12 — CI docker 잡이 18.7로 확인), 실제 Garage S3(관리자 P4 운영 시험 T-J5), `main` 대상 PR·`main` push·태그 push의 CI(릴리스 PR·관리자 P3b 시험 태그에서 처음 실행).
+확인하지 못한 것: PostgreSQL 18에서의 이미지 실행(로컬은 17.12 — CI docker 잡이 18.7로 확인), 실제 Garage S3(관리자 P4 운영 시험 T-J5), 태그 push의 CI(관리자 P3b 시험 태그에서 처음 실행). 2026-12-14 보완: `main` 대상 PR·`main` push CI는 릴리스 PR #192에서 확인 — `main` push의 릴리스 판정 범위는 머지 커밋 하나(`9a5773b..1c0b3b9`)였다.
 
 ## 5. 릴리스 PR 안내 (개발자, 협업 §5.7 ①)
 
@@ -89,9 +90,9 @@
 
 | 순서 | 할 일 | 누가 |
 |---|---|---|
-| 1 | `main` 필수 검사 8개(strict 끔) 추가, comms 공지. `apps/jblog/` backend env에 `MEDIA_STORAGE=s3` 추가(§7, P4 전) | 관리자(개발자 지시) |
-| 2 | 릴리스 PR 생성·CI 확인·merge commit Merge (§5) | 개발자 |
-| 3 | comms에 `main` 반영 `보고`([A-1] 6번 나머지) | 오케스트레이터 |
+| 1 | ~~`main` 필수 검사 8개(strict 끔) 추가, comms 공지~~ 2026-12-14 완료([A-8]). `apps/jblog/` backend env에 `MEDIA_STORAGE=s3` 추가(§7) — 수용, P4에서 값 파일에 넣음 | 관리자 |
+| 2 | ~~릴리스 PR 생성·CI 확인·merge commit Merge (§5)~~ 2026-12-14 완료(PR #192) | 개발자 |
+| 3 | ~~comms에 `main` 반영 `보고`([A-1] 6번 나머지)~~ 2026-12-14 완료([jblog-9]) | 오케스트레이터 |
 | 4 | P3b: `DEPLOY_BOT_*` 등록·태그 ruleset·`infra-apps` 값 파일·GHCR 공개, 시험 태그 `v0.0.x`로 워크플로 시험 | 관리자 |
 | 5 | P4 온보딩 뒤 첫 배포 `v0.1.0`(합성 데이터)·운영 시험 | 개발자 지시 → 오케스트레이터(배포 가이드 §4) |
 | 6 | 백업 단계 11 뒤 실데이터 반입 방법 결정·외부 공개 (계획 결정 5) | 개발자·관리자 |

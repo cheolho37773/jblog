@@ -102,7 +102,9 @@
       "Bash(*kubeseal*--private-key*)",
       "Bash(*kubeseal*--controller*)",
       "Edit(~/.claude/settings.json)",
-      "Edit(~/.claude/settings.local.json)"
+      "Edit(~/.claude/settings.local.json)",
+      "Edit(./.claude/settings.json)",
+      "Edit(./.claude/settings.local.json)"
     ]
   },
   "hooks": {

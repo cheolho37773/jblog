@@ -31,6 +31,7 @@
 6. **가독성**: 이름, 함수 크기, 중첩 깊이, 매직 값, "왜"가 없는 복잡한 코드 (협업 §10-a)
 7. **민감 정보 (항상 "높음")**: 하드코딩된 비밀값·접속 정보, 설정 모듈 밖 `process.env` 직접 접근, 비밀값 기본값, `NEXT_PUBLIC_` 변수의 비밀값, 로그·에러에 비밀값 출력
 8. **소유권**: 변경 파일이 지시서의 참여 역할 범위를 벗어났는가
+9. **플랫폼 보호 파일**: `CLAUDE.md` "배포·플랫폼" 절·플랫폼 값 표, `.claude/settings.json`의 deny·hooks, `scripts/hooks/check-ownership.py`, `scripts/ownership/roles.json`, `.github/workflows/ci.yml`의 deploy job(호출부 SHA·`needs`·입력)이 바뀌었는가. 바뀌었으면 종합 판정에 적고, 관리자 요청(comms) 근거 없이 금지 규칙을 삭제·완화·우회하는 변경이면 "높음"
 
 ## 심각도
 
