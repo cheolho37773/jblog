@@ -26,7 +26,7 @@ M4는 **처음으로 운영 중인 사이트 위에서 진행하는 마일스톤
 | 항목 | 넘기는 곳 |
 |---|---|
 | 조회수·좋아요, 대시보드 통계 | M5(스위치 분리)·M6 |
-| 시각 회귀 전체 정리·Lighthouse·디자인 차이 일괄 수정(FE-12) | M5. M4는 새 화면의 기준 이미지·axe·B 규칙 준수까지 |
+| 시각 회귀 전체 정리·Lighthouse·디자인 차이 일괄 수정(FE-12) | M5. M4는 새 화면의 A 대상 원본 비교·B 규칙 준수·기준 이미지·axe까지(M4-11) |
 | `Project.version`·AI 편집 표시 | M7(AI-01) |
 | 간헐 실패 정리(M3-15) | 추후 고려 유지 |
 | Figma 미확정 9항목 확정(#27) | 보류 유지 — 추정값으로 구현(§6 결정 5) |
@@ -42,13 +42,13 @@ M4는 **처음으로 운영 중인 사이트 위에서 진행하는 마일스톤
 | **M4-02** | **BE-08a 프로필·기술스택·경력 백엔드**<br>• 공개 조회 3종(`Cache-Control` 공용, §5.7-①), 관리자 CRUD·순서<br>• 캐시 이벤트: 프로필 → `profile`, 경력 → `experiences`, 기술스택 → `tech-stacks`·`projects`(§5.7-③), 같은 트랜잭션<br>• 미디어 사용처: 아바타·이력서(`profile`), 회사 로고(`experience`) — 삭제 보호(§5.5) | 서브에이전트 조합 · test-engineer → backend-dev → test-engineer | 보통 · Sonnet | M4-01 |
 | **M4-03** | **BE-08b 프로젝트 백엔드**<br>• 공개 목록(`featured`·`tech` 필터, 카드용 `summary`·`role`·기술 상위 3개), 상세 메타, 내부 `/internal/projects/:slug`(읽기 전용 `REPEATABLE READ` 한 스냅샷, §4.5)<br>• 관리자 CRUD·공개 전환(썸네일 없으면 422)·순서·slug 변경, 기술스택 연결<br>• 캐시 이벤트 `projects`·`project:<slug>`(slug 변경 시 둘 다), 미디어 사용처(`project`: 썸네일·본문 `/uploads/...`) | 서브에이전트 조합 · test-engineer → backend-dev → test-engineer | 높음 · Opus | M4-02 |
 | **M4-04** | **#31 그라디언트 Light 대비**(디자인 토큰 계약)<br>• 결정 6 방식으로 토큰 변경, 각 stop의 Light·Dark 대비 테스트 | 공유 계약 · test-engineer → frontend-dev | 낮음 · Sonnet | M4-00 |
-| **M4-05** | **FE-09a Home 포트폴리오 섹션**<br>• `ProfileHero`(헤드라인 `**강조**` → gradient, CTA "프로젝트 보기"·"기술 글 읽기", 보조 링크 이력서·연락하기), `TechLogoRow`(simple-icons, `currentColor`), Featured Projects 2열 + `ProjectCard`<br>• Home 섹션 순서(UI §7.1), 보이는 h1을 Hero가 가져감(지금 `sr-only` h1 제거)<br>• 데이터 없을 때 동작(결정 1) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M4-03, M4-04 |
+| **M4-05** | **FE-09a Home 포트폴리오 섹션**<br>• `ProfileHero`(헤드라인 `**강조**` → gradient, CTA "프로젝트 보기"·"기술 글 읽기", 보조 링크 이력서·연락하기), `TechLogoRow`(simple-icons, `currentColor`), Featured Projects 2열 + `ProjectCard`<br>• Home 섹션 순서(UI §7.1). h1: Hero가 있으면 Hero 헤드라인이 보이는 h1이 되고 지금의 숨긴 h1(`sr-only`)을 그리지 않는다. 프로필이 없어 Hero를 생략하면 숨긴 h1을 그대로 둔다 — 어느 경우든 h1은 1개<br>• 데이터 없을 때 동작(결정 1) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M4-03, M4-04 |
 | **M4-06** | **FE-09b Projects 목록·상세**<br>• `/projects` 3열 + 기술스택 필터 칩, `/projects/[slug]`(메타 패널 + Markdown 본문, 내부 API 한 번, 복사 방지 그대로)<br>• 사이트맵에 프로젝트 URL, 프로젝트 변경 뒤 사이트맵 갱신 확인(M3-09에서 넘긴 검증)<br>• 메뉴 `prefetch` 복원(#43의 `/projects`) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M4-05 |
 | **M4-07** | **FE-09c About·작성자 소개**<br>• `/about`: `AuthorInfoBox` → `TechLogoRow` → Experience 타임라인 → `ContactSection`(`id="contact"`, 이메일·소셜 복사 예외)<br>• 글 상세 하단 `AuthorInfoBox`(M2에서 넘김), Footer 이메일(UI §6.5)<br>• 메뉴 `prefetch` 복원(#43의 `/about`) → #43 닫음 | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M4-06 |
 | **M4-08** | **FE-10a 관리자 프로필·기술스택**<br>• AdminShell 메뉴 **M4 관리자 메뉴 4개를 이 작업에서 한 번에 추가**(프로필·기술스택·경력·프로젝트, 아래 메모)<br>• 프로필 폼(헤드라인 강조 문법 안내, 아바타, 이력서 PDF `kind=document` 또는 외부 URL, 소셜 링크 반복 입력)<br>• 기술스택 표(simple-icons 키 검색·미리보기, Home 노출 토글, 순서) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M4-07 |
 | **M4-09** | **FE-10b 관리자 경력**<br>• 목록(순서) + 폼(회사, 로고, 직함, 기간, Present, 설명) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 낮음 · Sonnet | M4-08 |
 | **M4-10** | **FE-10c 관리자 프로젝트**<br>• 목록(순서·공개 상태) + 폼(썸네일, 한 줄 요약 60자, 기간, 역할, 링크, 기술스택 다중 선택(카드엔 앞 3개), Markdown 본문 — 새 프로젝트는 권장 구조 템플릿, 에디터·이미지 선택 창 재사용)<br>• 공개 전환 시 썸네일 없음 안내(422), slug 변경 확인 | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 높음 · Opus | M4-09 |
-| **M4-11** | **M4 완료 기준 검증·디자인 검수**<br>• 전체 페이지(Home·Blog·Projects·About·Search·404) 대응표, 풀스택 E2E(관리자 입력 → 캐시 이벤트 → 공개 화면)<br>• 새 공개·관리자 화면 axe 0·B 규칙 준수·기준 이미지(CI 수동 실행 작업), 데이터 없음 상태 | 서브에이전트 조합 · test-engineer → frontend-dev(차이 수정) → test-engineer | 보통 · Sonnet | M4-10 |
+| **M4-11** | **M4 완료 기준 검증·디자인 검수**<br>• 전체 페이지(Home·Blog·Projects·About·Search·404) 대응표, 풀스택 E2E(관리자 입력 → 캐시 이벤트 → 공개 화면)<br>• **A 대상**(UI §11-4: ProfileHero(문구 제외)·TechLogoRow·ExperienceItem·AuthorInfoBox): 1440 Dark 캡처를 컴포넌트 단위로 잘라 원본과 비교. Figma 재추출이 안 되면 한시 대체 비교(UI §11, `references/portfolio-home.png`·`blog-author-light.png`, 축소 기준 ±2px·색 채널 ±3), 판정할 수 없는 항목은 "원본 확인 불가"로 따로 기록(완료·보류 구분)<br>• **B 대상**(Home 조합·`/projects` 3열·ProjectCard 정보 바·Hero 보조 링크·관리자 화면): 규칙 준수 → 기준 이미지(CI 수동 실행 작업)<br>• 새 공개·관리자 화면 axe 0, 데이터 없음 상태 | 서브에이전트 조합 · test-engineer → frontend-dev(차이 수정) → test-engineer | 보통 · Sonnet | M4-10 |
 | **M4-12** | M4 report, 체크리스트 진행 현황, M5 착수 조건 확인, 릴리스 안내 | 단일 실행 · docs-writer (+ 오케스트레이터) | 낮음 · Sonnet | M4-11 |
 
 - **관리자 메뉴는 M4-08에서 한 번에 추가한다**: AdminShell 메뉴가 바뀌면 로그인 화면 외 관리자 기준 이미지 40장을 다시 만들어야 한다(M3-18·M3-20 경험). 작업마다 메뉴를 하나씩 더하면 이 재생성이 세 번 반복된다. 아직 화면이 없는 메뉴(경력·프로젝트)는 M4-09·M4-10 전까지 "준비 중" 빈 화면으로 둔다
@@ -80,13 +80,13 @@ M4-00 (기획 변경) → M4-01 (계약) → M4-02 (프로필·기술스택·경
 | M4-02 | 공개 3종 조회, 관리자 CRUD·순서, 캐시 이벤트, 미디어 사용처 | 미인증 401·CSRF 403, 순서 집합 불일치 409, 사용 중 미디어 삭제 409, 데이터 없음 응답(결정 1) |
 | M4-03 | 공개 목록·필터·상세 메타·내부 한 응답, 관리자 CRUD·공개·순서·slug | 비공개 프로젝트는 공개·내부 API에서 404, 썸네일 없이 공개 422, 공개 메타에 `contentMd` 없음, 상세 응답 일관성(동시 수정 중 메타·원문 한 시점), 이전 slug 동작(결정 3) |
 | M4-04 | 그라디언트 각 stop이 Light·Dark 모두 대비 기준 이상 | 기존 화면 색 불변(그라디언트를 쓰는 화면이 아직 없음) |
-| M4-05 | Home 섹션 순서·Hero·기술 행·Featured Projects 2열 | 데이터 없음 동작(결정 1), 기존 Featured·Latest Post 회귀, h1 1개, axe 0 |
+| M4-05 | Home 섹션 순서·Hero·기술 행·Featured Projects 2열 | 데이터 없음 동작(결정 1), 기존 Featured·Latest Post 회귀, 프로필 있음·없음 각각 h1 정확히 1개, axe 0 |
 | M4-06 | 목록 3열·필터·상세·사이트맵 프로젝트 URL·갱신 | 없는·비공개 slug 404, 복사 방지 유지, `/internal/*` 외부 404 |
 | M4-07 | About 4섹션·`#contact` 앵커·글 상세 작성자 소개 | 이메일·소셜만 선택·복사 가능(그 밖은 복사 방지), 데이터 없음 동작 |
 | M4-08 | 프로필 저장·이력서 PDF·소셜 반복 입력, 기술스택 CRUD·순서·아이콘 미리보기, 관리자 메뉴 4개 | 없는 아이콘 키 안내, 10MB 초과·PDF 아님 거부 안내, 관리자 기준 이미지 재생성·픽셀 비교 |
 | M4-09 | 경력 CRUD·순서·Present | 종료일 < 시작일 거부 |
 | M4-10 | 프로젝트 CRUD·템플릿·기술 선택·공개·순서·slug | 썸네일 없이 공개 → 안내, 저장 실패 시 입력 유지 |
-| M4-11 | 전체 페이지 대응표, 관리자 입력 → 공개 반영 풀스택 E2E, 새 화면 기준 이미지 | 대응표에 빈 칸 없음, axe 0, B 위반 0 |
+| M4-11 | 전체 페이지 대응표, 관리자 입력 → 공개 반영 풀스택 E2E, A 대상 원본 비교, 새 화면 기준 이미지 | 대응표에 빈 칸 없음, A 허용 오차 초과 0(원본 확인 불가는 따로 표시), axe 0, B 위반 0 |
 | M4-12 | 체크리스트 M4 상태 확정, report | 완료·실패·보류를 섞지 않음 |
 
 ## 5. 시드·테스트 데이터
@@ -140,7 +140,7 @@ M4-00 (기획 변경) → M4-01 (계약) → M4-02 (프로필·기술스택·경
 
 포트폴리오 값 일부(폰트·그라디언트 stop·카드 radius·CTA 크기)는 Figma 확인 전 추정값이다(UI §10, #27 보류).
 
-- **(추천) UI 기획서 추정값으로 구현하고, B 규칙 준수 + axe + 기준 이미지로 검수**(M3 관리자 화면과 같은 방식). #27은 보류 유지
+- **(추천) UI 기획서 추정값으로 구현하고 UI §11 기준으로 검수**: A 대상(ProfileHero·TechLogoRow·ExperienceItem·AuthorInfoBox)은 참고 스크린샷과 한시 대체 비교(M1 방식), B 대상은 규칙 준수 + 기준 이미지, 모두 axe. 확인할 수 없는 값은 "원본 확인 불가"로 남기고 #27은 보류 유지
 - Figma를 먼저 확인: 확인 수단이 없어 일정이 정해지지 않는다
 
 ### 결정 6. 그라디언트 글자의 Light 표현 (#31)
