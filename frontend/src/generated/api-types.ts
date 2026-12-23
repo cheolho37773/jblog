@@ -370,6 +370,24 @@ export interface paths {
         patch: operations["AdminSiteMenusController_update"];
         trace?: never;
     };
+    "/api/admin/site-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 공개 화면 테마 (공개 조회와 같은 형식) */
+        get: operations["AdminSiteSettingsController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 공개 화면 테마 변경 (행이 없으면 만든다, 같은 값이면 이벤트 없음) */
+        patch: operations["AdminSiteSettingsController_update"];
+        trace?: never;
+    };
     "/api/auth/github": {
         parameters: {
             query?: never;
@@ -564,6 +582,23 @@ export interface paths {
         };
         /** 공개 메인메뉴 표시 여부 (HOME·BLOG·PROJECTS·ABOUT·CONTACT 순) */
         get: operations["SiteMenusController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 공개 화면 테마 (LIGHT·DARK·SYSTEM, 설정이 없으면 SYSTEM) */
+        get: operations["SiteSettingsController_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1180,6 +1215,13 @@ export interface components {
             /** @enum {string} */
             key: "HOME" | "BLOG" | "PROJECTS" | "ABOUT" | "CONTACT";
         };
+        SiteSettingsDto: {
+            /**
+             * @description 공개 화면 테마. 설정이 없으면 SYSTEM
+             * @enum {string}
+             */
+            publicTheme: "LIGHT" | "DARK" | "SYSTEM";
+        };
         SlugReservedErrorDto: {
             /** @example SERVICE_UNAVAILABLE */
             code: string;
@@ -1264,6 +1306,13 @@ export interface components {
         UpdateSiteMenuDto: {
             /** @description 필수 불리언. 문자열·숫자는 변환 없이 400 */
             isActive: boolean;
+        };
+        UpdateSiteSettingsDto: {
+            /**
+             * @description 필수. 대소문자까지 정확히 일치해야 하며 변환하지 않는다
+             * @enum {string}
+             */
+            publicTheme: "LIGHT" | "DARK" | "SYSTEM";
         };
         UploadMediaDto: {
             /** Format: binary */
@@ -2989,6 +3038,96 @@ export interface operations {
             };
         };
     };
+    AdminSiteSettingsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteSettingsDto"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminSiteSettingsController_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSiteSettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteSettingsDto"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
     AuthController_startGithubLogin: {
         parameters: {
             query?: never;
@@ -3336,6 +3475,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SiteMenuDto"][];
+                };
+            };
+        };
+    };
+    SiteSettingsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteSettingsDto"];
                 };
             };
         };
