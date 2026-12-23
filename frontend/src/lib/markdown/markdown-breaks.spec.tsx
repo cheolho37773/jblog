@@ -29,7 +29,8 @@ describe('줄바꿈 (FIX-218)', () => {
     const paragraphs = container.querySelectorAll('p');
     expect(paragraphs).toHaveLength(1);
     expect(paragraphs[0]?.querySelectorAll('br')).toHaveLength(1);
-    expect(paragraphs[0]?.innerHTML).toBe('첫 줄<br>둘째 줄');
+    // remark-rehype의 break 핸들러는 br 뒤에 "\n" text를 붙인다(hard break와 같은 출력). 화면엔 영향 없어 무시한다
+    expect(paragraphs[0]?.innerHTML.replace(/<br>\n/g, '<br>')).toBe('첫 줄<br>둘째 줄');
   });
 
   it('규약 2: 빈 줄은 문단 두 개이고 br이 없다', async () => {
@@ -74,7 +75,11 @@ describe('줄바꿈 (FIX-218)', () => {
     expect(brs).toHaveLength(1);
     const br = brs[0] as Element;
     expect(br.previousSibling?.textContent).toBe('첫 줄');
-    expect(br.nextSibling?.textContent).toBe('둘째 줄');
+    // br 뒤 줄바꿈 text("\n")는 건너뛰고 다음 글자를 본다
+    const afterBr = br.nextSibling?.textContent?.trim()
+      ? br.nextSibling
+      : br.nextSibling?.nextSibling;
+    expect(afterBr?.textContent).toBe('둘째 줄');
   });
 
   it('규약 5: 빈 줄 없이 붙은 갤러리(:::gallery / 이미지 2줄 / :::)는 그대로 갤러리다', async () => {
