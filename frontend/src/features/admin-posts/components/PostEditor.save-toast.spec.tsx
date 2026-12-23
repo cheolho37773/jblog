@@ -248,6 +248,38 @@ describe('수동 임시저장 토스트 (FIX-222 규약 2·3)', () => {
     nav.pathname = '/admin/posts/12';
   });
 
+  it('아무것도 입력하지 않은 새 글에서 [임시저장]을 눌러도 저장 요청과 토스트가 없다 (Codex r1)', async () => {
+    nav.pathname = '/admin/posts/new';
+    try {
+      new FakePostApi({ post: null }).install(http);
+      await openEditor('new', '');
+
+      await user().click(saveButton());
+      await flush();
+
+      expect(saveCalls(http)).toEqual([]);
+      expect(toast()).toHaveTextContent('');
+    } finally {
+      nav.pathname = '/admin/posts/12';
+    }
+  });
+
+  it('아무것도 입력하지 않은 새 글에서 Ctrl+S를 눌러도 저장 요청과 토스트가 없다 (Codex r1)', async () => {
+    nav.pathname = '/admin/posts/new';
+    try {
+      new FakePostApi({ post: null }).install(http);
+      await openEditor('new', '');
+
+      await user().keyboard('{Control>}s{/Control}');
+      await flush();
+
+      expect(saveCalls(http)).toEqual([]);
+      expect(toast()).toHaveTextContent('');
+    } finally {
+      nav.pathname = '/admin/posts/12';
+    }
+  });
+
   it('자동저장(30초)에는 토스트가 없다', async () => {
     new FakePostApi({ post: adminPost() }).install(http);
     await openEditor(POST_ID, '서버 제목');
