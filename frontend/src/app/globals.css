@@ -362,3 +362,11 @@ body {
     text-align: center;
   }
 }
+
+/* Tailwind v4 preflight는 버튼 커서를 default로 둔다. 사용 가능한 버튼은 손가락 커서로 되돌린다 (FIX-222). */
+@layer base {
+  button:not(:disabled, [aria-disabled='true']),
+  [role='button']:not(:disabled, [aria-disabled='true']) {
+    cursor: pointer;
+  }
+}
