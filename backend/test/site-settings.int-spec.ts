@@ -254,4 +254,37 @@ describe('사이트 설정 조회·저장 (실제 PostgreSQL)', () => {
       expect((await publicGet()).body).toEqual(settingsBody('SYSTEM'));
     });
   });
+
+  describe('다른 id 의 행과 저장 응답 (규약 3·4·6, 독립 검증 보강)', () => {
+    const insertOtherRow = (theme: string) =>
+      h.prisma.$executeRaw`
+        INSERT INTO site_settings (id, public_theme, updated_at)
+        VALUES (2, ${theme}::public_theme, now())`;
+
+    it('id = 1 이 아닌 행은 읽지 않는다(행 1 없음 = SYSTEM)', async () => {
+      await insertOtherRow('DARK');
+
+      expect((await publicGet()).body).toEqual(settingsBody('SYSTEM'));
+      expect((await adminGet()).body).toEqual(settingsBody('SYSTEM'));
+    });
+
+    it('id = 1 이 아닌 행은 쓰지 않는다(저장은 id = 1 행만 만들고 다른 행은 그대로다)', async () => {
+      await insertOtherRow('DARK');
+
+      const response = await save(settingsBody('LIGHT'));
+
+      expect(response.status).toBe(OK);
+      expect(await storedTheme(h.prisma)).toBe('LIGHT');
+      const others = await h.prisma.$queryRaw<{ public_theme: string }[]>`
+        SELECT public_theme::text AS public_theme FROM site_settings WHERE id = 2`;
+      expect(others).toEqual([{ public_theme: 'DARK' }]);
+    });
+
+    it('저장 응답도 publicTheme 한 필드뿐이다(id·updatedAt 노출 없음)', async () => {
+      const response = await save(settingsBody('DARK'));
+
+      expect(response.status).toBe(OK);
+      expect(Object.keys(response.body as object).sort()).toEqual(SITE_SETTINGS_KEYS_SORTED);
+    });
+  });
 });

@@ -89,14 +89,14 @@ describe('DB 이름 규칙 (실제 PostgreSQL, 로컬 테스트 DB)', () => {
     ((await db.prisma.$queryRawUnsafe(query)) as NameRow[]).map((row) => row.name);
 
   describe('마이그레이션을 모두 적용한 public 스키마의 이름', () => {
-    it('테이블은 대응표의 22개와 _prisma_migrations 뿐이다', async () => {
+    it('테이블은 대응표의 23개와 _prisma_migrations 뿐이다', async () => {
       const tables = await names(
         `SELECT table_name AS name FROM information_schema.tables
          WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1`,
       );
 
       expect(tables).toEqual([...Object.values(TABLES), PRISMA_TABLE].sort());
-      expect(Object.keys(TABLES)).toHaveLength(22);
+      expect(Object.keys(TABLES)).toHaveLength(23);
     });
 
     it('모든 컬럼 이름이 소문자 스네이크 케이스다', async () => {
