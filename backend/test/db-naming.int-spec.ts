@@ -45,6 +45,7 @@ const TABLES: Record<string, string> = {
   Media: 'media',
   MediaUsage: 'media_usages',
   SiteMenu: 'site_menus',
+  SiteSetting: 'site_settings',
 };
 // Prisma 가 소유한 이력 테이블: 이름(과 그 인덱스·제약 `_prisma_migrations_pkey`)을 바꿀 수 없어 이름 규칙 검사에서 뺀다.
 const PRISMA_TABLE = '_prisma_migrations';
@@ -55,6 +56,7 @@ const ENUMS: Record<string, string[]> = {
   revalidate_event_status: ['PENDING', 'DONE', 'FAILED'],
   media_kind: ['IMAGE', 'DOCUMENT'],
   site_menu_key: ['HOME', 'BLOG', 'PROJECTS', 'ABOUT', 'CONTACT'],
+  public_theme: ['LIGHT', 'DARK', 'SYSTEM'],
 };
 
 // 규칙 4: 새 테이블 기준의 이름 (직접 지정한 인덱스 포함)

@@ -40,6 +40,8 @@ export const ADMIN_JWT_ROUTES: RouteCall[] = [
   ['delete', '/api/admin/categories/1', undefined],
   ['get', '/api/admin/site-menus', undefined],
   ['patch', '/api/admin/site-menus/BLOG', { isActive: true }],
+  ['get', '/api/admin/site-settings', undefined],
+  ['patch', '/api/admin/site-settings', { publicTheme: 'SYSTEM' }],
   ['post', '/api/admin/media', undefined],
   ['get', '/api/admin/media', undefined],
   ['delete', `/api/admin/media/${SAMPLE_UUID}`, undefined],
@@ -93,6 +95,9 @@ const IMPLEMENTED_STATUS_AFTER_GUARD: Record<string, number> = {
   // M3-19: 공개 메뉴. 조회는 200(행이 없어도 4개 모두 활성), 활성 key 를 true 로 PATCH 하면 같은 값이라 200 이다.
   'get /api/admin/site-menus': 200,
   'patch /api/admin/site-menus/BLOG': 200,
+  // M4-T2: 사이트 설정. 조회는 행이 없어도 200(SYSTEM), 행이 없을 때 SYSTEM 저장은 같은 값이라 200 이다.
+  'get /api/admin/site-settings': 200,
+  'patch /api/admin/site-settings': 200,
   // M3-08: 미디어. 본문 없는 POST 는 파일이 없어 400 MEDIA_INVALID, 목록은 200, 없는 id 삭제는 404 MEDIA_NOT_FOUND 다.
   'post /api/admin/media': 400,
   'get /api/admin/media': 200,

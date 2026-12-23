@@ -35,6 +35,7 @@ const MVP_TABLES = [
   'media',
   'media_usages',
   'site_menus',
+  'site_settings',
 ];
 
 // PostgreSQL unique 위반 SQLSTATE. Prisma는 보통 P2002로 바꿔 주지만,
