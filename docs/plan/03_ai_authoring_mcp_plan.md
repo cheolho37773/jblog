@@ -307,9 +307,9 @@ model AiActivityLog {
   @@index([tokenId, createdAt])
 }
 
-model SiteSetting {                              // 단일 행
+model SiteSetting {                              // 단일 행. 2026-12-23 M4-T1에서 publicTheme만으로 먼저 만들었다(백엔드 §3·§5.1-d) — 아래 열은 M7에서 기본값과 함께 더한다
   id             Int     @id @default(1)
-  aiWritingGuide String  @db.Text
+  aiWritingGuide String  @db.Text                // 기존 행이 있을 수 있으므로 migration에서 기본값(§3.4 기본값 문구)을 넣는다
   defaultAiDisclosure Boolean @default(false)    // 발행 다이얼로그의 "AI 보조 작성 표기" 토글 초기값 (글별 저장값은 Post.aiDisclosure)
 }
 ```
