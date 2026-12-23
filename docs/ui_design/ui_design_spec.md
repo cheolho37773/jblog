@@ -1,6 +1,6 @@
 # jblog UI 디자인 기획서 (Portfolio + Blog)
 
-> 버전 v0.6.5 · 작성일 2026-11-20 · 개정 2026-12-07: §11-6 CI 수동 실행 작업으로 기준 이미지 만들기(M3-13b0, 개발자 결정) · 개정 2026-12-03: §7.3 본문 이미지 폭·정렬(25·33·50·75·100%, 왼쪽·가운데·오른쪽, 좁은 화면 100%)·갤러리(2~3장, gap 16, 좁은 화면 세로) 추가(M3-11b G2, 개발자 결정) · 개정 2026-11-29: §5.5 FeaturedHero 플로팅 카드 배지 ↔ 제목 간격 20(M2-11 G2, 개발자 결정) · 개정 2026-11-27: §7.2 목록 로딩 스켈레톤은 필터 전환 중에만(M2-07 G2, 개발자 결정) · 개정 2026-11-24: §3.3·§7.3 코드 블록 배경 토큰 `code-bg`, 인라인 코드·링크 글자 `primary-text`(M2-02) · 개정 2026-11-24: §11-6 시각 회귀 운용(실행 환경·허용 오차, M1 결과 보정) · 개정 2026-11-22: §3.3·§5.1·§5.9 Footer 카드 토큰(`footer-card`)·Contact Me 카드 확정·하단 정책 링크 제외·글자 로고(M1-10, 개발자 결정) · 개정 2026-11-22: §3.3·§9·§11 강조색 글자 대비 토큰과 추가 토큰(M1-08, 개발자 결정) · 개정 2026-11-22: §11 M1 한시 대체 비교(개발자 결정) · 개정 2026-11-20 ([기획 검토 피드백](../plan/feedback/2026-11-20_plan_review.md) 반영: 메타 텍스트 대비, Hero CTA, 프로젝트 카드 정보 보강, Featured 조건부, 프로젝트 목록 열 수, 태그 필터, 연락처 복사 예외, 검수 기준 분리)
+> 버전 v0.6.6 · 작성일 2026-11-20 · 개정 2026-12-23: 공개 화면 테마를 관리자가 정한다 — §5.1 공개 Navbar에서 Theme Toggle 제거(관리자 화면만), §8-1 기본값 규칙, §11-4 의도된 차이에 추가(M4-T1 G2, 개발자 결정) · 개정 2026-12-07: §11-6 CI 수동 실행 작업으로 기준 이미지 만들기(M3-13b0, 개발자 결정) · 개정 2026-12-03: §7.3 본문 이미지 폭·정렬(25·33·50·75·100%, 왼쪽·가운데·오른쪽, 좁은 화면 100%)·갤러리(2~3장, gap 16, 좁은 화면 세로) 추가(M3-11b G2, 개발자 결정) · 개정 2026-11-29: §5.5 FeaturedHero 플로팅 카드 배지 ↔ 제목 간격 20(M2-11 G2, 개발자 결정) · 개정 2026-11-27: §7.2 목록 로딩 스켈레톤은 필터 전환 중에만(M2-07 G2, 개발자 결정) · 개정 2026-11-24: §3.3·§7.3 코드 블록 배경 토큰 `code-bg`, 인라인 코드·링크 글자 `primary-text`(M2-02) · 개정 2026-11-24: §11-6 시각 회귀 운용(실행 환경·허용 오차, M1 결과 보정) · 개정 2026-11-22: §3.3·§5.1·§5.9 Footer 카드 토큰(`footer-card`)·Contact Me 카드 확정·하단 정책 링크 제외·글자 로고(M1-10, 개발자 결정) · 개정 2026-11-22: §3.3·§9·§11 강조색 글자 대비 토큰과 추가 토큰(M1-08, 개발자 결정) · 개정 2026-11-22: §11 M1 한시 대체 비교(개발자 결정) · 개정 2026-11-20 ([기획 검토 피드백](../plan/feedback/2026-11-20_plan_review.md) 반영: 메타 텍스트 대비, Hero CTA, 프로젝트 카드 정보 보강, Featured 조건부, 프로젝트 목록 열 수, 태그 필터, 연락처 복사 예외, 검수 기준 분리)
 > 목적: 개인 포트폴리오 겸 기술 블로그 웹서비스의 UI 기준 문서. 프론트엔드 구현과 디자인 QA의 단일 기준(Single Source of Truth)으로 사용한다.
 
 ---
@@ -249,6 +249,7 @@ Spacing 스케일 (블로그에서 실제 쓰인 값): `4 · 8 · 12 · 16 · 20
 
 ```
 [Logo 158×36] ──118px── [Menu: gap 40, w 667, 가운데 정렬] ──21px── [Search 166×36] ──40px── [Toggle 48×28]
+원본 배치. 공개 Navbar는 Toggle 없이 Search에서 끝난다(2026-12-23, 아래 표)
 ```
 
 | 요소 | 스펙 |
@@ -258,7 +259,7 @@ Spacing 스케일 (블로그에서 실제 쓰인 값): `4 · 8 · 12 · 16 · 20
 | 메뉴 아이템 | Work Sans 400 16/24, `--color-nav-text`. Active: `--color-primary` + 500 weight (원본에 없음, 추가) |
 | Hover | `--color-primary`, transition 150ms |
 | Search | bg `--color-input-bg`, radius 5, `padding: 8px 8px 8px 16px`, gap 12, 아이콘 16px. placeholder `--color-input-placeholder`. `aria-label="검색"`. Enter 시 `/search?q=` |
-| Theme Toggle | 트랙 48×28 radius 100. 노브 24×24 white, margin 2, shadow-toggle, 내부 아이콘 14px (Light: sunny ☀ / Dark: moon ☾). Dark일 때 노브가 오른쪽으로 이동 (translateX 20px, 200ms ease) |
+| Theme Toggle | **공개 Navbar에는 두지 않는다**(2026-12-23 M4-T1 G2 — 공개 테마는 관리자가 정함, §8). Search가 Navbar 오른쪽 끝이 된다. 관리자 화면(AdminShell)의 전환 버튼에만 아래 스펙을 쓴다. 트랙 48×28 radius 100. 노브 24×24 white, margin 2, shadow-toggle, 내부 아이콘 14px (Light: sunny ☀ / Dark: moon ☾). Dark일 때 노브가 오른쪽으로 이동 (translateX 20px, 200ms ease) |
 | Sticky | 스크롤 시 상단 고정, 배경 `--color-bg` + 하단 1px `--color-border` (원본에 없음, UX상 추가) |
 
 ### 5.2 Badge (`a-badge`)
@@ -493,7 +494,7 @@ Page Info(“Search: {q}”, 결과 개수) + 카드 그리드. 결과 없음 �
 
 ## 8. 테마 (Light / Dark) 구현 규칙
 
-1. **기본값**: 사용자 저장값(`localStorage.theme`) → 없으면 `prefers-color-scheme` → 기본 Light.
+1. **기본값** (2026-12-23 M4-T1 G2로 바꿈): 공개 화면은 관리자 설정(라이트 · 다크 · 기기 설정)을 따르고 방문자 저장값을 쓰지 않는다. 기기 설정이면 `prefers-color-scheme`, 알 수 없으면 Light. 관리자 화면만 관리자 저장값 → `prefers-color-scheme` → Light. (처음 규칙: 사용자 저장값(`localStorage.theme`) → `prefers-color-scheme` → Light)
 2. **FOUC 방지**: `<head>`의 인라인 스크립트가 렌더 전에 `document.documentElement.dataset.theme`를 설정한다 (Next.js라면 `next-themes` 또는 동등한 처리).
 3. **토큰 정의**:
    ```css
@@ -564,7 +565,7 @@ Figma MCP 호출 한도(Starter 플랜) 때문에 다음 값은 추정치다. �
    |---|---|---|
    | **A. 원본에 그대로 있는 컴포넌트** | Navbar, PostCardGrid, FeaturedHeroCard, PostCardOverlay, Article 본문, AuthorInfoBox, Footer, ProfileHero(문구 제외), TechLogoRow, ExperienceItem | 같은 뷰포트(1920 또는 1440)에서 **컴포넌트 단위로 잘라** Figma 원본과 비교. 위치/크기 **±2px**, 색상 정확히 일치. 폰트 렌더링 차이는 제외 |
    | **B. 재구성·변경한 부분** | Home 섹션 조합, `/projects` 3열, ProjectCard 정보 바 확장, Hero 보조 링크, 카테고리/태그 칩, 코드블록, TOC, 관리자 화면 | 픽셀 비교 대신 **규칙 준수** 확인: 사용한 색·폰트·간격·radius가 모두 §3 토큰인지, 섹션 간격(80)·그리드 gap·컨테이너 폭이 §4를 따르는지. 확인 후 승인한 스크린샷을 **기준 이미지**로 확정하고, 이후 변경은 시각 회귀(Playwright)로 검사 |
-   | **의도된 차이 목록** | Light `--color-text-muted` `#97989F`→`#696A75`, Light 검색 placeholder `#A1A1AA`→`#696A75`, 강조색 채운 배경·글자 `#4B6BFB`→`#4361EE`(Dark 글자 `#7B93FF`, §9), Hero CTA 문구, ProjectCard 정보 바 확장, 광고 영역 제거 | 차이로 보고하지 않는다. 목록에 없는 차이만 수정 대상이다 |
+   | **의도된 차이 목록** | Light `--color-text-muted` `#97989F`→`#696A75`, Light 검색 placeholder `#A1A1AA`→`#696A75`, 강조색 채운 배경·글자 `#4B6BFB`→`#4361EE`(Dark 글자 `#7B93FF`, §9), Hero CTA 문구, ProjectCard 정보 바 확장, 광고 영역 제거, 공개 Navbar의 Theme Toggle 제거(2026-12-23) | 차이로 보고하지 않는다. 목록에 없는 차이만 수정 대상이다 |
 
 5. **수정 → 재캡처 → 재비교**를 A는 허용 오차 이내가 될 때까지, B는 규칙 위반이 없을 때까지 반복한다.
 6. **시각 회귀 운용** (2026-11-24 개발자 승인, M1-05·M1 report §9). 운용 절차는 [협업 §4.3-a](../plan/05_collaboration_architecture.md#43-a-테스트-환경-책임-c16)를 따른다.

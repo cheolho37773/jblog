@@ -9,6 +9,7 @@ import { formatClockTime } from '@/lib/format-date-time';
 import { ImagePickerDialog } from '@/components/admin/ImagePickerDialog';
 import { FORCE_PUBLISH_CODE } from '../hooks/use-conflict-resolution';
 import { useImageInsertion, type ImageInsertion } from '../hooks/use-image-insertion';
+import { useManualSaveToast } from '../hooks/use-manual-save-toast';
 import { usePostEditor, type PostEditorState } from '../hooks/use-post-editor';
 import { MAX_TITLE_LENGTH } from '../lib/editor-fields';
 import {
@@ -224,10 +225,12 @@ function UploadPendingNotice({ pending }: { pending: boolean }) {
 
 function PrimaryActions({
   editor,
+  onSave,
   onOpen,
   uploadPending,
 }: {
   editor: PostEditorState;
+  onSave: () => void;
   onOpen: (dialog: OpenDialog) => void;
   uploadPending: boolean;
 }) {
@@ -237,7 +240,7 @@ function PrimaryActions({
       variant="outline"
       className="px-4 py-2"
       disabled={editor.lockingPhase !== null}
-      onClick={() => void editor.save('manual')}
+      onClick={onSave}
     >
       임시저장
     </Button>
@@ -289,6 +292,24 @@ function PrimaryActions({
       </Button>
       <UploadPendingNotice pending={uploadPending} />
     </>
+  );
+}
+
+/** 수동 임시저장 결과 토스트(FIX-222). 영역은 늘 두고 글자만 바꿔 스크린 리더가 변화를 읽게 한다. 모양은 공개 CopyGuard 토스트와 같다. */
+function SaveToast({ message }: { message: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      data-testid="save-toast"
+      className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4"
+    >
+      {message && (
+        <p className="bg-surface border-border text-strong text-b5 shadow-md rounded-md border px-4 py-3">
+          {message}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -551,8 +572,10 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
     else if (snapshot.draft) setOpenDialog('publishRevision');
   }
 
+  const { toastMessage, saveManually } = useManualSaveToast(editor);
+
   useEditorShortcuts(
-    () => void editor.save('manual'),
+    () => void saveManually(),
     openPublishDialog,
     acceptsShortcuts(editor) && openDialog === null,
   );
@@ -615,6 +638,7 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
           actions={
             <PrimaryActions
               editor={editor}
+              onSave={() => void saveManually()}
               onOpen={setOpenDialog}
               uploadPending={images.pendingUploads > 0}
             />
@@ -624,6 +648,7 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
       <EditorDialogs editor={editor} open={openDialog} onClose={() => setOpenDialog(null)} />
       <ConflictDialogs editor={editor} />
       <ImageDialog images={images} />
+      <SaveToast message={toastMessage} />
     </section>
   );
 }

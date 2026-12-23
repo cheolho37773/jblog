@@ -1,6 +1,6 @@
 # jblog AI 자동 작성 기획서 (MCP 서버)
 
-> 버전 v0.1 · 작성일 2026-11-20 · 마일스톤 **M7** (MVP 이후)
+> 버전 v0.1.1 · 작성일 2026-11-20 · 개정 2026-12-23: §6 `SiteSetting` — M4-T1에서 `publicTheme`만으로 먼저 만들므로(백엔드 v0.5.1 §3·§5.1-d) M7의 AI 설정 열은 기존 행에 맞게 기본값과 함께 더한다(M4-T1 G2, 개발자 결정) · 마일스톤 **M7** (MVP 이후)
 > 관련: [개요](./00_overview.md) · [백엔드](./01_backend_plan.md) · [프론트엔드](./02_frontend_plan.md)
 
 ---
@@ -307,9 +307,9 @@ model AiActivityLog {
   @@index([tokenId, createdAt])
 }
 
-model SiteSetting {                              // 단일 행
+model SiteSetting {                              // 단일 행. 2026-12-23 M4-T1에서 publicTheme만으로 먼저 만들었다(백엔드 §3·§5.1-d) — 아래 열은 M7에서 기본값과 함께 더한다
   id             Int     @id @default(1)
-  aiWritingGuide String  @db.Text
+  aiWritingGuide String  @db.Text                // 기존 행이 있을 수 있으므로 migration에서 기본값(§3.4 기본값 문구)을 넣는다
   defaultAiDisclosure Boolean @default(false)    // 발행 다이얼로그의 "AI 보조 작성 표기" 토글 초기값 (글별 저장값은 Post.aiDisclosure)
 }
 ```
