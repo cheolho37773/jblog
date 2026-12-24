@@ -13,6 +13,7 @@ import { MediaModule } from './modules/media/media.module';
 import { PostsModule } from './modules/posts/posts.module';
 import { RevalidateModule } from './modules/revalidate/revalidate.module';
 import { SiteMenusModule } from './modules/site-menus/site-menus.module';
+import { SiteSettingsModule } from './modules/site-settings/site-settings.module';
 import type { RevalidateTransport } from './modules/revalidate/revalidate-transport';
 import { PrismaModule } from './prisma/prisma.module';
 
@@ -64,6 +65,7 @@ export class AppModule {
         AdminPostsModule,
         MediaModule,
         SiteMenusModule,
+        SiteSettingsModule,
         RevalidateModule.register({ revalidateTransport: options.revalidateTransport }),
         ...testOnlyImports(env),
         ...(options.imports ?? []),
