@@ -36,6 +36,8 @@ export default function createNextConfig(phase: string): NextConfig {
     distDir: devPages ? '.next-components' : '.next',
     // 기본 확장자를 유지하고 dev.tsx만 더한다.
     pageExtensions: devPages ? ['tsx', 'ts', 'jsx', 'js', 'dev.tsx'] : ['tsx', 'ts', 'jsx', 'js'],
+    // 응답 헤더로 프레임워크를 알리지 않는다(관리자 요청, 지시서 M4-T3 규약 12).
+    poweredByHeader: false,
     output: 'standalone',
     outputFileTracingRoot: REPOSITORY_ROOT,
   };
