@@ -1,42 +1,97 @@
 import { createHarness, eventsOf, type Harness } from './fixtures/admin-posts-app';
 import {
   ADMIN_SETTINGS_PATH,
+  DEFAULT_PUBLIC_THEME,
   PUBLIC_SETTINGS_PATH,
   type PublicTheme,
   insertSettings,
   PUBLIC_THEMES,
   SITE_SETTINGS_CHANGED_EVENT,
   settingsBody,
-  SITE_SETTINGS_ROW_ID as SETTINGS_ROW_ID,
   settingsRowCount,
   storedTheme,
 } from './fixtures/site-settings';
 
-// M4-T2 규약 8: 동시 PATCH — 500 없음, 행은 최대 1개, 최종 값 = DB 값, 같은 값이면 이벤트 수가 정해진다.
+// M4-T2 규약 8: 동시 PATCH — 500 없음, 행은 최대 1개, 최종 값 = DB 값, 이벤트 수 = 실제 커밋된 값 변경 수.
 // 실제 병렬 요청으로 검증한다(백엔드 §5.8). 행이 없을 때의 동시 upsert(유일 키 충돌)도 본다.
+// FIX-228: 잠금 대기자가 깨어나는 순서는 보장되지 않으므로 요청 순서로 기대값을 계산하지 않고,
+// 테스트 DB 에 둔 트리거 기록(실제 커밋된 변경)에서 기대값을 얻는다.
 
 const OK = 200;
 const PARALLEL = 8;
-// 처리 순서 통제 테스트: 잠금 대기자가 늘어나는 것을 기다리는 제한 시간과 확인 간격.
-const WAITER_TIMEOUT_MS = 10_000;
-const WAITER_POLL_MS = 20;
-const HOLDER_TRANSACTION_TIMEOUT_MS = 60_000;
-const ORDERED_TEST_TIMEOUT_MS = 60_000;
+const LOG_TABLE = 'fix228_site_settings_log';
+const LOG_FUNCTION = 'fix228_site_settings_log_fn';
+const LOG_TRIGGER = 'fix228_site_settings_log_trg';
+
+interface ChangeRow {
+  op: string;
+  old_theme: PublicTheme | null;
+  new_theme: PublicTheme;
+}
+
+type Db = Harness['prisma'];
+
+/**
+ * site_settings 의 INSERT·UPDATE 가 일어날 때마다 이전 값·새 값을 남기는 기록 장치(테스트 DB 전용).
+ * 롤백된 변경은 남지 않는다. 기록 표는 public 스키마에 있어 resetDatabase 의 TRUNCATE 가 비워 준다.
+ */
+async function installChangeLog(prisma: Db): Promise<void> {
+  await dropChangeLog(prisma);
+  await prisma.$executeRawUnsafe(
+    `CREATE TABLE ${LOG_TABLE} (seq bigserial PRIMARY KEY, op text NOT NULL, old_theme text, new_theme text NOT NULL)`,
+  );
+  await prisma.$executeRawUnsafe(
+    `CREATE FUNCTION ${LOG_FUNCTION}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+       INSERT INTO ${LOG_TABLE} (op, old_theme, new_theme)
+       VALUES (TG_OP, CASE WHEN TG_OP = 'UPDATE' THEN OLD.public_theme::text END, NEW.public_theme::text);
+       RETURN NEW;
+     END $$`,
+  );
+  await prisma.$executeRawUnsafe(
+    `CREATE TRIGGER ${LOG_TRIGGER} AFTER INSERT OR UPDATE ON site_settings FOR EACH ROW EXECUTE FUNCTION ${LOG_FUNCTION}()`,
+  );
+}
+
+async function dropChangeLog(prisma: Db): Promise<void> {
+  await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS ${LOG_TRIGGER} ON site_settings`);
+  await prisma.$executeRawUnsafe(`DROP FUNCTION IF EXISTS ${LOG_FUNCTION}()`);
+  await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS ${LOG_TABLE}`);
+}
+
+const readChangeLog = (prisma: Db) =>
+  prisma.$queryRawUnsafe<ChangeRow[]>(
+    `SELECT op, old_theme, new_theme FROM ${LOG_TABLE} ORDER BY seq`,
+  );
+
+const clearChangeLog = (prisma: Db) => prisma.$executeRawUnsafe(`DELETE FROM ${LOG_TABLE}`);
 
 describe('사이트 설정 동시 저장 (실제 PostgreSQL)', () => {
   let h: Harness;
 
   beforeAll(async () => {
     h = await createHarness();
+    await installChangeLog(h.prisma);
   });
   afterAll(async () => {
-    await h?.close();
+    // 실패했어도 트리거·기록 표를 남기지 않는다.
+    try {
+      if (h) await dropChangeLog(h.prisma);
+    } finally {
+      await h?.close();
+    }
   });
   beforeEach(async () => {
     await h.reset();
+    await clearChangeLog(h.prisma);
   });
 
   const save = (publicTheme: string) => h.patch(ADMIN_SETTINGS_PATH, { publicTheme });
+
+  /** 시작 상태를 심고, 그 준비 작업이 남긴 기록은 지운다. */
+  async function seedStart(theme: PublicTheme): Promise<void> {
+    await insertSettings(h.prisma, theme);
+    await clearChangeLog(h.prisma);
+  }
 
   /** 관리자 조회와 공개 조회가 모두 DB 의 최종 값과 같아야 한다. */
   async function expectReadsEqual(theme: PublicTheme): Promise<void> {
@@ -48,108 +103,52 @@ describe('사이트 설정 동시 저장 (실제 PostgreSQL)', () => {
     expect(publicRead.body).toEqual(settingsBody(theme));
   }
 
-  /** 테스트 쪽 연결로 설정 행을 잠근다. release() 로 커밋해 잠금을 놓는다. */
-  function holdRowLock() {
-    let release: () => void = () => undefined;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let markLocked: () => void = () => undefined;
-    const locked = new Promise<void>((resolve) => {
-      markLocked = resolve;
-    });
-    const done = h.prisma.$transaction(
-      async (tx) => {
-        await tx.$queryRaw`SELECT 1 FROM site_settings WHERE id = ${SETTINGS_ROW_ID} FOR UPDATE`;
-        markLocked();
-        await gate;
-      },
-      { timeout: HOLDER_TRANSACTION_TIMEOUT_MS },
-    );
-    return { locked, release, done };
-  }
-
-  /** 이 DB 에서 행 잠금을 기다리는 연결 수(조회 연결 본인 제외). */
-  async function lockWaiterCount(): Promise<number> {
-    const rows = await h.prisma.$queryRaw<{ total: number }[]>`
-      SELECT count(*)::int AS total FROM pg_stat_activity
-      WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`;
-    return rows[0]?.total ?? 0;
-  }
-
-  async function waitForWaiters(expected: number): Promise<void> {
-    const deadline = Date.now() + WAITER_TIMEOUT_MS;
-    let count = await lockWaiterCount();
-    while (count < expected) {
-      if (Date.now() > deadline) {
-        throw new Error(
-          `잠금 대기자가 ${expected}명이 되지 않았다(현재 ${count}명). 요청이 잠금 앞에서 줄을 서지 못했다.`,
-        );
-      }
-      await new Promise((resolve) => setTimeout(resolve, WAITER_POLL_MS));
-      count = await lockWaiterCount();
+  /**
+   * 기록(실제 커밋된 변경)에서 기대값을 얻어 정확히 단정하고 최종 값을 돌려준다.
+   * startTheme 가 null 이면 행이 없던 상태(조회 기본값 SYSTEM)다.
+   */
+  async function expectCommittedChangesMatch(startTheme: PublicTheme | null): Promise<PublicTheme> {
+    const log = await readChangeLog(h.prisma);
+    // 같은 값으로 UPDATE 하지 않는다(규약 7).
+    expect(log.filter((row) => row.op === 'UPDATE' && row.old_theme === row.new_theme)).toEqual([]);
+    // 기록은 이어진다: 각 변경의 이전 값 = 바로 앞 변경의 새 값(첫 변경은 시작 값).
+    let current: PublicTheme = startTheme ?? DEFAULT_PUBLIC_THEME;
+    let valueChanges = 0;
+    for (const row of log) {
+      expect(row.old_theme ?? DEFAULT_PUBLIC_THEME).toBe(current);
+      if (row.new_theme !== current) valueChanges += 1;
+      current = row.new_theme;
     }
+    // 이벤트 수 = 실제 값 변경 수.
+    const events = await eventsOf(h.prisma);
+    expect(events).toHaveLength(valueChanges);
+    for (const event of events) expect(event).toEqual(SITE_SETTINGS_CHANGED_EVENT);
+    // 행은 하나, 최종 값 = 마지막 변경의 새 값(변경이 없으면 시작 값). 행이 없던 채 기록도 없으면 행 없음.
+    const rowExists = startTheme !== null || log.length > 0;
+    expect(await settingsRowCount(h.prisma)).toBe(rowExists ? 1 : 0);
+    if (rowExists) expect(await storedTheme(h.prisma)).toBe(current);
+    await expectReadsEqual(current);
+    return current;
   }
 
-  /** 정해진 순서로 요청을 하나씩 잠금 대기열에 세운 뒤 한꺼번에 풀고, 응답들을 돌려준다. */
-  async function saveInOrder(order: PublicTheme[]) {
-    const holder = holdRowLock();
-    await holder.locked;
-    // supertest 요청은 then 을 부를 때 전송되므로 즉시 then 으로 보낸다.
-    const pending: Promise<Awaited<ReturnType<typeof save>>>[] = [];
-    try {
-      for (const [index, value] of order.entries()) {
-        pending.push(save(value).then((response) => response));
-        // 앞 요청이 대기열에 선 것을 확인한 뒤에야 다음 요청을 보낸다.
-        await waitForWaiters(index + 1);
-      }
-    } finally {
-      holder.release();
-      await holder.done;
-    }
-    return Promise.all(pending);
-  }
-
-  const countTransitions = (start: PublicTheme, order: PublicTheme[]): number =>
-    order.reduce(
-      (state, value) => ({
-        previous: value,
-        changes: state.changes + (value === state.previous ? 0 : 1),
-      }),
-      { previous: start, changes: 0 },
-    ).changes;
-
-  // 왜 이 방식이 순서를 정하는가: PostgreSQL 은 같은 행을 기다리는 `FOR UPDATE` 대기자를 도착한 순서대로
-  // 깨운다(잠금 대기열은 먼저 온 쪽이 먼저). 테스트가 행을 쥔 채로 요청을 한 건씩 보내고,
-  // 앞 요청이 대기열에 선 것(pg_stat_activity 의 Lock 대기 수 증가)을 확인한 뒤 다음 요청을 보내므로
-  // 처리 순서 = 보낸 순서다. 이 가정이 깨지면 이 테스트가 먼저 실패한다(이벤트 수·최종 값이 어긋남).
+  // 같은 요청 묶음을 한꺼번에 보내면 처리 순서는 매번 달라질 수 있다. 어떤 순서여도 위 단정이 성립해야 한다.
   describe.each([
-    { start: 'SYSTEM', order: ['DARK', 'DARK', 'LIGHT', 'SYSTEM', 'SYSTEM', 'LIGHT'] },
-    { start: 'LIGHT', order: ['LIGHT', 'DARK', 'SYSTEM', 'SYSTEM', 'DARK', 'LIGHT', 'LIGHT'] },
-  ] as { start: PublicTheme; order: PublicTheme[] }[])(
-    '처리 순서를 통제한 저장 (시작 $start, 순서 $order)',
-    ({ start, order }) => {
-      it(
-        '이벤트 수는 연속 값 전환 횟수와 정확히 같고, 최종 값은 마지막 요청 값이며, 500 이 없다',
-        async () => {
-          await insertSettings(h.prisma, start);
+    { start: 'SYSTEM', values: ['DARK', 'DARK', 'LIGHT', 'SYSTEM', 'SYSTEM', 'LIGHT'] },
+    { start: 'LIGHT', values: ['LIGHT', 'DARK', 'SYSTEM', 'SYSTEM', 'DARK', 'LIGHT', 'LIGHT'] },
+  ] as { start: PublicTheme; values: PublicTheme[] }[])(
+    '동시 저장 (시작 $start, 값 $values)',
+    ({ start, values }) => {
+      it('이벤트 수는 실제 커밋된 값 변경 수와 같고, 최종 값은 마지막 변경의 새 값이며, 500 이 없다', async () => {
+        await seedStart(start);
 
-          const responses = await saveInOrder(order);
+        const responses = await Promise.all(values.map((value) => save(value)));
 
-          responses.forEach((response, index) => {
-            expect(response.status).toBe(OK);
-            expect(response.body).toEqual(settingsBody(order[index]!));
-          });
-          const last = order[order.length - 1]!;
-          expect(await settingsRowCount(h.prisma)).toBe(1);
-          expect(await storedTheme(h.prisma)).toBe(last);
-          await expectReadsEqual(last);
-          const events = await eventsOf(h.prisma);
-          expect(events).toHaveLength(countTransitions(start, order));
-          for (const event of events) expect(event).toEqual(SITE_SETTINGS_CHANGED_EVENT);
-        },
-        ORDERED_TEST_TIMEOUT_MS,
-      );
+        responses.forEach((response, index) => {
+          expect(response.status).toBe(OK);
+          expect(response.body).toEqual(settingsBody(values[index]!));
+        });
+        await expectCommittedChangesMatch(start);
+      });
     },
   );
 
@@ -158,18 +157,17 @@ describe('사이트 설정 동시 저장 (실제 PostgreSQL)', () => {
 
     expect(responses.map((response) => response.status)).toEqual(Array(PARALLEL).fill(OK));
     for (const response of responses) expect(response.body).toEqual(settingsBody('DARK'));
-    expect(await storedTheme(h.prisma)).toBe('DARK');
-    expect(await settingsRowCount(h.prisma)).toBe(1);
+    expect(await expectCommittedChangesMatch(null)).toBe('DARK');
     expect(await eventsOf(h.prisma)).toEqual([SITE_SETTINGS_CHANGED_EVENT]);
   });
 
   it('LIGHT 인 상태에서 동시에 DARK 를 저장하면 이벤트는 정확히 한 건이다', async () => {
-    await insertSettings(h.prisma, 'LIGHT');
+    await seedStart('LIGHT');
 
     const responses = await Promise.all(Array.from({ length: PARALLEL }, () => save('DARK')));
 
     expect(responses.map((response) => response.status)).toEqual(Array(PARALLEL).fill(OK));
-    expect(await storedTheme(h.prisma)).toBe('DARK');
+    expect(await expectCommittedChangesMatch('LIGHT')).toBe('DARK');
     expect(await eventsOf(h.prisma)).toEqual([SITE_SETTINGS_CHANGED_EVENT]);
   });
 
@@ -178,10 +176,11 @@ describe('사이트 설정 동시 저장 (실제 PostgreSQL)', () => {
 
     expect(responses.map((response) => response.status)).toEqual(Array(PARALLEL).fill(OK));
     for (const response of responses) expect(response.body).toEqual(settingsBody('SYSTEM'));
+    expect(await expectCommittedChangesMatch(null)).toBe('SYSTEM');
     expect(await eventsOf(h.prisma)).toEqual([]);
   });
 
-  it('행이 없는 상태에서 서로 다른 값을 동시에 보내도 500 이 없고, 각 응답은 보낸 값이며, 행은 하나이고 최종 값은 DB 값이다', async () => {
+  it('행이 없는 상태에서 서로 다른 값을 동시에 보내도 500 이 없고, 각 응답은 보낸 값이며, 행은 하나이고 이벤트 수는 실제 커밋된 값 변경 수와 같다', async () => {
     const values = Array.from({ length: PARALLEL }, (_, index) => PUBLIC_THEMES[index % 3]!);
 
     const responses = await Promise.all(values.map((value) => save(value)));
@@ -190,20 +189,11 @@ describe('사이트 설정 동시 저장 (실제 PostgreSQL)', () => {
       expect(response.status).toBe(OK);
       expect(response.body).toEqual(settingsBody(values[index]!));
     });
-    expect(await settingsRowCount(h.prisma)).toBe(1);
-    const finalTheme = await storedTheme(h.prisma);
-    expect(PUBLIC_THEMES).toContain(finalTheme);
-    await expectReadsEqual(finalTheme!);
-    const events = await eventsOf(h.prisma);
-    // 이벤트 수는 커밋 순서에 따라 달라 고정하지 않는다. 시작이 SYSTEM(행 없음)이므로
-    // 최종 값이 SYSTEM 이 아니면 어떤 순서여도 한 번은 바뀐다.
-    expect(events.length).toBeLessThanOrEqual(PARALLEL);
-    if (finalTheme !== 'SYSTEM') expect(events.length).toBeGreaterThanOrEqual(1);
-    for (const event of events) expect(event).toEqual(SITE_SETTINGS_CHANGED_EVENT);
+    await expectCommittedChangesMatch(null);
   });
 
-  it('LIGHT 인 상태에서 서로 다른 값을 동시에 보내도 500 이 없고, 각 응답은 보낸 값이며, 최종 값은 DB 값이고 이벤트는 1~8개다', async () => {
-    await insertSettings(h.prisma, 'LIGHT');
+  it('LIGHT 인 상태에서 서로 다른 값을 동시에 보내도 500 이 없고, 각 응답은 보낸 값이며, 이벤트 수는 실제 커밋된 값 변경 수와 같다', async () => {
+    await seedStart('LIGHT');
     const values = Array.from({ length: PARALLEL }, (_, index) => PUBLIC_THEMES[index % 3]!);
 
     const responses = await Promise.all(values.map((value) => save(value)));
@@ -212,14 +202,6 @@ describe('사이트 설정 동시 저장 (실제 PostgreSQL)', () => {
       expect(response.status).toBe(OK);
       expect(response.body).toEqual(settingsBody(values[index]!));
     });
-    expect(await settingsRowCount(h.prisma)).toBe(1);
-    const finalTheme = await storedTheme(h.prisma);
-    expect(PUBLIC_THEMES).toContain(finalTheme);
-    await expectReadsEqual(finalTheme!);
-    const events = await eventsOf(h.prisma);
-    // 요청에 DARK·SYSTEM 이 있고 시작이 LIGHT 이므로 어떤 커밋 순서여도 한 번은 바뀐다.
-    expect(events.length).toBeGreaterThanOrEqual(1);
-    expect(events.length).toBeLessThanOrEqual(PARALLEL);
-    for (const event of events) expect(event).toEqual(SITE_SETTINGS_CHANGED_EVENT);
+    await expectCommittedChangesMatch('LIGHT');
   });
 });
