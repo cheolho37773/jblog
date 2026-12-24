@@ -27,7 +27,7 @@ async function open(page: Page, width: number) {
 
 test.describe('Navbar 반응형 (UI §4.2)', () => {
   for (const width of DESKTOP_WIDTHS) {
-    test(`${width}px: Logo · 메뉴 5개 · 검색 입력창 · 테마 토글이 보이고 햄버거는 없다`, async ({
+    test(`${width}px: Logo · 메뉴 5개 · 검색 입력창이 보이고 테마 토글·햄버거는 없다`, async ({
       page,
     }) => {
       await open(page, width);
@@ -35,21 +35,21 @@ test.describe('Navbar 반응형 (UI §4.2)', () => {
       await expect(banner(page).getByRole('link', { name: 'jblog 홈' })).toBeVisible();
       for (const name of MENU_NAMES) await expect(menuLink(page, name), name).toBeVisible();
       await expect(banner(page).getByRole('searchbox', { name: '검색' })).toBeVisible();
-      await expect(banner(page).getByRole('switch', { name: '다크 모드' })).toBeVisible();
+      await expect(banner(page).getByRole('switch')).toHaveCount(0);
       await expect(banner(page).getByRole('button', { name: '메뉴 열기' })).toBeHidden();
       await expect(banner(page).getByRole('button', { name: '검색 열기' })).toBeHidden();
     });
   }
 
   for (const width of TABLET_WIDTHS) {
-    test(`${width}px: Logo · 검색 입력창 · 테마 토글 · 햄버거가 보이고 메뉴 링크는 숨는다`, async ({
+    test(`${width}px: Logo · 검색 입력창 · 햄버거가 보이고 테마 토글은 없으며 메뉴 링크는 숨는다`, async ({
       page,
     }) => {
       await open(page, width);
 
       await expect(banner(page).getByRole('link', { name: 'jblog 홈' })).toBeVisible();
       await expect(banner(page).getByRole('searchbox', { name: '검색' })).toBeVisible();
-      await expect(banner(page).getByRole('switch', { name: '다크 모드' })).toBeVisible();
+      await expect(banner(page).getByRole('switch')).toHaveCount(0);
       await expect(banner(page).getByRole('button', { name: '메뉴 열기' })).toBeVisible();
       await expect(banner(page).getByRole('button', { name: '검색 열기' })).toBeHidden();
       for (const name of MENU_NAMES) await expect(menuLink(page, name), name).toBeHidden();
@@ -57,14 +57,14 @@ test.describe('Navbar 반응형 (UI §4.2)', () => {
   }
 
   for (const width of MOBILE_WIDTHS) {
-    test(`${width}px: Logo · 검색 아이콘 버튼 · 테마 토글 · 햄버거가 보이고 검색 입력창은 접힌다`, async ({
+    test(`${width}px: Logo · 검색 아이콘 버튼 · 햄버거가 보이고 테마 토글은 없으며 검색 입력창은 접힌다`, async ({
       page,
     }) => {
       await open(page, width);
 
       await expect(banner(page).getByRole('link', { name: 'jblog 홈' })).toBeVisible();
       await expect(banner(page).getByRole('button', { name: '검색 열기' })).toBeVisible();
-      await expect(banner(page).getByRole('switch', { name: '다크 모드' })).toBeVisible();
+      await expect(banner(page).getByRole('switch')).toHaveCount(0);
       await expect(banner(page).getByRole('button', { name: '메뉴 열기' })).toBeVisible();
       await expect(banner(page).getByRole('searchbox', { name: '검색' })).toBeHidden();
       for (const name of MENU_NAMES) await expect(menuLink(page, name), name).toBeHidden();
@@ -119,14 +119,14 @@ test('Navbar는 스크롤 후에도 viewport 상단에 붙어 있다 (sticky)', 
   expect(Math.abs(top)).toBeLessThanOrEqual(STICKY_TOLERANCE);
 });
 
-test('테마 토글이 Navbar에서 동작한다', async ({ page }) => {
+// M4-T3 규약 14: 공개 Navbar에는 테마 토글이 없다. 예전 "토글이 Navbar에서 동작한다"는 색 구성 따라가기로 바꿨다(토글 동작은 dev-theme.spec.ts).
+test('공개 Navbar에는 테마 토글이 없고 테마는 색 구성을 따른다', async ({ page }) => {
   await open(page, 1280);
 
-  const toggle = banner(page).getByRole('switch', { name: '다크 모드' });
+  await expect(banner(page).getByRole('switch')).toHaveCount(0);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await toggle.click();
+  await page.emulateMedia({ colorScheme: 'dark' });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(toggle).toHaveAttribute('aria-checked', 'true');
 });
 
 test('Navbar의 현재 메뉴: / 에서는 Home만 aria-current="page"이다', async ({ page }) => {
@@ -216,12 +216,8 @@ test.describe('히트 영역 44x44 (375px, M1-03 터치 타겟 방식)', () => {
     await open(page, 375);
   });
 
-  test('Navbar의 조작 요소(로고·검색 열기·테마 토글·메뉴 열기)가 44x44 이상이다', async ({
-    page,
-  }) => {
-    expect(await hitAreaProblems(page, 'header a, header button, header [role="switch"]')).toEqual(
-      [],
-    );
+  test('Navbar의 조작 요소(로고·검색 열기·메뉴 열기)가 44x44 이상이다', async ({ page }) => {
+    expect(await hitAreaProblems(page, 'header a, header button')).toEqual([]);
   });
 
   test('Footer 링크가 44x44 이상이다', async ({ page }) => {
@@ -276,7 +272,7 @@ test.describe('데스크톱 Navbar 높이와 세로 정렬 (UI §5.1)', () => {
       );
     });
 
-    test(`${width}px: 로고·메뉴·검색 입력·테마 토글의 세로 중심이 Navbar 중심과 ±${CENTER_TOLERANCE}px이다`, async ({
+    test(`${width}px: 로고·메뉴·검색 입력의 세로 중심이 Navbar 중심과 ±${CENTER_TOLERANCE}px이다`, async ({
       page,
     }) => {
       await open(page, width);
@@ -284,7 +280,6 @@ test.describe('데스크톱 Navbar 높이와 세로 정렬 (UI §5.1)', () => {
         banner(page).getByRole('link', { name: 'jblog 홈' }),
         ...MENU_NAMES.map((name) => menuLink(page, name)),
         banner(page).getByRole('searchbox', { name: '검색' }),
-        banner(page).getByRole('switch', { name: '다크 모드' }),
       ];
 
       const navbarCenter = await banner(page).evaluate((element) => {

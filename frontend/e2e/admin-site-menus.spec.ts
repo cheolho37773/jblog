@@ -10,6 +10,7 @@ import {
   type MockSiteMenu,
 } from './helpers/site-menus-mock';
 import { FIXTURE_API_ORIGIN } from './helpers/post';
+import { mockSiteSettingsApi } from './helpers/site-settings-mock';
 
 // M3-20 ① 선작성: 관리자 메뉴 설정 화면 /admin/settings/menus (prod 프로젝트, 픽스처 API) + 공개 픽스처 기본(모두 켜짐).
 // 모든 관리자 테스트는 page.route(helpers/site-menus-mock.ts)로 /api/admin/site-menus**를 흉내 내므로 서버 메모리를 공유하지 않고 병렬로 돌려도 안전하다.
@@ -30,8 +31,10 @@ const TEXT = {
   hidden: (label: string) => `${label} 메뉴를 공개 메뉴에서 숨겼습니다.`,
 } as const;
 
-test.beforeEach(async ({ context, baseURL }) => {
+test.beforeEach(async ({ context, baseURL, page }) => {
   await signIn(context, baseURL!);
+  // M4-T3: 같은 화면의 공개 화면 테마 칸은 이 파일의 관심 밖이다. 조회가 픽스처 서버로 가 실패 안내(alert)를 만들지 않게 고정한다.
+  await mockSiteSettingsApi(page, 'SYSTEM');
 });
 
 const toggle = (page: Page, label: string) => page.getByRole('switch', { name: `${label} 표시` });

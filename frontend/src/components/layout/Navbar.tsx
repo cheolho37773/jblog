@@ -1,4 +1,3 @@
-import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { cn } from '@/lib/cn';
 import { Container } from './Container';
 import { Logo } from './Logo';
@@ -12,8 +11,8 @@ import { SearchBox } from './SearchBox';
 const DESKTOP_LINK_HIT_AREA =
   "relative after:absolute after:inset-y-0 after:-inset-x-1.5 after:content-['']";
 
-// 메뉴를 화면 가운데에 두려고 >= 1024는 [로고 | 메뉴 | 검색·토글] 3칸 grid(양쪽 1fr)로 둔다.
-// 검색 ↔ 토글 간격 40px = gap 8 + 검색 오른쪽 여백 32 (UI §5.1). 검색 폭 166px.
+// 메뉴를 화면 가운데에 두려고 >= 1024는 [로고 | 메뉴 | 검색] 3칸 grid(양쪽 1fr)로 둔다.
+// 검색은 Navbar 오른쪽 끝이다(UI §5.1). 공개 화면 테마는 관리자가 정하므로 전환 버튼은 없다. 검색 폭 166px.
 
 /**
  * 상단 Navbar (UI §5.1). 폭에 따라 보이는 요소가 다르다 (UI §4.2).
@@ -40,9 +39,8 @@ export function Navbar({
           linkClassName={DESKTOP_LINK_HIT_AREA}
         />
         <div className="ml-auto flex items-center gap-2 laptop:col-start-3 laptop:ml-0 laptop:justify-self-end">
-          <SearchBox className="w-41.5 max-tablet:hidden max-tablet:invisible tablet:mr-8" />
+          <SearchBox className="w-41.5 max-tablet:hidden max-tablet:invisible" />
           <MobileSearch className="tablet:hidden" />
-          <ThemeToggle />
           <MobileMenu className="laptop:hidden" menus={menus} />
         </div>
       </Container>
