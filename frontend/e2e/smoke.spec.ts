@@ -3,39 +3,28 @@ import { expect, test } from '@playwright/test';
 // 처음 상태는 시스템 설정을 따르므로, 라이트로 고정해 결과를 결정적으로 만든다.
 test.use({ colorScheme: 'light' });
 
-const TOGGLE_NAME = '다크 모드';
+// M4-T3 규약 14: 공개 화면에는 전환 버튼이 없다. 예전 "전환 → 새로고침 후 유지" 시험은 색 구성 에뮬레이션(공개 테마 SYSTEM)으로 바꾸고,
+// 전환 버튼 자체의 시험은 관리자 화면(admin-public-theme.spec.ts)과 개발용 페이지(components/dev-theme.spec.ts)로 옮겼다.
 
-test('첫 화면에서 테마를 전환하고 새로고침 후에도 선택이 유지된다', async ({ page }) => {
+test('첫 화면은 색 구성을 따르고(새로고침 뒤에도) 테마 전환 버튼이 없다', async ({ page }) => {
   const response = await page.goto('/');
   expect(response?.status()).toBe(200);
 
   await expect(page.getByRole('heading', { name: 'jblog' })).toBeVisible();
 
   const html = page.locator('html');
-  const toggle = page.getByRole('switch', { name: TOGGLE_NAME });
   await expect(html).toHaveAttribute('data-theme', 'light');
-  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByRole('switch')).toHaveCount(0);
 
-  await toggle.click();
+  await page.emulateMedia({ colorScheme: 'dark' });
   await expect(html).toHaveAttribute('data-theme', 'dark');
-  await expect(toggle).toHaveAttribute('aria-checked', 'true');
 
   await page.reload();
   await expect(html).toHaveAttribute('data-theme', 'dark');
-  await expect(page.getByRole('switch', { name: TOGGLE_NAME })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  );
-
-  await page.getByRole('switch', { name: TOGGLE_NAME }).click();
-  await expect(html).toHaveAttribute('data-theme', 'light');
-  await expect(page.getByRole('switch', { name: TOGGLE_NAME })).toHaveAttribute(
-    'aria-checked',
-    'false',
-  );
+  await expect(page.getByRole('switch')).toHaveCount(0);
 });
 
-test('첫 화면과 테마 전환 중 콘솔 오류(하이드레이션 경고 포함)가 없다', async ({ page }) => {
+test('첫 화면과 색 구성 전환 중 콘솔 오류(하이드레이션 경고 포함)가 없다', async ({ page }) => {
   const consoleErrors: string[] = [];
   page.on('console', (message) => {
     if (message.type() === 'error') consoleErrors.push(message.text());
@@ -43,12 +32,10 @@ test('첫 화면과 테마 전환 중 콘솔 오류(하이드레이션 경고 �
   page.on('pageerror', (error) => consoleErrors.push(error.message));
 
   await page.goto('/');
-  await page.getByRole('switch', { name: TOGGLE_NAME }).click();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.reload();
-  await expect(page.getByRole('switch', { name: TOGGLE_NAME })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  );
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
   expect(consoleErrors).toEqual([]);
 });

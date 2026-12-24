@@ -105,12 +105,14 @@ test.describe('PageInfo (dev-layout-pageinfo)', () => {
 });
 
 test.describe('Navbar 미리보기 (dev-layout-navbar)', () => {
-  test('로고와 검색·테마 토글이 보인다', async ({ page }) => {
+  // M4-T3 규약 7: 개발용 페이지가 Navbar를 그릴 때도 테마 전환 버튼은 없다(예전에는 테마 토글도 보였다).
+  test('로고와 검색이 보이고 테마 토글은 없다', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(PAGE_PATH);
     const navbar = section(page, 'dev-layout-navbar');
 
     await expect(navbar.getByRole('link', { name: 'jblog 홈' })).toBeVisible();
     await expect(navbar.getByRole('searchbox', { name: '검색' })).toBeVisible();
+    await expect(navbar.getByRole('switch')).toHaveCount(0);
   });
 });
