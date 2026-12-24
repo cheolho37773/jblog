@@ -46,3 +46,13 @@ for (const marker of [DEV_MARKER, MARKDOWN_DEV_MARKER]) {
     expect(leaked).toEqual([]);
   });
 }
+
+// M4-T3 ③: 개발용 layout(app/dev/layout.dev.tsx, 관리자 provider)도 운영 빌드에 들어가면 안 된다.
+// 개발용 페이지와 같은 pageExtensions 규칙(*.dev.tsx)으로 빠져야 하므로 서버 앱 산출물에 dev 경로 폴더 자체가 없다.
+test('운영 빌드 서버 산출물에 /dev 경로(개발용 layout 포함)가 없다', () => {
+  const appDir = path.resolve(PROD_DIST_DIR, 'server', 'app');
+  expect(fs.existsSync(appDir), '검사할 앱 산출물이 없다').toBe(true);
+
+  expect(fs.existsSync(path.join(appDir, 'dev'))).toBe(false);
+  expect(fs.existsSync(path.join(appDir, 'dev.html'))).toBe(false);
+});

@@ -84,8 +84,9 @@ describe('루트 레이아웃 (규약 1)', () => {
       ),
     );
 
-    expect(doc.body).toHaveTextContent('자식');
-    expect(doc.documentElement).toHaveAttribute('lang', 'ko');
+    // DOMParser 노드는 jest-dom과 다른 realm이라 toHaveTextContent를 쓸 수 없어 textContent·getAttribute로 비교한다.
+    expect(doc.body.textContent).toContain('자식');
+    expect(doc.documentElement.getAttribute('lang')).toBe('ko');
   });
 });
 
@@ -99,7 +100,7 @@ describe('관리자 레이아웃 /admin/** (규약 1-②)', () => {
 
     const provider = doc.querySelector('[data-testid="admin-theme-provider"]');
     expect(provider).not.toBeNull();
-    expect(provider).toHaveTextContent('관리자 화면');
+    expect(provider?.textContent).toContain('관리자 화면');
   });
 
   it('공개 provider나 옛 provider는 쓰지 않는다', async () => {

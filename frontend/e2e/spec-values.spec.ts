@@ -202,15 +202,21 @@ test.describe('UI §5.1 Navbar', () => {
     expectNear(input_.right - icon.right, 8, 'Search 아이콘 오른쪽 여백');
   });
 
-  // M4-T3 규약 7: 공개 Navbar에서 테마 토글이 빠졌다(UI §5.1: Search가 Navbar 오른쪽 끝). 예전 "Search ↔ 토글 40px"은 "Search 오른쪽 끝 = Container 오른쪽 끝"으로 바꿨고,
+  // M4-T3 규약 7: 공개 Navbar에서 테마 토글이 빠졌다(UI §5.1: Search가 Navbar 오른쪽 끝). 예전 "Search ↔ 토글 40px"은 "Search 오른쪽 끝 = Container 내용 오른쪽 끝(패딩 안쪽)"으로 바꿨고,
   // 토글 치수·노브 이동 시험은 개발용 페이지(e2e/components/dev-theme.spec.ts)로 옮겼다.
-  test('Search가 Navbar 오른쪽 끝이다(오른쪽 끝이 Container 오른쪽 끝과 같다)', async ({
+  test('Search가 Navbar 오른쪽 끝이다(오른쪽 끝이 Container 내용 오른쪽 끝과 같다)', async ({
     page,
   }) => {
-    const container = await box(header(page).locator('> div').first());
     const search = await box(header(page).getByRole('searchbox', { name: '검색' }));
+    // Container 내용 상자 = 바깥 상자에서 좌우 패딩을 뺀 안쪽(Logo 왼쪽 끝·Footer 내용 왼쪽과 같은 기준). 바깥 상자가 아니다.
+    const contentRight = await header(page)
+      .locator('> div')
+      .first()
+      .evaluate(
+        (el) => el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight),
+      );
 
-    expectNear(search.right, container.right, 'Search 오른쪽 끝(기획: Container 오른쪽 끝)');
+    expectNear(search.right, contentRight, 'Search 오른쪽 끝(기획: Container 내용 오른쪽 끝)');
   });
 
   test('공개 Navbar에는 테마 토글(switch)이 없다', async ({ page }) => {

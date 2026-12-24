@@ -100,6 +100,39 @@ test.describe('공개 테마 SYSTEM: 색 구성을 따른다 (규약 2·3)', () 
   }
 });
 
+test.describe('공개 화면은 방문자 localStorage를 읽지도 쓰지도 않는다 (규약 2, ① 가정 1)', () => {
+  // 허용: next-themes가 자기 전용(더미) 저장 키 하나를 읽는 것. 예전 키 `theme`·관리자 키 `jblog-admin-theme`을 읽거나 어떤 키든 쓰면 실패.
+  for (const path of PUBLIC_PATHS) {
+    test(`${path}: 예전 키·관리자 키를 getItem하지 않고 setItem·removeItem·clear도 부르지 않는다`, async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        const calls: string[] = [];
+        (window as unknown as { __storageCalls: string[] }).__storageCalls = calls;
+        const proto = Storage.prototype;
+        for (const name of ['getItem', 'setItem', 'removeItem', 'clear'] as const) {
+          const original = proto[name] as (...args: string[]) => unknown;
+          proto[name] = function (this: Storage, ...args: string[]) {
+            if (this === window.localStorage) calls.push(`${name}:${args[0] ?? ''}`);
+            return original.apply(this, args);
+          } as never;
+        }
+      });
+      await page.emulateMedia({ colorScheme: 'dark' });
+
+      await page.goto(path);
+      await page.waitForLoadState('networkidle');
+
+      const calls = await page.evaluate(
+        () => (window as unknown as { __storageCalls: string[] }).__storageCalls,
+      );
+      expect(calls.filter((call) => /^(setItem|removeItem|clear)/.test(call))).toEqual([]);
+      expect(calls).not.toContain(`getItem:${LEGACY_STORAGE_KEY}`);
+      expect(calls).not.toContain(`getItem:${ADMIN_THEME_STORAGE_KEY}`);
+    });
+  }
+});
+
 test.describe('공개 Navbar에 테마 전환 버튼이 없다 (규약 7)', () => {
   for (const [name, size] of [
     ['1280px(데스크톱)', DESKTOP],
@@ -131,17 +164,21 @@ test.describe('공개 Navbar에 테마 전환 버튼이 없다 (규약 7)', () =
     await expect(page.getByRole('switch')).toHaveCount(0);
   });
 
-  test('1280px: 검색 입력창이 Navbar 오른쪽 끝(Container 오른쪽)에 있다', async ({ page }) => {
+  test('1280px: 검색 입력창이 Navbar 오른쪽 끝(Container 내용 오른쪽)에 있다', async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     await page.goto('/');
 
     const header = page.getByRole('banner');
-    const container = await header.locator('> div').first().boundingBox();
     const search = await header.getByRole('searchbox', { name: '검색' }).boundingBox();
-    expect(container).not.toBeNull();
     expect(search).not.toBeNull();
-    const containerRight = container!.x + container!.width;
-    expect(Math.abs(containerRight - (search!.x + search!.width))).toBeLessThanOrEqual(1);
+    // Container 내용 상자(바깥 상자 - 좌우 패딩)의 오른쪽 끝
+    const contentRight = await header
+      .locator('> div')
+      .first()
+      .evaluate(
+        (el) => el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight),
+      );
+    expect(Math.abs(contentRight - (search!.x + search!.width))).toBeLessThanOrEqual(1);
   });
 
   test('공개 화면에서 테마를 직접 바꾸는 요소(role=switch)가 404 화면에도 없다', async ({
