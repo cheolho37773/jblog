@@ -41,7 +41,7 @@ M4는 **처음으로 운영 중인 사이트 위에서 진행하는 마일스톤
 |---|---|---|---|---|
 | **M4-T1** | **기획 변경(G2)**: 백엔드 v0.5.1 §3 `SiteSetting`·§4·§5.1-d·§5.7, 프론트 v0.7.1 §4·§5.2·§7.2·§8, UI v0.6.6 §5.1·§8·§11, 03 `SiteSetting` 메모. 이 계획서 G1 승인 기록·체크리스트 | 단일 실행 · 오케스트레이터 | 낮음 · Opus | G1 |
 | **M4-T2** | **사이트 설정 계약·백엔드**(공유 계약, `contract/`)<br>• `PublicTheme`·`site_settings` 마이그레이션(테이블만, 행 없음 = `SYSTEM`) — 추가만이라 이전 backend ↔ 새 DB 호환<br>• `GET /site-settings`, `GET/PATCH /admin/site-settings`, `site-settings` 캐시 이벤트(같은 트랜잭션)<br>• OpenAPI·생성 타입 | 공유 계약 · test-engineer → backend-dev → test-engineer | 낮음 · Sonnet | M4-T1 |
-| **M4-T3** | **공개 테마 적용·관리자 선택**<br>• 공개 Navbar(데스크톱·모바일)에서 전환 버튼 제거, `(site)` 레이아웃 `site-settings` fetch(실패 시 `SYSTEM`), 세 값 모두 FOUC 없음, 방문자 예전 저장값 무시<br>• 관리자 화면 전환 버튼·저장값 유지(공개와 다른 키), "메뉴 설정" 화면에 테마 선택 칸(AdminShell 메뉴 불변)<br>• 공개 화면 기준 이미지 갱신(Navbar 변경, CI 수동 실행 작업), axe | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M4-T2 |
+| **M4-T3** | **공개 테마 적용·관리자 선택**<br>• 공개 Navbar(데스크톱·모바일)에서 전환 버튼 제거, `(site)` 레이아웃 `site-settings` fetch(실패 시 `SYSTEM`), 세 값 모두 FOUC 없음, 방문자 예전 저장값 무시<br>• 관리자 화면 전환 버튼·저장값 유지(공개와 다른 키), "메뉴 설정" 화면에 테마 선택 칸(AdminShell 메뉴 불변)<br>• frontend 응답의 `X-Powered-By` 제거(`poweredByHeader: false`, 관리자 comms [A-29] 3번, 2026-12-24 개발자 결정)<br>• 공개 화면 기준 이미지 갱신(Navbar 변경, CI 수동 실행 작업), axe | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M4-T2 |
 
 **M4 본 작업**
 
