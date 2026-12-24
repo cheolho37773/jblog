@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   loadCategories: vi.fn(),
   loadVisibleMenus: vi.fn(),
+  loadPublicTheme: vi.fn(),
   navbarProps: vi.fn(),
   footerProps: vi.fn(),
 }));
@@ -18,6 +19,13 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/features/posts/lib/blog-list-api', () => ({ loadCategories: mocks.loadCategories }));
 vi.mock('@/features/site-menus/lib/load-visible-menus', () => ({
   loadVisibleMenus: mocks.loadVisibleMenus,
+}));
+// M4-T3: SiteChrome이 공개 테마도 조회해 provider로 감싼다. 이 파일은 메뉴만 보므로 두 가지는 가짜로 둔다.
+vi.mock('@/features/site-settings/lib/load-public-theme', () => ({
+  loadPublicTheme: mocks.loadPublicTheme,
+}));
+vi.mock('@/components/ui/ThemeProvider', () => ({
+  PublicThemeProvider: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock('@/components/layout/Navbar', () => ({
   Navbar: (props: unknown) => {
@@ -58,6 +66,7 @@ async function renderChrome() {
 beforeEach(() => {
   mocks.loadCategories.mockReset().mockResolvedValue([]);
   mocks.loadVisibleMenus.mockReset().mockResolvedValue(VISIBLE);
+  mocks.loadPublicTheme.mockReset().mockResolvedValue('SYSTEM');
   mocks.navbarProps.mockReset();
   mocks.footerProps.mockReset();
 });

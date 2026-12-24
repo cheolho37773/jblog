@@ -235,6 +235,16 @@ const OPERATIONS: OperationRow[] = [
     'SiteMenuDto',
     ['400', '401', '403', '404'],
   ],
+  // M4-T2 사이트 설정(필드는 openapi-site-settings.e2e-spec.ts 가 본다).
+  ['GET', '/api/admin/site-settings', null, '200', 'SiteSettingsDto', ['401']],
+  [
+    'PATCH',
+    '/api/admin/site-settings',
+    'UpdateSiteSettingsDto',
+    '200',
+    'SiteSettingsDto',
+    ['400', '401', '403'],
+  ],
   // MD1-04: 저장소 오류는 503 MEDIA_STORAGE_UNAVAILABLE.
   ['POST', '/api/admin/media', null, '201', 'MediaDto', ['400', '413', '503']],
   // MD1-04: 업로드 파일 공개 라우트. 전역 prefix(/api) 밖, 인증 없음.
@@ -817,6 +827,7 @@ describe('M3-01 계약: 인증·관리자 API (OpenAPI 문서)', () => {
       ['GET', '/api/posts/{slug}'],
       ['GET', '/api/categories'],
       ['GET', '/api/site-menus'],
+      ['GET', '/api/site-settings'],
       ['GET', '/api/tags'],
       ['GET', '/api/search'],
       ['GET', '/api/admin/posts'],
@@ -906,6 +917,7 @@ describe('M3-01 계약: 인증·관리자 API (OpenAPI 문서)', () => {
       '/api/posts/{slug}',
       '/api/categories',
       '/api/site-menus',
+      '/api/site-settings',
       '/api/tags',
       '/api/search',
       '/internal/posts/{slug}',
@@ -982,6 +994,8 @@ describe('M3-01 계약 런타임: 가드(M3-02) 뒤의 공통 에러 형식', ()
     ['delete', '/api/admin/categories/1', undefined],
     ['get', '/api/admin/site-menus', undefined],
     ['patch', '/api/admin/site-menus/BLOG', { isActive: true }],
+    ['get', '/api/admin/site-settings', undefined],
+    ['patch', '/api/admin/site-settings', { publicTheme: 'SYSTEM' }],
     ['get', '/api/admin/media', undefined],
     ['delete', `/api/admin/media/${SAMPLE_UUID}`, undefined],
     ['get', '/api/admin/revalidate/events', undefined],

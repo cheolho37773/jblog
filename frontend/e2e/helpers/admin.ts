@@ -12,6 +12,7 @@ import {
   ADMIN_SEED_PATH,
 } from '../fixtures/server';
 import { FIXED_CATEGORIES, mockCategoryApi } from './categories-mock';
+import { mockSiteSettingsApi } from './site-settings-mock';
 import { FIXED_SITE_MENUS, mockSiteMenuApi } from './site-menus-mock';
 import { FIXTURE_API_ORIGIN } from './post';
 import { waitForFonts, waitForTransitions } from './theme';
@@ -231,9 +232,13 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
       open: async ({ page, context, baseURL }) => {
         await signIn(context, baseURL);
         await mockSiteMenuApi(page, FIXED_SITE_MENUS);
+        // M4-T3: 같은 화면 아래 칸의 공개 화면 테마도 고정 응답(SYSTEM)으로 맞춘다.
+        await mockSiteSettingsApi(page, 'SYSTEM');
         await page.goto('/admin/settings/menus');
         await expect(page.getByRole('heading', { level: 1, name: '메뉴 설정' })).toBeVisible();
         await expect(page.getByRole('main').getByRole('switch')).toHaveCount(5);
+        await expect(page.getByRole('radiogroup', { name: '공개 화면 테마' })).toBeVisible();
+        await expect(page.getByRole('radio', { name: '기기 설정' })).toBeChecked();
         await expect(page.getByRole('switch', { name: 'Home 표시' })).toHaveAttribute(
           'aria-checked',
           'true',

@@ -365,3 +365,21 @@ model SiteMenu {
 
   @@map("site_menus")
 }
+
+// 공개 화면 테마 (§3·§5.1-d). 관리자가 정하고, 행이 없으면 SYSTEM(기기 설정)으로 본다.
+enum PublicTheme {
+  LIGHT
+  DARK
+  SYSTEM
+
+  @@map("public_theme")
+}
+
+// 사이트 설정은 id = 1 행 하나뿐이다.
+model SiteSetting {
+  id          Int         @id @default(1)
+  publicTheme PublicTheme @default(SYSTEM) @map("public_theme")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  @@map("site_settings")
+}

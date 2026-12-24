@@ -56,13 +56,13 @@ describe('Navbar menus prop', () => {
     expect(within(banner).getByRole('link', { name: 'jblog 홈' })).toHaveAttribute('href', '/');
   });
 
-  it('menus가 빈 목록이어도 검색·테마 토글·햄버거는 그대로다', () => {
+  it('menus가 빈 목록이어도 검색·햄버거는 그대로다(테마 전환 버튼은 공개 Navbar에 없다, M4-T3)', () => {
     render(<Navbar menus={[]} />);
 
     const banner = screen.getByRole('banner');
     expect(within(banner).getByRole('link', { name: 'jblog 홈' })).toBeInTheDocument();
     expect(within(banner).getByRole('searchbox', { name: '검색' })).toBeInTheDocument();
-    expect(within(banner).getByRole('switch', { name: '다크 모드' })).toBeInTheDocument();
+    expect(within(banner).queryByRole('switch')).toBeNull();
     expect(within(banner).getByRole('button', { name: '메뉴 열기' })).toBeInTheDocument();
   });
 

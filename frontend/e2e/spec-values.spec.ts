@@ -202,39 +202,25 @@ test.describe('UI §5.1 Navbar', () => {
     expectNear(input_.right - icon.right, 8, 'Search 아이콘 오른쪽 여백');
   });
 
-  test('Search ↔ 테마 토글 간격 40px', async ({ page }) => {
+  // M4-T3 규약 7: 공개 Navbar에서 테마 토글이 빠졌다(UI §5.1: Search가 Navbar 오른쪽 끝). 예전 "Search ↔ 토글 40px"은 "Search 오른쪽 끝 = Container 내용 오른쪽 끝(패딩 안쪽)"으로 바꿨고,
+  // 토글 치수·노브 이동 시험은 개발용 페이지(e2e/components/dev-theme.spec.ts)로 옮겼다.
+  test('Search가 Navbar 오른쪽 끝이다(오른쪽 끝이 Container 내용 오른쪽 끝과 같다)', async ({
+    page,
+  }) => {
     const search = await box(header(page).getByRole('searchbox', { name: '검색' }));
-    const toggle = await box(header(page).getByRole('switch', { name: '다크 모드' }));
+    // Container 내용 상자 = 바깥 상자에서 좌우 패딩을 뺀 안쪽(Logo 왼쪽 끝·Footer 내용 왼쪽과 같은 기준). 바깥 상자가 아니다.
+    const contentRight = await header(page)
+      .locator('> div')
+      .first()
+      .evaluate(
+        (el) => el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight),
+      );
 
-    expectNear(toggle.left - search.right, 40, 'Search → Toggle');
+    expectNear(search.right, contentRight, 'Search 오른쪽 끝(기획: Container 내용 오른쪽 끝)');
   });
 
-  test('테마 토글: 트랙 48×28(radius 100), 노브 24×24 · margin 2 · 아이콘 14', async ({ page }) => {
-    const toggle = header(page).getByRole('switch', { name: '다크 모드' });
-    const track = await box(toggle);
-    const knob = await box(toggle.locator('span').first());
-    const icon = await box(toggle.locator('svg'));
-
-    expectNear(track.width, 48, '트랙 폭');
-    expectNear(track.height, 28, '트랙 높이');
-    expect(parseFloat(await style(toggle, 'border-top-left-radius'))).toBeGreaterThanOrEqual(14);
-    expectNear(knob.width, 24, '노브 폭');
-    expectNear(knob.height, 24, '노브 높이');
-    expectNear(knob.left - track.left, 2, '노브 margin(왼쪽)');
-    expectNear(knob.top - track.top, 2, '노브 margin(위)');
-    expectNear(icon.width, 14, '노브 아이콘');
-    expect(await style(toggle.locator('span').first(), 'box-shadow')).not.toBe('none');
-  });
-
-  test('Dark에서 노브가 오른쪽으로 20px 이동한다', async ({ page }) => {
-    const toggle = header(page).getByRole('switch', { name: '다크 모드' });
-    const before = await box(toggle.locator('span').first());
-    await toggle.click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await page.waitForTimeout(300); // 이동 애니메이션 200ms
-
-    const after = await box(toggle.locator('span').first());
-    expectNear(after.left - before.left, 20, '노브 이동');
+  test('공개 Navbar에는 테마 토글(switch)이 없다', async ({ page }) => {
+    await expect(header(page).getByRole('switch')).toHaveCount(0);
   });
 
   test('Sticky Navbar: 하단 border 1px, 배경은 bg이다', async ({ page }) => {

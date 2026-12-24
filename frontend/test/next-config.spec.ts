@@ -81,3 +81,22 @@ describe('createNextConfig 읽기 전용 실행 설정 (MD1-03)', () => {
     ]);
   });
 });
+
+// M4-T3 규약 12: 응답의 X-Powered-By(서버 종류 노출, 관리자 comms [A-29] 3번)를 끈다. 모든 phase에서 false여야 한다.
+describe('createNextConfig poweredByHeader (M4-T3)', () => {
+  beforeEach(() => {
+    for (const [key, value] of Object.entries(DUMMY_ENV)) vi.stubEnv(key, value);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ['운영 빌드', PHASE_PRODUCTION_BUILD],
+    ['개발 서버', PHASE_DEVELOPMENT_SERVER],
+    ['운영 서버 실행', 'phase-production-server'],
+  ])('%s 단계에서 poweredByHeader가 false다', (_name, phase) => {
+    expect(createNextConfig(phase).poweredByHeader).toBe(false);
+  });
+});

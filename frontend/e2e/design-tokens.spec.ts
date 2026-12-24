@@ -7,7 +7,6 @@ const LIGHT_BG = 'rgb(255, 255, 255)';
 const DARK_BG = 'rgb(24, 26, 42)'; // #181A2A
 const DESKTOP = { width: 1280, height: 800 };
 const MOBILE = { width: 375, height: 800 };
-const TOGGLE_NAME = '다크 모드';
 
 /** 루트 요소의 계산된 CSS 변수(공백 제거) */
 async function rootVariable(page: Page, name: string) {
@@ -30,9 +29,10 @@ test('Light에서 배경 토큰과 color-scheme: light가 적용된다', async (
   expect(await colorScheme(page)).toBe('light');
 });
 
-test('테마를 Dark로 전환하면 배경색이 바뀐다', async ({ page }) => {
+// M4-T3 규약 14: 공개 화면은 전환 버튼 대신 색 구성(prefers-color-scheme, 공개 테마 SYSTEM)으로 다크가 된다.
+test('색 구성이 Dark로 바뀌면 배경색이 바뀐다', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('switch', { name: TOGGLE_NAME }).click();
+  await page.emulateMedia({ colorScheme: 'dark' });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
   // 배경색은 200ms에 걸쳐 전환되므로 최종 값을 기다린다.
