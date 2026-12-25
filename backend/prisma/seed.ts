@@ -12,6 +12,8 @@ import {
   SAMPLE_PROFILE,
   type SamplePost,
   SEED_CATEGORIES,
+  SEED_EXPERIENCES,
+  SEED_TECH_STACKS,
   SEED_TAGS,
   sampleContentMarkdown,
   sampleExcerpt,
@@ -53,6 +55,22 @@ async function seedTags(prisma: PrismaClient): Promise<Map<string, number>> {
     tagIds.set(tag.slug, saved.id);
   }
   return tagIds;
+}
+
+// 이름·slug가 이미 있는 기술스택은 건너뛰고(관리자가 고친 값 보존) 빠진 것만 채운다.
+async function seedTechStacks(prisma: PrismaClient): Promise<void> {
+  await prisma.techStack.createMany({
+    data: SEED_TECH_STACKS.map((stack, sortOrder) => ({ ...stack, sortOrder })),
+    skipDuplicates: true,
+  });
+}
+
+// 경력은 유일 키가 없어 표가 비었을 때만 넣는다(다시 실행해도 중복되지 않고, 관리자가 지운 샘플도 되살리지 않는다).
+async function seedExperiences(prisma: PrismaClient): Promise<void> {
+  if ((await prisma.experience.count()) > 0) return;
+  await prisma.experience.createMany({
+    data: SEED_EXPERIENCES.map((experience, sortOrder) => ({ ...experience, sortOrder })),
+  });
 }
 
 interface SeedLookups {
@@ -102,6 +120,8 @@ function requireId(ids: Map<string, number>, key: string): number {
 
 export async function seedDatabase(prisma: PrismaClient): Promise<void> {
   await seedProfile(prisma);
+  await seedTechStacks(prisma);
+  await seedExperiences(prisma);
   const lookups = { categoryIds: await seedCategories(prisma), tagIds: await seedTags(prisma) };
   for (const post of SAMPLE_POSTS) {
     await seedPost(prisma, post, lookups);

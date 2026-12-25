@@ -15,6 +15,66 @@ export const SAMPLE_PROFILE = {
   socialLinks: [{ type: 'github', url: 'https://github.com/example' }],
 };
 
+// 시드 기술스택. 배열 순서가 곧 sortOrder다. 홈에 보이지 않는 항목(showOnHome: false)도 하나 둔다.
+export const SEED_TECH_STACKS = [
+  {
+    name: 'TypeScript',
+    slug: 'typescript',
+    iconKey: 'typescript',
+    category: 'Language',
+    showOnHome: true,
+  },
+  { name: 'NestJS', slug: 'nestjs', iconKey: 'nestjs', category: 'Framework', showOnHome: true },
+  {
+    name: 'Next.js',
+    slug: 'nextjs',
+    iconKey: 'nextdotjs',
+    category: 'Framework',
+    showOnHome: true,
+  },
+  {
+    name: 'PostgreSQL',
+    slug: 'postgresql',
+    iconKey: 'postgresql',
+    category: 'DB',
+    showOnHome: true,
+  },
+  { name: 'Docker', slug: 'docker', iconKey: 'docker', category: 'Infra', showOnHome: true },
+  {
+    name: 'Kubernetes',
+    slug: 'kubernetes',
+    iconKey: 'kubernetes',
+    category: 'Infra',
+    showOnHome: false,
+  },
+];
+
+// 시드 경력. 회사 이름은 명백한 더미이고 로고는 없다. 진행 중(endedOn: null)인 경력이 하나 있다.
+// 경력에는 유일 키가 없어 표가 비었을 때만 넣는다.
+export const SEED_EXPERIENCES = [
+  {
+    company: '샘플 컴퍼니 A',
+    role: 'Backend Engineer',
+    startedOn: new Date('2024-03-01T00:00:00.000Z'),
+    endedOn: null,
+    description: '디자인 검수용 더미 경력 설명입니다. 관리자 화면에서 실제 내용으로 바꿉니다.',
+  },
+  {
+    company: '샘플 컴퍼니 B',
+    role: 'Junior Developer',
+    startedOn: new Date('2022-01-03T00:00:00.000Z'),
+    endedOn: new Date('2024-02-29T00:00:00.000Z'),
+    description: '디자인 검수용 더미 경력 설명입니다. 관리자 화면에서 실제 내용으로 바꿉니다.',
+  },
+  {
+    company: '샘플 컴퍼니 C',
+    role: 'Intern',
+    startedOn: new Date('2021-07-01T00:00:00.000Z'),
+    endedOn: new Date('2021-12-31T00:00:00.000Z'),
+    description: '디자인 검수용 더미 경력 설명입니다. 관리자 화면에서 실제 내용으로 바꿉니다.',
+  },
+];
+
 // 개요 Q3의 시드 카테고리. 순서가 곧 sortOrder다.
 export const SEED_CATEGORIES = [
   { name: 'Backend', slug: 'backend' },

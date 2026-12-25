@@ -47,6 +47,17 @@ export function findUploadPaths(
   return [...found];
 }
 
+// 프로필·경력처럼 Markdown 없이 URL 값만 가진 소유자용. 글 커버와 같은 해석(pathOfDestination)을 쓴다.
+export function findUploadPathsOfUrls(urls: Array<string | null>, baseUrl: string): string[] {
+  const found = new Set<string>();
+  for (const url of urls) {
+    if (url === null) continue;
+    const path = pathOfDestination(url, baseUrl);
+    if (path !== null) found.add(path);
+  }
+  return [...found];
+}
+
 // 상대 기준(`/uploads`)은 문자열 앞부분으로, 외부 호스트 기준(`https://…`)은 URL 전체를 파싱해 판정한다.
 function isRelativeBase(baseUrl: string): boolean {
   return baseUrl.startsWith('/');
@@ -141,6 +152,11 @@ export const postOwner = (postId: number): UsageOwner => ({
   ownerType: 'post',
   ownerId: String(postId),
 });
+export const profileOwner = (): UsageOwner => ({ ownerType: 'profile', ownerId: '1' });
+export const experienceOwner = (experienceId: number): UsageOwner => ({
+  ownerType: 'experience',
+  ownerId: String(experienceId),
+});
 export const draftOwner = (draftId: string): UsageOwner => ({
   ownerType: 'post_draft',
   ownerId: draftId,
@@ -161,7 +177,16 @@ export class MediaUsageService {
   }
 
   async replaceUsages(tx: Tx, owner: UsageOwner, content: PostContent): Promise<void> {
-    const mediaIds = await this.lockExistingMedia(tx, findUploadPaths(content, this.baseUrl));
+    await this.replaceByPaths(tx, owner, findUploadPaths(content, this.baseUrl));
+  }
+
+  // 프로필(아바타·이력서)·경력(로고)처럼 URL 값 목록만 가진 소유자의 사용처를 통째로 바꾼다.
+  async replaceUsagesOfUrls(tx: Tx, owner: UsageOwner, urls: Array<string | null>): Promise<void> {
+    await this.replaceByPaths(tx, owner, findUploadPathsOfUrls(urls, this.baseUrl));
+  }
+
+  private async replaceByPaths(tx: Tx, owner: UsageOwner, paths: string[]): Promise<void> {
+    const mediaIds = await this.lockExistingMedia(tx, paths);
     await clearMediaUsages(tx, owner);
     if (mediaIds.length === 0) return;
     await tx.mediaUsage.createMany({ data: mediaIds.map((mediaId) => ({ mediaId, ...owner })) });
