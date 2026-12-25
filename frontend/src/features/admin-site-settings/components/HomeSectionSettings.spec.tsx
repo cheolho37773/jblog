@@ -310,6 +310,24 @@ describe('불러오기 (규약 6·7)', () => {
     expect(screen.queryByRole('switch')).toBeNull();
   });
 
+  it('불러오는 동안에도 h2와 안내 문단은 보인다', async () => {
+    fake.onGet = () => pendingForever();
+    await renderSettings();
+
+    await screen.findByText(TEXT.loading);
+    expect(screen.getByRole('heading', { level: 2, name: TEXT.heading })).toBeInTheDocument();
+    expect(screen.getByText(TEXT.description)).toBeInTheDocument();
+  });
+
+  it('조회가 실패해도 h2와 안내 문단은 보인다', async () => {
+    fake.onGet = () => errorResponse(500, 'INTERNAL_ERROR');
+    await renderSettings();
+
+    await screen.findByRole('alert');
+    expect(screen.getByRole('heading', { level: 2, name: TEXT.heading })).toBeInTheDocument();
+    expect(screen.getByText(TEXT.description)).toBeInTheDocument();
+  });
+
   it.each([
     [500, 'INTERNAL_ERROR'],
     [403, 'FORBIDDEN'],
