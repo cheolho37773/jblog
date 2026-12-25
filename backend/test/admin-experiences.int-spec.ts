@@ -26,7 +26,9 @@ const FORBIDDEN = 403;
 const NOT_FOUND = 404;
 const CONFLICT = 409;
 const SERVER_ERROR = 500;
-const BAD_ID_SAMPLES = ['abc', '1.5', '99999999999999999999', '-1'];
+const BAD_ID_SAMPLES = ['abc', '1.5', '-1'];
+// int4 범위를 넘는 id 는 있을 수 없는 행이라 404 다(카테고리 API 는 이 id 에 500 을 내는 기존 결함이 있어 비교하지 않는다).
+const OUT_OF_RANGE_IDS = ['2147483647', '2147483648', '99999999999999999999'];
 
 const VALID = {
   company: 'Acme',
@@ -435,7 +437,7 @@ describe('관리자 경력 (실제 PostgreSQL)', () => {
     });
 
     it.each(BAD_ID_SAMPLES)(
-      '숫자가 아니거나 범위를 넘는 id(%s)는 500 이 아니며 카테고리 API 와 같은 응답이다',
+      '숫자가 아닌 id(%s)는 500 이 아니며 카테고리 API 와 같은 응답이다',
       async (id) => {
         const patchExp = await update(id, { role: 'X' });
         const delExp = await h.del(experiencePath(id));
@@ -454,6 +456,39 @@ describe('관리자 경력 (실제 PostgreSQL)', () => {
           delCategory.status,
           rename(delCategory.body.code),
         ]);
+      },
+    );
+
+    it.each(OUT_OF_RANGE_IDS)(
+      'int4 경계·범위를 넘는 id(%s)는 수정·삭제 모두 500 이 아니라 404 EXPERIENCE_NOT_FOUND 다',
+      async (id) => {
+        const patched = await update(id, { role: 'X' });
+        const deleted = await h.del(experiencePath(id));
+
+        expectApiError(patched, {
+          status: NOT_FOUND,
+          code: 'EXPERIENCE_NOT_FOUND',
+          path: experiencePath(id),
+        });
+        expectApiError(deleted, {
+          status: NOT_FOUND,
+          code: 'EXPERIENCE_NOT_FOUND',
+          path: experiencePath(id),
+        });
+      },
+    );
+
+    it.each([2147483648, 9007199254740991, 1e21])(
+      '순서 요청 ids 에 int4 범위를 넘는 정수(%s)가 섞여도 500 이 아니고 DB 는 그대로다',
+      async (huge) => {
+        const a = await insertExperience(h.prisma, { sortOrder: 0 });
+        const b = await insertExperience(h.prisma, { sortOrder: 1 });
+        const before = await snapshot();
+
+        const response = await h.patch(EXPERIENCE_ORDER_PATH, { ids: [b.id, a.id, huge] });
+
+        expect([400, 409]).toContain(response.status);
+        expect(await snapshot()).toEqual(before);
       },
     );
   });
