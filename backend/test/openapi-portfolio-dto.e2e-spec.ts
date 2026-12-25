@@ -279,7 +279,10 @@ function expectField(name: string, node: SchemaNode | undefined, expected: Field
 function expectGenerated(dto: string, fields: Record<string, Field>, required: string[]): void {
   const block = generatedSchemaBlock(dto);
   for (const [name, field] of Object.entries(fields)) {
-    const optional = required.includes(name) ? '' : '\\?';
+    // default 가 있는 필드는 생성기가 필수로 출력한다(기존 CreateCategoryDto.isActive 도 같다). `?` 는 있든 없든 허용하고,
+    // OpenAPI 쪽 required 제외·default 값은 요청 DTO 검사가 본다.
+    const hasDefault = field.def !== undefined;
+    const optional = hasDefault ? '\\??' : required.includes(name) ? '' : '\\?';
     const nullable = field.n ? ' \\| null' : '';
     const pattern = new RegExp(`\\n\\s+${name}${optional}: [^\\n]*?${nullable};`);
     expect([name, pattern.test(block)]).toEqual([name, true]);
