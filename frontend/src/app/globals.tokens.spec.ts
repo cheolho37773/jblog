@@ -620,10 +620,86 @@ describe('그라디언트 (UI §3.4)', () => {
     it(`text-gradient-${name} 유틸이 그라디언트를 글자에 입힌다 (background-clip: text, color: transparent)`, () => {
       const text = utilityText(`text-gradient-${name}`);
       expect(text, `text-gradient-${name} 유틸 없음`).toBeDefined();
-      expect(text).toMatch(new RegExp(`background(-image)?:\\s*var\\(--gradient-${name}\\)`));
+      expect(text).toMatch(new RegExp(`background(-image)?:\\s*var\\(--gradient-text-${name}\\)`));
+      expect(text).not.toMatch(new RegExp(`var\\(--gradient-${name}\\)`));
       expect(text).toMatch(/(-webkit-)?background-clip:\s*text/);
       expect(text).toMatch(/color:\s*transparent/);
     });
+  }
+});
+
+// M4-04: 글자용 그라디언트. Light는 더 진한 stop, Dark는 원본 `--gradient-*`를 가리킨다 (UI v0.6.9 §3.4).
+const ORIGINAL_GRADIENTS: Record<string, string> = {
+  primary: 'linear-gradient(90deg, #ff8660 0%, #b348d8 100%)',
+  orange: 'linear-gradient(180deg, #f77b53 0%, #e0582e 100%)',
+  blue: 'linear-gradient(180deg, #4ca2f6 0%, #2581dc 100%)',
+};
+const LIGHT_TEXT_GRADIENTS: Record<string, string> = {
+  primary: 'linear-gradient(90deg, #ff4e17 0%, #b348d8 100%)',
+  orange: 'linear-gradient(180deg, #f55927 0%, #cd481e 100%)',
+  blue: 'linear-gradient(180deg, #288ff4 0%, #1f72c4 100%)',
+};
+const MIN_TEXT_CONTRAST = 3; // 큰 글자·그래픽 기준 (WCAG 1.4.11)
+const SAMPLES_PER_SEGMENT = 20; // stop 사이 구간의 sRGB 보간 표본 수
+const BACKGROUND_BY_THEME: Record<Theme, string> = { light: '#FFFFFF', dark: '#181A2A' };
+
+function gradientStops(value: string): string[] {
+  return (value.match(/#[0-9a-f]{6}\b/gi) ?? []).map((hex) => hex.toUpperCase());
+}
+
+/** 인접한 두 stop 사이를 sRGB로 보간한 hex 표본(양 끝 포함). */
+function interpolatedSamples(from: string, to: string): string[] {
+  const [a, b] = [parseHex(from), parseHex(to)];
+  return Array.from({ length: SAMPLES_PER_SEGMENT + 1 }, (_, index) => {
+    const ratio = index / SAMPLES_PER_SEGMENT;
+    const channels = a.map((start, channel) =>
+      Math.round(start + ((b[channel] as number) - start) * ratio),
+    );
+    return `#${channels.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+  });
+}
+
+describe('글자용 그라디언트 (M4-04, UI v0.6.9 §3.4)', () => {
+  it('원본 --gradient-*는 값이 바뀌지 않는다', () => {
+    for (const [name, value] of Object.entries(ORIGINAL_GRADIENTS)) {
+      expect(sameValue(themeVars.get(`--gradient-${name}`), value), `--gradient-${name}`).toBe(
+        true,
+      );
+    }
+  });
+
+  for (const name of GRADIENTS) {
+    const variable = `--gradient-text-${name}`;
+
+    it(`Light ${variable}는 표의 값이다 (:root와 [data-theme='light'] 공용 블록)`, () => {
+      expect(sameValue(rootVars.get(variable), LIGHT_TEXT_GRADIENTS[name] as string)).toBe(true);
+    });
+
+    it(`Dark ${variable}는 원본 --gradient-${name}를 가리킨다`, () => {
+      expect(darkVars.get(variable)?.replace(/\s+/g, '')).toBe(`var(--gradient-${name})`);
+    });
+
+    for (const theme of THEMES) {
+      it(`${theme} ${variable}의 각 stop과 stop 사이 구간이 ${theme} 배경 위 ${MIN_TEXT_CONTRAST}:1 이상이다`, () => {
+        const resolved = resolveColor(rawVars[theme].get(variable), theme);
+        expect(resolved, `${theme} ${variable} 없음`).toBeDefined();
+        const stops = gradientStops(resolved as string);
+        expect(stops.length).toBeGreaterThanOrEqual(MIN_GRADIENT_STOPS);
+
+        const background = BACKGROUND_BY_THEME[theme];
+        for (let index = 0; index < stops.length - 1; index += 1) {
+          for (const sample of interpolatedSamples(
+            stops[index] as string,
+            stops[index + 1] as string,
+          )) {
+            expect(
+              contrastRatio(sample, background),
+              `${theme} ${variable} 표본 ${sample}`,
+            ).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+          }
+        }
+      });
+    }
   }
 });
 

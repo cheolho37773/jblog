@@ -126,3 +126,41 @@ test.describe('그라디언트 텍스트 (M1-02에서 넘긴 확인)', () => {
     });
   }
 });
+
+// M4-04: 글자용 그라디언트는 테마별로 다르다. Light는 더 진한 stop, Dark는 원본 --gradient-* (UI v0.6.9 §3.4).
+type GradientExpectation = { angle: string; colors: string[] };
+const TEXT_GRADIENTS: Record<(typeof THEMES)[number], Record<string, GradientExpectation>> = {
+  light: {
+    primary: { angle: '90deg', colors: ['rgb(255, 78, 23)', 'rgb(179, 72, 216)'] },
+    orange: { angle: '180deg', colors: ['rgb(245, 89, 39)', 'rgb(205, 72, 30)'] },
+    blue: { angle: '180deg', colors: ['rgb(40, 143, 244)', 'rgb(31, 114, 196)'] },
+  },
+  dark: {
+    primary: { angle: '90deg', colors: ['rgb(255, 134, 96)', 'rgb(179, 72, 216)'] },
+    orange: { angle: '180deg', colors: ['rgb(247, 123, 83)', 'rgb(224, 88, 46)'] },
+    blue: { angle: '180deg', colors: ['rgb(76, 162, 246)', 'rgb(37, 129, 220)'] },
+  },
+};
+
+/** 계산된 background-image에서 각도와 색 목록만 뽑는다(브라우저 직렬화 차이를 흡수). */
+const parseGradient = (image: string): GradientExpectation => ({
+  angle: /linear-gradient\(\s*([\d.]+deg)/.exec(image)?.[1] ?? '',
+  colors: image.match(/rgba?\([^)]*\)/g) ?? [],
+});
+
+test.describe('글자용 그라디언트 테마별 값 (M4-04)', () => {
+  for (const theme of THEMES) {
+    for (const [name, expected] of Object.entries(TEXT_GRADIENTS[theme])) {
+      test(`${theme} 테마의 text-gradient-${name} 배경은 ${theme}용 값이다`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.goto(PAGE_PATH);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        const element = section(page, 'dev-tokens').locator(`.text-gradient-${name}`).first();
+        await expect(element).toBeVisible();
+
+        const image = await element.evaluate((node) => getComputedStyle(node).backgroundImage);
+        expect(parseGradient(image)).toEqual(expected);
+      });
+    }
+  }
+});
