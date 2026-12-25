@@ -209,6 +209,15 @@
   --text-exp-body: 14px;
   --text-exp-body--line-height: 22px;
   --text-exp-body--font-weight: 400;
+  --text-project-label: 10px;
+  --text-project-label--line-height: 12px;
+  --text-project-label--font-weight: 600;
+  --text-project-title: 16px;
+  --text-project-title--line-height: 20px;
+  --text-project-title--font-weight: 700;
+  --text-badge-sm: 12px;
+  --text-badge-sm--line-height: 16px;
+  --text-badge-sm--font-weight: 500;
 }
 
 /* 모바일(<768px) 타이포 축소 (UI §4.2). 줄 높이 변수도 함께 바꾼다. */

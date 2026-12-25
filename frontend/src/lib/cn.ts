@@ -26,6 +26,9 @@ const TYPOGRAPHY_UTILITIES = [
   'intro',
   'exp-title',
   'exp-body',
+  'project-label',
+  'project-title',
+  'badge-sm',
 ];
 
 const twMerge = extendTailwindMerge({
