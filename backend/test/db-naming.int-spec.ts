@@ -127,6 +127,7 @@ describe('DB 이름 규칙 (실제 PostgreSQL, 로컬 테스트 DB)', () => {
           'users.github_id',
           'revalidate_events.next_attempt_at',
           'post_slugs.is_current',
+          'project_tech_stacks.sort_order',
         ]),
       );
       expect(columns).not.toContain('posts.publishedAt');

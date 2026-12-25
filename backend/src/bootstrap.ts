@@ -20,6 +20,7 @@ export type CreateAppOptions = AppModuleOptions;
 // /uploads/*는 브라우저가 URL로 바로 읽는 파일 경로라 마찬가지로 /api 밖에 둔다. 운영 Ingress가 /uploads를 backend로 보낸다(개요 §6-a).
 const PREFIX_EXCLUDED_ROUTES = [
   { path: 'internal/posts/:slug', method: RequestMethod.GET },
+  { path: 'internal/projects/:slug', method: RequestMethod.GET },
   { path: 'uploads/{*key}', method: RequestMethod.GET },
   { path: 'uploads/{*key}', method: RequestMethod.HEAD },
 ];

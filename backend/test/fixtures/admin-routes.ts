@@ -16,6 +16,46 @@ export const STATE_CHANGING_METHODS: ReadonlySet<HttpMethod> = new Set([
   'delete',
 ]);
 
+// M4-01 포트폴리오 관리자 작업(프로젝트·경력·기술스택·프로필). 본문은 검증을 통과하는 유효한 값이라
+// 가드를 통과하면 핸들러까지 닿고, 핸들러는 구현 전이므로 501 이다(statusAfterGuard 의 기본값).
+// 구현(M4-02·M4-03)이 채워지면 IMPLEMENTED_STATUS_AFTER_GUARD 에 실제 상태를 적는다.
+export const PORTFOLIO_PROFILE_BODY = {
+  name: '홍길동',
+  title: 'Backend Developer',
+  headline: '**신뢰할 수 있는** 서비스를 만듭니다',
+  intro: '한 줄 소개',
+  bio: '자기소개 본문',
+  email: 'dev@example.com',
+  avatarUrl: null,
+  resumeUrl: null,
+  socialLinks: [{ type: 'github', url: 'https://github.com/example' }],
+};
+
+export const PORTFOLIO_ADMIN_ROUTES: RouteCall[] = [
+  ['get', '/api/admin/projects', undefined],
+  ['get', '/api/admin/projects/1', undefined],
+  ['post', '/api/admin/projects', { title: 'Portfolio Project', summary: '한 줄 소개' }],
+  ['patch', '/api/admin/projects/1', { title: 'Renamed Project' }],
+  ['delete', '/api/admin/projects/1', undefined],
+  ['patch', '/api/admin/projects/order', { ids: [1] }],
+  ['get', '/api/admin/experiences', undefined],
+  [
+    'post',
+    '/api/admin/experiences',
+    { company: 'Acme', role: 'Engineer', startedOn: '2024-01-01', description: '업무 설명' },
+  ],
+  ['patch', '/api/admin/experiences/1', { role: 'Lead Engineer' }],
+  ['delete', '/api/admin/experiences/1', undefined],
+  ['patch', '/api/admin/experiences/order', { ids: [1] }],
+  ['get', '/api/admin/tech-stacks', undefined],
+  ['post', '/api/admin/tech-stacks', { name: 'TypeScript', iconKey: 'typescript' }],
+  ['patch', '/api/admin/tech-stacks/1', { name: 'TS' }],
+  ['delete', '/api/admin/tech-stacks/1', undefined],
+  ['patch', '/api/admin/tech-stacks/order', { ids: [1] }],
+  ['get', '/api/admin/profile', undefined],
+  ['put', '/api/admin/profile', PORTFOLIO_PROFILE_BODY],
+];
+
 export const ADMIN_JWT_ROUTES: RouteCall[] = [
   ['get', '/api/auth/me', undefined],
   ['get', '/api/admin/security', undefined],
@@ -42,6 +82,7 @@ export const ADMIN_JWT_ROUTES: RouteCall[] = [
   ['patch', '/api/admin/site-menus/BLOG', { isActive: true }],
   ['get', '/api/admin/site-settings', undefined],
   ['patch', '/api/admin/site-settings', { publicTheme: 'SYSTEM' }],
+  ...PORTFOLIO_ADMIN_ROUTES,
   ['post', '/api/admin/media', undefined],
   ['get', '/api/admin/media', undefined],
   ['delete', `/api/admin/media/${SAMPLE_UUID}`, undefined],

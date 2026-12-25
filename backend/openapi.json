@@ -42,6 +42,51 @@
         ],
         "type": "object"
       },
+      "AdminExperienceDto": {
+        "properties": {
+          "company": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "endedOn": {
+            "description": "null이면 현재 진행 중(Present)",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "logoUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "description": "목록 순서(작을수록 앞)",
+            "type": "integer"
+          },
+          "startedOn": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "company",
+          "role",
+          "logoUrl",
+          "startedOn",
+          "endedOn",
+          "description",
+          "sortOrder"
+        ],
+        "type": "object"
+      },
       "AdminPostDetailDto": {
         "properties": {
           "draft": {
@@ -259,6 +304,266 @@
         ],
         "type": "object"
       },
+      "AdminProfileDto": {
+        "properties": {
+          "avatarUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "bio": {
+            "type": "string"
+          },
+          "email": {
+            "example": "dev@example.com",
+            "type": "string"
+          },
+          "headline": {
+            "description": "`**강조**`와 줄바꿈을 쓸 수 있다",
+            "type": "string"
+          },
+          "intro": {
+            "type": "string"
+          },
+          "name": {
+            "example": "홍길동",
+            "type": "string"
+          },
+          "resumeUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "socialLinks": {
+            "items": {
+              "$ref": "#/components/schemas/SocialLinkDto"
+            },
+            "type": "array"
+          },
+          "title": {
+            "example": "Backend Developer",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "headline",
+          "intro",
+          "bio",
+          "avatarUrl",
+          "resumeUrl",
+          "email",
+          "socialLinks",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "AdminProjectDto": {
+        "properties": {
+          "contentMd": {
+            "nullable": true,
+            "type": "string"
+          },
+          "demoUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "endedOn": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "githubUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "isFeatured": {
+            "type": "boolean"
+          },
+          "isPublished": {
+            "type": "boolean"
+          },
+          "role": {
+            "nullable": true,
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "description": "목록 순서(작을수록 앞)",
+            "type": "integer"
+          },
+          "startedOn": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "techStacks": {
+            "description": "관리자가 고른 순서",
+            "items": {
+              "$ref": "#/components/schemas/AdminProjectTechStackDto"
+            },
+            "type": "array"
+          },
+          "thumbnailUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "summary",
+          "thumbnailUrl",
+          "isPublished",
+          "isFeatured",
+          "sortOrder",
+          "updatedAt",
+          "contentMd",
+          "role",
+          "startedOn",
+          "endedOn",
+          "githubUrl",
+          "demoUrl",
+          "techStacks"
+        ],
+        "type": "object"
+      },
+      "AdminProjectListItemDto": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "isFeatured": {
+            "type": "boolean"
+          },
+          "isPublished": {
+            "type": "boolean"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "description": "목록 순서(작을수록 앞)",
+            "type": "integer"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "thumbnailUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "summary",
+          "thumbnailUrl",
+          "isPublished",
+          "isFeatured",
+          "sortOrder",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "AdminProjectTechStackDto": {
+        "properties": {
+          "iconKey": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "slug",
+          "iconKey",
+          "id"
+        ],
+        "type": "object"
+      },
+      "AdminTechStackDto": {
+        "properties": {
+          "category": {
+            "description": "Language / Framework / DB / Infra 같은 묶음",
+            "nullable": true,
+            "type": "string"
+          },
+          "iconKey": {
+            "description": "simple-icons slug",
+            "example": "typescript",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "example": "TypeScript",
+            "type": "string"
+          },
+          "projectCount": {
+            "description": "연결된 프로젝트 수(공개 여부와 무관)",
+            "type": "integer"
+          },
+          "showOnHome": {
+            "description": "홈의 \"EXPERIENCE WITH\"에 보일지",
+            "type": "boolean"
+          },
+          "slug": {
+            "example": "typescript",
+            "type": "string"
+          },
+          "sortOrder": {
+            "description": "목록 순서(작을수록 앞)",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "slug",
+          "iconKey",
+          "category",
+          "id",
+          "showOnHome",
+          "sortOrder",
+          "projectCount"
+        ],
+        "type": "object"
+      },
       "CategoryOrderOutdatedErrorDto": {
         "properties": {
           "categories": {
@@ -448,6 +753,47 @@
         ],
         "type": "object"
       },
+      "CreateExperienceDto": {
+        "properties": {
+          "company": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 5000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "endedOn": {
+            "description": "null이면 현재(Present)",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "logoUrl": {
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string"
+          },
+          "role": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "startedOn": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company",
+          "role",
+          "startedOn",
+          "description"
+        ],
+        "type": "object"
+      },
       "CreatePostDto": {
         "properties": {
           "categoryId": {
@@ -508,6 +854,128 @@
         ],
         "type": "object"
       },
+      "CreateProjectDto": {
+        "properties": {
+          "contentMd": {
+            "maxLength": 200000,
+            "nullable": true,
+            "type": "string"
+          },
+          "demoUrl": {
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string"
+          },
+          "endedOn": {
+            "description": "null이면 진행 중",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "githubUrl": {
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string"
+          },
+          "isFeatured": {
+            "default": false,
+            "type": "boolean"
+          },
+          "isPublished": {
+            "default": false,
+            "type": "boolean"
+          },
+          "role": {
+            "maxLength": 100,
+            "minLength": 1,
+            "nullable": true,
+            "type": "string"
+          },
+          "slug": {
+            "description": "없으면 제목으로 만들고(남는 글자가 없으면 project-<id>), 겹치면 -2, -3을 붙인다. 직접 적은 slug가 겹치면 409 PROJECT_SLUG_TAKEN",
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[a-z0-9-]+$",
+            "type": "string"
+          },
+          "startedOn": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "summary": {
+            "description": "카드용 한 줄 설명",
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string"
+          },
+          "techStackIds": {
+            "description": "프로젝트에 연결할 기술스택 id. 배열 순서 = 카드에 보이는 순서(앞 3개). 중복 불가",
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "thumbnailUrl": {
+            "description": "공개(isPublished)하려면 필수. 없으면 422 THUMBNAIL_REQUIRED",
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "example": "개인 블로그",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "summary"
+        ],
+        "type": "object"
+      },
+      "CreateTechStackDto": {
+        "properties": {
+          "category": {
+            "maxLength": 50,
+            "minLength": 1,
+            "nullable": true,
+            "type": "string"
+          },
+          "iconKey": {
+            "description": "simple-icons slug",
+            "example": "typescript",
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[a-z0-9]+$",
+            "type": "string"
+          },
+          "name": {
+            "description": "겹치면 409 TECH_STACK_NAME_TAKEN",
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          },
+          "showOnHome": {
+            "default": true,
+            "type": "boolean"
+          },
+          "slug": {
+            "description": "없으면 이름으로 만들고(남는 글자가 없으면 tech-<id>), 겹치면 -2, -3을 붙인다. 직접 적은 slug가 겹치면 409 TECH_STACK_SLUG_TAKEN",
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[a-z0-9-]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "iconKey"
+        ],
+        "type": "object"
+      },
       "ErrorResponseDto": {
         "properties": {
           "code": {
@@ -536,6 +1004,84 @@
           "message",
           "path",
           "timestamp"
+        ],
+        "type": "object"
+      },
+      "ExperienceDto": {
+        "properties": {
+          "company": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "endedOn": {
+            "description": "null이면 현재 진행 중(Present)",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "logoUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "startedOn": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "company",
+          "role",
+          "logoUrl",
+          "startedOn",
+          "endedOn",
+          "description"
+        ],
+        "type": "object"
+      },
+      "ExperienceOrderOutdatedErrorDto": {
+        "properties": {
+          "code": {
+            "example": "SERVICE_UNAVAILABLE",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminExperienceDto"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "example": "/api/health",
+            "type": "string"
+          },
+          "statusCode": {
+            "example": 503,
+            "type": "number"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message",
+          "path",
+          "timestamp",
+          "items"
         ],
         "type": "object"
       },
@@ -740,6 +1286,92 @@
           "prev",
           "next",
           "related"
+        ],
+        "type": "object"
+      },
+      "InternalProjectDetailDto": {
+        "properties": {
+          "contentMd": {
+            "nullable": true,
+            "type": "string"
+          },
+          "demoUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "endedOn": {
+            "description": "null이면 진행 중",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "githubUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "isFeatured": {
+            "type": "boolean"
+          },
+          "role": {
+            "nullable": true,
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "startedOn": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "summary": {
+            "description": "카드용 한 줄 설명(최대 60자)",
+            "type": "string"
+          },
+          "techStacks": {
+            "description": "목록(카드)에서는 고른 순서의 앞 3개까지, 상세에서는 전부",
+            "items": {
+              "$ref": "#/components/schemas/ProjectTechStackDto"
+            },
+            "type": "array"
+          },
+          "thumbnailUrl": {
+            "description": "공개 프로젝트는 항상 썸네일이 있다",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "summary",
+          "thumbnailUrl",
+          "role",
+          "startedOn",
+          "endedOn",
+          "isFeatured",
+          "techStacks",
+          "githubUrl",
+          "demoUrl",
+          "updatedAt",
+          "contentMd"
+        ],
+        "type": "object"
+      },
+      "InternalProjectDto": {
+        "properties": {
+          "project": {
+            "$ref": "#/components/schemas/InternalProjectDetailDto"
+          }
+        },
+        "required": [
+          "project"
         ],
         "type": "object"
       },
@@ -1344,6 +1976,240 @@
         ],
         "type": "object"
       },
+      "ProfileDto": {
+        "properties": {
+          "avatarUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "bio": {
+            "type": "string"
+          },
+          "email": {
+            "example": "dev@example.com",
+            "type": "string"
+          },
+          "headline": {
+            "description": "`**강조**`와 줄바꿈을 쓸 수 있다",
+            "type": "string"
+          },
+          "intro": {
+            "type": "string"
+          },
+          "name": {
+            "example": "홍길동",
+            "type": "string"
+          },
+          "resumeUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "socialLinks": {
+            "items": {
+              "$ref": "#/components/schemas/SocialLinkDto"
+            },
+            "type": "array"
+          },
+          "title": {
+            "example": "Backend Developer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "headline",
+          "intro",
+          "bio",
+          "avatarUrl",
+          "resumeUrl",
+          "email",
+          "socialLinks"
+        ],
+        "type": "object"
+      },
+      "ProjectDetailDto": {
+        "properties": {
+          "demoUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "endedOn": {
+            "description": "null이면 진행 중",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "githubUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "isFeatured": {
+            "type": "boolean"
+          },
+          "role": {
+            "nullable": true,
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "startedOn": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "summary": {
+            "description": "카드용 한 줄 설명(최대 60자)",
+            "type": "string"
+          },
+          "techStacks": {
+            "description": "목록(카드)에서는 고른 순서의 앞 3개까지, 상세에서는 전부",
+            "items": {
+              "$ref": "#/components/schemas/ProjectTechStackDto"
+            },
+            "type": "array"
+          },
+          "thumbnailUrl": {
+            "description": "공개 프로젝트는 항상 썸네일이 있다",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "summary",
+          "thumbnailUrl",
+          "role",
+          "startedOn",
+          "endedOn",
+          "isFeatured",
+          "techStacks",
+          "githubUrl",
+          "demoUrl",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "ProjectOrderOutdatedErrorDto": {
+        "properties": {
+          "code": {
+            "example": "SERVICE_UNAVAILABLE",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminProjectListItemDto"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "example": "/api/health",
+            "type": "string"
+          },
+          "statusCode": {
+            "example": 503,
+            "type": "number"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message",
+          "path",
+          "timestamp",
+          "items"
+        ],
+        "type": "object"
+      },
+      "ProjectSummaryDto": {
+        "properties": {
+          "endedOn": {
+            "description": "null이면 진행 중",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "isFeatured": {
+            "type": "boolean"
+          },
+          "role": {
+            "nullable": true,
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "startedOn": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "summary": {
+            "description": "카드용 한 줄 설명(최대 60자)",
+            "type": "string"
+          },
+          "techStacks": {
+            "description": "목록(카드)에서는 고른 순서의 앞 3개까지, 상세에서는 전부",
+            "items": {
+              "$ref": "#/components/schemas/ProjectTechStackDto"
+            },
+            "type": "array"
+          },
+          "thumbnailUrl": {
+            "description": "공개 프로젝트는 항상 썸네일이 있다",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "summary",
+          "thumbnailUrl",
+          "role",
+          "startedOn",
+          "endedOn",
+          "isFeatured",
+          "techStacks"
+        ],
+        "type": "object"
+      },
+      "ProjectTechStackDto": {
+        "properties": {
+          "iconKey": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "slug",
+          "iconKey"
+        ],
+        "type": "object"
+      },
       "PublishDraftDto": {
         "properties": {
           "confirmedPostVersion": {
@@ -1389,6 +2255,21 @@
         "properties": {
           "ids": {
             "description": "모든 카테고리 id를 원하는 순서로 한 번씩. 서버의 카테고리 집합과 다르면 409 CATEGORY_ORDER_OUTDATED",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "type": "object"
+      },
+      "ReorderIdsDto": {
+        "properties": {
+          "ids": {
+            "description": "모든 id를 원하는 순서로 한 번씩. 서버의 집합과 다르면 409 *_ORDER_OUTDATED",
             "items": {
               "type": "integer"
             },
@@ -1712,6 +2593,30 @@
         ],
         "type": "object"
       },
+      "SocialLinkDto": {
+        "properties": {
+          "type": {
+            "enum": [
+              "github",
+              "linkedin",
+              "x",
+              "youtube",
+              "website"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "example": "https://github.com/example",
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "url"
+        ],
+        "type": "object"
+      },
       "TagRefDto": {
         "properties": {
           "name": {
@@ -1749,6 +2654,73 @@
           "name",
           "slug",
           "postCount"
+        ],
+        "type": "object"
+      },
+      "TechStackDto": {
+        "properties": {
+          "category": {
+            "description": "Language / Framework / DB / Infra 같은 묶음",
+            "nullable": true,
+            "type": "string"
+          },
+          "iconKey": {
+            "description": "simple-icons slug",
+            "example": "typescript",
+            "type": "string"
+          },
+          "name": {
+            "example": "TypeScript",
+            "type": "string"
+          },
+          "slug": {
+            "example": "typescript",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "slug",
+          "iconKey",
+          "category"
+        ],
+        "type": "object"
+      },
+      "TechStackOrderOutdatedErrorDto": {
+        "properties": {
+          "code": {
+            "example": "SERVICE_UNAVAILABLE",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminTechStackDto"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "example": "/api/health",
+            "type": "string"
+          },
+          "statusCode": {
+            "example": 503,
+            "type": "number"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message",
+          "path",
+          "timestamp",
+          "items"
         ],
         "type": "object"
       },
@@ -1870,6 +2842,177 @@
         ],
         "type": "object"
       },
+      "UpdateExperienceDto": {
+        "properties": {
+          "company": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 5000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "endedOn": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "logoUrl": {
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string"
+          },
+          "role": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "startedOn": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateProfileDto": {
+        "properties": {
+          "avatarUrl": {
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string"
+          },
+          "bio": {
+            "maxLength": 5000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "email": {
+            "format": "email",
+            "maxLength": 254,
+            "type": "string"
+          },
+          "headline": {
+            "description": "`**강조**`와 줄바꿈을 쓸 수 있다",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "intro": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          },
+          "resumeUrl": {
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string"
+          },
+          "socialLinks": {
+            "items": {
+              "$ref": "#/components/schemas/SocialLinkDto"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "headline",
+          "intro",
+          "bio",
+          "email",
+          "avatarUrl",
+          "resumeUrl",
+          "socialLinks"
+        ],
+        "type": "object"
+      },
+      "UpdateProjectDto": {
+        "properties": {
+          "contentMd": {
+            "maxLength": 200000,
+            "nullable": true,
+            "type": "string"
+          },
+          "demoUrl": {
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string"
+          },
+          "endedOn": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "githubUrl": {
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string"
+          },
+          "isFeatured": {
+            "type": "boolean"
+          },
+          "isPublished": {
+            "type": "boolean"
+          },
+          "role": {
+            "maxLength": 100,
+            "minLength": 1,
+            "nullable": true,
+            "type": "string"
+          },
+          "slug": {
+            "description": "다른 프로젝트와 겹치면 409 PROJECT_SLUG_TAKEN",
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[a-z0-9-]+$",
+            "type": "string"
+          },
+          "startedOn": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "summary": {
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string"
+          },
+          "techStackIds": {
+            "description": "프로젝트에 연결할 기술스택 id. 배열 순서 = 카드에 보이는 순서(앞 3개). 중복 불가",
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "thumbnailUrl": {
+            "description": "공개 중인 프로젝트를 null로 비우면 422 THUMBNAIL_REQUIRED",
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "UpdateSiteMenuDto": {
         "properties": {
           "isActive": {
@@ -1897,6 +3040,37 @@
         "required": [
           "publicTheme"
         ],
+        "type": "object"
+      },
+      "UpdateTechStackDto": {
+        "properties": {
+          "category": {
+            "maxLength": 50,
+            "minLength": 1,
+            "nullable": true,
+            "type": "string"
+          },
+          "iconKey": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[a-z0-9]+$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          },
+          "showOnHome": {
+            "type": "boolean"
+          },
+          "slug": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[a-z0-9-]+$",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "UploadMediaDto": {
@@ -2408,6 +3582,410 @@
         "summary": "카테고리 수정 (보낸 필드만, 활성 토글 포함)",
         "tags": [
           "admin-posts"
+        ]
+      }
+    },
+    "/api/admin/experiences": {
+      "get": {
+        "operationId": "AdminExperiencesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdminExperienceDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "경력 목록 (공개와 같은 순서)",
+        "tags": [
+          "admin-portfolio"
+        ]
+      },
+      "post": {
+        "operationId": "AdminExperiencesController_create",
+        "parameters": [
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateExperienceDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminExperienceDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "경력 생성 (맨 뒤에 추가)",
+        "tags": [
+          "admin-portfolio"
+        ]
+      }
+    },
+    "/api/admin/experiences/order": {
+      "patch": {
+        "operationId": "AdminExperiencesController_reorder",
+        "parameters": [
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderIdsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdminExperienceDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ExperienceOrderOutdatedErrorDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "EXPERIENCE_ORDER_OUTDATED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "경력 순서 변경 (모든 id를 원하는 순서로)",
+        "tags": [
+          "admin-portfolio"
+        ]
+      }
+    },
+    "/api/admin/experiences/{id}": {
+      "delete": {
+        "operationId": "AdminExperiencesController_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "EXPERIENCE_NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "경력 삭제",
+        "tags": [
+          "admin-portfolio"
+        ]
+      },
+      "patch": {
+        "operationId": "AdminExperiencesController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateExperienceDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminExperienceDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "EXPERIENCE_NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "경력 수정 (보낸 필드만)",
+        "tags": [
+          "admin-portfolio"
         ]
       }
     },
@@ -4078,6 +5656,658 @@
         ]
       }
     },
+    "/api/admin/profile": {
+      "get": {
+        "operationId": "AdminProfileController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProfileDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "PROFILE_NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "프로필 조회 (아직 입력 전이면 404, 화면은 빈 폼)",
+        "tags": [
+          "admin-portfolio"
+        ]
+      },
+      "put": {
+        "operationId": "AdminProfileController_replace",
+        "parameters": [
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProfileDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProfileDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "프로필 전체 교체 (없으면 만든다)",
+        "tags": [
+          "admin-portfolio"
+        ]
+      }
+    },
+    "/api/admin/projects": {
+      "get": {
+        "operationId": "AdminProjectsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdminProjectListItemDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "프로젝트 목록 (비공개 포함, sortOrder·id 순)",
+        "tags": [
+          "admin-portfolio"
+        ]
+      },
+      "post": {
+        "operationId": "AdminProjectsController_create",
+        "parameters": [
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProjectDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProjectDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponseDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "PROJECT_SLUG_TAKEN"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "THUMBNAIL_REQUIRED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "프로젝트 생성 (맨 뒤에 추가)",
+        "tags": [
+          "admin-portfolio"
+        ]
+      }
+    },
+    "/api/admin/projects/order": {
+      "patch": {
+        "operationId": "AdminProjectsController_reorder",
+        "parameters": [
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderIdsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdminProjectListItemDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ProjectOrderOutdatedErrorDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "PROJECT_ORDER_OUTDATED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "프로젝트 순서 변경 (모든 id를 원하는 순서로)",
+        "tags": [
+          "admin-portfolio"
+        ]
+      }
+    },
+    "/api/admin/projects/{id}": {
+      "delete": {
+        "operationId": "AdminProjectsController_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "PROJECT_NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "프로젝트 삭제",
+        "tags": [
+          "admin-portfolio"
+        ]
+      },
+      "get": {
+        "operationId": "AdminProjectsController_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProjectDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "PROJECT_NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "프로젝트 상세 (원문·기술스택 포함)",
+        "tags": [
+          "admin-portfolio"
+        ]
+      },
+      "patch": {
+        "operationId": "AdminProjectsController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProjectDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProjectDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "PROJECT_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponseDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "PROJECT_SLUG_TAKEN"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "THUMBNAIL_REQUIRED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "프로젝트 수정 (보낸 필드만, techStackIds를 보내면 연결 전체 교체)",
+        "tags": [
+          "admin-portfolio"
+        ]
+      }
+    },
     "/api/admin/revalidate/all": {
       "post": {
         "operationId": "RevalidateController_revalidateAll",
@@ -4715,6 +6945,438 @@
         ]
       }
     },
+    "/api/admin/tech-stacks": {
+      "get": {
+        "operationId": "AdminTechStacksController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdminTechStackDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "기술스택 목록 (sortOrder·id 순, 연결된 프로젝트 수 포함)",
+        "tags": [
+          "admin-portfolio"
+        ]
+      },
+      "post": {
+        "operationId": "AdminTechStacksController_create",
+        "parameters": [
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTechStackDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTechStackDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponseDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "TECH_STACK_NAME_TAKEN · TECH_STACK_SLUG_TAKEN"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "기술스택 생성 (맨 뒤에 추가)",
+        "tags": [
+          "admin-portfolio"
+        ]
+      }
+    },
+    "/api/admin/tech-stacks/order": {
+      "patch": {
+        "operationId": "AdminTechStacksController_reorder",
+        "parameters": [
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderIdsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdminTechStackDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/TechStackOrderOutdatedErrorDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "TECH_STACK_ORDER_OUTDATED"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "기술스택 순서 변경 (모든 id를 원하는 순서로)",
+        "tags": [
+          "admin-portfolio"
+        ]
+      }
+    },
+    "/api/admin/tech-stacks/{id}": {
+      "delete": {
+        "operationId": "AdminTechStacksController_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "TECH_STACK_NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "기술스택 삭제 (프로젝트 연결도 함께 지워진다)",
+        "tags": [
+          "admin-portfolio"
+        ]
+      },
+      "patch": {
+        "operationId": "AdminTechStacksController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTechStackDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTechStackDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "TECH_STACK_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponseDto"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "TECH_STACK_NAME_TAKEN · TECH_STACK_SLUG_TAKEN"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "기술스택 수정 (보낸 필드만)",
+        "tags": [
+          "admin-portfolio"
+        ]
+      }
+    },
     "/api/auth/github": {
       "get": {
         "operationId": "AuthController_startGithubLogin",
@@ -4939,6 +7601,31 @@
         ]
       }
     },
+    "/api/experiences": {
+      "get": {
+        "operationId": "PortfolioController_experiences",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExperienceDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "경력 목록 (sortOrder, startedOn 내림차순, id 순, 없으면 빈 배열)",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
     "/api/health": {
       "get": {
         "operationId": "HealthController_check",
@@ -5117,6 +7804,123 @@
         ]
       }
     },
+    "/api/profile": {
+      "get": {
+        "operationId": "PortfolioController_profile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "PROFILE_NOT_FOUND"
+          }
+        },
+        "summary": "프로필 (행이 없으면 404 PROFILE_NOT_FOUND)",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/api/projects": {
+      "get": {
+        "operationId": "PortfolioController_projects",
+        "parameters": [
+          {
+            "description": "\"true\"면 Home 노출(Featured) 프로젝트만. 그 밖의 값은 필터 없음",
+            "in": "query",
+            "name": "featured",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "기술스택 slug. 이 기술을 쓰는 프로젝트만. 형식에 맞지 않거나 없는 slug면 빈 배열",
+            "in": "query",
+            "name": "tech",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectSummaryDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "공개 프로젝트 목록 (sortOrder·id 순, 기술스택은 앞 3개까지)",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/api/projects/{slug}": {
+      "get": {
+        "operationId": "PortfolioController_project",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDetailDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "PROJECT_NOT_FOUND"
+          }
+        },
+        "summary": "공개 프로젝트 상세 (메타만, 원문 없음)",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
     "/api/search": {
       "get": {
         "operationId": "SearchController_search",
@@ -5253,6 +8057,41 @@
         ]
       }
     },
+    "/api/tech-stacks": {
+      "get": {
+        "operationId": "PortfolioController_techStacks",
+        "parameters": [
+          {
+            "description": "\"true\"면 홈의 EXPERIENCE WITH에 노출하는 기술만. 그 밖의 값은 필터 없음",
+            "in": "query",
+            "name": "home",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TechStackDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "기술스택 목록 (sortOrder·id 순, 없으면 빈 배열)",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
     "/internal/posts/{slug}": {
       "get": {
         "operationId": "InternalPostsController_detail",
@@ -5316,6 +8155,66 @@
           }
         },
         "summary": "글 원문 조회 (내부 전용)",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
+    "/internal/projects/{slug}": {
+      "get": {
+        "operationId": "InternalProjectsController_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "내부 API 키",
+            "in": "header",
+            "name": "X-Internal-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalProjectDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "키 없음·불일치 (UNAUTHORIZED)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "PROJECT_NOT_FOUND"
+          }
+        },
+        "summary": "프로젝트 원문 조회 (내부 전용)",
         "tags": [
           "internal"
         ]
