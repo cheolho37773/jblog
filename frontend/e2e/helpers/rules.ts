@@ -42,6 +42,8 @@ function literalColorsIn(block: string, namePattern: RegExp): string[] {
     const name = match[1] ?? '';
     const value = match[2] ?? '';
     if (!namePattern.test(name) || value.includes('var(')) continue;
+    // 그라디언트는 단색 속성(color·background-color 등)에 쓰이지 않고, stop 색을 팔레트에 넣으면 허용 목록만 넓어진다.
+    if (name.startsWith('gradient-')) continue;
     colors.push(toComputedNotation(value));
   }
   return colors;

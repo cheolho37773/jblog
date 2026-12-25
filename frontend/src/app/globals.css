@@ -36,6 +36,10 @@
   --footer-card: #ffffff;
   /* 코드 블록 배경 (M2-02). 인라인 코드 배경은 primary-soft다 */
   --code-bg: #f6f6f7;
+  /* 그라디언트 글자 전용 값 (UI §3.4). 원본 --gradient-*는 Light 흰 배경에서 글자 대비 3:1에 못 미쳐 더 진한 stop을 쓴다 */
+  --gradient-text-primary: linear-gradient(90deg, #ff4e17 0%, #b348d8 100%);
+  --gradient-text-orange: linear-gradient(180deg, #f55927 0%, #cd481e 100%);
+  --gradient-text-blue: linear-gradient(180deg, #288ff4 0%, #1f72c4 100%);
 }
 
 [data-theme='dark'] {
@@ -64,6 +68,10 @@
   --toggle-knob-icon: #181a2a;
   --footer-card: #242535;
   --code-bg: #141624;
+  /* Dark는 어두운 배경에서 대비가 충분해 원본 그대로 */
+  --gradient-text-primary: var(--gradient-primary);
+  --gradient-text-orange: var(--gradient-orange);
+  --gradient-text-blue: var(--gradient-blue);
 }
 
 @theme inline {
@@ -111,7 +119,7 @@
   --shadow-md: 0 12px 24px -6px rgba(24, 26, 42, 0.12);
   --shadow-toggle: 0 1px 1px rgba(0, 0, 0, 0.12);
 
-  /* 포트폴리오 액센트 (UI §3.4, 양 테마 동일) */
+  /* 포트폴리오 액센트 원본 (UI §3.4, 양 테마 동일). 글자는 테마별 --gradient-text-*를 쓴다 */
   /* 참고 스크린샷 추출값(M1-02 ③), Figma 확인 시 #27에서 확정. orange·blue는 세로 */
   --gradient-primary: linear-gradient(90deg, #ff8660 0%, #b348d8 100%);
   --gradient-orange: linear-gradient(180deg, #f77b53 0%, #e0582e 100%);
@@ -265,23 +273,23 @@ body {
   outline-offset: 2px;
 }
 
-/* 그라디언트 텍스트는 display 크기에서만 쓴다 (UI §9) */
+/* 그라디언트 텍스트는 display 크기에서만 쓴다 (UI §9). 글자 전용 --gradient-text-*를 쓴다 */
 @utility text-gradient-primary {
-  background: var(--gradient-primary);
+  background: var(--gradient-text-primary);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
 @utility text-gradient-orange {
-  background: var(--gradient-orange);
+  background: var(--gradient-text-orange);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
 @utility text-gradient-blue {
-  background: var(--gradient-blue);
+  background: var(--gradient-text-blue);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
