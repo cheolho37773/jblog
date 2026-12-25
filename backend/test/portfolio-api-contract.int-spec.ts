@@ -4,9 +4,12 @@ import { CSRF_HEADER } from './fixtures/auth-http';
 import { expectErrorShape } from './fixtures/error-body';
 import { INTERNAL_KEY_HEADER_NAME, TEST_INTERNAL_KEY } from './fixtures/internal-key';
 
-// M4-01 계약 3~5·7절: 포트폴리오 핸들러는 모두 501 NOT_IMPLEMENTED 이고, 그 앞에서 인증·CSRF·내부 키·DTO 검증이 먼저 동작한다.
+// M4-01 계약 3~5·7절: 포트폴리오 핸들러는 구현 전 501 NOT_IMPLEMENTED 이고, 그 앞에서 인증·CSRF·내부 키·DTO 검증이 먼저 동작한다.
 // 동작(조회·저장)은 M4-02·M4-03 에서 구현하므로 여기서는 "계약만 있는 상태"를 고정한다. 구현이 채워지면 501 기대는
 // 해당 작업이 실제 상태로 바꾼다(관리자 경로는 fixtures/admin-routes.ts 의 IMPLEMENTED_STATUS_AFTER_GUARD 도 함께).
+//
+// M4-02 로 프로필·기술스택·경력은 구현됐다(동작은 portfolio-*·admin-tech-stacks·admin-experiences·admin-profile 테스트).
+// 여기서 501 은 프로젝트(M4-03) 경로만 본다. 구현된 경로의 가드 뒤 상태는 auth-guard.int-spec.ts(statusAfterGuard)가 본다.
 //
 // 해석: 잘못된 본문 케이스는 DTO 단독으로 판정되는 것만 쓴다(DB·기존 행이 필요한 판정은 M4-03).
 // 특히 PATCH 의 endedOn < startedOn 은 두 날짜가 한 본문에 함께 있을 때만 쓴다.
@@ -16,10 +19,6 @@ const BAD_REQUEST = 400;
 const OK_BODY_SAMPLE = { title: 'Portfolio Project', summary: '한 줄 소개' };
 
 const PUBLIC_ROUTES = [
-  '/api/profile',
-  '/api/tech-stacks',
-  '/api/tech-stacks?home=true',
-  '/api/experiences',
   '/api/projects',
   '/api/projects?featured=true&tech=react',
   '/api/projects/some-project',
@@ -40,7 +39,7 @@ describe('포트폴리오 API 계약 (실제 PostgreSQL, 핸들러는 501)', () 
     await h.reset();
   });
 
-  describe('공개 API: 로그인 없이 GET 만, 구현 전이라 501', () => {
+  describe('공개 API: 로그인 없이 GET 만, 프로젝트는 구현 전이라 501', () => {
     it.each(PUBLIC_ROUTES)(
       'GET %s 는 로그인 없이 501 NOT_IMPLEMENTED 공통 에러 형식이다',
       async (url) => {
@@ -152,8 +151,8 @@ describe('포트폴리오 API 계약 (실제 PostgreSQL, 핸들러는 501)', () 
       },
     );
 
-    it.each(PORTFOLIO_ADMIN_ROUTES)(
-      '%s %s 는 로그인+올바른 본문이면 501 NOT_IMPLEMENTED 다',
+    it.each(PORTFOLIO_ADMIN_ROUTES.filter(([, url]) => url.startsWith('/api/admin/projects')))(
+      '%s %s (프로젝트, M4-03 전)는 로그인+올바른 본문이면 501 NOT_IMPLEMENTED 다',
       async (method, url, body) => {
         const call = { get: h.get, post: h.post, patch: h.patch, put: h.put, delete: h.del }[
           method
@@ -172,21 +171,26 @@ describe('포트폴리오 API 계약 (실제 PostgreSQL, 핸들러는 501)', () 
     );
 
     it.each([
-      '/api/admin/projects/order',
-      '/api/admin/experiences/order',
-      '/api/admin/tech-stacks/order',
+      ['/api/admin/projects/order', NOT_IMPLEMENTED, 'NOT_IMPLEMENTED'],
+      ['/api/admin/experiences/order', 409, 'EXPERIENCE_ORDER_OUTDATED'],
+      ['/api/admin/tech-stacks/order', 409, 'TECH_STACK_ORDER_OUTDATED'],
     ])(
-      'PATCH %s 는 :id 가 아니라 순서 변경 라우트로 간다(숫자 id 검증 400 이 아니라 501)',
-      async (url) => {
+      'PATCH %s 는 :id 가 아니라 순서 변경 라우트로 간다(숫자 id 검증 400 이 아니라 %i %s)',
+      async (url, status, code) => {
         const response = await h.patch(url, { ids: [3, 1, 2] });
 
-        expect(response.status).toBe(NOT_IMPLEMENTED);
+        expect(response.status).toBe(status);
+        expect(response.body.code).toBe(code);
       },
     );
 
-    it.each(['/api/admin/projects', '/api/admin/experiences', '/api/admin/tech-stacks'])(
-      '본문의 null 로 비울 수 있는 값(%s 의 선택 필드)은 400 이 아니라 501 까지 간다',
-      async (url) => {
+    it.each([
+      ['/api/admin/projects', NOT_IMPLEMENTED],
+      ['/api/admin/experiences', 201],
+      ['/api/admin/tech-stacks', 201],
+    ])(
+      '본문의 null 로 비울 수 있는 값(%s 의 선택 필드)은 400 이 아니라 핸들러까지 간다(%i)',
+      async (url, status) => {
         const bodies: Record<string, object> = {
           '/api/admin/projects': {
             ...OK_BODY_SAMPLE,
@@ -211,7 +215,7 @@ describe('포트폴리오 API 계약 (실제 PostgreSQL, 핸들러는 501)', () 
 
         const response = await h.post(url, bodies[url] ?? {});
 
-        expect(response.status).toBe(NOT_IMPLEMENTED);
+        expect(response.status).toBe(status);
       },
     );
   });

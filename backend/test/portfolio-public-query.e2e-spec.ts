@@ -7,6 +7,7 @@ import { buildUnreachableDatabaseUrl } from './fixtures/database-url';
 import { TEST_INTERNAL_KEY } from './fixtures/internal-key';
 
 // M4-01 독립 검증(③): 공개 쿼리 처리. DB 없이 핸들러 앞의 검증·헤더만 본다.
+// M4-02 로 /api/tech-stacks 는 DB 를 읽으므로 그쪽 쿼리(home) 판정은 portfolio-public-read.int-spec.ts 가 한다. 여기는 프로젝트 쿼리(M4-03 전, 501)만 본다.
 // 계약 3절: ?home·?featured 는 "true" 외의 값이면 필터 없음, ?tech 는 형식에 맞지 않아도 빈 배열 → 형식 오류로 400 을 내면 안 된다.
 
 const APP_TIMEOUT_MS = 20_000;
@@ -39,12 +40,7 @@ describe('포트폴리오 공개 쿼리 (DB 없음)', () => {
   });
 
   it.each([
-    '/api/tech-stacks?home=false',
-    '/api/tech-stacks?home=',
-    '/api/tech-stacks?home=TRUE',
     '/api/projects?featured=1',
-    '/api/tech-stacks?home=a&home=b',
-    '/api/tech-stacks?home=true&home=true',
     '/api/projects?featured=true&featured=false',
     '/api/projects?tech=a&tech=b',
     '/api/projects?tech=',

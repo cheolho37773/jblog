@@ -222,4 +222,141 @@ describe('seed (실제 PostgreSQL)', () => {
     expect(await seededCounts()).toEqual(afterFirst);
     expect(await seededSnapshot()).toEqual(snapshotAfterFirst);
   });
+
+  // M4-02 규약 S1: 기술스택·경력 샘플(명백한 더미 값). 프로젝트 샘플은 M4-03 이다.
+  describe('기술스택·경력 샘플 (M4-02 S1)', () => {
+    const MIN_TECH_STACKS = 6;
+    const EXPERIENCE_COUNT = 3;
+    const ICON_KEY_PATTERN = /^[a-z0-9]+$/;
+    const SLUG_PATTERN = /^[a-z0-9-]+$/;
+
+    const techSnapshot = () => db.prisma.techStack.findMany({ orderBy: { id: 'asc' } });
+    const experienceSnapshot = () => db.prisma.experience.findMany({ orderBy: { id: 'asc' } });
+
+    it(`기술스택 ${MIN_TECH_STACKS}개 이상이고 showOnHome=false 가 1개 이상, 이름·slug 는 유일하고 형식에 맞는다`, async () => {
+      await runSeed(db.databaseUrl);
+
+      const stacks = await techSnapshot();
+      expect(stacks.length).toBeGreaterThanOrEqual(MIN_TECH_STACKS);
+      expect(stacks.some((stack) => !stack.showOnHome)).toBe(true);
+      expect(stacks.some((stack) => stack.showOnHome)).toBe(true);
+      expect(new Set(stacks.map((stack) => stack.name)).size).toBe(stacks.length);
+      expect(new Set(stacks.map((stack) => stack.slug)).size).toBe(stacks.length);
+      for (const stack of stacks) {
+        expect(stack.slug).toMatch(SLUG_PATTERN);
+        expect(stack.iconKey).toMatch(ICON_KEY_PATTERN);
+        expect(stack.name.trim()).not.toBe('');
+      }
+    });
+
+    it('기술스택 sortOrder 는 서로 달라 순서가 정해져 있다', async () => {
+      await runSeed(db.databaseUrl);
+
+      const orders = (await techSnapshot()).map((stack) => stack.sortOrder);
+      expect(new Set(orders).size).toBe(orders.length);
+    });
+
+    it(`경력 ${EXPERIENCE_COUNT}개, 진행 중(endedOn 없음) 정확히 1개, 로고는 모두 null, 끝난 경력은 시작일 이후에 끝난다`, async () => {
+      await runSeed(db.databaseUrl);
+
+      const experiences = await experienceSnapshot();
+      expect(experiences).toHaveLength(EXPERIENCE_COUNT);
+      expect(experiences.filter((row) => row.endedOn === null)).toHaveLength(1);
+      expect(experiences.every((row) => row.logoUrl === null)).toBe(true);
+      for (const row of experiences) {
+        if (row.endedOn !== null)
+          expect(row.endedOn.getTime()).toBeGreaterThanOrEqual(row.startedOn.getTime());
+        expect(row.company.trim()).not.toBe('');
+        expect(row.description.trim()).not.toBe('');
+      }
+    });
+
+    it('프로젝트·프로젝트 기술 연결은 시드하지 않는다(M4-03)', async () => {
+      await runSeed(db.databaseUrl);
+
+      expect(await db.prisma.project.count()).toBe(0);
+      expect(await db.prisma.projectTechStack.count()).toBe(0);
+    });
+
+    it('두 번 실행해도 기술스택·경력이 같은 상태다(개수와 내용)', async () => {
+      await runSeed(db.databaseUrl);
+      const techs = await techSnapshot();
+      const experiences = await experienceSnapshot();
+
+      await runSeed(db.databaseUrl);
+
+      expect(await techSnapshot()).toEqual(techs);
+      expect(await experienceSnapshot()).toEqual(experiences);
+    });
+
+    it('이미 있는 기술스택 값은 덮어쓰지 않는다(이름이 같은 행의 분류·아이콘·홈 노출·순서 유지)', async () => {
+      await runSeed(db.databaseUrl);
+      const target = (await techSnapshot())[0]!;
+      await db.prisma.techStack.update({
+        where: { id: target.id },
+        data: {
+          category: '바꿈',
+          iconKey: 'changedicon',
+          showOnHome: !target.showOnHome,
+          sortOrder: 99,
+        },
+      });
+      const edited = await techSnapshot();
+
+      await runSeed(db.databaseUrl);
+
+      expect(await techSnapshot()).toEqual(edited);
+    });
+
+    it('관리자가 추가한 기술스택은 그대로 두고 빠진 시드 기술만 채운다(중복 없음)', async () => {
+      await runSeed(db.databaseUrl);
+      const stacks = await techSnapshot();
+      const removed = stacks[0]!;
+      await db.prisma.techStack.delete({ where: { id: removed.id } });
+      await db.prisma.techStack.create({
+        data: { name: '관리자 추가', slug: 'admin-added', iconKey: 'added', sortOrder: 50 },
+      });
+
+      await runSeed(db.databaseUrl);
+
+      const after = await techSnapshot();
+      expect(after.filter((stack) => stack.name === removed.name)).toHaveLength(1);
+      expect(after.some((stack) => stack.slug === 'admin-added')).toBe(true);
+      expect(new Set(after.map((stack) => stack.slug)).size).toBe(after.length);
+    });
+
+    it('경력은 표가 비었을 때만 넣는다: 일부를 지운 뒤 다시 실행해도 채우지 않는다', async () => {
+      await runSeed(db.databaseUrl);
+      const first = (await experienceSnapshot())[0]!;
+      await db.prisma.experience.delete({ where: { id: first.id } });
+
+      await runSeed(db.databaseUrl);
+
+      expect(await db.prisma.experience.count()).toBe(EXPERIENCE_COUNT - 1);
+    });
+
+    it('경력은 관리자가 직접 만든 행이 하나라도 있으면 샘플을 넣지 않는다', async () => {
+      await db.prisma.experience.create({
+        data: {
+          company: '직접 입력',
+          role: 'r',
+          startedOn: new Date('2024-01-01'),
+          description: 'd',
+        },
+      });
+
+      await runSeed(db.databaseUrl);
+
+      expect(await db.prisma.experience.count()).toBe(1);
+    });
+
+    it('경력이 모두 지워진 빈 표에서는 샘플 3개를 다시 넣는다', async () => {
+      await runSeed(db.databaseUrl);
+      await db.prisma.experience.deleteMany();
+
+      await runSeed(db.databaseUrl);
+
+      expect(await db.prisma.experience.count()).toBe(EXPERIENCE_COUNT);
+    });
+  });
 });
