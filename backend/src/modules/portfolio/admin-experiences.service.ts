@@ -10,12 +10,8 @@ import type {
   UpdateExperienceDto,
 } from './dto/portfolio-request.dto';
 import type { AdminExperienceDto } from './dto/portfolio-response.dto';
-import {
-  experienceDatesReversed,
-  experienceNotFound,
-  experienceOrderOutdated,
-} from './portfolio-errors';
-import { pickChanged } from './portfolio-changes';
+import { experienceNotFound, experienceOrderOutdated } from './portfolio-errors';
+import { assertDatesInOrder, pickChanged } from './portfolio-changes';
 import { fromDateOnly } from './portfolio-mapper';
 import {
   findAdminExperience,
@@ -28,11 +24,6 @@ import {
 
 export const REASON_EXPERIENCE_CHANGED = 'experience_changed';
 const EXPERIENCE_CHANGED_EVENT = { tags: ['experiences'], reason: REASON_EXPERIENCE_CHANGED };
-
-// 저장될 최종 값으로 본다: 같은 날은 허용, 끝나는 날이 없으면(Present) 항상 유효. 'YYYY-MM-DD'는 문자열 비교가 날짜 비교다.
-function assertDatesInOrder(startedOn: string, endedOn: string | null): void {
-  if (endedOn !== null && endedOn < startedOn) throw experienceDatesReversed();
-}
 
 const TEXT_FIELDS = ['company', 'role', 'description', 'logoUrl'] as const;
 const DATE_FIELDS = ['startedOn', 'endedOn'] as const;

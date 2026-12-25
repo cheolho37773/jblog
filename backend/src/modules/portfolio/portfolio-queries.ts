@@ -6,9 +6,9 @@ import type { AdminExperienceDto, AdminTechStackDto } from './dto/portfolio-resp
 
 export type PortfolioDb = Tx | PrismaService;
 
-// id 컬럼은 int4다. 이보다 큰 id는 DB가 "범위 초과" 오류를 내 500이 되므로, 어떤 행도 가질 수 없는 id로 보고 없는 것으로 다룬다.
+// id 컬럼은 1부터 시작하는 int4다. 범위를 벗어난 id는 DB가 "범위 초과" 오류를 내 500이 되므로, 어떤 행도 가질 수 없는 id로 보고 없는 것으로 다룬다.
 const MAX_ROW_ID = 2_147_483_647;
-const isPossibleRowId = (id: number): boolean => id <= MAX_ROW_ID;
+export const isPossibleRowId = (id: number): boolean => id >= 1 && id <= MAX_ROW_ID;
 
 // 구조(생성·순서·삭제) 전용 advisory lock 번호. 5_730_001~004(Featured·태그·slug·카테고리)와 겹치지 않는다.
 const TECH_STACK_STRUCTURE_LOCK_ID = 5_730_005n;

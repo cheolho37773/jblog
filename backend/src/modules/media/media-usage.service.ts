@@ -157,6 +157,10 @@ export const experienceOwner = (experienceId: number): UsageOwner => ({
   ownerType: 'experience',
   ownerId: String(experienceId),
 });
+export const projectOwner = (projectId: number): UsageOwner => ({
+  ownerType: 'project',
+  ownerId: String(projectId),
+});
 export const draftOwner = (draftId: string): UsageOwner => ({
   ownerType: 'post_draft',
   ownerId: draftId,

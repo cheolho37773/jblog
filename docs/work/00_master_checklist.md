@@ -21,7 +21,7 @@
 | M1 디자인 시스템 | ✅ 완료 | 2026-11-24, `docs/work/M1/report.md` · 보류 1건: UI §10 확정(M1-01) → #27 |
 | M2 블로그 읽기 | ✅ 완료 | 2026-11-29, `docs/work/M2/report.md` · 보류 표기: BE-04a-2 → M4, #27 이월 |
 | M3 관리자 & 작성 | ✅ 완료 | 2026-12-09, `docs/work/M3/report.md`(2026-12-07 작성, 2026-12-09 M3-16~M3-20 보완) · 보류 1건: M3-15(간헐 실패·관리자 창 포커스 재요청, 추후 고려) · 다음: 블로그 1차 배포(M-Deploy 1차, 인프라 결정 대기·G2) |
-| M4 포트폴리오 | 🔄 진행 중 | 계획 `docs/work/M4/plan.md` G1 승인 2026-12-23 · 선행 M4-T1~T3(공개 화면 테마) `v0.1.8` 배포(2026-12-25) · M4-00 기획 반영 · M4-01 계약 · M4-02 → M4-03 |
+| M4 포트폴리오 | 🔄 진행 중 | 계획 `docs/work/M4/plan.md` G1 승인 2026-12-23 · 선행 M4-T1~T3(공개 화면 테마) `v0.1.8` 배포(2026-12-25) · M4-00 기획 반영 · M4-01 계약 · M4-02·M4-03 백엔드 → M4-04 |
 | M5 품질 & 릴리스 준비 (MVP 완료) | ⬜ | |
 | M6 조회수·좋아요 | ⬜ | |
 | M7 AI 자동 작성 | ⬜ | |
@@ -141,7 +141,7 @@
 - [x] BE-03 Posts/Categories/Tags 공개 조회 + 검색(`pg_trgm`) — 계약 #53, 구현 #59 (2026-11-25)
 - [ ] BE-04a / SEC-05 내부 API `/internal/posts/:slug`·`/internal/projects/:slug`(메타+원문 단일 응답, 스냅샷 조회) + `InternalKeyGuard`, 응답 유형별 `Cache-Control` ⏸ 일부 보류: BE-04a-2 → M4
   - [x] BE-04a-1 `/internal/posts/:slug` + `InternalKeyGuard`(상수 시간 비교) + 읽기 전용 REPEATABLE READ 스냅샷 + `private, no-store` + 키 로그 마스킹 — 계약 #53, 구현 #64 (2026-11-25)
-  - [ ] BE-04a-2 `/internal/projects/:slug` ⏸ 보류: 프로젝트 공개 API와 함께 M4(BE-08)에서 (M2 계획 G1 결정 4)
+  - [x] BE-04a-2 `/internal/projects/:slug` — M4-01 계약·M4-03 구현 (M2 계획 G1 결정 4로 M4에서, 2026-12-25)
 
 **프론트엔드**
 - [x] FE-04 `frontend/src/lib/markdown` 파이프라인 + `.prose-jblog` + 한글 본문 폰트(Noto Serif KR) — 토큰 #55, 구현 #66 (2026-11-26)
@@ -220,9 +220,10 @@
 
 **M4 본 작업**
 - [x] M4-00 기획 변경: 포트폴리오 데이터가 없을 때 섹션 생략(Featured 없으면 Hero "프로젝트 보기" → `/projects`), 프로젝트 이전 slug 예약 없음(404), 관리자 정렬 위·아래 버튼, 그라디언트 Light 전용 stop — 백엔드 v0.5.2, 프론트 v0.7.4, UI v0.6.7 — #231 (2026-12-25)
-- [ ] BE-08 Profile/TechStack/Experience/Project 공개 + 관리자 API (썸네일 공개 시 필수)
+- [x] BE-08 Profile/TechStack/Experience/Project 공개 + 관리자 API (썸네일 공개 시 필수)
   - [x] M4-01 포트폴리오 API 계약(공개 5·내부 1·관리자 18, 오류 코드 11, 핸들러 501)·`project_tech_stacks.sort_order`(프로젝트마다 고른 기술 순서, G2, 백엔드 v0.5.3) — #236 (2026-12-25)
   - [x] M4-02 BE-08a 프로필·기술스택·경력 백엔드(공개 조회 3종, 관리자 CRUD·순서·프로필 저장, 캐시 이벤트, 미디어 사용처, 로컬 시드) — #238 (2026-12-25)
+  - [x] M4-03 BE-08b 프로젝트 백엔드(공개 목록·상세, 내부 한 응답, 관리자 CRUD·공개·순서·slug·기술 연결, 캐시 이벤트, 미디어 사용처, 로컬 시드), 동시 편집은 나중 저장이 이긴다(G2, 백엔드 v0.5.4) — #241 (2026-12-25)
 - [ ] FE-09 ProfileHero(프로젝트 보기/기술 글 읽기 + 이력서·연락하기 링크), TechLogoRow, ProjectCard(요약·역할·기술), Experience, Contact, AuthorInfoBox → Home/Projects/About
 - [x] FEAT-233 로고 마크("코드 커서")·브라우저 탭 아이콘 — 계획 밖 추가(개발자 요청, G2), UI v0.6.8 §5.1, 프론트 v0.7.5 §9 — #233 (2026-12-25)
 - [ ] FE-10 포트폴리오 관리자 폼 (프로필+이력서 PDF, 프로젝트+본문 템플릿, 경력, 기술스택, 미디어 사용처 — 미디어 화면 자체는 M3-12c(FE-10m), 카테고리는 M3-18(FE-10c)에서 만들고 M4는 프로젝트·경력·프로필 사용처 연결)

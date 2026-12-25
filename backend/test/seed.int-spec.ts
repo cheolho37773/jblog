@@ -223,7 +223,7 @@ describe('seed (실제 PostgreSQL)', () => {
     expect(await seededSnapshot()).toEqual(snapshotAfterFirst);
   });
 
-  // M4-02 규약 S1: 기술스택·경력 샘플(명백한 더미 값). 프로젝트 샘플은 M4-03 이다.
+  // M4-02 규약 S1: 기술스택·경력 샘플(명백한 더미 값).
   describe('기술스택·경력 샘플 (M4-02 S1)', () => {
     const MIN_TECH_STACKS = 6;
     const EXPERIENCE_COUNT = 3;
@@ -269,13 +269,6 @@ describe('seed (실제 PostgreSQL)', () => {
         expect(row.company.trim()).not.toBe('');
         expect(row.description.trim()).not.toBe('');
       }
-    });
-
-    it('프로젝트·프로젝트 기술 연결은 시드하지 않는다(M4-03)', async () => {
-      await runSeed(db.databaseUrl);
-
-      expect(await db.prisma.project.count()).toBe(0);
-      expect(await db.prisma.projectTechStack.count()).toBe(0);
     });
 
     it('두 번 실행해도 기술스택·경력이 같은 상태다(개수와 내용)', async () => {
@@ -357,6 +350,143 @@ describe('seed (실제 PostgreSQL)', () => {
       await runSeed(db.databaseUrl);
 
       expect(await db.prisma.experience.count()).toBe(EXPERIENCE_COUNT);
+    });
+  });
+
+  // M4-03 규약 S1: 프로젝트 샘플 4개(명백한 더미 값, 본문은 프론트 기획 §6.4 권장 구조).
+  describe('프로젝트 샘플 (M4-03 S1)', () => {
+    const PROJECT_COUNT = 4;
+    const PUBLISHED_COUNT = 3;
+    const FEATURED_COUNT = 2;
+    const CARD_TECH_LIMIT = 3;
+    const SUMMARY_MAX_LENGTH = 60;
+    const CONTENT_SECTIONS = [
+      '개요',
+      '해결한 문제',
+      '기술 선택 이유',
+      '내가 맡은 부분',
+      '트러블슈팅',
+      '성과',
+      '회고',
+    ];
+
+    const projectSnapshot = () =>
+      db.prisma.project.findMany({
+        include: { techStacks: { orderBy: [{ sortOrder: 'asc' }, { techStackId: 'asc' }] } },
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      });
+
+    it('4개: 공개 3개(Featured 2개, 진행 중 1개, 기술 4개 이상 1개), 비공개 1개다', async () => {
+      await runSeed(db.databaseUrl);
+
+      const projects = await projectSnapshot();
+      const published = projects.filter((project) => project.isPublished);
+      expect(projects).toHaveLength(PROJECT_COUNT);
+      expect(published).toHaveLength(PUBLISHED_COUNT);
+      expect(published.filter((project) => project.isFeatured)).toHaveLength(FEATURED_COUNT);
+      expect(
+        published.filter((project) => project.startedOn !== null && project.endedOn === null),
+      ).toHaveLength(1);
+      expect(
+        projects.filter((project) => project.techStacks.length > CARD_TECH_LIMIT),
+      ).toHaveLength(1);
+    });
+
+    it('관리자 API 가 허용하는 값이다(slug 형식·요약 60자·날짜 순서·서로 다른 순서, 공개는 시드 커버 썸네일)', async () => {
+      await runSeed(db.databaseUrl);
+
+      const projects = await projectSnapshot();
+      expect(projects).toHaveLength(PROJECT_COUNT);
+      expect(new Set(projects.map((project) => project.sortOrder)).size).toBe(PROJECT_COUNT);
+      for (const project of projects) {
+        expect(project.slug).toMatch(/^[a-z0-9-]{1,100}$/);
+        expect(project.title.trim()).not.toBe('');
+        expect(project.summary.trim()).not.toBe('');
+        expect(project.summary.length).toBeLessThanOrEqual(SUMMARY_MAX_LENGTH);
+        if (project.startedOn !== null && project.endedOn !== null) {
+          expect(project.endedOn.getTime()).toBeGreaterThanOrEqual(project.startedOn.getTime());
+        }
+        if (project.isPublished) expect(project.thumbnailUrl).not.toBeNull();
+        if (project.thumbnailUrl !== null) {
+          expect(project.thumbnailUrl).toMatch(
+            /^\/uploads\/seed\/cover-(indigo|teal|rose|slate)\.png$/,
+          );
+        }
+      }
+    });
+
+    it('본문은 권장 구조의 제목을 순서대로 담고, 기술 연결의 sort_order 는 0부터 이어진다', async () => {
+      await runSeed(db.databaseUrl);
+
+      const projects = await projectSnapshot();
+      expect(projects).toHaveLength(PROJECT_COUNT);
+      for (const project of projects) {
+        const headings = [...(project.contentMd ?? '').matchAll(/^#{2,3} +(.+)$/gm)].map((match) =>
+          match[1]!.trim(),
+        );
+        expect(headings.filter((heading) => CONTENT_SECTIONS.includes(heading))).toEqual(
+          CONTENT_SECTIONS,
+        );
+        expect(project.techStacks.map((link) => link.sortOrder)).toEqual(
+          project.techStacks.map((_link, index) => index),
+        );
+      }
+    });
+
+    it('두 번 실행해도 프로젝트·연결이 같은 상태다(updatedAt 포함)', async () => {
+      await runSeed(db.databaseUrl);
+      const first = await projectSnapshot();
+
+      await runSeed(db.databaseUrl);
+
+      expect(first).toHaveLength(PROJECT_COUNT);
+      expect(await projectSnapshot()).toEqual(first);
+    });
+
+    it('slug 가 이미 있으면 고친 값·연결을 덮어쓰지 않고, 지운 프로젝트만 다시 채운다', async () => {
+      await runSeed(db.databaseUrl);
+      const seeded = await projectSnapshot();
+      expect(seeded).toHaveLength(PROJECT_COUNT);
+      const [edited, removed] = seeded;
+      await db.prisma.project.update({
+        where: { id: edited!.id },
+        data: { title: '관리자가 고침', isPublished: false, techStacks: { deleteMany: {} } },
+      });
+      await db.prisma.project.delete({ where: { id: removed!.id } });
+      const kept = await projectSnapshot();
+
+      await runSeed(db.databaseUrl);
+
+      const after = await projectSnapshot();
+      expect(after).toHaveLength(PROJECT_COUNT);
+      expect(after.filter((project) => project.slug !== removed!.slug)).toEqual(kept);
+    });
+
+    // 시드가 이름이 같은 기술스택을 건너뛰므로, 관리자가 slug 를 바꾸면 시드 slug 의 기술스택이 없는 상태가 된다.
+    it('시드 기술스택이 없으면 실패하지 않고 그 연결만 건너뛴다', async () => {
+      await runSeed(db.databaseUrl);
+      const linkedSlugs = async () => {
+        const links = await db.prisma.projectTechStack.findMany({
+          include: { project: true, techStack: true },
+        });
+        return links.map((link) => `${link.project.slug}/${link.techStack.slug}`).sort();
+      };
+      const baseline = await linkedSlugs();
+      expect(baseline).not.toEqual([]);
+      const missing = await db.prisma.techStack.findFirstOrThrow({
+        where: { projects: { some: {} } },
+      });
+      await db.prisma.project.deleteMany();
+      await db.prisma.techStack.update({
+        where: { id: missing.id },
+        data: { slug: 'renamed-by-admin' },
+      });
+
+      await runSeed(db.databaseUrl);
+
+      expect(await db.prisma.project.count()).toBe(PROJECT_COUNT);
+      const others = (await linkedSlugs()).filter((pair) => !pair.endsWith('/renamed-by-admin'));
+      expect(others).toEqual(baseline.filter((pair) => !pair.endsWith(`/${missing.slug}`)));
     });
   });
 });
