@@ -10,13 +10,16 @@ import {
   PROFILE_SINGLETON_ID,
   SAMPLE_POSTS,
   SAMPLE_PROFILE,
+  SAMPLE_PROJECTS,
   type SamplePost,
+  type SampleProject,
   SEED_CATEGORIES,
   SEED_EXPERIENCES,
   SEED_TECH_STACKS,
   SEED_TAGS,
   sampleContentMarkdown,
   sampleExcerpt,
+  sampleProjectMarkdown,
 } from './seed-content';
 
 async function seedProfile(prisma: PrismaClient): Promise<void> {
@@ -73,6 +76,40 @@ async function seedExperiences(prisma: PrismaClient): Promise<void> {
   });
 }
 
+// slug가 이미 있으면 건너뛴다(관리자가 고친 값·연결 보존).
+async function seedProject(
+  prisma: PrismaClient,
+  project: SampleProject,
+  { sortOrder, techStackIds }: { sortOrder: number; techStackIds: Map<string, number> },
+): Promise<void> {
+  const { techStackSlugs, ...fields } = project;
+  const existing = await prisma.project.findUnique({ where: { slug: project.slug } });
+  if (existing) return;
+
+  // 관리자가 slug를 바꿔 찾을 수 없는 기술스택은 그 연결만 빼고 만든다.
+  const linkedIds = techStackSlugs
+    .map((slug) => techStackIds.get(slug))
+    .filter((id) => id !== undefined);
+  await prisma.project.create({
+    data: {
+      ...fields,
+      contentMd: sampleProjectMarkdown(project),
+      sortOrder,
+      techStacks: {
+        create: linkedIds.map((techStackId, linkOrder) => ({ techStackId, sortOrder: linkOrder })),
+      },
+    },
+  });
+}
+
+async function seedProjects(prisma: PrismaClient): Promise<void> {
+  const stacks = await prisma.techStack.findMany({ select: { id: true, slug: true } });
+  const techStackIds = new Map(stacks.map((stack) => [stack.slug, stack.id]));
+  for (const [sortOrder, project] of SAMPLE_PROJECTS.entries()) {
+    await seedProject(prisma, project, { sortOrder, techStackIds });
+  }
+}
+
 interface SeedLookups {
   categoryIds: Map<string, number>;
   tagIds: Map<string, number>;
@@ -122,6 +159,7 @@ export async function seedDatabase(prisma: PrismaClient): Promise<void> {
   await seedProfile(prisma);
   await seedTechStacks(prisma);
   await seedExperiences(prisma);
+  await seedProjects(prisma);
   const lookups = { categoryIds: await seedCategories(prisma), tagIds: await seedTags(prisma) };
   for (const post of SAMPLE_POSTS) {
     await seedPost(prisma, post, lookups);
