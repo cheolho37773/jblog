@@ -137,7 +137,10 @@ export function Footer({ about, contact, categories, menus = MENUS }: FooterProp
           {/* UI §5.9: 로고 + 저작권 문구를 gap 2로 붙인 묶음. 모바일은 가운데, tablet 이상은 왼쪽 */}
           <div className="flex flex-col items-center gap-0.5 tablet:items-start">
             {/* 원본 묶음 높이(로고 30 + 문구)에 맞추되, 터치 영역은 ::after로 44px를 유지한다(UI §4.2) */}
-            <Logo className="relative h-7.5 after:absolute after:-inset-y-1.75 after:inset-x-0 after:content-['']" />
+            <Logo
+              markSize={20}
+              className="relative h-7.5 after:absolute after:-inset-y-1.75 after:inset-x-0 after:content-['']"
+            />
             <p className="text-footer-body text-muted font-jakarta text-center tablet:text-left">
               © {new Date().getFullYear()} jblog. All rights reserved.
             </p>
