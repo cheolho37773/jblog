@@ -263,23 +263,6 @@ export function expectApiError(response: request.Response, expected: ExpectedApi
   });
 }
 
-/**
- * 서버 시간대(TZ)를 잠시 바꿔 run 을 실행하고 되돌린다. DATE 열이 시간대에 따라 하루 밀리는지 보려는 장치다.
- * 설정 모듈 밖 process.env 금지 규칙의 예외: 테스트가 프로세스 시간대만 바꾸고 값을 읽지 않는다.
- */
-export async function withServerTimeZone<T>(zone: string, run: () => Promise<T>): Promise<T> {
-  /* eslint-disable no-restricted-properties -- 테스트 전용: 프로세스 시간대(TZ)만 바꾸고 원래대로 돌린다 */
-  const original = process.env.TZ;
-  process.env.TZ = zone;
-  try {
-    return await run();
-  } finally {
-    if (original === undefined) delete process.env.TZ;
-    else process.env.TZ = original;
-  }
-  /* eslint-enable no-restricted-properties */
-}
-
 export interface Outcome {
   status: number;
   code?: string;

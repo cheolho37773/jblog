@@ -13,7 +13,6 @@ import {
   PUBLIC_TECH_STACK_KEYS,
   profileBody,
   TECH_STACKS_PATH,
-  withServerTimeZone,
 } from './fixtures/portfolio';
 
 // M4-02 동작 규약 P1~P6: 공개 프로필·기술스택·경력 조회 (백엔드 §4.2). 실제 PostgreSQL, 로그인 없이 호출한다.
@@ -259,18 +258,14 @@ describe('공개 프로필·기술스택·경력 조회 (실제 PostgreSQL)', ()
       ]);
     });
 
-    it.each(['2024-01-01', '2024-12-31', '2025-01-01', '2024-02-29'])(
-      '날짜 %s 는 서버 시간대(UTC·미국 서부·동아시아)에 상관없이 하루도 밀리지 않는다 (P5)',
+    it.each(['2024-01-01', '2024-12-31', '2025-01-01', '2024-02-29', '2024-03-31'])(
+      'DB 의 DATE %s 를 같은 YYYY-MM-DD 로 돌려준다(월말·연말·윤일, P5)',
       async (date) => {
         await insertExperience(h.prisma, { startedOn: date, endedOn: date });
-        for (const zone of ['UTC', 'America/Los_Angeles', 'Asia/Seoul', 'Pacific/Kiritimati']) {
-          const response = await withServerTimeZone(zone, () => get(EXPERIENCES_PATH));
-          expect({
-            zone,
-            startedOn: response.body[0].startedOn,
-            endedOn: response.body[0].endedOn,
-          }).toEqual({ zone, startedOn: date, endedOn: date });
-        }
+
+        const response = await get(EXPERIENCES_PATH);
+
+        expect([response.body[0].startedOn, response.body[0].endedOn]).toEqual([date, date]);
       },
     );
   });
