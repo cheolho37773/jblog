@@ -222,6 +222,7 @@
 - [x] M4-00 기획 변경: 포트폴리오 데이터가 없을 때 섹션 생략(Featured 없으면 Hero "프로젝트 보기" → `/projects`), 프로젝트 이전 slug 예약 없음(404), 관리자 정렬 위·아래 버튼, 그라디언트 Light 전용 stop — 백엔드 v0.5.2, 프론트 v0.7.4, UI v0.6.7 — #231 (2026-12-25)
 - [ ] BE-08 Profile/TechStack/Experience/Project 공개 + 관리자 API (썸네일 공개 시 필수)
 - [ ] FE-09 ProfileHero(프로젝트 보기/기술 글 읽기 + 이력서·연락하기 링크), TechLogoRow, ProjectCard(요약·역할·기술), Experience, Contact, AuthorInfoBox → Home/Projects/About
+- [x] FEAT-233 로고 마크("코드 커서")·브라우저 탭 아이콘 — 계획 밖 추가(개발자 요청, G2), UI v0.6.8 §5.1, 프론트 v0.7.5 §9 — #233 (2026-12-25)
 - [ ] FE-10 포트폴리오 관리자 폼 (프로필+이력서 PDF, 프로젝트+본문 템플릿, 경력, 기술스택, 미디어 사용처 — 미디어 화면 자체는 M3-12c(FE-10m), 카테고리는 M3-18(FE-10c)에서 만들고 M4는 프로젝트·경력·프로필 사용처 연결)
 
 **M4 완료 확인**
