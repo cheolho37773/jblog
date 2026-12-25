@@ -2544,10 +2544,25 @@
               "SYSTEM"
             ],
             "type": "string"
+          },
+          "showHomeProfile": {
+            "description": "Home 프로필 소개 섹션 표시. 설정이 없으면 false",
+            "type": "boolean"
+          },
+          "showHomeProjects": {
+            "description": "Home 대표 프로젝트 섹션 표시. 설정이 없으면 false",
+            "type": "boolean"
+          },
+          "showHomeTechStacks": {
+            "description": "Home 기술 로고 섹션 표시. 설정이 없으면 false",
+            "type": "boolean"
           }
         },
         "required": [
-          "publicTheme"
+          "publicTheme",
+          "showHomeProfile",
+          "showHomeTechStacks",
+          "showHomeProjects"
         ],
         "type": "object"
       },
@@ -3028,18 +3043,27 @@
       "UpdateSiteSettingsDto": {
         "properties": {
           "publicTheme": {
-            "description": "필수. 대소문자까지 정확히 일치해야 하며 변환하지 않는다",
+            "description": "대소문자까지 정확히 일치해야 하며 변환하지 않는다. 생략하면 바꾸지 않는다",
             "enum": [
               "LIGHT",
               "DARK",
               "SYSTEM"
             ],
             "type": "string"
+          },
+          "showHomeProfile": {
+            "description": "Home 프로필 소개 섹션 표시. 불리언만 받고 변환하지 않는다",
+            "type": "boolean"
+          },
+          "showHomeProjects": {
+            "description": "Home 대표 프로젝트 섹션 표시. 불리언만 받고 변환하지 않는다",
+            "type": "boolean"
+          },
+          "showHomeTechStacks": {
+            "description": "Home 기술 로고 섹션 표시. 불리언만 받고 변환하지 않는다",
+            "type": "boolean"
           }
         },
-        "required": [
-          "publicTheme"
-        ],
         "type": "object"
       },
       "UpdateTechStackDto": {
@@ -6861,7 +6885,7 @@
             "jb_at": []
           }
         ],
-        "summary": "공개 화면 테마 (공개 조회와 같은 형식)",
+        "summary": "공개 화면 테마와 Home 섹션 표시 설정 (공개 조회와 같은 형식)",
         "tags": [
           "admin-site-settings"
         ]
@@ -6939,7 +6963,7 @@
             "jb_at": []
           }
         ],
-        "summary": "공개 화면 테마 변경 (행이 없으면 만든다, 같은 값이면 이벤트 없음)",
+        "summary": "사이트 설정 변경: 보낸 필드만 바꾼다, 빈 요청은 400 (행이 없으면 만든다, 모두 같은 값이면 이벤트 없음)",
         "tags": [
           "admin-site-settings"
         ]
@@ -8026,7 +8050,7 @@
             "description": ""
           }
         },
-        "summary": "공개 화면 테마 (LIGHT·DARK·SYSTEM, 설정이 없으면 SYSTEM)",
+        "summary": "공개 화면 테마(LIGHT·DARK·SYSTEM)와 Home 섹션 표시 설정. 설정이 없으면 SYSTEM·모두 꺼짐",
         "tags": [
           "site-settings"
         ]
