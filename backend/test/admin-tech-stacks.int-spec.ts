@@ -182,6 +182,23 @@ describe('관리자 기술스택 (실제 PostgreSQL)', () => {
       expect(third.slug).toBe('javascript-3');
     });
 
+    it('이름이 최대 길이(50자)여도 자동 slug 는 100자를 넘지 않고 겹치면 -2·-3 이 붙는다(C6)', async () => {
+      const longName = 'a'.repeat(50);
+      const first = await createOk({ name: longName, iconKey: 'a' });
+      const second = await createOk({ name: 'A'.repeat(50), iconKey: 'a' });
+      const third = await createOk({ name: `${'a'.repeat(49)}!`, iconKey: 'a' });
+
+      expect([first.slug, second.slug, third.slug]).toEqual([
+        longName,
+        `${longName}-2`,
+        `${longName.slice(0, 49)}`,
+      ]);
+      for (const body of [first, second, third]) {
+        expect(body.slug.length).toBeLessThanOrEqual(100);
+        expect(body.slug).toMatch(/^[a-z0-9-]+$/);
+      }
+    });
+
     it('생성은 이벤트 1건(태그 tech-stacks·projects, 이유 tech_stack_changed)이다', async () => {
       await createOk({ name: 'Go', iconKey: 'go' });
 
