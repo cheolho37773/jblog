@@ -20,7 +20,7 @@ import { STORAGE_SERVICE } from './storage.service';
       useFactory: (config: ConfigService<AppEnv, true>) => createStorageService(config),
     },
   ],
-  // 글 저장 경로가 사용처를 기록할 때 쓴다.
+  // 글·프로필·경력 저장 경로가 사용처를 기록할 때 쓴다.
   exports: [MediaUsageService],
 })
 export class MediaModule {}
