@@ -18,4 +18,20 @@ describe('cn: 타이포 유틸과 색 유틸 구분', () => {
     expect(cn('text-b4', 'text-b5')).toBe('text-b5');
     expect(cn('text-strong', 'text-danger')).toBe('text-danger');
   });
+
+  // M4-05c0: 프로젝트 카드 타이포 3종
+  describe.each(['text-project-label', 'text-project-title', 'text-badge-sm'])('%s', (typo) => {
+    it.each(['text-muted', 'text-strong', 'text-primary-text'])(
+      '색 유틸 %s와 함께 남는다',
+      (colorClass) => {
+        expect(cn(typo, colorClass)).toBe(`${typo} ${colorClass}`);
+        expect(cn(colorClass, typo)).toBe(`${colorClass} ${typo}`);
+      },
+    );
+
+    it('다른 타이포 유틸과는 뒤의 것만 남는다', () => {
+      expect(cn(typo, 'text-b4')).toBe('text-b4');
+      expect(cn('text-b4', typo)).toBe(typo);
+    });
+  });
 });

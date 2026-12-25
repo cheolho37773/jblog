@@ -311,7 +311,14 @@ const TYPOGRAPHY: TypographyExpectation[] = [
   { name: 'intro', size: 18, lineHeight: 27, weight: 400 },
   { name: 'exp-title', size: 20, lineHeight: 28, weight: 600 },
   { name: 'exp-body', size: 14, lineHeight: 22, weight: 400 },
+  // M4-05c0: 프로젝트 카드 (UI v0.6.11 §3.5·§6.3)
+  { name: 'project-label', size: 10, lineHeight: 12, weight: 600 },
+  { name: 'project-title', size: 16, lineHeight: 20, weight: 700 },
+  { name: 'badge-sm', size: 12, lineHeight: 16, weight: 500 },
 ];
+
+// M4-05c0: 모바일(<768px)에서 줄이지 않는 토큰 (UI v0.6.11 §3.5)
+const NON_SHRINKING_TYPOGRAPHY = ['project-label', 'project-title', 'badge-sm'];
 
 // UI §4.2 모바일(<768px) 축소. lineHeight가 없으면(display-section) 크기만 본다.
 const MOBILE_TYPOGRAPHY: { name: string; size: number; lineHeight?: number }[] = [
@@ -725,8 +732,8 @@ describe('브레이크포인트 · 컨테이너 (UI §4.2)', () => {
 // ---------------------------------------------------------------------------
 
 describe(`타이포 토큰 ${TYPOGRAPHY.length}종 (UI §3.5, 프론트엔드 §5.1)`, () => {
-  it('기대 토큰이 22종이다 (표 자체 검증)', () => {
-    expect(TYPOGRAPHY).toHaveLength(22);
+  it('기대 토큰이 25종이다 (표 자체 검증)', () => {
+    expect(TYPOGRAPHY).toHaveLength(25);
   });
 
   for (const token of TYPOGRAPHY) {
@@ -828,6 +835,15 @@ function mobileDeclarations(): MobileDeclaration[] {
 
 describe('모바일(<768px) 타이포 축소 (UI §4.2)', () => {
   const mobile = mobileDeclarations();
+
+  for (const name of NON_SHRINKING_TYPOGRAPHY) {
+    it(`text-${name}는 모바일에서 줄이지 않는다 (모바일 미디어 쿼리에 선언이 없다)`, () => {
+      const touched = mobile.filter(
+        (d) => d.utility === name || d.prop.startsWith(`--text-${name}`),
+      );
+      expect(touched, `text-${name} 모바일 선언`).toEqual([]);
+    });
+  }
 
   it('모바일 미디어 쿼리 규칙이 있다', () => {
     expect(mobile.length).toBeGreaterThan(0);
