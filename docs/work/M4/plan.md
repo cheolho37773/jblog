@@ -54,6 +54,7 @@ M4는 **처음으로 운영 중인 사이트 위에서 진행하는 마일스톤
 | **M4-04** | **#31 그라디언트 Light 대비**(디자인 토큰 계약)<br>• 결정 6 방식으로 토큰 변경, 각 stop의 Light·Dark 대비 테스트 | 공유 계약 · test-engineer → frontend-dev | 낮음 · Sonnet | M4-00 |
 | **M4-05a** | **Home 섹션 표시 설정 계약·백엔드**(2026-12-25 개발자 요청 G2)<br>• `site_settings`에 섹션별 표시 열 3개(추가만, 기본 꺼짐), 공개·관리자 API 확장, 캐시 이벤트 | 공유 계약 · test-engineer → backend-dev → test-engineer | 낮음 · Sonnet | M4-04 |
 | **M4-05b** | **관리자 Home 섹션 스위치**<br>• 메뉴 설정 화면에 스위치 3개(프로필 소개·기술 로고·대표 프로젝트), 안내 문구 | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 낮음 · Sonnet | M4-05a |
+| **M4-05c0** | **프로젝트 카드 타이포 토큰**(2026-12-25 추가, 협업 §5.3 토큰 대조)<br>• 라벨·프로젝트명·작은 배지 3종, 화면 변화 없음 | 공유 계약 · test-engineer → frontend-dev | 낮음 · Sonnet | M4-05b |
 | **M4-05c** | **FE-09a Home 포트폴리오 섹션**<br>• 켠 섹션만 그림(M4-05a 설정)<br>• `ProfileHero`(헤드라인 `**강조**` → gradient, CTA "프로젝트 보기"·"기술 글 읽기", 보조 링크 이력서·연락하기), `TechLogoRow`(simple-icons, `currentColor`), Featured Projects 2열 + `ProjectCard`<br>• Home 섹션 순서(UI §7.1). h1: Hero가 있으면 Hero 헤드라인이 보이는 h1이 되고 지금의 숨긴 h1(`sr-only`)을 그리지 않는다. 프로필이 없어 Hero를 생략하면 숨긴 h1을 그대로 둔다 — 어느 경우든 h1은 1개<br>• 데이터 없을 때 동작(결정 1) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M4-03, M4-05b |
 | **M4-06** | **FE-09b Projects 목록·상세**<br>• `/projects` 3열 + 기술스택 필터 칩, `/projects/[slug]`(메타 패널 + Markdown 본문, 내부 API 한 번, 복사 방지 그대로)<br>• 사이트맵에 프로젝트 URL, 프로젝트 변경 뒤 사이트맵 갱신 확인(M3-09에서 넘긴 검증)<br>• 메뉴 `prefetch` 복원(#43의 `/projects`) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M4-05c |
 | **M4-07** | **FE-09c About·작성자 소개**<br>• `/about`: `AuthorInfoBox` → `TechLogoRow` → Experience 타임라인 → `ContactSection`(`id="contact"`, 이메일·소셜 복사 예외)<br>• 글 상세 하단 `AuthorInfoBox`(M2에서 넘김), Footer 이메일(UI §6.5)<br>• 메뉴 `prefetch` 복원(#43의 `/about`) → #43 닫음 | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M4-06 |
@@ -73,7 +74,7 @@ M4는 **처음으로 운영 중인 사이트 위에서 진행하는 마일스톤
 ```
 M4-T1 (테마 기획) → M4-T2 (사이트 설정 계약·백엔드) → M4-T3 (공개 테마·관리자 선택) → 릴리스 PR → v0.1.8 (개발자 지시)
 → M4-00 (기획 변경) → M4-01 (계약) → M4-02 (프로필·기술스택·경력) → M4-03 (프로젝트)
-→ M4-04 (그라디언트 토큰) → M4-05a (Home 섹션 설정) → M4-05b (관리자 스위치) → M4-05c (Home) → M4-06 (Projects) → M4-07 (About)
+→ M4-04 (그라디언트 토큰) → M4-05a (Home 섹션 설정) → M4-05b (관리자 스위치) → M4-05c0 (카드 글자 토큰) → M4-05c (Home) → M4-06 (Projects) → M4-07 (About)
 → M4-08 (관리자 프로필·기술스택 + 메뉴 4개) → M4-09 (관리자 경력) → M4-10 (관리자 프로젝트)
 → M4-11 (완료 기준·디자인 검수) → M4-12 (report)
 ```
