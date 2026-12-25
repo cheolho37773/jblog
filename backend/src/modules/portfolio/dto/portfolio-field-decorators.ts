@@ -20,10 +20,10 @@ import { SLUG_PATTERN } from '../../admin-posts/dto/admin-post-requests.dto';
 export const URL_MAX_LENGTH = 500;
 export const SLUG_MAX_LENGTH = 100;
 
-// 업로드 경로(/uploads/…) 또는 http(s) 절대 URL. 공백이 든 값은 URL이 아니다.
-const MEDIA_URL_PATTERN = /^(\/uploads\/\S+|https?:\/\/\S+)$/;
-// 바깥 링크는 http(s) 절대 URL만 받는다(javascript: 같은 스킴과 내부 경로를 막는다).
-const LINK_URL_PATTERN = /^https?:\/\/\S+$/;
+const UPLOAD_PATH_PATTERN = /^\/uploads\/\S+$/;
+// 스킴 바로 뒤에 호스트 글자가 와야 한다. URL 파서는 `http:///x`를 `http://x/`로 고쳐 받아들이므로 미리 거른다.
+const ABSOLUTE_URL_SHAPE = /^https?:\/\/[^\s/?#]\S*$/;
+const ALLOWED_PROTOCOLS = new Set(['http:', 'https:']);
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export interface FieldOptions {
@@ -41,7 +41,7 @@ const isNotNull = (_object: object, value: unknown): boolean => value !== null;
 const isSent = (_object: object, value: unknown): boolean => value !== undefined;
 
 // 앞뒤 공백을 제거한 뒤 검사한다(C4). 문자열이 아니면 그대로 두어 검증이 거절한다.
-function trimString({ value }: { value: unknown }): unknown {
+export function trimString({ value }: { value: unknown }): unknown {
   return typeof value === 'string' ? value.trim() : value;
 }
 
@@ -93,21 +93,48 @@ export function SlugField(options: FieldOptions = {}): PropertyDecorator {
       maxLength: SLUG_MAX_LENGTH,
     }),
     presenceRule(options),
+    Transform(trimString),
     IsString(),
     Length(1, SLUG_MAX_LENGTH),
     Matches(SLUG_PATTERN),
   );
 }
 
+// http(s) 스킴과 비어 있지 않은 호스트를 가진 절대 URL인지 본다(`https://?` 같은 값을 거른다).
+function isHttpUrl(value: string): boolean {
+  if (!ABSOLUTE_URL_SHAPE.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return ALLOWED_PROTOCOLS.has(url.protocol) && url.hostname !== '';
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedUrl(kind: 'media' | 'link', value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  if (kind === 'media' && UPLOAD_PATH_PATTERN.test(value)) return true;
+  return isHttpUrl(value);
+}
+
 export function UrlField(kind: 'media' | 'link', options: FieldOptions = {}): PropertyDecorator {
-  const pattern = kind === 'media' ? MEDIA_URL_PATTERN : LINK_URL_PATTERN;
   return applyDecorators(
     documented(options, { type: String, maxLength: URL_MAX_LENGTH }),
     presenceRule(options),
     Transform(trimString),
     IsString(),
     MaxLength(URL_MAX_LENGTH),
-    Matches(pattern),
+    ValidateBy({
+      name: 'isPortfolioUrl',
+      constraints: [kind],
+      validator: {
+        validate: (value: unknown) => isAllowedUrl(kind, value),
+        defaultMessage: () =>
+          kind === 'media'
+            ? '$property must be an http(s) URL or an /uploads/ path'
+            : '$property must be an http(s) URL',
+      },
+    }),
   );
 }
 

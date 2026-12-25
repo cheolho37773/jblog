@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayNotEmpty,
@@ -16,6 +16,7 @@ import {
   DateField,
   SlugField,
   TextField,
+  trimString,
   UrlField,
 } from './portfolio-field-decorators';
 import { SocialLinkDto } from './portfolio-response.dto';
@@ -262,6 +263,7 @@ export class UpdateProfileDto {
   bio!: string;
 
   @ApiProperty({ type: String, format: 'email', maxLength: EMAIL_MAX })
+  @Transform(trimString)
   @MaxLength(EMAIL_MAX)
   @IsEmail()
   email!: string;
