@@ -62,4 +62,5 @@ pnpm verify
 
 ## 인계 노트
 
-- 에러 수정 횟수: 자체 검사 0 · CI 0 · Codex 0 (최종 검수 전 값)
+- 에러 수정 횟수: 자체 검사 1 · CI 0 · Codex 0 (최종 검수 전 값)
+- 아이콘 생성: ImageMagick 자체 SVG 변환기(MSVG)는 j의 원호(`a`) 획을 그리지 못해 처음 만든 `favicon.ico`·`apple-icon.png`에 j 세로 획이 빠졌다(자체 검사 1). Playwright Chromium으로 마크 SVG(Light 색, favicon rx 8 · apple rx 0)를 16·32·180px로 렌더링한 PNG에서 `magick f16.png f32.png favicon.ico`, `magick apple.png -strip -define png:bit-depth=8 apple-icon.png`로 다시 만들었다
