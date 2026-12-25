@@ -142,11 +142,16 @@ const TEXT_GRADIENTS: Record<(typeof THEMES)[number], Record<string, GradientExp
   },
 };
 
+const DEFAULT_ANGLE = '180deg'; // 브라우저는 기본 방향(위→아래)의 각도를 생략하거나 `to bottom`으로 적는다
+
 /** 계산된 background-image에서 각도와 색 목록만 뽑는다(브라우저 직렬화 차이를 흡수). */
-const parseGradient = (image: string): GradientExpectation => ({
-  angle: /linear-gradient\(\s*([\d.]+deg)/.exec(image)?.[1] ?? '',
-  colors: image.match(/rgba?\([^)]*\)/g) ?? [],
-});
+const parseGradient = (image: string): GradientExpectation => {
+  const explicitAngle = /linear-gradient\(\s*([\d.]+deg)/.exec(image)?.[1];
+  return {
+    angle: explicitAngle ?? (image.includes('linear-gradient(') ? DEFAULT_ANGLE : ''),
+    colors: image.match(/rgba?\([^)]*\)/g) ?? [],
+  };
+};
 
 test.describe('글자용 그라디언트 테마별 값 (M4-04)', () => {
   for (const theme of THEMES) {
