@@ -1,6 +1,6 @@
 # jblog 백엔드 기획서
 
-> 버전 v0.5.1 · 작성일 2026-11-20 · 개정 2026-12-23: 공개 화면 테마를 관리자가 정한다 — §3 `SiteSetting`(단일 행)·`PublicTheme`, §4.2 `/site-settings`, §4.4 관리자 사이트 설정 API, §5.1-d, §5.7 `site-settings` 태그·이벤트(M4-T1 G2, 개발자 결정) · 개정 2026-12-11: 운영 배포 대응 — §2 미디어 구현체, §4.2 `/health/live`, §4.5 외부 차단 방식, §5.5 저장소 선택(`MEDIA_STORAGE`)·S3 저장·`/uploads/*` backend 응답, §5.6 헬스 경로, §5.7 업로드 캐시, §6 헬스체크, §8 운영 이미지·마이그레이션 분리, §9 BE-12 (M-Deploy 1차 MD1-00 G2, 개요 v0.16 D6·D7·§6-a) · 개정 2026-12-08: §3·§4.2·§5.1-c 공개 메인메뉴에 Home도 켜고 끄기 — `SiteMenuKey`에 `HOME`, 응답 5개(M3-19b G2, 개발자 결정) · 개정 2026-12-07: 카테고리 관리·활성과 공개 메인메뉴 활성 — §3 `Category.isActive`·`SiteMenu`, §4.2 `/site-menus`, §4.4 카테고리·메뉴 관리 API, §5.1-a 공개 글 판정(비활성 카테고리의 글 숨김), §5.1-b 카테고리 관리 규칙(삭제 때 글 처리 3가지), §5.7 `site-menus` 태그·카테고리 이벤트, §5.8 카테고리 삭제 동시 시나리오(M3-16 G2, 개발자 결정) · 개정 2026-12-05: §4 Media 목록 `unused=true` — 사용처(`MediaUsage`) 0건인 미디어만(관리자 미디어 화면 "미사용" 필터, M3-12c0 G2, 개발자 결정) · 개정 2026-12-03: §5.1 저장 공통 처리 — 읽기 시간·자동 요약에서 이미지 배치 표시(`{width=… align=…}`)와 갤러리 표시 줄(`:::gallery`·`:::`)을 뺀다, 갤러리·배치 지정 이미지도 미디어 사용처에 포함(M3-11b G2, 개발자 결정) · 개정 2026-12-03: §9 보안 — JSON 요청 본문 한도 1MB(Express 기본 100KB로는 한글 약 3.3만 자 넘는 글을 저장할 수 없어 413, M3-11 G2, 개발자 결정) · 개정 2026-12-02: §5.1 초안 `PATCH`에서 비울 수 있는 필드(`coverImageUrl`·`categoryId`·`excerpt`·`seoTitle`·`seoDescription`)는 `null` = 비우기 — 한 번 넣은 커버·카테고리를 초안에서 비울 수 없던 문제(M3-11a G2, 개발자 결정) · 개정 2026-12-01: §5.5 미디어 삭제 보호에 파일 UUID 문자열 검사 추가 — 사용처 추적이 URL 표기 변형을 놓쳐도 삭제를 막는다 (M3-08 G2, 개발자 결정) · 개정 2026-12-01: §5.7-③ 예약 발행·예약 시각 변경도 항상 `posts`·`post:<slug>` 무효화 — 잠금 대기로 예약 시각 뒤에 커밋되면 1분 주기 작업이 놓치는 문제(#110) (M3-07 G2, 개발자 결정) · 개정 2026-12-01: §3.2 DB 이름 규칙 — 테이블 복수형 스네이크 케이스·컬럼·enum 스네이크 케이스(`@@map`·`@map`, 모델·필드 이름은 그대로) (M3-G G2, 개발자 결정) · 개정 2026-11-30: §5.1 slug 자동 생성(영문·숫자만, 없으면 `post-<id>`·`tag-<id>`)·발행한 적 없는 초안의 이전 slug 반납, §4.4·§5.1 글 없음 `404 POST_NOT_FOUND`·상태 불일치 409(`POST_ALREADY_PUBLISHED`·`POST_NOT_PUBLISHED`) (M3-05a G2, 개발자 결정) · 개정 2026-11-29: §5.6 GitHub OAuth 라이브러리(`passport-github2`) 대신 직접 요청(M3-02 G2, 개발자 결정) · 개정 2026-11-29: §4.4·§5.1 unpublish 때 작업본이 있으면 합침(`mergeDraft=true`)·폐기(`false`) 중 필수 선택 — 작업본이 남은 DRAFT 글 없음 — M3 착수 조건(M2-12 G2, 개발자 결정) · 개정 2026-11-22: §8 Dockerfile·로컬 DB 예시를 실제 파일(M0-03·M0-08) 기준으로 교체 — 하드코딩 비밀번호 예시 제거 (개발자 승인)
+> 버전 v0.5.2 · 작성일 2026-11-20 · 개정 2026-12-25: 포트폴리오 공개 규칙 — §5.1-e 데이터가 없을 때(`GET /profile` 행 없음 `404 PROFILE_NOT_FOUND`, 목록 0개는 빈 배열, 운영에 기본 프로필을 넣지 않음)·프로젝트 slug 변경(이전 slug 예약 없음, 404)·순서 변경 형식, §3 `Project.slug`, §4.2 `/profile`·`/projects/:slug`, §5.7-③ 프로젝트 slug 변경(M4-00 G2, M4 계획 §6 G1 결정 1·3·4, 개발자 결정) · 개정 2026-12-23: 공개 화면 테마를 관리자가 정한다 — §3 `SiteSetting`(단일 행)·`PublicTheme`, §4.2 `/site-settings`, §4.4 관리자 사이트 설정 API, §5.1-d, §5.7 `site-settings` 태그·이벤트(M4-T1 G2, 개발자 결정) · 개정 2026-12-11: 운영 배포 대응 — §2 미디어 구현체, §4.2 `/health/live`, §4.5 외부 차단 방식, §5.5 저장소 선택(`MEDIA_STORAGE`)·S3 저장·`/uploads/*` backend 응답, §5.6 헬스 경로, §5.7 업로드 캐시, §6 헬스체크, §8 운영 이미지·마이그레이션 분리, §9 BE-12 (M-Deploy 1차 MD1-00 G2, 개요 v0.16 D6·D7·§6-a) · 개정 2026-12-08: §3·§4.2·§5.1-c 공개 메인메뉴에 Home도 켜고 끄기 — `SiteMenuKey`에 `HOME`, 응답 5개(M3-19b G2, 개발자 결정) · 개정 2026-12-07: 카테고리 관리·활성과 공개 메인메뉴 활성 — §3 `Category.isActive`·`SiteMenu`, §4.2 `/site-menus`, §4.4 카테고리·메뉴 관리 API, §5.1-a 공개 글 판정(비활성 카테고리의 글 숨김), §5.1-b 카테고리 관리 규칙(삭제 때 글 처리 3가지), §5.7 `site-menus` 태그·카테고리 이벤트, §5.8 카테고리 삭제 동시 시나리오(M3-16 G2, 개발자 결정) · 개정 2026-12-05: §4 Media 목록 `unused=true` — 사용처(`MediaUsage`) 0건인 미디어만(관리자 미디어 화면 "미사용" 필터, M3-12c0 G2, 개발자 결정) · 개정 2026-12-03: §5.1 저장 공통 처리 — 읽기 시간·자동 요약에서 이미지 배치 표시(`{width=… align=…}`)와 갤러리 표시 줄(`:::gallery`·`:::`)을 뺀다, 갤러리·배치 지정 이미지도 미디어 사용처에 포함(M3-11b G2, 개발자 결정) · 개정 2026-12-03: §9 보안 — JSON 요청 본문 한도 1MB(Express 기본 100KB로는 한글 약 3.3만 자 넘는 글을 저장할 수 없어 413, M3-11 G2, 개발자 결정) · 개정 2026-12-02: §5.1 초안 `PATCH`에서 비울 수 있는 필드(`coverImageUrl`·`categoryId`·`excerpt`·`seoTitle`·`seoDescription`)는 `null` = 비우기 — 한 번 넣은 커버·카테고리를 초안에서 비울 수 없던 문제(M3-11a G2, 개발자 결정) · 개정 2026-12-01: §5.5 미디어 삭제 보호에 파일 UUID 문자열 검사 추가 — 사용처 추적이 URL 표기 변형을 놓쳐도 삭제를 막는다 (M3-08 G2, 개발자 결정) · 개정 2026-12-01: §5.7-③ 예약 발행·예약 시각 변경도 항상 `posts`·`post:<slug>` 무효화 — 잠금 대기로 예약 시각 뒤에 커밋되면 1분 주기 작업이 놓치는 문제(#110) (M3-07 G2, 개발자 결정) · 개정 2026-12-01: §3.2 DB 이름 규칙 — 테이블 복수형 스네이크 케이스·컬럼·enum 스네이크 케이스(`@@map`·`@map`, 모델·필드 이름은 그대로) (M3-G G2, 개발자 결정) · 개정 2026-11-30: §5.1 slug 자동 생성(영문·숫자만, 없으면 `post-<id>`·`tag-<id>`)·발행한 적 없는 초안의 이전 slug 반납, §4.4·§5.1 글 없음 `404 POST_NOT_FOUND`·상태 불일치 409(`POST_ALREADY_PUBLISHED`·`POST_NOT_PUBLISHED`) (M3-05a G2, 개발자 결정) · 개정 2026-11-29: §5.6 GitHub OAuth 라이브러리(`passport-github2`) 대신 직접 요청(M3-02 G2, 개발자 결정) · 개정 2026-11-29: §4.4·§5.1 unpublish 때 작업본이 있으면 합침(`mergeDraft=true`)·폐기(`false`) 중 필수 선택 — 작업본이 남은 DRAFT 글 없음 — M3 착수 조건(M2-12 G2, 개발자 결정) · 개정 2026-11-22: §8 Dockerfile·로컬 DB 예시를 실제 파일(M0-03·M0-08) 기준으로 교체 — 하드코딩 비밀번호 예시 제거 (개발자 승인)
 > 스택: **NestJS + Prisma + PostgreSQL 17** (Node.js 24 LTS, TypeScript)
 > 공통 결정사항은 [00_overview.md](./00_overview.md)를 따른다.
 
@@ -288,7 +288,7 @@ model TechStack {
 
 model Project {
   id            Int                @id @default(autoincrement())
-  slug          String             @unique
+  slug          String             @unique   // 현재 slug만. 이전 slug는 예약하지 않는다(§5.1-e)
   title         String
   summary       String                        // 카드 라벨/설명
   contentMd     String?            @db.Text   // 상세 본문
@@ -404,10 +404,10 @@ model MediaUsage {                             // 삭제 보호용 참조 추적
 | GET | `/tags` | 태그 + 글 수 | |
 | GET | `/search` | 검색 | `?q&page&size`, q 2자 이상. 제목 일치를 우선 정렬 |
 | GET | `/projects` | 공개 프로젝트 목록 | `?featured=true&tech=slug`. 아이템에 카드용 `summary`(한 줄), `role`, `techStacks` 상위 3개 포함 |
-| GET | `/projects/:slug` | 프로젝트 상세 **메타데이터** | `contentMd` 미포함 (§4.5) |
+| GET | `/projects/:slug` | 프로젝트 상세 **메타데이터** | `contentMd` 미포함 (§4.5). 없는·비공개·이전 slug → `404 PROJECT_NOT_FOUND` (§5.1-e) |
 | GET | `/experiences` | 경력 목록 | sortOrder, startedOn desc |
 | GET | `/tech-stacks` | 기술스택 | `?home=true` |
-| GET | `/profile` | 프로필 | |
+| GET | `/profile` | 프로필 | 행이 없으면 `404 PROFILE_NOT_FOUND` — 아직 입력 전이라는 뜻이고, 화면은 프로필 섹션을 생략한다 (§5.1-e) |
 | POST | `/posts/:slug/views` | 조회 기록 | 204. §5.2 |
 | GET | `/posts/:slug/reactions` | `{ viewCount, likeCount, liked }` | liked는 방문자 쿠키 기준 → **`Cache-Control: private, no-store`** (§5.7) |
 | PUT | `/posts/:slug/like` | 좋아요 | 멱등. `{ likeCount, liked: true }` |
@@ -635,6 +635,18 @@ class CreatePostDto {
 - `GET /site-settings`·`GET /admin/site-settings` → `{ publicTheme }`. `PATCH /admin/site-settings` `{ publicTheme }` → 저장 후 같은 형식. 행이 없으면 만든다(upsert). 값이 세 가지 밖이면 `400 VALIDATION_FAILED`. 같은 트랜잭션에 캐시 이벤트(`site-settings`, §5.7-③)를 남긴다.
 - 관리자 화면의 테마는 이 설정과 관계없다(관리자 개인 브라우저 설정, 프론트 §8).
 
+### 5.1-e 포트폴리오 공개 규칙 (2026-12-25 M4-00 G2, M4 계획 §6 G1 결정 1·3·4, 개발자 결정)
+
+- **데이터가 없을 때**: 운영 DB는 시드하지 않는다(재초기화 뒤 migration만). 관리자가 관리자 화면에서 입력하기 전에는 포트폴리오 데이터가 없는 상태로 공개된다.
+  - `GET /profile`은 행이 없으면 `404 PROFILE_NOT_FOUND`. 오류가 아니라 "아직 입력 전"이고, 공개 화면은 프로필을 쓰는 섹션을 그리지 않는다(프론트 §6.1·§6.3·§6.5).
+  - `GET /tech-stacks`·`/experiences`·`/projects`는 0개면 `200` 빈 배열. 공개 화면은 그 섹션을 생략한다(빈 제목만 남기지 않는다).
+  - 기본 프로필을 migration·seed로 운영에 넣지 않는다. migration에 개인 정보나 가짜 문구가 들어가지 않게 한다. 로컬 시드는 가짜 값만 쓴다.
+- **프로젝트 slug 변경**: 이전 slug는 **예약하지 않는다**. 글(`PostSlug`·301)과 달리 프로젝트는 수가 적고 외부 링크가 드물어서다.
+  - 이전 slug로 오는 공개·내부 요청은 없는 프로젝트와 같이 `404 PROJECT_NOT_FOUND`. 비공개 프로젝트도 공개·내부 API에서 같은 404다.
+  - slug는 현재 프로젝트끼리만 유일하다(`Project.slug @unique`, 스키마 변경 없음). 바꾼 뒤 이전 slug는 다른 프로젝트가 바로 쓸 수 있다.
+  - 캐시 이벤트는 이전·새 slug 둘 다(§5.7-③). 관리자 화면은 바꾸기 전에 "이전 주소는 더 이상 열리지 않습니다" 확인을 받는다(프론트 §7.2).
+- **순서 변경**: 프로젝트·경력·기술스택 순서는 관리자 화면의 위·아래 버튼으로 바꾼다(프론트 §7.2, 드래그 없음). API는 `PATCH /admin/projects/order`·`/admin/experiences/order`·`/admin/tech-stacks/order`(§4.4)이고, 형식은 카테고리 순서(§5.1-b)와 같다 — 모든 id를 한 번씩 담은 배열, 서버 집합과 다르면 `409`와 현재 목록, 성공하면 `sortOrder`를 0부터 다시 매긴다. 오류 코드 이름은 계약 작업(M4-01)에서 정한다.
+
 ### 5.2 조회수 (중복 방지)
 
 ```
@@ -801,7 +813,7 @@ POST /admin/media (multipart)
 | 공개 메인메뉴 활성 변경 | `site-menus` |
 | 공개 화면 테마 변경 | `site-settings` |
 | **태그 이름·slug 변경, 삭제** | `posts` + 해당 태그가 붙은 글들의 `post:<slug>` |
-| 프로젝트 공개 / 수정 / 비공개 / 삭제 / 순서 / slug 변경 | `projects`, `project:<slug>` (slug 변경 시 이전·새 slug 둘 다). 사이트맵은 `projects` 태그로 함께 갱신 |
+| 프로젝트 공개 / 수정 / 비공개 / 삭제 / 순서 / slug 변경 | `projects`, `project:<slug>` (slug 변경 시 이전·새 slug 둘 다 — 이전 slug 페이지는 갱신 뒤 404, §5.1-e). 사이트맵은 `projects` 태그로 함께 갱신 |
 | **기술스택 이름·아이콘·순서 변경, 삭제** | `tech-stacks`, `projects` (프로젝트 카드·상세의 기술 표시) |
 | 프로필 수정 | `profile` |
 | 경력 수정 | `experiences` |
