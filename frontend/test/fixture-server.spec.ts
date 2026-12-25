@@ -999,11 +999,16 @@ describe('관리자 미디어 흉내 (M3-12c)', () => {
 
 // M4-T3 규약 13: 공개 화면 테마 조회. 항상 SYSTEM이라 공개 화면은 prefers-color-scheme을 따르고, 기준 이미지가 그대로 쓰인다.
 describe('GET /api/site-settings (M4-T3)', () => {
-  it('{ publicTheme: "SYSTEM" }을 공용 캐시 헤더와 함께 준다', async () => {
+  it('SYSTEM 과 Home 섹션 꺼짐(세 값 false)을 공용 캐시 헤더와 함께 준다', async () => {
     const { res, body } = await getJson<Schemas['SiteSettingsDto']>('/api/site-settings');
 
     expect(res.status).toBe(200);
-    expect(body).toEqual({ publicTheme: 'SYSTEM' });
+    expect(body).toEqual({
+      publicTheme: 'SYSTEM',
+      showHomeProfile: false,
+      showHomeTechStacks: false,
+      showHomeProjects: false,
+    });
     expect(res.headers.get('cache-control')).toBe(CACHE_CONTROL.public);
   });
 });
