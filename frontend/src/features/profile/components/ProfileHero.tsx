@@ -24,7 +24,7 @@ const SUB_LINK_CLASS =
 function Headline({ headline }: { headline: string }) {
   const lines = parseHeadline(headline);
   return (
-    <h1 className="text-display-hero font-display text-strong mt-10 text-center wrap-anywhere">
+    <h1 className="text-display-hero font-display text-strong mt-10 text-center break-keep wrap-anywhere">
       {lines.map((parts, lineIndex) => (
         // 줄 순서는 바뀌지 않는 정적 목록이라 index 키로 충분하다
         <span key={lineIndex} className="block">

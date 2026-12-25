@@ -12,6 +12,11 @@ const RED_WEIGHT = 0.2126;
 const GREEN_WEIGHT = 0.7152;
 const BLUE_WEIGHT = 0.0722;
 const HEX_CHANNEL_MAX = 255;
+// sRGB → 선형 값 변환 상수 (WCAG 상대 휘도 정의)
+const SRGB_LINEAR_SLOPE_DIVISOR = 12.92;
+const SRGB_GAMMA_OFFSET = 0.055;
+const SRGB_GAMMA_SCALE = 1.055;
+const SRGB_GAMMA_EXPONENT = 2.4;
 
 type LibraryIcon = { slug: string; path: string; hex: string };
 
@@ -29,7 +34,9 @@ const ICONS_BY_SLUG: ReadonlyMap<string, LibraryIcon> = new Map(
 
 function linearChannel(hex: string, start: number): number {
   const channel = parseInt(hex.slice(start, start + 2), 16) / HEX_CHANNEL_MAX;
-  return channel <= SRGB_LINEAR_THRESHOLD ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  return channel <= SRGB_LINEAR_THRESHOLD
+    ? channel / SRGB_LINEAR_SLOPE_DIVISOR
+    : ((channel + SRGB_GAMMA_OFFSET) / SRGB_GAMMA_SCALE) ** SRGB_GAMMA_EXPONENT;
 }
 
 function relativeLuminance(hex: string): number {

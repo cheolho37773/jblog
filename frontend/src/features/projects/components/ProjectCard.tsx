@@ -59,8 +59,13 @@ export function ProjectCard({ project, headingLevel = 3 }: ProjectCardProps) {
         </div>
         <div className="flex items-start justify-between gap-3 px-4 py-3">
           <div className="min-w-0">
-            {label && <p className="text-project-label text-muted mb-1 uppercase">{label}</p>}
-            <Heading id={titleId} className="text-project-title text-strong wrap-anywhere">
+            {label && (
+              <p className="text-project-label font-display text-muted mb-1 uppercase">{label}</p>
+            )}
+            <Heading
+              id={titleId}
+              className="text-project-title font-display text-strong wrap-anywhere"
+            >
               {project.title}
             </Heading>
             <p className="text-b5 text-body mt-1 truncate">{project.summary}</p>

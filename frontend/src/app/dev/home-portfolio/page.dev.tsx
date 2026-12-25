@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Container } from '@/components/layout/Container';
-import { HomePortfolio } from '@/features/home/components/HomePortfolio';
-import type { HomePortfolioData } from '@/features/home/lib/load-home-portfolio';
+import { HomePortfolio } from '@/app/(site)/_home/HomePortfolio';
+import type { HomePortfolioData } from '@/app/(site)/_home/load-home-portfolio';
 import type { components } from '@/generated/api-types';
 
 // 개발 전용 페이지다. JBLOG_DEV_PAGES=1 빌드에서만 라우트가 되고 운영 빌드에는 들어가지 않는다 (next.config.ts).

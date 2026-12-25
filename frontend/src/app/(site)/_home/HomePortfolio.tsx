@@ -1,11 +1,8 @@
-// eslint-disable-next-line jblog/import-boundaries -- 지시서 인터페이스(HomePortfolio = Hero·기술 로고·대표 프로젝트 조립)가 정한 구조. 경계 규칙과의 충돌은 인계 노트 참고
 import { ProfileHero } from '@/features/profile/components/ProfileHero';
-// eslint-disable-next-line jblog/import-boundaries -- 지시서 인터페이스(HomePortfolio = Hero·기술 로고·대표 프로젝트 조립)가 정한 구조. 경계 규칙과의 충돌은 인계 노트 참고
 import { TechLogoRow } from '@/features/profile/components/TechLogoRow';
-// eslint-disable-next-line jblog/import-boundaries -- 지시서 인터페이스(HomePortfolio = Hero·기술 로고·대표 프로젝트 조립)가 정한 구조. 경계 규칙과의 충돌은 인계 노트 참고
 import { FeaturedProjects } from '@/features/projects/components/FeaturedProjects';
 import { cn } from '@/lib/cn';
-import type { HomePortfolioData } from '../lib/load-home-portfolio';
+import type { HomePortfolioData } from './load-home-portfolio';
 
 // Hero 아래만 88px이고 나머지 블록 사이는 80px이다 (UI §7.1). 80은 gap이, 더해지는 8은 Hero 아래 여백이 맡는다.
 const HERO_EXTRA_GAP_CLASS = 'mb-2';

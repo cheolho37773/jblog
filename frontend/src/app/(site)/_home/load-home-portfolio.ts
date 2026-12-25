@@ -1,5 +1,4 @@
 import 'server-only';
-// eslint-disable-next-line jblog/import-boundaries -- 지시서 인터페이스(HomePortfolio = Hero·기술 로고·대표 프로젝트 조립)가 정한 구조. 경계 규칙과의 충돌은 인계 노트 참고
 import { loadHomeSections } from '@/features/site-settings/lib/load-home-sections';
 import type { components } from '@/generated/api-types';
 import { createServerApi } from '@/lib/api/server';
