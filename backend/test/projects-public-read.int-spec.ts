@@ -378,5 +378,42 @@ describe('공개·내부 프로젝트 조회 (실제 PostgreSQL)', () => {
       expect(messages.size).toBe(1);
       expect((await get(publicProjectPath('new-slug'))).status).toBe(OK);
     });
+
+    it('비공개로 바꾸면 목록·필터·상세·내부 어디에서도 바로 사라진다', async () => {
+      const [go] = await insertStacks('Go');
+      const project = await insertProject(h.prisma, {
+        slug: 'was-public',
+        title: '숨긴 제목',
+        isPublished: true,
+        isFeatured: true,
+        techStackIds: [go!],
+      });
+      const lists = ['', '?featured=true', '?tech=go', '?featured=true&tech=go'].map(
+        (query) => `${PROJECTS_PATH}${query}`,
+      );
+      for (const path of lists) expect((await get(path)).body).toHaveLength(1);
+
+      const patched = await h.patch(adminProjectPath(project.id), { isPublished: false });
+      expect(patched.status).toBe(OK);
+
+      for (const path of lists) expect((await get(path)).body).toEqual([]);
+      const detail = await get(publicProjectPath('was-public'));
+      const internal = await getInternal('was-public');
+      expect([detail.status, internal.status]).toEqual([NOT_FOUND, NOT_FOUND]);
+      expect(`${detail.text}${internal.text}`).not.toContain('숨긴 제목');
+      expect((await get('/api/tech-stacks')).text).not.toContain('projectCount');
+    });
+
+    it.each(['Not_A_Slug', '%00', '%ED%95%9C%EA%B8%80', 'a'.repeat(500)])(
+      '형식에 맞지 않거나 너무 긴 slug(%s)도 500 이 아니라 같은 404 다',
+      async (slug) => {
+        const detail = await get(publicProjectPath(slug));
+        const internal = await getInternal(slug);
+
+        for (const response of [detail, internal]) {
+          expect([response.status, response.body.code]).toEqual([NOT_FOUND, 'PROJECT_NOT_FOUND']);
+        }
+      },
+    );
   });
 });

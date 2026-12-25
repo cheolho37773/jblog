@@ -16,7 +16,12 @@ import {
   urlOf,
   usagesOfMedia,
 } from './fixtures/media-app';
-import { insertTechStack, outcomeOf, techStackPath } from './fixtures/portfolio';
+import {
+  insertTechStack,
+  outcomeOf,
+  TECH_STACK_ORDER_PATH,
+  techStackPath,
+} from './fixtures/portfolio';
 import {
   ADMIN_PROJECTS_PATH,
   type AdminProjectBody,
@@ -380,6 +385,63 @@ describe('프로젝트 동시 실행 (실제 PostgreSQL)', () => {
         expect(await usagesOfMedia(h.prisma, media.id)).toEqual(
           isKept ? [{ ownerType: 'project', ownerId: String(target.id) }] : [],
         );
+      },
+    );
+  });
+
+  describe('프로젝트·기술스택·파일 변경을 한꺼번에 섞는다 (L2)', () => {
+    it.each(rounds)(
+      '저장·생성·순서·삭제와 기술스택 수정·순서·삭제, 파일 삭제 동시(라운드 %i) → 교착·500 없음, 끊긴 연결·사용처 없음',
+      async () => {
+        const stacks = [];
+        const medias = [];
+        for (let index = 0; index < 3; index += 1) {
+          stacks.push(await insertTechStack(h.prisma, { sortOrder: index }));
+          medias.push(await seedMedia(h.prisma, { withFile: true }));
+        }
+        const stackIds = stacks.map((stack) => stack.id);
+        const projects = [];
+        for (const sortOrder of [0, 1, 2]) {
+          projects.push(await insertProject(h.prisma, { sortOrder, techStackIds: stackIds }));
+        }
+        const [first, second, third] = projects.map((project) => project.id) as [
+          number,
+          number,
+          number,
+        ];
+        const reversedStacks = [...stackIds].reverse();
+        const contentMd = medias.map((media) => imageMarkdown(media.path)).join('\n\n');
+        const reversedContent = [...medias]
+          .reverse()
+          .map((media) => imageMarkdown(media.path))
+          .join('\n\n');
+
+        const responses = await Promise.all([
+          update(first, { slug: 'mixed', contentMd, techStackIds: reversedStacks }),
+          update(second, {
+            slug: 'mixed',
+            contentMd: reversedContent,
+            techStackIds: [stackIds[2]],
+          }),
+          update(first, { title: '바뀜', techStackIds: stackIds.slice(1) }),
+          create({ title: 'Mixed', contentMd, techStackIds: reversedStacks }),
+          h.patch(PROJECT_ORDER_PATH, { ids: [third, second, first] }),
+          h.del(adminProjectPath(third)),
+          h.patch(techStackPath(stackIds[1]!), { name: 'Renamed', slug: 'renamed' }),
+          h.patch(TECH_STACK_ORDER_PATH, { ids: reversedStacks }),
+          h.del(techStackPath(stackIds[0]!)),
+          h.del(mediaPath(medias[0]!.id)),
+          h.del(mediaPath(medias[2]!.id)),
+        ]);
+
+        const ALLOWED = [OK, CREATED, NO_CONTENT, BAD_REQUEST, CONFLICT];
+        for (const response of responses) expect(ALLOWED).toContain(response.status);
+        const { links, usages } = await projectState(h.prisma);
+        const projectIds = (await h.prisma.project.findMany()).map((project) => project.id);
+        expect(projectIds).not.toContain(third);
+        for (const usage of usages) expect(projectIds).toContain(Number(usage.ownerId));
+        expect(links.map((link) => link.techStackId)).not.toContain(stackIds[0]);
+        expect(hasDuplicates(await projectSortOrders(h.prisma))).toBe(false);
       },
     );
   });

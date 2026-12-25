@@ -144,6 +144,18 @@ describe('관리자 프로젝트 순서와 캐시 이벤트 (실제 PostgreSQL)'
       expect(await events()).toEqual([projectEvent()]);
     });
 
+    it('지금과 같은 순서를 보내도 기술스택과 같게 200 이고 이벤트 1건이다', async () => {
+      const a = await insertProject(h.prisma, { sortOrder: 0 });
+      const b = await insertProject(h.prisma, { sortOrder: 1 });
+      const { projects } = await state();
+
+      const response = await reorder([a.id, b.id]);
+
+      expect(response.status).toBe(OK);
+      expect((await state()).projects).toEqual(projects);
+      expect(await events()).toEqual([projectEvent()]);
+    });
+
     it('이벤트 기록이 실패하면 생성·수정·순서·삭제 모두 저장되지 않는다(같은 트랜잭션)', async () => {
       const [oldStack, newStack] = [
         await insertTechStack(h.prisma),
