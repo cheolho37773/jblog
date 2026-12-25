@@ -44,7 +44,7 @@ async function openMenus(page: Page, initial: readonly MockSiteMenu[] = FIXED_SI
   const api = await mockSiteMenuApi(page, initial);
   await page.goto(MENUS_UI_PATH);
   await expect(page.getByRole('heading', { level: 1, name: '메뉴 설정' })).toBeVisible();
-  await expect(page.getByRole('main').getByRole('switch')).toHaveCount(5);
+  await expect(page.getByRole('main').getByRole('list').getByRole('switch')).toHaveCount(5);
   return api;
 }
 
@@ -118,7 +118,7 @@ test.describe('관리자 메뉴·화면 구성', () => {
     await page.goto(MENUS_UI_PATH);
 
     await expect(page.getByRole('alert').filter({ hasText: TEXT.loadFailed })).toBeVisible();
-    await expect(page.getByRole('main').getByRole('switch')).toHaveCount(0);
+    await expect(page.getByRole('main').getByRole('list').getByRole('switch')).toHaveCount(0);
   });
 });
 
@@ -195,7 +195,7 @@ test.describe('스위치 변경', () => {
       await route.fallback();
     });
     await page.goto(MENUS_UI_PATH);
-    await expect(page.getByRole('main').getByRole('switch')).toHaveCount(5);
+    await expect(page.getByRole('main').getByRole('list').getByRole('switch')).toHaveCount(5);
 
     await toggle(page, 'Blog').click();
 
@@ -219,7 +219,7 @@ test.describe('스위치 변경', () => {
         call.method === 'PATCH' ? { status, body: errorBody(status, code) } : undefined,
       );
       await page.goto(MENUS_UI_PATH);
-      await expect(page.getByRole('main').getByRole('switch')).toHaveCount(5);
+      await expect(page.getByRole('main').getByRole('list').getByRole('switch')).toHaveCount(5);
 
       await toggle(page, 'Blog').click();
 

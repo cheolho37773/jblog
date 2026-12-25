@@ -47,6 +47,8 @@ export interface SiteSettingsApiMock {
   calls: SiteSettingsCall[];
   /** 지금 서버 쪽 값. */
   current(): PublicThemeValue;
+  /** M4-05b: 지금 서버 쪽 Home 섹션 값. */
+  sections(): HomeSectionFlags;
   /** PATCH만 모은다. */
   changes(): SiteSettingsCall[];
 }
@@ -73,8 +75,24 @@ export async function mockSiteSettingsApi(
   initial: PublicThemeValue = 'SYSTEM',
   responder: SiteSettingsResponder = () => undefined,
 ): Promise<SiteSettingsApiMock> {
-  let publicTheme: PublicThemeValue = initial;
-  let sections: HomeSectionFlags = { ...HOME_SECTIONS_OFF };
+  return mockSiteSettingsApiWith(page, { publicTheme: initial, responder });
+}
+
+export interface SiteSettingsMockOptions {
+  publicTheme?: PublicThemeValue;
+  /** M4-05b: Home 섹션 처음 값. 생략하면 모두 꺼짐. */
+  sections?: Partial<HomeSectionFlags>;
+  responder?: SiteSettingsResponder;
+}
+
+/** mockSiteSettingsApi와 같되 Home 섹션 처음 값도 정할 수 있다. */
+export async function mockSiteSettingsApiWith(
+  page: Page,
+  options: SiteSettingsMockOptions = {},
+): Promise<SiteSettingsApiMock> {
+  const { responder = () => undefined } = options;
+  let publicTheme: PublicThemeValue = options.publicTheme ?? 'SYSTEM';
+  let sections: HomeSectionFlags = { ...HOME_SECTIONS_OFF, ...options.sections };
   const calls: SiteSettingsCall[] = [];
   await page.route(PATTERN, async (route) => {
     const request = route.request();
@@ -112,6 +130,7 @@ export async function mockSiteSettingsApi(
   return {
     calls,
     current: () => publicTheme,
+    sections: () => sections,
     changes: () => calls.filter((call) => call.method !== 'GET'),
   };
 }

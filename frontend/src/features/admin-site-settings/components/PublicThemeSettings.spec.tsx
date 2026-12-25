@@ -409,6 +409,71 @@ describe('선택 변경 (규약 9·11)', () => {
   });
 });
 
+describe('캐시 반영은 바꾼 필드만 (M4-05b 규약 8)', () => {
+  it('테마 저장 응답이 늦게 와서 그 사이 Home 섹션 값이 캐시에 반영돼 있어도, 응답의 옛 Home 값으로 되돌리지 않는다', async () => {
+    const gate = deferred();
+    fake.onPatch = async () => {
+      await gate.gate;
+      return jsonResponse(200, {
+        publicTheme: 'DARK',
+        showHomeProfile: false,
+        showHomeTechStacks: false,
+        showHomeProjects: false,
+      });
+    };
+    await openSettings();
+    fireEvent.click(radio('다크'));
+    await waitFor(() => expect(patchCalls()).toHaveLength(1));
+    // Home 섹션 스위치 저장이 먼저 끝나 캐시에 반영된 상황.
+    act(() => {
+      client.setQueryData(['admin', 'site-settings'], {
+        publicTheme: 'SYSTEM',
+        showHomeProfile: true,
+        showHomeTechStacks: true,
+        showHomeProjects: false,
+      });
+    });
+
+    gate.release();
+
+    await waitFor(() => expect(checkedName()).toEqual(['다크']));
+    expect(client.getQueryData(['admin', 'site-settings'])).toEqual({
+      publicTheme: 'DARK',
+      showHomeProfile: true,
+      showHomeTechStacks: true,
+      showHomeProjects: false,
+    });
+  });
+
+  it('테마 저장 성공은 캐시의 publicTheme만 바꾸고 Home 섹션 값은 그대로 둔다', async () => {
+    fake.onGet = () =>
+      jsonResponse(200, {
+        publicTheme: 'SYSTEM',
+        showHomeProfile: true,
+        showHomeTechStacks: false,
+        showHomeProjects: true,
+      });
+    fake.onPatch = () =>
+      jsonResponse(200, {
+        publicTheme: 'LIGHT',
+        showHomeProfile: true,
+        showHomeTechStacks: false,
+        showHomeProjects: true,
+      });
+    await openSettings();
+
+    fireEvent.click(radio('라이트'));
+
+    await waitFor(() => expect(checkedName()).toEqual(['라이트']));
+    expect(client.getQueryData(['admin', 'site-settings'])).toEqual({
+      publicTheme: 'LIGHT',
+      showHomeProfile: true,
+      showHomeTechStacks: false,
+      showHomeProjects: true,
+    });
+  });
+});
+
 describe('변경 실패 (규약 9)', () => {
   it.each([
     [400, 'VALIDATION_FAILED'],

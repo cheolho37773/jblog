@@ -236,7 +236,11 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
         await mockSiteSettingsApi(page, 'SYSTEM');
         await page.goto('/admin/settings/menus');
         await expect(page.getByRole('heading', { level: 1, name: '메뉴 설정' })).toBeVisible();
-        await expect(page.getByRole('main').getByRole('switch')).toHaveCount(5);
+        await expect(page.getByRole('main').getByRole('list').getByRole('switch')).toHaveCount(5);
+        // M4-05b: 새 칸(Home 포트폴리오 섹션 스위치 3개)이 다 그려진 뒤에 찍는다.
+        await expect(
+          page.getByRole('group', { name: 'Home 포트폴리오 섹션' }).getByRole('switch'),
+        ).toHaveCount(3);
         await expect(page.getByRole('radiogroup', { name: '공개 화면 테마' })).toBeVisible();
         await expect(page.getByRole('radio', { name: '기기 설정' })).toBeChecked();
         await expect(page.getByRole('switch', { name: 'Home 표시' })).toHaveAttribute(
