@@ -31,13 +31,17 @@ describe('LogoMark', () => {
     expect(mark.querySelectorAll('circle')).toHaveLength(1);
   });
 
-  it('바탕 사각형은 32x32에 모서리 반지름 8, 첫 번째 rect이다', () => {
+  // 테두리 1.5px가 둥근 모서리까지 고르게 보이도록 획 절반만큼 안쪽에 그린다(획 포함 바깥 32x32·반지름 8, Codex FEAT-233 r1)
+  it('바탕 사각형은 획 포함 32x32·모서리 반지름 8이 되게 0.75 안쪽에 그린 첫 번째 rect이다', () => {
     render(<LogoMark size={28} />);
 
     const base = screen.getByTestId('logo-mark').querySelector('rect:first-of-type');
-    expect(base).toHaveAttribute('width', '32');
-    expect(base).toHaveAttribute('height', '32');
-    expect(base).toHaveAttribute('rx', '8');
+    expect(base).toHaveAttribute('x', '0.75');
+    expect(base).toHaveAttribute('y', '0.75');
+    expect(base).toHaveAttribute('width', '30.5');
+    expect(base).toHaveAttribute('height', '30.5');
+    expect(base).toHaveAttribute('rx', '7.25');
+    expect(base).toHaveAttribute('stroke-width', '1.5');
   });
 
   it('className을 svg에 전달한다', () => {
