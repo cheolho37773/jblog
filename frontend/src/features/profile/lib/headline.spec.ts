@@ -133,6 +133,49 @@ describe('parseHeadline: 짝 없는 **와 빈 ****는 적은 그대로 (거부)'
   });
 });
 
+describe('parseHeadline: 빈 ****는 통째로 글자이고 그 뒤 강조는 따로 해석한다 (Codex r1 회귀)', () => {
+  it('빈 **** 뒤의 강조는 강조만 강조이고 앞 글자는 그대로다', async () => {
+    const [line] = await parse('**** 그리고 **강조**');
+
+    expect(emphasisOf(line!)).toEqual(['강조']);
+    expect(lineText(line!)).toBe('**** 그리고 강조');
+    expect(
+      line!
+        .filter((part) => !part.isEmphasis)
+        .map((part) => part.text)
+        .join(''),
+    ).toBe('**** 그리고 ');
+  });
+
+  it('강조 뒤의 빈 ****는 뒤 글자 그대로이고 강조는 앞의 것뿐이다', async () => {
+    const [line] = await parse('**강조** 그리고 ****');
+
+    expect(emphasisOf(line!)).toEqual(['강조']);
+    expect(lineText(line!)).toBe('강조 그리고 ****');
+    expect(
+      line!
+        .filter((part) => !part.isEmphasis)
+        .map((part) => part.text)
+        .join(''),
+    ).toBe(' 그리고 ****');
+  });
+
+  it('두 강조 사이의 빈 ****는 글자로 남고 두 강조는 각각 강조이다', async () => {
+    const [line] = await parse('**가** **** **나**');
+
+    expect(emphasisOf(line!)).toEqual(['가', '나']);
+    expect(lineText(line!)).toBe('가 **** 나');
+  });
+
+  it('붙어 있는 두 강조 **가****나**는 빈 강조가 아니라 가·나 두 강조이고 별표가 남지 않는다', async () => {
+    const [line] = await parse('**가****나**');
+
+    expect(emphasisOf(line!)).toEqual(['가', '나']);
+    expect(lineText(line!)).toBe('가나');
+    expect(lineText(line!)).not.toContain('*');
+  });
+});
+
 describe('parseHeadline: HTML은 해석하지 않는다', () => {
   it('태그는 글자 그대로 남는다', async () => {
     const [line] = await parse('<script>alert(1)</script> <b>굵게</b>');
