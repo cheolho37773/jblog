@@ -548,6 +548,50 @@ test.describe('넘침 없음 (규약 7)', () => {
     }
   }
 
+  test('375px: 기본 예시 헤드라인의 한글 단어는 중간에서 꺾이지 않는다(한 줄보다 긴 단어 제외)', async ({
+    page,
+  }) => {
+    await openPreview(page, { width: 375 });
+
+    const broken = await page.locator(`${PREVIEW} h1`).evaluate((heading) => {
+      const maxWidth = heading.getBoundingClientRect().width;
+      const words: { word: string; rects: number; width: number }[] = [];
+      const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = node.textContent ?? '';
+        for (const match of text.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          range.setStart(node, match.index);
+          range.setEnd(node, match.index + match[0].length);
+          const rects = [...range.getClientRects()].filter((rect) => rect.width > 0);
+          const width = Math.max(...rects.map((rect) => rect.width), 0);
+          const lines = new Set(rects.map((rect) => Math.round(rect.top))).size;
+          words.push({ word: match[0], rects: lines, width });
+        }
+      }
+      // 한 줄보다 긴 단어는 꺾여도 된다. 줄 수가 둘 이상이면서 한 줄 폭에 들어가는 단어만 위반이다.
+      return words
+        .filter(({ rects, width }) => rects > 1 && width < maxWidth)
+        .map(({ word }) => word);
+    });
+
+    expect(broken).toEqual([]);
+  });
+
+  test('카드 라벨·프로젝트명의 글꼴은 Poppins 계열이다(font-display)', async ({ page }) => {
+    await openPreview(page, { width: 1440 });
+    const card = page.locator(`${PREVIEW} #projects a[href^="/projects/"]`).first();
+
+    const families = await card.evaluate((element) => {
+      const family = (selector: string) =>
+        getComputedStyle(element.querySelector(selector) as Element).fontFamily;
+      return { title: family('h3'), label: family('.text-project-label') };
+    });
+
+    expect(families.title).toMatch(/poppins/i);
+    expect(families.label).toMatch(/poppins/i);
+  });
+
   test('긴 단어로 된 헤드라인도 상자를 넘치지 않는다', async ({ page }) => {
     await openPreview(page, { width: 375 });
     await page.locator(`${PREVIEW} h1`).evaluate((heading) => {

@@ -108,11 +108,12 @@ describe('ProjectCard: 링크·제목 (규약 15)', () => {
     expect(screen.getByRole('heading', { level: 2, name: '바꾼 제목' })).toBeVisible();
   });
 
-  it('제목은 토큰 글자 클래스(project-title·strong)를 쓴다', async () => {
+  it('제목은 토큰 글자 클래스(project-title·font-display·strong)를 쓴다', async () => {
     await renderCard(makeProject({ title: '카드 제목' }));
 
     expect(screen.getByRole('heading', { name: '카드 제목' })).toHaveClass(
       'text-project-title',
+      'font-display',
       'text-strong',
     );
   });
@@ -136,7 +137,7 @@ describe('ProjectCard: 라벨 (역할 · 시작 연도)', () => {
 
     const label = screen.getByText('Backend · 2025');
     expect(label).toBeVisible();
-    expect(label).toHaveClass('text-project-label', 'text-muted');
+    expect(label).toHaveClass('text-project-label', 'font-display', 'text-muted');
   });
 
   it('연도는 날짜 문자열의 연도 그대로다(시간대로 밀리지 않는다)', async () => {

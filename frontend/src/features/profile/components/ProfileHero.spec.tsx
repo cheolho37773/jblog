@@ -119,6 +119,12 @@ describe('ProfileHero: 헤드라인 h1 (규약 5·7)', () => {
     const heading = screen.getByRole('heading', { level: 1 });
     expect(heading).toHaveClass('text-display-hero', 'font-display', 'text-strong', 'text-center');
   });
+
+  it('한글은 단어 단위로 줄을 바꾸고(break-keep) 한 줄보다 긴 단어만 꺾는다(wrap-anywhere)', async () => {
+    await renderHero();
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveClass('break-keep', 'wrap-anywhere');
+  });
 });
 
 describe('ProfileHero: 아바타 (규약 8)', () => {

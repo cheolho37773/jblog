@@ -136,7 +136,7 @@ describe('loadHomePortfolio: 켠 섹션 조회 (규약 2)', () => {
 
     const call = callTo(TECH_PATH)!;
     expect(call[0]).toEqual(['tech-stacks']);
-    expect(call[2]).toMatchObject({ params: { query: { home: true } } });
+    expect(call[2]).toMatchObject({ params: { query: { home: 'true' } } });
   });
 
   it('프로젝트는 태그 projects로 GET /api/projects?featured=true를 부른다', async () => {
@@ -147,7 +147,7 @@ describe('loadHomePortfolio: 켠 섹션 조회 (규약 2)', () => {
 
     const call = callTo(PROJECTS_PATH)!;
     expect(call[0]).toEqual(['projects']);
-    expect(call[2]).toMatchObject({ params: { query: { featured: true } } });
+    expect(call[2]).toMatchObject({ params: { query: { featured: 'true' } } });
   });
 
   it.each([

@@ -33,7 +33,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/features/posts/lib/home-api', () => ({ loadHomePosts: mocks.loadHomePosts }));
-vi.mock('@/features/home/lib/load-home-portfolio', () => ({
+vi.mock('@/app/(site)/_home/load-home-portfolio', () => ({
   loadHomePortfolio: mocks.loadHomePortfolio,
 }));
 // 쪽에서 섹션 설정을 직접 읽더라도 데이터 조회 결과(위 가짜)가 기준이 되도록 둔다.
