@@ -277,6 +277,7 @@ model Project {
 model ProjectTechStack {
   projectId   Int       @map("project_id")
   techStackId Int       @map("tech_stack_id")
+  sortOrder   Int       @default(0) @map("sort_order") // 이 프로젝트 안에서 관리자가 고른 순서(0부터). 카드는 앞 3개만 보인다
   project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   techStack   TechStack @relation(fields: [techStackId], references: [id], onDelete: Cascade)
 
