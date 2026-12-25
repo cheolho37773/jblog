@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/Button';
-import { cn } from '@/lib/cn';
+import { Switch } from '@/components/ui/Switch';
 import type { AdminCategory } from '../lib/category-api';
 
 const COLUMN_TITLES = ['순서', '이름', 'slug', '글 수', '활성', '작업'];
@@ -62,40 +62,6 @@ function OrderButtons({
   );
 }
 
-/** 활성 스위치. 모양은 ThemeToggle(UI §5.1)과 같고, 켜짐은 채운 주색으로 구분한다. */
-function ActiveSwitch({
-  category,
-  disabled,
-  onToggle,
-}: {
-  category: AdminCategory;
-  disabled: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={category.isActive}
-      aria-label={`${category.name} 활성`}
-      disabled={disabled}
-      onClick={onToggle}
-      className={cn(
-        'relative h-7 w-12 shrink-0 rounded-full after:absolute after:-inset-2 after:content-[""] disabled:cursor-not-allowed disabled:opacity-50',
-        category.isActive ? 'bg-primary-strong' : 'bg-toggle-track',
-      )}
-    >
-      <span
-        aria-hidden="true"
-        className={cn(
-          'bg-toggle-knob shadow-toggle absolute top-0.5 left-0.5 size-6 rounded-full transition-transform duration-200 ease-in-out',
-          category.isActive && 'translate-x-5',
-        )}
-      />
-    </button>
-  );
-}
-
 /** 카테고리 목록 표 (지시서 M3-18 규약 3). 서버 순서 그대로 전체를 그린다. */
 export function CategoryTable({
   categories,
@@ -130,8 +96,9 @@ export function CategoryTable({
               <td className={`${CELL} wrap-anywhere`}>{category.slug}</td>
               <td className={`${CELL} whitespace-nowrap`}>{postCountText(category)}</td>
               <td className={CELL}>
-                <ActiveSwitch
-                  category={category}
+                <Switch
+                  label={`${category.name} 활성`}
+                  checked={category.isActive}
                   disabled={handlers.isToggling(category)}
                   onToggle={() => handlers.onToggleActive(category)}
                 />

@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { MENUS, type Menu, type SiteMenuKey } from '@/components/layout/menus';
-import { cn } from '@/lib/cn';
+import { Switch } from '@/components/ui/Switch';
 import {
   fetchAdminSiteMenus,
   SITE_MENU_QUERY_KEY,
@@ -30,45 +30,6 @@ function isMenuActive(items: readonly SiteMenu[], key: SiteMenuKey): boolean {
   return items.find((item) => item.key === key)?.isActive ?? true;
 }
 
-/** 스위치 모양은 카테고리 화면 활성 스위치와 같다. */
-function MenuSwitch({
-  menu,
-  checked,
-  disabled,
-  describedBy,
-  onToggle,
-}: {
-  menu: Menu;
-  checked: boolean;
-  disabled: boolean;
-  describedBy?: string;
-  onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={`${menu.label} 표시`}
-      aria-describedby={describedBy}
-      disabled={disabled}
-      onClick={onToggle}
-      className={cn(
-        'relative h-7 w-12 shrink-0 rounded-full after:absolute after:-inset-2 after:content-[""] disabled:cursor-not-allowed disabled:opacity-50',
-        checked ? 'bg-primary-strong' : 'bg-toggle-track',
-      )}
-    >
-      <span
-        aria-hidden="true"
-        className={cn(
-          'bg-toggle-knob shadow-toggle absolute top-0.5 left-0.5 size-6 rounded-full transition-transform duration-200 ease-in-out',
-          checked && 'translate-x-5',
-        )}
-      />
-    </button>
-  );
-}
-
 function MenuRow({
   menu,
   checked,
@@ -89,8 +50,8 @@ function MenuRow({
           <span className="text-b4-medium text-strong">{menu.label}</span>
           <span className="text-b5 text-muted wrap-anywhere">{menu.href}</span>
         </div>
-        <MenuSwitch
-          menu={menu}
+        <Switch
+          label={`${menu.label} 표시`}
           checked={checked}
           disabled={disabled}
           describedBy={hasHelp ? helpId : undefined}
