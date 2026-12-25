@@ -502,14 +502,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 공개 화면 테마 (공개 조회와 같은 형식) */
+        /** 공개 화면 테마와 Home 섹션 표시 설정 (공개 조회와 같은 형식) */
         get: operations["AdminSiteSettingsController_get"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** 공개 화면 테마 변경 (행이 없으면 만든다, 같은 값이면 이벤트 없음) */
+        /** 사이트 설정 변경: 보낸 필드만 바꾼다, 빈 요청은 400 (행이 없으면 만든다, 모두 같은 값이면 이벤트 없음) */
         patch: operations["AdminSiteSettingsController_update"];
         trace?: never;
     };
@@ -843,7 +843,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 공개 화면 테마 (LIGHT·DARK·SYSTEM, 설정이 없으면 SYSTEM) */
+        /** 공개 화면 테마(LIGHT·DARK·SYSTEM)와 Home 섹션 표시 설정. 설정이 없으면 SYSTEM·모두 꺼짐 */
         get: operations["SiteSettingsController_get"];
         put?: never;
         post?: never;
@@ -1781,6 +1781,12 @@ export interface components {
              * @enum {string}
              */
             publicTheme: "LIGHT" | "DARK" | "SYSTEM";
+            /** @description Home 프로필 소개 섹션 표시. 설정이 없으면 false */
+            showHomeProfile: boolean;
+            /** @description Home 대표 프로젝트 섹션 표시. 설정이 없으면 false */
+            showHomeProjects: boolean;
+            /** @description Home 기술 로고 섹션 표시. 설정이 없으면 false */
+            showHomeTechStacks: boolean;
         };
         SlugReservedErrorDto: {
             /** @example SERVICE_UNAVAILABLE */
@@ -1943,10 +1949,16 @@ export interface components {
         };
         UpdateSiteSettingsDto: {
             /**
-             * @description 필수. 대소문자까지 정확히 일치해야 하며 변환하지 않는다
+             * @description 대소문자까지 정확히 일치해야 하며 변환하지 않는다. 생략하면 바꾸지 않는다
              * @enum {string}
              */
-            publicTheme: "LIGHT" | "DARK" | "SYSTEM";
+            publicTheme?: "LIGHT" | "DARK" | "SYSTEM";
+            /** @description Home 프로필 소개 섹션 표시. 불리언만 받고 변환하지 않는다 */
+            showHomeProfile?: boolean;
+            /** @description Home 대표 프로젝트 섹션 표시. 불리언만 받고 변환하지 않는다 */
+            showHomeProjects?: boolean;
+            /** @description Home 기술 로고 섹션 표시. 불리언만 받고 변환하지 않는다 */
+            showHomeTechStacks?: boolean;
         };
         UpdateTechStackDto: {
             category?: string | null;

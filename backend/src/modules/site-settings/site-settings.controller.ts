@@ -13,7 +13,10 @@ export class SiteSettingsController {
 
   @Get()
   @Header('Cache-Control', CACHE_CONTROL_PUBLIC)
-  @ApiOperation({ summary: '공개 화면 테마 (LIGHT·DARK·SYSTEM, 설정이 없으면 SYSTEM)' })
+  @ApiOperation({
+    summary:
+      '공개 화면 테마(LIGHT·DARK·SYSTEM)와 Home 섹션 표시 설정. 설정이 없으면 SYSTEM·모두 꺼짐',
+  })
   @ApiOkResponse({ type: SiteSettingsDto })
   get(): Promise<SiteSettingsDto> {
     return this.settings.get();

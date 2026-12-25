@@ -12,7 +12,7 @@ export class AdminSiteSettingsController {
   constructor(private readonly settings: SiteSettingsService) {}
 
   @Get()
-  @ApiOperation({ summary: '공개 화면 테마 (공개 조회와 같은 형식)' })
+  @ApiOperation({ summary: '공개 화면 테마와 Home 섹션 표시 설정 (공개 조회와 같은 형식)' })
   @ApiOkResponse({ type: SiteSettingsDto })
   get(): Promise<SiteSettingsDto> {
     return this.settings.get();
@@ -20,9 +20,12 @@ export class AdminSiteSettingsController {
 
   @Patch()
   @AdminMutationApi()
-  @ApiOperation({ summary: '공개 화면 테마 변경 (행이 없으면 만든다, 같은 값이면 이벤트 없음)' })
+  @ApiOperation({
+    summary:
+      '사이트 설정 변경: 보낸 필드만 바꾼다, 빈 요청은 400 (행이 없으면 만든다, 모두 같은 값이면 이벤트 없음)',
+  })
   @ApiOkResponse({ type: SiteSettingsDto })
   update(@Body() body: UpdateSiteSettingsDto): Promise<SiteSettingsDto> {
-    return this.settings.setPublicTheme(body.publicTheme);
+    return this.settings.update(body);
   }
 }

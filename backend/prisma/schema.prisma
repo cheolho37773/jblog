@@ -380,6 +380,10 @@ enum PublicTheme {
 model SiteSetting {
   id          Int         @id @default(1)
   publicTheme PublicTheme @default(SYSTEM) @map("public_theme")
+  // Home 포트폴리오 섹션 표시 스위치. 처음에는 모두 꺼짐
+  showHomeProfile    Boolean @default(false) @map("show_home_profile")
+  showHomeTechStacks Boolean @default(false) @map("show_home_tech_stacks")
+  showHomeProjects   Boolean @default(false) @map("show_home_projects")
   updatedAt   DateTime    @updatedAt @map("updated_at")
 
   @@map("site_settings")

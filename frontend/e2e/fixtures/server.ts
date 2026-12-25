@@ -811,7 +811,12 @@ const SITE_MENUS_RESPONSE = ['HOME', 'BLOG', 'PROJECTS', 'ABOUT', 'CONTACT'].map
 
 // M4-T3: 공개 화면 테마 조회(GET /api/site-settings). 항상 SYSTEM — 공개 화면은 prefers-color-scheme을 따르므로
 // pinTheme(색 구성 에뮬레이션)으로 라이트·다크 기준 이미지를 그대로 찍을 수 있다. LIGHT·DARK 설정은 단위 테스트와 풀스택 E2E가 맡는다.
-const SITE_SETTINGS_RESPONSE = { publicTheme: 'SYSTEM' };
+const SITE_SETTINGS_RESPONSE = {
+  publicTheme: 'SYSTEM',
+  showHomeProfile: false,
+  showHomeTechStacks: false,
+  showHomeProjects: false,
+};
 
 // 요청과 상관없이 같은 값을 돌려주는 공개 조회.
 const PUBLIC_STATIC_RESPONSES: Record<string, unknown> = {
