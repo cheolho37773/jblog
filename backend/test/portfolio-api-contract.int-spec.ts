@@ -1,32 +1,31 @@
 import { createHarness, type Harness } from './fixtures/admin-posts-app';
-import { PORTFOLIO_ADMIN_ROUTES, PORTFOLIO_PROFILE_BODY } from './fixtures/admin-routes';
+import {
+  PORTFOLIO_ADMIN_ROUTES,
+  PORTFOLIO_PROFILE_BODY,
+  statusAfterGuard,
+} from './fixtures/admin-routes';
 import { CSRF_HEADER } from './fixtures/auth-http';
 import { expectErrorShape } from './fixtures/error-body';
 import { INTERNAL_KEY_HEADER_NAME, TEST_INTERNAL_KEY } from './fixtures/internal-key';
 
-// M4-01 계약 3~5·7절: 포트폴리오 핸들러는 구현 전 501 NOT_IMPLEMENTED 이고, 그 앞에서 인증·CSRF·내부 키·DTO 검증이 먼저 동작한다.
-// 동작(조회·저장)은 M4-02·M4-03 에서 구현하므로 여기서는 "계약만 있는 상태"를 고정한다. 구현이 채워지면 501 기대는
-// 해당 작업이 실제 상태로 바꾼다(관리자 경로는 fixtures/admin-routes.ts 의 IMPLEMENTED_STATUS_AFTER_GUARD 도 함께).
+// M4-01 계약 3~5·7절: 포트폴리오 경로의 인증·CSRF·내부 키·DTO 검증이 핸들러보다 먼저 동작한다.
+// M4-02(프로필·기술스택·경력)·M4-03(프로젝트)으로 모두 구현됐다. 여기서는 빈 DB 에서 받는 상태만 보고,
+// 동작은 portfolio-*·projects-*·admin-* 통합 테스트가 본다.
 //
-// M4-02 로 프로필·기술스택·경력은 구현됐다(동작은 portfolio-*·admin-tech-stacks·admin-experiences·admin-profile 테스트).
-// 여기서 501 은 프로젝트(M4-03) 경로만 본다. 구현된 경로의 가드 뒤 상태는 auth-guard.int-spec.ts(statusAfterGuard)가 본다.
-//
-// 해석: 잘못된 본문 케이스는 DTO 단독으로 판정되는 것만 쓴다(DB·기존 행이 필요한 판정은 M4-03).
+// 해석: 잘못된 본문 케이스는 DTO 단독으로 판정되는 것만 쓴다(DB·기존 행이 필요한 판정은 admin-projects 테스트).
 // 특히 PATCH 의 endedOn < startedOn 은 두 날짜가 한 본문에 함께 있을 때만 쓴다.
 
-const NOT_IMPLEMENTED = 501;
+const OK = 200;
+const CREATED = 201;
 const BAD_REQUEST = 400;
+const NOT_FOUND = 404;
 const OK_BODY_SAMPLE = { title: 'Portfolio Project', summary: '한 줄 소개' };
 
-const PUBLIC_ROUTES = [
-  '/api/projects',
-  '/api/projects?featured=true&tech=react',
-  '/api/projects/some-project',
-];
+const PUBLIC_LIST_ROUTES = ['/api/projects', '/api/projects?featured=true&tech=react'];
 
 const pathOf = (url: string): string => url.split('?')[0] ?? url;
 
-describe('포트폴리오 API 계약 (실제 PostgreSQL, 핸들러는 501)', () => {
+describe('포트폴리오 API 계약 (실제 PostgreSQL, 빈 DB)', () => {
   let h: Harness;
 
   beforeAll(async () => {
@@ -39,20 +38,26 @@ describe('포트폴리오 API 계약 (실제 PostgreSQL, 핸들러는 501)', () 
     await h.reset();
   });
 
-  describe('공개 API: 로그인 없이 GET 만, 프로젝트는 구현 전이라 501', () => {
-    it.each(PUBLIC_ROUTES)(
-      'GET %s 는 로그인 없이 501 NOT_IMPLEMENTED 공통 에러 형식이다',
-      async (url) => {
-        const response = await h.anonymous().get(url);
+  describe('공개 API: 로그인 없이 GET 만', () => {
+    it.each(PUBLIC_LIST_ROUTES)('GET %s 는 로그인 없이 200 [] 이다', async (url) => {
+      const response = await h.anonymous().get(url);
 
-        expect(response.status).toBe(NOT_IMPLEMENTED);
-        expectErrorShape(response.body, {
-          statusCode: NOT_IMPLEMENTED,
-          code: 'NOT_IMPLEMENTED',
-          path: pathOf(url),
-        });
-      },
-    );
+      expect(response.status).toBe(OK);
+      expect(response.body).toEqual([]);
+    });
+
+    it('GET /api/projects/some-project 는 로그인 없이 404 PROJECT_NOT_FOUND 공통 에러 형식이다', async () => {
+      const url = '/api/projects/some-project';
+
+      const response = await h.anonymous().get(url);
+
+      expect(response.status).toBe(NOT_FOUND);
+      expectErrorShape(response.body, {
+        statusCode: NOT_FOUND,
+        code: 'PROJECT_NOT_FOUND',
+        path: url,
+      });
+    });
 
     it.each([
       '/api/profile',
@@ -68,7 +73,7 @@ describe('포트폴리오 API 계약 (실제 PostgreSQL, 핸들러는 501)', () 
   });
 
   describe('내부 API: GET /internal/projects/:slug (prefix 밖, InternalKeyGuard)', () => {
-    it('키 없음 → 401 UNAUTHORIZED, 501 이 아니다', async () => {
+    it('키 없음 → 401 UNAUTHORIZED, 404 가 아니다(키 검사가 조회보다 먼저)', async () => {
       const response = await h.anonymous().get('/internal/projects/some-project');
 
       expect(response.status).toBe(401);
@@ -89,16 +94,16 @@ describe('포트폴리오 API 계약 (실제 PostgreSQL, 핸들러는 501)', () 
       expect(response.body.code).toBe('UNAUTHORIZED');
     });
 
-    it('올바른 키 → 501 NOT_IMPLEMENTED 이고 응답은 private, no-store 다', async () => {
+    it('올바른 키 → 없는 프로젝트는 404 PROJECT_NOT_FOUND 이고 응답은 private, no-store 다', async () => {
       const response = await h
         .anonymous()
         .get('/internal/projects/some-project')
         .set(INTERNAL_KEY_HEADER_NAME, TEST_INTERNAL_KEY);
 
-      expect(response.status).toBe(NOT_IMPLEMENTED);
+      expect(response.status).toBe(NOT_FOUND);
       expectErrorShape(response.body, {
-        statusCode: NOT_IMPLEMENTED,
-        code: 'NOT_IMPLEMENTED',
+        statusCode: NOT_FOUND,
+        code: 'PROJECT_NOT_FOUND',
         path: '/internal/projects/some-project',
       });
       expect(response.headers['cache-control']).toBe('private, no-store');
@@ -120,7 +125,7 @@ describe('포트폴리오 API 계약 (실제 PostgreSQL, 핸들러는 501)', () 
     });
   });
 
-  describe('관리자 API: 가드가 501 보다 먼저다', () => {
+  describe('관리자 API: 가드가 핸들러보다 먼저다', () => {
     it.each(PORTFOLIO_ADMIN_ROUTES)(
       '%s %s 는 로그인 없이 401 UNAUTHORIZED 다',
       async (method, url, body) => {
@@ -151,8 +156,8 @@ describe('포트폴리오 API 계약 (실제 PostgreSQL, 핸들러는 501)', () 
       },
     );
 
-    it.each(PORTFOLIO_ADMIN_ROUTES.filter(([, url]) => url.startsWith('/api/admin/projects')))(
-      '%s %s (프로젝트, M4-03 전)는 로그인+올바른 본문이면 501 NOT_IMPLEMENTED 다',
+    it.each(PORTFOLIO_ADMIN_ROUTES)(
+      '%s %s 는 로그인+올바른 본문이면 501 이 아니라 구현된 상태를 준다',
       async (method, url, body) => {
         const call = { get: h.get, post: h.post, patch: h.patch, put: h.put, delete: h.del }[
           method
@@ -161,17 +166,12 @@ describe('포트폴리오 API 계약 (실제 PostgreSQL, 핸들러는 501)', () 
           ? call(url)
           : call(url, body ?? {}));
 
-        expect(response.status).toBe(NOT_IMPLEMENTED);
-        expectErrorShape(response.body, {
-          statusCode: NOT_IMPLEMENTED,
-          code: 'NOT_IMPLEMENTED',
-          path: pathOf(url),
-        });
+        expect(response.status).toBe(statusAfterGuard([method, url, body]));
       },
     );
 
     it.each([
-      ['/api/admin/projects/order', NOT_IMPLEMENTED, 'NOT_IMPLEMENTED'],
+      ['/api/admin/projects/order', 409, 'PROJECT_ORDER_OUTDATED'],
       ['/api/admin/experiences/order', 409, 'EXPERIENCE_ORDER_OUTDATED'],
       ['/api/admin/tech-stacks/order', 409, 'TECH_STACK_ORDER_OUTDATED'],
     ])(
@@ -185,9 +185,9 @@ describe('포트폴리오 API 계약 (실제 PostgreSQL, 핸들러는 501)', () 
     );
 
     it.each([
-      ['/api/admin/projects', NOT_IMPLEMENTED],
-      ['/api/admin/experiences', 201],
-      ['/api/admin/tech-stacks', 201],
+      ['/api/admin/projects', CREATED],
+      ['/api/admin/experiences', CREATED],
+      ['/api/admin/tech-stacks', CREATED],
     ])(
       '본문의 null 로 비울 수 있는 값(%s 의 선택 필드)은 400 이 아니라 핸들러까지 간다(%i)',
       async (url, status) => {
@@ -220,7 +220,7 @@ describe('포트폴리오 API 계약 (실제 PostgreSQL, 핸들러는 501)', () 
     );
   });
 
-  describe('관리자 API: 잘못된 본문은 400 VALIDATION_FAILED 이고 501 이 아니다 (DTO 검증이 붙어 있다)', () => {
+  describe('관리자 API: 잘못된 본문은 400 VALIDATION_FAILED 다 (DTO 검증이 핸들러보다 먼저다)', () => {
     const FIFTY_ONE = 'a'.repeat(51);
     const LONG_URL = `https://example.com/${'a'.repeat(500)}`;
     const validProfile = PORTFOLIO_PROFILE_BODY;

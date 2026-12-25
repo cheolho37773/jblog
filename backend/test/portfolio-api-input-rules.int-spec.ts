@@ -3,9 +3,9 @@ import { PORTFOLIO_PROFILE_BODY } from './fixtures/admin-routes';
 import { expectErrorShape } from './fixtures/error-body';
 
 // M4-01 Codex r1 지적 1·2 회귀: C5 URL 검증과 C4 공백 제거. DTO 검증이 핸들러보다 먼저 동작하는지 본다.
-// 검증을 통과한 요청의 상태: 프로젝트(M4-03 전)는 501, M4-02 로 구현된 경력·기술스택 생성은 201, 프로필 PUT 은 200 이다.
+// 검증을 통과한 요청의 상태: 생성은 201, 프로필 PUT 은 200, 수정(PATCH)은 빈 DB 라 1번 행이 없어 404 다.
 
-const NOT_IMPLEMENTED = 501;
+const NOT_FOUND = 404;
 const CREATED = 201;
 const OK = 200;
 const BAD_REQUEST = 400;
@@ -99,11 +99,8 @@ const TARGETS: UrlTarget[] = [
   },
 ];
 
-/** 검증을 통과한 요청이 핸들러에서 받는 상태(프로젝트만 아직 구현 전). */
-const passedStatus = (method: Method, url: string): number => {
-  if (url.startsWith('/api/admin/projects')) return NOT_IMPLEMENTED;
-  return method === 'put' ? OK : CREATED;
-};
+/** 검증을 통과한 요청이 빈 DB 에서 받는 상태. */
+const PASSED_STATUS: Record<Method, number> = { post: CREATED, put: OK, patch: NOT_FOUND };
 
 const cases = (filter: (target: UrlTarget) => boolean, values: string[]) =>
   TARGETS.filter(filter).flatMap((target) => values.map((value) => ({ ...target, value })));
@@ -141,14 +138,14 @@ describe('포트폴리오 입력 규칙: C5 URL·C4 공백 제거 (Codex r1)', (
     it.each(cases(() => true, [VALID_LINK]))(
       '$label 에 정상 http(s) URL → 검증 통과(핸들러 도달)',
       async ({ method, url, bodyWith, value }) => {
-        expect((await send(method, url, bodyWith(value))).status).toBe(passedStatus(method, url));
+        expect((await send(method, url, bodyWith(value))).status).toBe(PASSED_STATUS[method]);
       },
     );
 
     it.each(cases((target) => target.kind === 'media', [UPLOAD_PATH]))(
       '$label 에 /uploads/ 경로 → 검증 통과(핸들러 도달)',
       async ({ method, url, bodyWith, value }) => {
-        expect((await send(method, url, bodyWith(value))).status).toBe(passedStatus(method, url));
+        expect((await send(method, url, bodyWith(value))).status).toBe(PASSED_STATUS[method]);
       },
     );
 
@@ -199,7 +196,7 @@ describe('포트폴리오 입력 규칙: C5 URL·C4 공백 제거 (Codex r1)', (
     it.each(ok.map(([label, method, url, body]) => ({ label, method, url, body })))(
       '$label 는 공백을 제거한 뒤 통과한다(핸들러 도달)',
       async ({ method, url, body }) => {
-        expect((await send(method, url, body)).status).toBe(passedStatus(method, url));
+        expect((await send(method, url, body)).status).toBe(PASSED_STATUS[method]);
       },
     );
 

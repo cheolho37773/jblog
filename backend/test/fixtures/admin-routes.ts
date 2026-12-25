@@ -17,9 +17,7 @@ export const STATE_CHANGING_METHODS: ReadonlySet<HttpMethod> = new Set([
 ]);
 
 // M4-01 포트폴리오 관리자 작업(프로젝트·경력·기술스택·프로필). 본문은 검증을 통과하는 유효한 값이라
-// 가드를 통과하면 핸들러까지 닿고, 핸들러는 구현 전이므로 501 이다(statusAfterGuard 의 기본값).
-// 구현(M4-02·M4-03)이 채워지면 IMPLEMENTED_STATUS_AFTER_GUARD 에 실제 상태를 적는다.
-// M4-02 로 기술스택·경력·프로필은 구현됐고 프로젝트(M4-03)만 501 이다.
+// 가드를 통과하면 핸들러까지 닿는다. M4-02·M4-03 으로 모두 구현돼 실제 상태는 IMPLEMENTED_STATUS_AFTER_GUARD 에 있다.
 export const PORTFOLIO_PROFILE_BODY = {
   name: '홍길동',
   title: 'Backend Developer',
@@ -154,6 +152,14 @@ const IMPLEMENTED_STATUS_AFTER_GUARD: Record<string, number> = {
   'patch /api/admin/experiences/order': 409,
   'get /api/admin/profile': 404,
   'put /api/admin/profile': 200,
+  // M4-03: 프로젝트. 빈 DB 라 목록은 200, 생성은 201, 1번 행이 없어 상세·수정·삭제는 404,
+  // 순서는 서버 집합(빈 집합)과 달라 409 PROJECT_ORDER_OUTDATED 다.
+  'get /api/admin/projects': 200,
+  'get /api/admin/projects/1': 404,
+  'post /api/admin/projects': 201,
+  'patch /api/admin/projects/1': 404,
+  'delete /api/admin/projects/1': 404,
+  'patch /api/admin/projects/order': 409,
   // M3-08: 미디어. 본문 없는 POST 는 파일이 없어 400 MEDIA_INVALID, 목록은 200, 없는 id 삭제는 404 MEDIA_NOT_FOUND 다.
   'post /api/admin/media': 400,
   'get /api/admin/media': 200,
