@@ -55,7 +55,8 @@ describe('프로젝트 기술스택 순서 마이그레이션 (실제 PostgreSQL
     const all = readdirSync(MIGRATIONS_DIR)
       .filter((name) => /^\d{14}_/.test(name))
       .sort();
-    expect(all[all.length - 1]).toBe(MIGRATION_NAME);
+    // 뒤에 다른 마이그레이션(M4-05a 20261226000000 등)이 더 생겨도 직전 마이그레이션 바로 다음 자리는 그대로다.
+    expect(all[all.indexOf(MIGRATION_NAME) - 1]).toBe(PREVIOUS_MIGRATION);
   });
 
   it('SQL 은 ALTER TABLE "project_tech_stacks" ADD COLUMN "sort_order" INTEGER NOT NULL DEFAULT 0 한 문장뿐이다', () => {
