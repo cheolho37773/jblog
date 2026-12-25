@@ -24,6 +24,7 @@ interface SiteSettingsApiModule {
   SITE_SETTINGS_QUERY_KEY: readonly string[];
   fetchAdminSiteSettings(): Promise<unknown>;
   updatePublicTheme(publicTheme: string): Promise<unknown>;
+  updateHomeSection(key: string, isShown: boolean): Promise<unknown>;
   SiteSettingsApiError: new (
     status: number,
     code?: string,
@@ -133,6 +134,66 @@ describe('updatePublicTheme: PATCH /api/admin/site-settings', () => {
     expect(failure).toBeInstanceOf(SiteSettingsApiError);
     expect(failure).toMatchObject({ status: 401, isSignedOut: true });
     expect(http.callsTo(REFRESH_PATH, 'POST')).toHaveLength(1);
+    expect(location.visits.some((visit) => visit.startsWith('/admin/login'))).toBe(true);
+  });
+});
+
+const HOME_KEYS = ['showHomeProfile', 'showHomeTechStacks', 'showHomeProjects'] as const;
+
+const FULL_SETTINGS = {
+  publicTheme: 'SYSTEM',
+  showHomeProfile: false,
+  showHomeTechStacks: false,
+  showHomeProjects: false,
+};
+
+describe('updateHomeSection: PATCH /api/admin/site-settings (M4-05b 규약 4)', () => {
+  it.each(HOME_KEYS.flatMap((key) => [true, false].map((isShown) => [key, isShown] as const)))(
+    '%s=%s이면 그 필드 하나만 본문에 담아 CSRF 헤더·쿠키로 보내고 응답(전체 설정)을 그대로 돌려준다',
+    async (key, isShown) => {
+      const reply = { ...FULL_SETTINGS, [key]: isShown };
+      http.respondWith(() => jsonResponse(200, reply));
+      const { updateHomeSection } = await loadApi();
+
+      const updated = await updateHomeSection(key, isShown);
+
+      expect(updated).toEqual(reply);
+      expect(http.calls).toHaveLength(1);
+      const [call] = http.calls;
+      expect(call!.method).toBe('PATCH');
+      expect(call!.path).toBe(SETTINGS_PATH);
+      expect(JSON.parse(call!.body ?? '{}')).toEqual({ [key]: isShown });
+      expect(hasCsrfHeader(call!)).toBe(true);
+      expect(call!.credentials).toBe('include');
+    },
+  );
+
+  it.each([
+    [400, 'VALIDATION_FAILED'],
+    [403, 'FORBIDDEN'],
+    [500, 'INTERNAL_ERROR'],
+  ])('%s 실패는 SiteSettingsApiError(status·code)로 던진다', async (status, code) => {
+    http.respondWith(() => errorResponse(status, code));
+    const { updateHomeSection, SiteSettingsApiError } = await loadApi();
+
+    const failure = await updateHomeSection('showHomeProfile', true).catch(
+      (error: unknown) => error,
+    );
+
+    expect(failure).toBeInstanceOf(SiteSettingsApiError);
+    expect(failure).toMatchObject({ status, code, isSignedOut: false });
+  });
+
+  it('401 → refresh 실패면 로그인으로 이동하고 isSignedOut인 SiteSettingsApiError를 던진다', async () => {
+    http.respondWith(() => errorResponse(401, 'UNAUTHORIZED'));
+    const { updateHomeSection, SiteSettingsApiError } = await loadApi();
+
+    const failure = await updateHomeSection('showHomeProjects', true).catch(
+      (error: unknown) => error,
+    );
+
+    expect(failure).toBeInstanceOf(SiteSettingsApiError);
+    expect(failure).toMatchObject({ status: 401, isSignedOut: true });
     expect(location.visits.some((visit) => visit.startsWith('/admin/login'))).toBe(true);
   });
 });

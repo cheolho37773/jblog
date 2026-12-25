@@ -73,7 +73,7 @@ test.describe('화면 구성 (규약 8)', () => {
       TEXT.description,
     );
     // 기존 메뉴 칸은 그대로: 스위치 5개, h1 하나, 목록 아래에 테마 칸.
-    await expect(page.getByRole('main').getByRole('switch')).toHaveCount(5);
+    await expect(page.getByRole('main').getByRole('list').getByRole('switch')).toHaveCount(5);
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     const listBottom = (await page.getByRole('main').getByRole('list').boundingBox())!;
     const themeTop = (await page
@@ -207,7 +207,7 @@ test.describe('불러오기 (규약 10)', () => {
 
     await expect(page.getByRole('alert').filter({ hasText: TEXT.loadFailed })).toBeVisible();
     await expect(page.getByRole('radio')).toHaveCount(0);
-    await expect(page.getByRole('main').getByRole('switch')).toHaveCount(5);
+    await expect(page.getByRole('main').getByRole('list').getByRole('switch')).toHaveCount(5);
   });
 
   test('응답 publicTheme이 세 값 밖이면 "기기 설정"으로 보인다', async ({ page }) => {

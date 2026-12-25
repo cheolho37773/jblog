@@ -52,3 +52,18 @@ export async function updatePublicTheme(publicTheme: PublicTheme): Promise<SiteS
     }),
   );
 }
+
+export type HomeSectionKey = 'showHomeProfile' | 'showHomeTechStacks' | 'showHomeProjects';
+
+/** 한 번에 스위치 하나만 보낸다. 다른 필드를 같이 보내면 겹친 저장이 서로의 값을 덮어쓴다. */
+export async function updateHomeSection(
+  key: HomeSectionKey,
+  isShown: boolean,
+): Promise<SiteSettings> {
+  return dataOrThrow(
+    await adminApi.PATCH('/api/admin/site-settings', {
+      params: { header: CSRF_HEADERS },
+      body: { [key]: isShown },
+    }),
+  );
+}

@@ -2,6 +2,8 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
+import { Notices, type Notice } from './Notices';
+import { mergeChangedField } from '../lib/site-settings-cache';
 import {
   fetchAdminSiteSettings,
   SITE_SETTINGS_QUERY_KEY,
@@ -40,24 +42,6 @@ const MESSAGES = {
 // 기능끼리 import하지 않으므로(개요 D26) 응답 값 보정은 여기서 한다. 세 값 밖이면 기기 설정으로 본다.
 function toKnownTheme(value: unknown): PublicTheme {
   return OPTIONS.find((option) => option.value === value)?.value ?? 'SYSTEM';
-}
-
-type Notice = { kind: 'status' | 'alert'; text: string };
-
-function Notices({ notice }: { notice: Notice | null }) {
-  return (
-    <>
-      {/* 안내 영역은 내용이 생기기 전에도 있어야 보조기기가 변화를 알린다. */}
-      <p aria-live="polite" className="text-b5 text-muted empty:hidden">
-        {notice?.kind === 'status' ? notice.text : ''}
-      </p>
-      {notice?.kind === 'alert' && (
-        <p role="alert" className="text-b5 text-danger">
-          {notice.text}
-        </p>
-      )}
-    </>
-  );
 }
 
 function ThemeOption({
@@ -113,12 +97,6 @@ export function PublicThemeSettings() {
   const savingRef = useRef(false);
   const descriptionId = useId();
 
-  // 진행 중인 조회를 먼저 취소한다. 늦게 도착한 옛 응답이 방금 반영한 값을 되돌리면 안 된다.
-  async function applyResponse(updated: SiteSettings) {
-    await queryClient.cancelQueries({ queryKey: SITE_SETTINGS_QUERY_KEY });
-    queryClient.setQueryData<SiteSettings>(SITE_SETTINGS_QUERY_KEY, updated);
-  }
-
   async function select(option: (typeof OPTIONS)[number]) {
     if (savingRef.current) return;
     savingRef.current = true;
@@ -126,7 +104,7 @@ export function PublicThemeSettings() {
     setNotice(null);
     try {
       const updated = await updatePublicTheme(option.value);
-      await applyResponse(updated);
+      await mergeChangedField(queryClient, 'publicTheme', updated);
       const applied = OPTIONS.find((item) => item.value === toKnownTheme(updated.publicTheme));
       setNotice({ kind: 'status', text: MESSAGES.changed((applied ?? option).changed) });
     } catch (error) {
