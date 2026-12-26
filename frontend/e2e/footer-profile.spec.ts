@@ -608,3 +608,15 @@ test.describe('접근성: axe serious·critical 0 (Light·Dark)', () => {
     await expect(footer(page).getByRole('heading', { level: 1 })).toHaveCount(0);
   });
 });
+
+test.describe('회귀: 관리자 화면·로그인에는 사이트 Footer가 없다', () => {
+  test('/admin/login에는 Footer(contentinfo)와 프로필 연락처가 없다', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    const response = await page.goto('/admin/login');
+
+    expect(response?.status()).toBe(200);
+    await expect(footer(page)).toHaveCount(0);
+    await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Contact Me' })).toHaveCount(0);
+  });
+});
