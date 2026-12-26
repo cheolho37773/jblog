@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
@@ -10,11 +10,15 @@ import { logoutAndLeave } from '@/lib/auth/logout';
 import { RevalidateFailureBanner } from '@/components/admin/RevalidateFailureBanner';
 import { cn } from '@/lib/cn';
 
-// 관리자 메뉴. 이후 작업(카테고리 등)이 항목을 더한다. 하위 경로(글 편집 등)에서도 현재 위치로 표시한다.
+// 관리자 메뉴. 하위 경로(글 편집 등)에서도 현재 위치로 표시한다.
 // /admin은 글 목록으로 리다이렉트하므로 따로 두지 않는다(지시서 M3-11 규약 1).
 const ADMIN_MENUS = [
   { label: '글', href: '/admin/posts' },
   { label: '카테고리', href: '/admin/categories' },
+  { label: '프로젝트', href: '/admin/projects' },
+  { label: '경력', href: '/admin/experiences' },
+  { label: '기술스택', href: '/admin/tech-stacks' },
+  { label: '프로필', href: '/admin/profile' },
   { label: '미디어', href: '/admin/media' },
   { label: '메뉴 설정', href: '/admin/settings/menus' },
   { label: '보안 설정', href: '/admin/settings/security' },
@@ -31,9 +35,30 @@ function isCurrentMenu(pathname: string, menu: AdminMenu): boolean {
   return pathname === menu.href || pathname.startsWith(`${menu.href}/`);
 }
 
+/**
+ * 메뉴 줄 안에서 현재 메뉴가 가로로 완전히 보이도록 줄의 스크롤 위치만 바꾼다.
+ * scrollIntoView는 페이지 세로 스크롤까지 움직이므로 쓰지 않는다(애니메이션도 없다).
+ */
+function revealCurrentMenu(row: HTMLElement) {
+  const current = row.querySelector<HTMLElement>('[aria-current="page"]');
+  if (!current) return;
+  const rowBox = row.getBoundingClientRect();
+  const linkBox = current.getBoundingClientRect();
+  const hiddenLeft = rowBox.left - linkBox.left;
+  const hiddenRight = linkBox.right - rowBox.right;
+  if (hiddenLeft > 0) row.scrollLeft -= hiddenLeft;
+  else if (hiddenRight > 0) row.scrollLeft += hiddenRight;
+}
+
 // 태블릿 폭 미만에서는 상단 가로 메뉴, 이상에서는 왼쪽 세로 사이드바다. 한 벌만 두고 배치만 바꾼다.
 function AdminNav({ className }: { className?: string }) {
   const pathname = usePathname();
+  const rowRef = useRef<HTMLUListElement>(null);
+
+  // 화면을 열거나 메뉴를 옮길 때마다 현재 메뉴를 보이게 한다.
+  useEffect(() => {
+    if (rowRef.current) revealCurrentMenu(rowRef.current);
+  }, [pathname]);
 
   return (
     <nav
@@ -43,7 +68,10 @@ function AdminNav({ className }: { className?: string }) {
         className,
       )}
     >
-      <ul className="flex gap-1 overflow-x-auto px-4 py-2 tablet:w-56 tablet:flex-col tablet:px-3 tablet:py-6">
+      <ul
+        ref={rowRef}
+        className="flex gap-1 overflow-x-auto px-4 py-2 tablet:w-56 tablet:flex-col tablet:px-3 tablet:py-6"
+      >
         {ADMIN_MENUS.map((menu) => {
           const current = isCurrentMenu(pathname, menu);
           return (
