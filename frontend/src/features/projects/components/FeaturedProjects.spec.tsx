@@ -92,12 +92,12 @@ describe('FeaturedProjects', () => {
     expect(screen.getByRole('heading', { level: 3, name: '프로젝트 2' })).toBeVisible();
   });
 
-  it('"View All Projects" 버튼은 /projects로 가고 prefetch가 꺼져 있다', async () => {
+  it('"View All Projects" 버튼은 /projects로 가고 prefetch를 끄지 않는다 (M4-06a 규약 11)', async () => {
     await renderSection([project(1)]);
 
     const link = screen.getByRole('link', { name: 'View All Projects' });
     expect(link).toHaveAttribute('href', '/projects');
-    expect(link).toHaveAttribute('data-prefetch', 'false');
+    expect(link).not.toHaveAttribute('data-prefetch', 'false');
   });
 
   it('제목 → 카드 → "View All Projects" 순서이다', async () => {

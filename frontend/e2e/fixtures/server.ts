@@ -818,12 +818,209 @@ const SITE_SETTINGS_RESPONSE = {
   showHomeProjects: false,
 };
 
+// M4-06a: 공개 프로젝트·기술 스택 조회(GET /api/projects, /api/tech-stacks). 값은 모두 가짜다.
+// 백엔드 계약(backend/openapi.json)과 같게 동작한다: 목록의 기술은 고른 순서의 앞 3개까지, tech 필터는 4번째 이후 기술도 포함하고
+// 없는 slug면 빈 배열, featured=true만 Featured 필터(그 밖의 값은 필터 없음), home=true만 홈 노출 기술(그 밖의 값은 필터 없음).
+// Home 스위치(SITE_SETTINGS_RESPONSE)는 계속 모두 꺼져 있어 기존 화면은 바뀌지 않는다.
+export const HIDDEN_TECH_SLUG = 'docker'; // 어느 프로젝트에서나 4번째로만 쓰여 카드에 나오지 않는 기술
+export const UNUSED_TECH_SLUG = 'redis'; // 등록만 되고 아무 프로젝트도 쓰지 않는 기술
+export const MISSING_TECH_SLUG = 'no-such-tech';
+export const PROJECT_CARD_TECH_LIMIT = 3;
+
+type FixtureTech = Schemas['TechStackDto'] & { showOnHome: boolean };
+
+// /api/tech-stacks 순서(sortOrder·id 순)이기도 하다.
+const FIXTURE_TECH_ROWS: FixtureTech[] = [
+  {
+    name: 'TypeScript',
+    slug: 'typescript',
+    iconKey: 'typescript',
+    category: 'Language',
+    showOnHome: true,
+  },
+  { name: 'NestJS', slug: 'nestjs', iconKey: 'nestjs', category: 'Framework', showOnHome: true },
+  {
+    name: 'Next.js',
+    slug: 'nextjs',
+    iconKey: 'nextdotjs',
+    category: 'Framework',
+    showOnHome: true,
+  },
+  {
+    name: 'PostgreSQL',
+    slug: 'postgresql',
+    iconKey: 'postgresql',
+    category: 'DB',
+    showOnHome: false,
+  },
+  {
+    name: 'Docker',
+    slug: HIDDEN_TECH_SLUG,
+    iconKey: 'docker',
+    category: 'Infra',
+    showOnHome: false,
+  },
+  { name: 'Redis', slug: UNUSED_TECH_SLUG, iconKey: 'redis', category: 'DB', showOnHome: false },
+];
+
+// 공개 응답에는 홈 노출 여부를 싣지 않는다(기술 스택 응답 계약에 없는 시험용 값).
+const toPublicTech = ({ name, slug, iconKey, category }: FixtureTech): Schemas['TechStackDto'] => ({
+  name,
+  slug,
+  iconKey,
+  category,
+});
+
+export const FIXTURE_TECH_STACKS: Schemas['TechStackDto'][] = FIXTURE_TECH_ROWS.map(toPublicTech);
+
+export const PROJECT_FULL_SLUG = 'fixture-project-blog'; // 기술 4개(마지막은 카드에 안 나옴)
+export const PROJECT_MINIMAL_SLUG = 'fixture-project-minimal'; // 역할·날짜 없음
+export const PROJECT_LONG_SLUG = 'fixture-project-long'; // 긴 제목·요약
+export const PROJECT_LONG_TITLE =
+  '아주 긴 제목의 프로젝트: 카드 안에서 줄이 바뀌어도 넘치지 않아야 하는 제목 Supercalifragilisticexpialidocious';
+
+interface FixtureProject {
+  summary: Omit<Schemas['ProjectSummaryDto'], 'techStacks'>;
+  /** 고른 순서의 기술 slug 전체. 목록 응답은 앞 3개만 담는다. */
+  techSlugs: string[];
+}
+
+const projectSummaryOf = (
+  slug: string,
+  fields: Partial<Omit<Schemas['ProjectSummaryDto'], 'techStacks' | 'slug' | 'thumbnailUrl'>> & {
+    title: string;
+  },
+  coverIndex: number,
+): FixtureProject['summary'] => ({
+  slug,
+  summary: '',
+  role: null,
+  startedOn: null,
+  endedOn: null,
+  isFeatured: false,
+  thumbnailUrl: coverUrlAt(coverIndex),
+  ...fields,
+});
+
+// 응답 순서(sortOrder·id 순)대로 5개. 모두 공개 상태다.
+const FIXTURE_PROJECTS: FixtureProject[] = [
+  {
+    summary: projectSummaryOf(
+      PROJECT_FULL_SLUG,
+      {
+        title: 'jblog 포트폴리오 블로그',
+        summary: '글과 프로젝트를 함께 보여 주는 개인 사이트',
+        role: 'Full-stack',
+        startedOn: '2025-03-01',
+        isFeatured: true,
+      },
+      0,
+    ),
+    techSlugs: ['typescript', 'nextjs', 'nestjs', HIDDEN_TECH_SLUG],
+  },
+  {
+    summary: projectSummaryOf(
+      'fixture-project-api',
+      {
+        title: 'API 게이트웨이',
+        summary: '요청 제한과 인증을 맡는 가짜 게이트웨이',
+        role: 'Backend',
+        startedOn: '2024-06-01',
+        endedOn: '2024-12-31',
+        isFeatured: true,
+      },
+      1,
+    ),
+    techSlugs: ['nestjs', 'postgresql'],
+  },
+  {
+    summary: projectSummaryOf(
+      PROJECT_MINIMAL_SLUG,
+      { title: '역할과 날짜가 없는 프로젝트', summary: '라벨 줄이 생략되는 카드' },
+      2,
+    ),
+    techSlugs: ['typescript'],
+  },
+  {
+    summary: projectSummaryOf(
+      PROJECT_LONG_SLUG,
+      {
+        title: PROJECT_LONG_TITLE,
+        summary:
+          '한 줄 요약도 카드 폭보다 길어서 말줄임표로 잘려야 하는 아주 아주 긴 설명 문장입니다',
+        role: 'Frontend',
+        startedOn: '2023-09-01',
+      },
+      3,
+    ),
+    techSlugs: ['nextjs', 'typescript'],
+  },
+  {
+    summary: projectSummaryOf(
+      'fixture-project-data',
+      {
+        title: '데이터 정리 도구',
+        summary: '표를 정리하는 가짜 배치 도구',
+        role: 'Data',
+        startedOn: '2023-01-01',
+        endedOn: '2023-09-30',
+      },
+      4,
+    ),
+    techSlugs: ['postgresql', 'typescript'],
+  },
+];
+
+const techBySlug = (slug: string): Schemas['ProjectTechStackDto'] | undefined => {
+  const row = FIXTURE_TECH_ROWS.find((tech) => tech.slug === slug);
+  return row && { name: row.name, slug: row.slug, iconKey: row.iconKey };
+};
+
+function toProjectSummary({ summary, techSlugs }: FixtureProject): Schemas['ProjectSummaryDto'] {
+  const techStacks = techSlugs
+    .slice(0, PROJECT_CARD_TECH_LIMIT)
+    .map(techBySlug)
+    .filter((tech): tech is Schemas['ProjectTechStackDto'] => tech !== undefined);
+  return { ...summary, techStacks };
+}
+
+function listProjects(query: URLSearchParams): Schemas['ProjectSummaryDto'][] {
+  const tech = query.get('tech');
+  const featuredOnly = query.get('featured') === 'true';
+  return FIXTURE_PROJECTS.filter(({ summary, techSlugs }) => {
+    if (featuredOnly && !summary.isFeatured) return false;
+    // 필터는 카드에 안 나오는 4번째 이후 기술도 본다. 없는 slug면 아무것도 맞지 않아 빈 배열이다.
+    if (tech !== null && !techSlugs.includes(tech)) return false;
+    return true;
+  }).map(toProjectSummary);
+}
+
+/** E2E가 기대값을 계산할 때 쓰는 응답 사본(전체 목록, 응답 순서 그대로). */
+export const PROJECT_SUMMARIES: Schemas['ProjectSummaryDto'][] = listProjects(
+  new URLSearchParams(),
+);
+
+/** 그 기술을 쓰는 프로젝트(4번째 이후 기술 포함). 응답 순서 그대로. */
+export const projectsOfTech = (slug: string): Schemas['ProjectSummaryDto'][] =>
+  listProjects(new URLSearchParams({ tech: slug }));
+
+function listTechStacks(query: URLSearchParams): Schemas['TechStackDto'][] {
+  const homeOnly = query.get('home') === 'true';
+  return FIXTURE_TECH_ROWS.filter((tech) => !homeOnly || tech.showOnHome).map(toPublicTech);
+}
+
 // 요청과 상관없이 같은 값을 돌려주는 공개 조회.
 const PUBLIC_STATIC_RESPONSES: Record<string, unknown> = {
   '/api/categories': CATEGORIES_RESPONSE,
   '/api/tags': TAGS_RESPONSE,
   '/api/site-menus': SITE_MENUS_RESPONSE,
   '/api/site-settings': SITE_SETTINGS_RESPONSE,
+};
+
+// 쿼리(featured·tech·home)에 따라 달라지는 공개 조회.
+const PUBLIC_QUERY_RESPONSES: Record<string, (query: URLSearchParams) => unknown> = {
+  '/api/projects': listProjects,
+  '/api/tech-stacks': listTechStacks,
 };
 
 function handlePublicApi(exchange: Exchange, pathname: string, query: URLSearchParams) {
@@ -838,6 +1035,8 @@ function handlePublicApi(exchange: Exchange, pathname: string, query: URLSearchP
     const list = listPosts(query, exchange.featuredHidden);
     return list ? ok(list) : sendError(exchange, INVALID_QUERY);
   }
+  const queryResponse = PUBLIC_QUERY_RESPONSES[pathname];
+  if (queryResponse) return ok(queryResponse(query));
   if (pathname in PUBLIC_STATIC_RESPONSES) return ok(PUBLIC_STATIC_RESPONSES[pathname]);
   if (pathname === '/api/search') return handleSearch(exchange, query);
 

@@ -8,7 +8,7 @@ import type { components } from '@/generated/api-types';
  * - 헤드라인이 h1(줄바꿈·`**강조**` → text-gradient-primary span, HTML 해석 없음). 소개문은 줄바꿈 유지.
  * - 아바타: 이미지가 있으면 alt=이름 이미지, 없으면 이름 첫 글자. CTA "프로젝트 보기"(projectsHref)·"기술 글 읽기"(/blog).
  * - 보조 링크: 이력서(있을 때만, 새 탭, noopener noreferrer) · 연락하기(/about#contact). `·`는 장식이고 둘 다 있을 때만.
- * - 아직 없는 페이지(/projects, /about#contact) 링크는 prefetch={false}. next/link를 prefetch 값이 보이는 가짜로 바꿔 확인한다.
+ * - 아직 없는 페이지(/about#contact) 링크는 prefetch={false}(M4-06a: /projects는 기본값). next/link를 prefetch 값이 보이는 가짜로 바꿔 확인한다.
  * 크기·간격·색은 E2E(/dev/home-portfolio)가 계산값으로 확인한다.
  */
 
@@ -198,10 +198,10 @@ describe('ProfileHero: CTA (규약 9)', () => {
     expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('아직 없는 /projects 링크는 prefetch가 꺼져 있다 (규약 16)', async () => {
+  it('/projects 링크는 prefetch를 끄지 않는다 (M4-06a 규약 11)', async () => {
     await renderHero({}, '/projects');
 
-    expect(screen.getByRole('link', { name: '프로젝트 보기' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '프로젝트 보기' })).not.toHaveAttribute(
       'data-prefetch',
       'false',
     );

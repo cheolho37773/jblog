@@ -15,6 +15,14 @@ import {
   CACHE_CONTROL,
   COVER_FILES,
   FEATURED_SLUG,
+  FIXTURE_TECH_STACKS,
+  HIDDEN_TECH_SLUG,
+  MISSING_TECH_SLUG,
+  PROJECT_CARD_TECH_LIMIT,
+  PROJECT_FULL_SLUG,
+  PROJECT_LONG_SLUG,
+  PROJECT_MINIMAL_SLUG,
+  UNUSED_TECH_SLUG,
   MISSING_SLUG,
   OLD_SLUG,
   OLD_SLUG_TARGET,
@@ -1010,5 +1018,131 @@ describe('GET /api/site-settings (M4-T3)', () => {
       showHomeProjects: false,
     });
     expect(res.headers.get('cache-control')).toBe(CACHE_CONTROL.public);
+  });
+});
+
+// M4-06a: 공개 프로젝트·기술 스택 조회. 백엔드 계약(openapi.json)과 같게 동작하는지 본다.
+describe('GET /api/projects·/api/tech-stacks (M4-06a)', () => {
+  const projects = (query = '') => getJson<Schemas['ProjectSummaryDto'][]>(`/api/projects${query}`);
+  const techStacks = (query = '') => getJson<Schemas['TechStackDto'][]>(`/api/tech-stacks${query}`);
+
+  it('프로젝트 5개를 공용 캐시 헤더와 함께 순서대로 준다', async () => {
+    const { res, body } = await projects();
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe(CACHE_CONTROL.public);
+    expect(body).toHaveLength(5);
+    expect(new Set(body.map((item) => item.slug)).size).toBe(5);
+  });
+
+  it('모든 프로젝트에 썸네일이 있고 기존 COVER 자산을 가리킨다', async () => {
+    const { body } = await projects();
+
+    for (const item of body) {
+      expect(COVER_FILES.map((file) => `/uploads/fixtures/${file}`)).toContain(item.thumbnailUrl);
+    }
+  });
+
+  it('목록의 기술은 앞 3개까지다(기술 4개인 프로젝트도 3개만)', async () => {
+    const { body } = await projects();
+
+    const full = body.find((item) => item.slug === PROJECT_FULL_SLUG)!;
+    expect(full.techStacks).toHaveLength(PROJECT_CARD_TECH_LIMIT);
+    for (const item of body) {
+      expect(item.techStacks.length).toBeLessThanOrEqual(PROJECT_CARD_TECH_LIMIT);
+    }
+  });
+
+  it('역할·날짜가 없는 프로젝트(null)와 긴 제목 프로젝트가 있다', async () => {
+    const { body } = await projects();
+
+    const minimal = body.find((item) => item.slug === PROJECT_MINIMAL_SLUG)!;
+    expect([minimal.role, minimal.startedOn, minimal.endedOn]).toEqual([null, null, null]);
+    expect(body.find((item) => item.slug === PROJECT_LONG_SLUG)!.title.length).toBeGreaterThan(60);
+  });
+
+  it('카드에 안 나오는 기술(4번째로만 쓴 것)은 어느 카드에도 없고, 안 쓰는 기술도 없다', async () => {
+    const { body } = await projects();
+
+    const shown = new Set(body.flatMap((item) => item.techStacks.map((tech) => tech.slug)));
+    expect(shown.has(HIDDEN_TECH_SLUG)).toBe(false);
+    expect(shown.has(UNUSED_TECH_SLUG)).toBe(false);
+    expect(shown.size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('?tech=는 4번째 이후 기술도 포함해 그 기술을 쓰는 프로젝트만 준다', async () => {
+    const { body } = await projects(`?tech=${HIDDEN_TECH_SLUG}`);
+
+    expect(body.map((item) => item.slug)).toEqual([PROJECT_FULL_SLUG]);
+    // 필터로 찾았어도 응답의 기술은 앞 3개까지다
+    expect(body[0]!.techStacks.map((tech) => tech.slug)).not.toContain(HIDDEN_TECH_SLUG);
+  });
+
+  it('?tech=가 카드에 보이는 기술이면 그 기술을 쓰는 프로젝트를 순서대로 준다', async () => {
+    const all = (await projects()).body;
+    const { body } = await projects('?tech=typescript');
+
+    expect(body.length).toBeGreaterThan(1);
+    expect(body.length).toBeLessThan(all.length);
+    const order = all.map((item) => item.slug).filter((slug) => body.some((b) => b.slug === slug));
+    expect(body.map((item) => item.slug)).toEqual(order);
+  });
+
+  it('등록만 되고 안 쓰이는 기술이나 없는 slug면 빈 배열(200)이다', async () => {
+    for (const slug of [UNUSED_TECH_SLUG, MISSING_TECH_SLUG, 'Bad Slug!']) {
+      const { res, body } = await projects(`?tech=${encodeURIComponent(slug)}`);
+      expect(res.status, slug).toBe(200);
+      expect(body, slug).toEqual([]);
+    }
+  });
+
+  it('?featured=true는 Featured 프로젝트만, 그 밖의 값은 필터 없음이다', async () => {
+    const all = (await projects()).body;
+    const featured = (await projects('?featured=true')).body;
+    const loose = (await projects('?featured=yes')).body;
+
+    expect(featured.length).toBeGreaterThan(0);
+    expect(featured.every((item) => item.isFeatured)).toBe(true);
+    expect(featured.length).toBeLessThan(all.length);
+    expect(loose).toEqual(all);
+  });
+
+  it('기술 스택 목록은 등록 순서대로 전부 준다(안 쓰이는 기술 포함)', async () => {
+    const { res, body } = await techStacks();
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe(CACHE_CONTROL.public);
+    expect(body).toEqual(FIXTURE_TECH_STACKS);
+    expect(body.map((tech) => tech.slug)).toContain(UNUSED_TECH_SLUG);
+    expect(body.map((tech) => tech.slug)).toContain(HIDDEN_TECH_SLUG);
+  });
+
+  it('?home=true는 홈 노출 기술만, 그 밖의 값은 필터 없음이다', async () => {
+    const all = (await techStacks()).body;
+    const home = (await techStacks('?home=true')).body;
+    const loose = (await techStacks('?home=1')).body;
+
+    expect(home.length).toBeGreaterThan(0);
+    expect(home.length).toBeLessThan(all.length);
+    expect(loose).toEqual(all);
+  });
+
+  it('프로젝트의 기술은 모두 기술 스택 목록에 있는 값과 같다', async () => {
+    const registered = (await techStacks()).body;
+    const { body } = await projects();
+
+    for (const tech of body.flatMap((item) => item.techStacks)) {
+      expect(registered).toContainEqual({ ...tech, category: expect.anything() });
+    }
+  });
+
+  it('Home 스위치는 계속 모두 꺼져 있다(기존 화면은 그대로)', async () => {
+    const { body } = await getJson<Schemas['SiteSettingsDto']>('/api/site-settings');
+
+    expect([body.showHomeProfile, body.showHomeTechStacks, body.showHomeProjects]).toEqual([
+      false,
+      false,
+      false,
+    ]);
   });
 });

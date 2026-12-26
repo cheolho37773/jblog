@@ -45,7 +45,7 @@ vi.mock('@/components/protection/ProtectedShell', () => ({
 
 const VISIBLE = [
   { key: 'HOME', label: 'Home', href: '/', match: 'exact', prefetch: true },
-  { key: 'PROJECTS', label: 'Projects', href: '/projects', match: 'prefix', prefetch: false },
+  { key: 'PROJECTS', label: 'Projects', href: '/projects', match: 'prefix', prefetch: true },
 ];
 
 const category = (index: number, postCount: number) => ({
