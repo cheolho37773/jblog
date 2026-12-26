@@ -18,8 +18,20 @@ import {
   FIXTURE_TECH_STACKS,
   HIDDEN_TECH_SLUG,
   MISSING_TECH_SLUG,
+  PROJECT_CALL_PROBE_PREFIX,
   PROJECT_CARD_TECH_LIMIT,
+  PROJECT_DATA_SLUG,
+  PROJECT_DEMO_URL,
+  PROJECT_DETAILS,
+  PROJECT_ENDED_SLUG,
   PROJECT_FULL_SLUG,
+  PROJECT_GITHUB_URL,
+  PROJECT_LONG_TECH_NAME,
+  PROJECT_MISSING_SLUG,
+  PROJECT_RAW_FRAGMENTS,
+  PROJECT_SERVER_ERROR_SLUG,
+  PROJECT_UNAUTHORIZED_SLUG,
+  projectCallKey,
   PROJECT_LONG_SLUG,
   PROJECT_MINIMAL_SLUG,
   UNUSED_TECH_SLUG,
@@ -1144,5 +1156,158 @@ describe('GET /api/projects·/api/tech-stacks (M4-06a)', () => {
       false,
       false,
     ]);
+  });
+});
+
+// M4-06b: 프로젝트 상세 내부 조회. 백엔드 계약(openapi.json InternalProjectsController_detail)과 같게 동작하는지 본다.
+describe('GET /internal/projects/{slug} (M4-06b)', () => {
+  const withKey = { 'X-Internal-Key': KEY };
+  const detail = (slug: string, headers: Record<string, string> = withKey) =>
+    getJson<Schemas['InternalProjectDto']>(`/internal/projects/${slug}`, headers);
+  const listed = async () => (await getJson<Schemas['ProjectSummaryDto'][]>('/api/projects')).body;
+
+  it('키가 맞으면 { project } 한 응답으로 메타와 원문을 주고 private, no-store이다', async () => {
+    const { res, body } = await detail(PROJECT_FULL_SLUG);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
+    expect(body.project.slug).toBe(PROJECT_FULL_SLUG);
+    expect(typeof body.project.contentMd).toBe('string');
+    expect(typeof body.project.updatedAt).toBe('string');
+  });
+
+  it('공개 목록의 프로젝트 5개 모두 상세가 열리고 목록과 같은 값이다', async () => {
+    const summaries = await listed();
+    expect(summaries).toHaveLength(5);
+
+    for (const summary of summaries) {
+      const { res, body } = await detail(summary.slug);
+      expect(res.status, summary.slug).toBe(200);
+      const { project } = body;
+      expect(project.title).toBe(summary.title);
+      expect(project.summary).toBe(summary.summary);
+      expect([project.role, project.startedOn, project.endedOn]).toEqual([
+        summary.role,
+        summary.startedOn,
+        summary.endedOn,
+      ]);
+      expect(project.thumbnailUrl).toBe(summary.thumbnailUrl);
+      expect(project.isFeatured).toBe(summary.isFeatured);
+      // 목록의 기술은 상세 기술의 앞쪽(고른 순서)이다
+      expect(project.techStacks.slice(0, summary.techStacks.length)).toEqual(summary.techStacks);
+    }
+  });
+
+  it('상세의 기술은 전부 준다: 모두 채운 프로젝트는 4개(목록은 3개), 긴 제목 프로젝트에는 긴 이름의 기술이 더해진다', async () => {
+    const full = (await detail(PROJECT_FULL_SLUG)).body.project;
+    const summaryOfFull = (await listed()).find((item) => item.slug === PROJECT_FULL_SLUG)!;
+    expect(summaryOfFull.techStacks).toHaveLength(PROJECT_CARD_TECH_LIMIT);
+    expect(full.techStacks.length).toBeGreaterThan(PROJECT_CARD_TECH_LIMIT);
+    expect(full.techStacks.map((tech) => tech.slug)).toContain(HIDDEN_TECH_SLUG);
+
+    const long = (await detail(PROJECT_LONG_SLUG)).body.project;
+    expect(long.techStacks.map((tech) => tech.name)).toContain(PROJECT_LONG_TECH_NAME);
+    expect(PROJECT_LONG_TECH_NAME).not.toContain(' ');
+  });
+
+  it('모두 채운 프로젝트: 링크 2개, 제목·목록·코드 블록·표가 있는 본문', async () => {
+    const { project } = (await detail(PROJECT_FULL_SLUG)).body;
+
+    expect(project.githubUrl).toBe(PROJECT_GITHUB_URL);
+    expect(project.demoUrl).toBe(PROJECT_DEMO_URL);
+    expect(project.githubUrl).toMatch(/^https:\/\//);
+    for (const fragment of PROJECT_RAW_FRAGMENTS) expect(project.contentMd).toContain(fragment);
+    expect(project.contentMd).toMatch(/^## /m);
+    expect(project.contentMd).toMatch(/^### /m);
+    expect(project.contentMd).toMatch(/^- /m);
+  });
+
+  it('종료일이 있는 프로젝트, 링크가 하나뿐인 프로젝트, 링크·본문·역할·날짜가 없는 프로젝트가 있다', async () => {
+    const ended = (await detail(PROJECT_ENDED_SLUG)).body.project;
+    expect(ended.startedOn).not.toBeNull();
+    expect(ended.endedOn).not.toBeNull();
+    expect([ended.githubUrl === null, ended.demoUrl === null].filter(Boolean)).toHaveLength(1);
+
+    const minimal = (await detail(PROJECT_MINIMAL_SLUG)).body.project;
+    expect([minimal.role, minimal.startedOn, minimal.endedOn]).toEqual([null, null, null]);
+    expect([minimal.githubUrl, minimal.demoUrl, minimal.contentMd]).toEqual([null, null, null]);
+    expect(minimal.techStacks.length).toBeGreaterThan(0);
+
+    expect((await detail(PROJECT_DATA_SLUG)).body.project.endedOn).not.toBeNull();
+  });
+
+  it('긴 제목 프로젝트는 상세에서도 긴 제목이고, 진행 중(종료일 없음)이다', async () => {
+    const { project } = (await detail(PROJECT_LONG_SLUG)).body;
+
+    expect(project.title.length).toBeGreaterThan(60);
+    expect(project.startedOn).not.toBeNull();
+    expect(project.endedOn).toBeNull();
+  });
+
+  it('PROJECT_DETAILS가 응답과 같고 목록과 같은 순서의 5개다', async () => {
+    const summaries = await listed();
+
+    expect(PROJECT_DETAILS.map((item) => item.slug)).toEqual(summaries.map((item) => item.slug));
+    const { body } = await detail(PROJECT_FULL_SLUG);
+    expect(body.project).toEqual(PROJECT_DETAILS.find((item) => item.slug === PROJECT_FULL_SLUG));
+  });
+
+  it('없는 slug는 404 PROJECT_NOT_FOUND이고 다른 주소로 보내지 않는다', async () => {
+    const res = await get(`/internal/projects/${PROJECT_MISSING_SLUG}`, withKey);
+    const body = (await res.json()) as Schemas['ErrorResponseDto'];
+
+    expect(res.status).toBe(404);
+    expect(body.code).toBe('PROJECT_NOT_FOUND');
+    expect(res.headers.get('location')).toBeNull();
+  });
+
+  it('키가 없거나 틀리면 401이다(없는 slug도 같다: 있는지 없는지 알 수 없다)', async () => {
+    const wrong = { 'X-Internal-Key': 'wrong-key-not-secret' };
+    for (const slug of [PROJECT_FULL_SLUG, PROJECT_MISSING_SLUG]) {
+      expect((await get(`/internal/projects/${slug}`)).status, `${slug} 키 없음`).toBe(401);
+      expect((await get(`/internal/projects/${slug}`, wrong)).status, `${slug} 틀린 키`).toBe(401);
+    }
+  });
+
+  it('시험용 slug는 각각 500·401로 답한다', async () => {
+    expect((await get(`/internal/projects/${PROJECT_SERVER_ERROR_SLUG}`, withKey)).status).toBe(
+      500,
+    );
+    expect((await get(`/internal/projects/${PROJECT_UNAUTHORIZED_SLUG}`, withKey)).status).toBe(
+      401,
+    );
+  });
+
+  it('호출 접두사 slug는 모두 채운 프로젝트 복제로 열린다', async () => {
+    const slug = `${PROJECT_CALL_PROBE_PREFIX}abc`;
+    const { res, body } = await detail(slug);
+
+    expect(res.status).toBe(200);
+    expect(body.project.slug).toBe(slug);
+    expect(body.project.title).toBe(PROJECT_DETAILS[0]!.title);
+  });
+
+  it('호출 수는 projectCallKey(slug)로 센다(없는 slug도 센다)', async () => {
+    const slug = `no-such-project-${Date.now()}`;
+    await detail(slug);
+    await detail(slug);
+
+    const { body } = await getJson<{ slug: string; count: number }>(
+      `${CALLS_PATH}?slug=${encodeURIComponent(projectCallKey(slug))}`,
+    );
+    expect(body.count).toBe(2);
+  });
+
+  it('/api/internal/projects/*·/api/projects/{slug}는 없다(404)', async () => {
+    expect((await get(`/api/internal/projects/${PROJECT_FULL_SLUG}`, withKey)).status).toBe(404);
+    expect((await get(`/api/projects/${PROJECT_FULL_SLUG}`)).status).toBe(404);
+  });
+
+  it('프로젝트 목록 응답은 바뀌지 않았다(기술 3개 한도, 상세 전용 값이 새지 않음)', async () => {
+    for (const item of await listed()) {
+      expect(item).not.toHaveProperty('contentMd');
+      expect(item).not.toHaveProperty('githubUrl');
+      expect(item.techStacks.length).toBeLessThanOrEqual(PROJECT_CARD_TECH_LIMIT);
+    }
   });
 });

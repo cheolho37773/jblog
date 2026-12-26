@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CATEGORIES_RESPONSE } from './fixtures/server';
+import { CATEGORIES_RESPONSE, PROJECT_SUMMARIES, PROJECT_FULL_SLUG } from './fixtures/server';
 import { DESKTOP, MOBILE, openBlog } from './helpers/blog';
 
 // M2-09 ① 필수 검증(성공·회귀): prefetch 복원(#43). 운영 빌드에서만 Link prefetch가 동작한다(prod 프로젝트).
 // 페이지가 있는 `/blog`·`/projects`(Navbar·모바일 메뉴·Footer)는 prefetch하고, 아직 없는 `/about`은 하지 않는다(M4-07에서 복원).
-// M4-06a: `/projects/{slug}`(카드 링크)는 상세 페이지가 생기는 M4-06b 전까지 prefetch하지 않는다.
+// M4-06b: 상세 페이지(`/projects/{slug}`)가 생겼으므로 카드 링크의 prefetch를 되돌린다(규약 13). `/about`은 M4-07까지 그대로 끈다.
 // 관찰 수단: 브라우저가 보내는 RSC prefetch 요청(`Next-Router-Prefetch` 또는 `Next-Router-Segment-Prefetch` 헤더).
 
 const SETTLE_MS = 800;
@@ -99,18 +99,20 @@ test.describe('Link prefetch', () => {
     expect(watch.allRequested()).not.toContain('/about');
   });
 
-  test('/projects의 카드 링크(/projects/{slug})는 상세 페이지가 생기기 전까지 prefetch도 요청도 없다', async ({
+  test('/projects의 카드 링크(/projects/{slug})가 화면에 들어오면 prefetch되고, /about은 요청도 없다', async ({
     page,
   }) => {
     const watch = watchPrefetch(page);
     await openBlog(page, '/projects', { size: DESKTOP });
     await page.getByRole('list', { name: '프로젝트' }).scrollIntoViewIfNeeded();
-    await page.getByRole('contentinfo').scrollIntoViewIfNeeded();
     await settle(page);
 
-    const isDetail = (path: string) => path.startsWith('/projects/');
-    expect((await watch.prefetched()).filter(isDetail)).toEqual([]);
-    expect(watch.allRequested().filter(isDetail)).toEqual([]);
+    const detailPaths = PROJECT_SUMMARIES.map((project) => `/projects/${project.slug}`);
+    await expect
+      .poll(async () => (await watch.prefetched()).filter((path) => detailPaths.includes(path)))
+      .not.toEqual([]);
+    expect(await watch.prefetched()).not.toContain('/about');
+    expect(watch.allRequested()).not.toContain('/about');
   });
 
   test('RSS(/feed.xml)는 prefetch하지 않는다', async ({ page }) => {
@@ -128,6 +130,7 @@ test.describe('prefetch 복원 후 콘솔·네트워크 오류 없음', () => {
     ['Home', '/'],
     ['/blog', '/blog'],
     ['/projects', '/projects'],
+    ['프로젝트 상세', `/projects/${PROJECT_FULL_SLUG}`],
     ['/search', '/search?q=%EC%BA%90%EC%8B%9C'],
   ] as const) {
     test(`${label}: 콘솔 오류와 4xx·5xx 응답(prefetch 404 포함)이 없다`, async ({ page }) => {
