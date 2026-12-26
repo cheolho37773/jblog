@@ -70,6 +70,10 @@ const ME_BODY = {
 const NAV_ITEMS = [
   { name: '글', href: '/admin/posts' },
   { name: '카테고리', href: '/admin/categories' },
+  { name: '프로젝트', href: '/admin/projects' },
+  { name: '경력', href: '/admin/experiences' },
+  { name: '기술스택', href: '/admin/tech-stacks' },
+  { name: '프로필', href: '/admin/profile' },
   { name: '미디어', href: '/admin/media' },
   { name: '메뉴 설정', href: '/admin/settings/menus' },
   { name: '보안 설정', href: '/admin/settings/security' },
@@ -199,7 +203,7 @@ describe('보호 레이아웃: 401이 아닌 me 실패 (④ 보강)', () => {
 });
 
 describe('AdminShell: 내비게이션', () => {
-  it('nav 랜드마크 안에 "글"·"카테고리"·"미디어"·"메뉴 설정"(/admin/settings/menus)·"보안 설정" 링크 5개만 있다 (M3-11 규약 1, M3-12c 규약 1, M3-20 규약 1)', async () => {
+  it('nav 랜드마크 안에 메뉴 링크 9개(글·카테고리·프로젝트·경력·기술스택·프로필·미디어·메뉴 설정·보안 설정)만 있다 (M4-08a 규약 1)', async () => {
     meOk();
     await renderLayout();
     await screen.findByText(CHILD_TEXT);
@@ -220,7 +224,7 @@ describe('AdminShell: 내비게이션', () => {
     expect(new Set(names)).toEqual(new Set(NAV_ITEMS.map((item) => item.name)));
   });
 
-  it('메뉴 순서는 "글" → "카테고리" → "미디어" → "메뉴 설정" → "보안 설정"이다 (M3-20 규약 1)', async () => {
+  it('메뉴 순서는 글 → 카테고리 → 프로젝트 → 경력 → 기술스택 → 프로필 → 미디어 → 메뉴 설정 → 보안 설정이다 (M4-08a 규약 1)', async () => {
     meOk();
     await renderLayout();
     await screen.findByText(CHILD_TEXT);
@@ -228,7 +232,8 @@ describe('AdminShell: 내비게이션', () => {
     const labels = within(screen.getAllByRole('navigation')[0]!)
       .getAllByRole('link')
       .map((link) => link.textContent?.trim());
-    expect(labels).toEqual(['글', '카테고리', '미디어', '메뉴 설정', '보안 설정']);
+    expect(labels).toEqual(NAV_ITEMS.map((item) => item.name));
+    expect(labels).toHaveLength(9);
   });
 
   it.each([
@@ -240,6 +245,11 @@ describe('AdminShell: 내비게이션', () => {
     ['/admin/media/anything', '미디어', '보안 설정'],
     ['/admin/categories', '카테고리', '글'],
     ['/admin/categories/anything', '카테고리', '미디어'],
+    ['/admin/projects', '프로젝트', '글'],
+    ['/admin/experiences', '경력', '프로젝트'],
+    ['/admin/tech-stacks', '기술스택', '프로필'],
+    ['/admin/tech-stacks/anything', '기술스택', '경력'],
+    ['/admin/profile', '프로필', '기술스택'],
     ['/admin/settings/menus', '메뉴 설정', '보안 설정'],
     ['/admin/settings/menus/anything', '메뉴 설정', '보안 설정'],
     ['/admin/settings/security', '보안 설정', '메뉴 설정'],

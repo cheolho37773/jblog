@@ -49,7 +49,7 @@ async function openMenus(page: Page, initial: readonly MockSiteMenu[] = FIXED_SI
 }
 
 test.describe('관리자 메뉴·화면 구성', () => {
-  test('관리자 메뉴 순서는 글 → 카테고리 → 미디어 → 메뉴 설정 → 보안 설정이고 "메뉴 설정"으로 /admin/settings/menus에 간다', async ({
+  test('관리자 메뉴 순서는 글 → 카테고리 → 프로젝트 → 경력 → 기술스택 → 프로필 → 미디어 → 메뉴 설정 → 보안 설정이고 "메뉴 설정"으로 /admin/settings/menus에 간다', async ({
     page,
   }) => {
     await mockSiteMenuApi(page, FIXED_SITE_MENUS);
@@ -58,6 +58,10 @@ test.describe('관리자 메뉴·화면 구성', () => {
     await expect(menu.getByRole('link')).toHaveText([
       '글',
       '카테고리',
+      '프로젝트',
+      '경력',
+      '기술스택',
+      '프로필',
       '미디어',
       '메뉴 설정',
       '보안 설정',

@@ -12,7 +12,7 @@ import {
   type SiteSettings,
 } from '../lib/site-settings-api';
 import { mergeChangedField } from '../lib/site-settings-cache';
-import { Notices, type Notice } from './Notices';
+import { Notices, type Notice } from '@/components/admin/Notices';
 
 const GROUP_LABEL = 'Home 포트폴리오 섹션';
 

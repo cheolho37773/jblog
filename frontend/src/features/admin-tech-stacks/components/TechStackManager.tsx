@@ -1,0 +1,154 @@
+'use client';
+
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import Link from 'next/link';
+import { useMemo, useState } from 'react';
+import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
+import { Notices, type Notice } from '@/components/admin/Notices';
+import { Button } from '@/components/ui/Button';
+import {
+  TECH_STACK_QUERY_KEY,
+  TechStackApiError,
+  fetchAdminTechStacks,
+  type AdminTechStack,
+} from '../lib/tech-stack-api';
+import {
+  DELETE_CONFIRM_TITLE,
+  MESSAGES,
+  deleteConfirmDescription,
+} from '../lib/tech-stack-messages';
+import { useDialogSession } from '../lib/use-dialog-session';
+import { useTechIconLookup } from '../lib/use-tech-icon-lookup';
+import { useTechStackCommands } from '../lib/use-tech-stack-commands';
+import { useTechStackOrder } from '../lib/use-tech-stack-order';
+import { TechStackFormDialog, type TechStackSaveRequest } from './TechStackFormDialog';
+import { TechStackTable } from './TechStackTable';
+
+const MENU_SETTINGS_PATH = '/admin/settings/menus';
+
+/** 지금 열려 있는 창. 한 번에 하나만 연다. */
+type OpenDialog = { type: 'create' } | { type: 'edit' | 'delete'; techStack: AdminTechStack };
+
+type TableProps = Omit<Parameters<typeof TechStackTable>[0], 'techStacks'>;
+
+function ListBody({
+  list,
+  tableProps,
+}: {
+  list: UseQueryResult<AdminTechStack[]>;
+  tableProps: TableProps;
+}) {
+  if (list.isPending) {
+    return (
+      <p role="status" aria-live="polite" className="text-b4 text-muted">
+        {MESSAGES.loading}
+      </p>
+    );
+  }
+  if (list.isError) {
+    // 401이면 adminApi가 로그인으로 보내는 중이라 안내하지 않는다.
+    if (list.error instanceof TechStackApiError && list.error.isSignedOut) return null;
+    return (
+      <p role="alert" className="text-b4 text-danger">
+        {MESSAGES.loadFailed}
+      </p>
+    );
+  }
+  if (list.data.length === 0) return <p className="text-b4 text-muted">{MESSAGES.empty}</p>;
+  return <TechStackTable techStacks={list.data} {...tableProps} />;
+}
+
+/**
+ * 관리자 기술스택 화면 (지시서 M4-08a, 프론트 §7.2). 목록은 전체를 한 번에 보이고, 생성·편집·Home 노출·순서·삭제를 맡는다.
+ * 요청 결과는 표 위 안내(`Notices`) 하나로 알리며, 다음 동작을 시작할 때 지운다(규약 17).
+ */
+export function TechStackManager() {
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const notify = useMemo(
+    () => ({
+      status: (text: string) => setNotice({ kind: 'status', text }),
+      alert: (text: string) => setNotice({ kind: 'alert', text }),
+      clear: () => setNotice(null),
+    }),
+    [],
+  );
+  const { dialog, show, trackOpen } = useDialogSession<OpenDialog>();
+
+  const list = useQuery({ queryKey: TECH_STACK_QUERY_KEY, queryFn: fetchAdminTechStacks });
+  const logos = useTechIconLookup(
+    useMemo(() => list.data?.map((item) => item.iconKey) ?? [], [list.data]),
+  );
+  const {
+    containerRef: tableContainerRef,
+    locked: orderLocked,
+    move: moveTechStack,
+  } = useTechStackOrder(list.data, notify);
+  const commands = useTechStackCommands(notify, { trackOpen, close: () => show(null) });
+
+  function open(next: OpenDialog) {
+    notify.clear();
+    show(next);
+  }
+
+  function save(request: TechStackSaveRequest) {
+    if (request.type === 'create') return commands.create(request.input);
+    if (dialog?.type !== 'edit') throw new Error('편집 중인 기술이 없습니다');
+    return commands.update(dialog.techStack, request.change);
+  }
+
+  return (
+    <section className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-h1 text-strong">기술스택</h1>
+        <Button variant="primary" className="px-4 py-2" onClick={() => open({ type: 'create' })}>
+          새 기술
+        </Button>
+      </div>
+
+      <p className="text-b5 text-muted">
+        Home의 기술 로고 섹션은{' '}
+        <Link href={MENU_SETTINGS_PATH} className="text-primary-text underline">
+          메뉴 설정
+        </Link>
+        에서 켜야 보입니다.
+      </p>
+
+      <Notices notice={notice} />
+
+      <div ref={tableContainerRef}>
+        <ListBody
+          list={list}
+          tableProps={{
+            logos,
+            orderLocked,
+            isToggling: (techStack) => commands.togglingIds.has(techStack.id),
+            onMove: moveTechStack,
+            onToggleHome: (techStack) => void commands.setShowOnHome(techStack),
+            onEdit: (techStack) => open({ type: 'edit', techStack }),
+            onDelete: (techStack) => open({ type: 'delete', techStack }),
+          }}
+        />
+      </div>
+
+      {(dialog?.type === 'create' || dialog?.type === 'edit') && (
+        <TechStackFormDialog
+          techStack={dialog.type === 'edit' ? dialog.techStack : undefined}
+          onSave={save}
+          onClose={() => show(null)}
+        />
+      )}
+      {dialog?.type === 'delete' && (
+        <ConfirmDialog
+          title={DELETE_CONFIRM_TITLE}
+          description={deleteConfirmDescription(
+            dialog.techStack.name,
+            dialog.techStack.projectCount,
+          )}
+          confirmDisabled={commands.deletingIds.has(dialog.techStack.id)}
+          onConfirm={() => void commands.remove(dialog.techStack)}
+          onCancel={() => show(null)}
+        />
+      )}
+    </section>
+  );
+}

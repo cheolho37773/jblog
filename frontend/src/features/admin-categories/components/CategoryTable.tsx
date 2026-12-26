@@ -1,3 +1,4 @@
+import { OrderButtons, type OrderDirection } from '@/components/admin/OrderButtons';
 import { Button } from '@/components/ui/Button';
 import { Switch } from '@/components/ui/Switch';
 import type { AdminCategory } from '../lib/category-api';
@@ -6,11 +7,6 @@ const COLUMN_TITLES = ['순서', '이름', 'slug', '글 수', '활성', '작업'
 const ACTION_BUTTON = 'px-3 py-1.5 text-b5-medium';
 const HEAD_CELL = 'text-b5-medium text-muted px-3 py-2 text-left whitespace-nowrap';
 const CELL = 'text-b5 text-body px-3 py-3 align-middle';
-
-export type OrderDirection = 'up' | 'down';
-
-/** 순서 버튼을 화면 쪽에서 다시 찾을 때(포커스 복원) 쓰는 표시. */
-export const orderButtonKey = (id: number, direction: OrderDirection) => `${id}-${direction}`;
 
 /** 글 수 칸의 글자. 작업본에서만 이 카테고리를 고른 글이 있으면 같은 칸에 덧붙인다. */
 function postCountText({ postCount, draftOnlyCount }: AdminCategory): string {
@@ -26,41 +22,6 @@ export type CategoryRowHandlers = {
   onEdit: (category: AdminCategory) => void;
   onDelete: (category: AdminCategory) => void;
 };
-
-function OrderButtons({
-  category,
-  index,
-  lastIndex,
-  handlers,
-}: {
-  category: AdminCategory;
-  index: number;
-  lastIndex: number;
-  handlers: CategoryRowHandlers;
-}) {
-  const buttons: Array<{ direction: OrderDirection; label: string; glyph: string; edge: boolean }> =
-    [
-      { direction: 'up', label: '위로 이동', glyph: '↑', edge: index === 0 },
-      { direction: 'down', label: '아래로 이동', glyph: '↓', edge: index === lastIndex },
-    ];
-  return (
-    <div className="flex gap-1">
-      {buttons.map(({ direction, label, glyph, edge }) => (
-        <Button
-          key={direction}
-          variant="outline"
-          className={ACTION_BUTTON}
-          aria-label={`${category.name} ${label}`}
-          data-order-button={orderButtonKey(category.id, direction)}
-          disabled={edge || handlers.orderLocked}
-          onClick={() => handlers.onMove(category, direction)}
-        >
-          <span aria-hidden="true">{glyph}</span>
-        </Button>
-      ))}
-    </div>
-  );
-}
 
 /** 카테고리 목록 표 (지시서 M3-18 규약 3). 서버 순서 그대로 전체를 그린다. */
 export function CategoryTable({
@@ -84,10 +45,12 @@ export function CategoryTable({
             <tr key={category.id}>
               <td className={CELL}>
                 <OrderButtons
-                  category={category}
+                  id={category.id}
+                  name={category.name}
                   index={index}
                   lastIndex={categories.length - 1}
-                  handlers={handlers}
+                  locked={handlers.orderLocked}
+                  onMove={(direction) => handlers.onMove(category, direction)}
                 />
               </td>
               <td className={`${CELL} text-b4-medium text-strong min-w-40 wrap-anywhere`}>

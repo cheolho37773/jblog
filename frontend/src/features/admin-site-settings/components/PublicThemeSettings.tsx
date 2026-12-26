@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
-import { Notices, type Notice } from './Notices';
+import { Notices, type Notice } from '@/components/admin/Notices';
 import { mergeChangedField } from '../lib/site-settings-cache';
 import {
   fetchAdminSiteSettings,

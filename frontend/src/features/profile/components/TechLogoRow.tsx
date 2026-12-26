@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import { PORTFOLIO_SECTION_CLASS } from '@/components/layout/portfolio-section-class';
 import type { components } from '@/generated/api-types';
 import { cn } from '@/lib/cn';
-import { findTechIcon, type TechIcon } from '../lib/tech-icon';
+import { findTechIcon, type TechIcon } from '@/lib/tech-icons/tech-icon';
 
 type TechStackDto = components['schemas']['TechStackDto'];
 
