@@ -13,9 +13,8 @@ function toYearMonth(date: string): string {
  * 시작과 종료의 연.월이 같으면 하나만 보여 주고, 종료가 없으면 진행 중이다.
  */
 export function formatPeriod(startedOn: string | null, endedOn: string | null): string | null {
-  if (!startedOn && !endedOn) return null;
-  if (!startedOn && endedOn) return `\u2013 ${toYearMonth(endedOn)}`;
-  const start = toYearMonth(startedOn as string);
+  if (!startedOn) return endedOn ? `\u2013 ${toYearMonth(endedOn)}` : null;
+  const start = toYearMonth(startedOn);
   if (!endedOn) return `${start}${EN_DASH_SEPARATOR}${ONGOING_LABEL}`;
   const end = toYearMonth(endedOn);
   return start === end ? start : `${start}${EN_DASH_SEPARATOR}${end}`;

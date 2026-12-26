@@ -15,8 +15,9 @@ type ProjectInfoPanelProps = {
 
 // 정보 패널 (UI §7.4): 테두리 1, radius 12, padding 24(mobile 16)
 const PANEL = 'border-border rounded-lg border p-4 tablet:p-6';
-// 항목 이름 폭 80 + 열 간격 16, 줄 간격 16
-const ROW = 'grid grid-cols-[80px_minmax(0,1fr)] gap-x-4';
+// 항목 이름 폭 80 + 열 간격 16, 줄 간격 16. 이름(14/20)과 값(16/24, 배지 28)의 높이가 달라
+// 위쪽 정렬이면 이름이 떠 보이므로 첫 줄의 글자 기준선을 맞춘다.
+const ROW = 'grid grid-cols-[80px_minmax(0,1fr)] items-baseline gap-x-4';
 
 function InfoRow({ term, children }: { term: string; children: ReactNode }) {
   return (
