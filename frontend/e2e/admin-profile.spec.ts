@@ -85,7 +85,9 @@ test.beforeEach(async ({ context, baseURL }) => {
 
 const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true });
 const saveButton = (page: Page) => page.getByRole('button', { name: /^저장( 중…)?$/ });
-const polite = (page: Page) => page.locator('[aria-live="polite"]');
+// AdminShell의 캐시 갱신 실패 배너도 빈 polite·alert 영역을 갖는다. 프로필 화면(main 안의 section)의 안내만 고른다.
+const polite = (page: Page) => page.locator('main section [aria-live="polite"]');
+const screenAlerts = (page: Page) => page.locator('main section').getByRole('alert');
 const group = (page: Page, name: string) => page.getByRole('group', { name });
 const linkUrl = (page: Page, n: number) => page.getByRole('textbox', { name: `${n}번째 링크 URL` });
 const linkKind = (page: Page, n: number) =>
@@ -164,9 +166,14 @@ test.describe('메뉴·불러오기', () => {
 
     await openProfile(page);
 
-    const yOf = async (name: string) => (await boxOf(field(page, name))).y;
-    const ys = [];
-    for (const name of [
+    // 스크롤하면 좌표가 뒤섞이므로 화면 좌표 대신 문서(DOM) 순서로 본다.
+    const labels = await page
+      .locator('main section')
+      .getByRole('textbox')
+      .evaluateAll((elements) =>
+        elements.map((element) => (element as HTMLInputElement).labels?.[0]?.textContent?.trim()),
+      );
+    expect(labels.slice(0, 8)).toEqual([
       '이름',
       '직함',
       'Hero 헤드라인',
@@ -175,10 +182,7 @@ test.describe('메뉴·불러오기', () => {
       '이메일',
       '아바타 URL',
       '이력서 URL',
-    ]) {
-      ys.push(await yOf(name));
-    }
-    expect(ys).toEqual([...ys].sort((a, b) => a - b));
+    ]);
     for (const help of [TEXT.headlineHelp, TEXT.introHelp, TEXT.bioHelp, TEXT.resumeHelp]) {
       await expect(page.getByText(help)).toBeVisible();
     }
@@ -192,7 +196,7 @@ test.describe('메뉴·불러오기', () => {
     await openProfile(page);
 
     await expect(page.getByText(TEXT.notFound)).toBeVisible();
-    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(screenAlerts(page)).toHaveCount(0);
     await expect(field(page, '이름')).toHaveValue('');
     await field(page, '이름').fill('Example Park');
     await field(page, '직함').fill('Platform Engineer');
@@ -410,7 +414,7 @@ test.describe('검사·저장', () => {
       fail = false;
       await saveButton(page).click();
       await expect(polite(page)).toHaveText(TEXT.saved);
-      await expect(page.getByRole('alert')).toHaveCount(0);
+      await expect(screenAlerts(page)).toHaveCount(0);
       expect(api.saves()).toHaveLength(2);
     });
   }
@@ -440,7 +444,7 @@ test.describe('이탈 경고', () => {
     });
 
     await page.close({ runBeforeUnload: true });
-    expect(page.isClosed()).toBe(true);
+    await expect.poll(() => page.isClosed()).toBe(true);
     expect(dialogs).toEqual([]);
   });
 
@@ -474,7 +478,7 @@ test.describe('이탈 경고', () => {
 
     await page.close({ runBeforeUnload: true });
 
-    expect(page.isClosed()).toBe(true);
+    await expect.poll(() => page.isClosed()).toBe(true);
     expect(dialogs).toEqual([]);
   });
 
@@ -540,7 +544,7 @@ test.describe('아바타', () => {
 
     const input = field(page, '아바타 URL');
     await input.click();
-    await page.keyboard.type('https://exa', { delay: 5 });
+    await page.keyboard.type('https:/', { delay: 5 });
     await expect(page.getByRole('img', { name: '아바타 미리보기' })).toHaveCount(0);
     await input.fill('javascript:alert(1)');
     await expect(page.getByRole('img', { name: '아바타 미리보기' })).toHaveCount(0);

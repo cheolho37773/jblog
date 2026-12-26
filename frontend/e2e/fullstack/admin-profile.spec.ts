@@ -68,7 +68,8 @@ test.beforeEach(async ({ request, context }) => {
 
 const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true });
 const saveButton = (page: Page) => page.getByRole('button', { name: /^저장( 중…)?$/ });
-const polite = (page: Page) => page.locator('[aria-live="polite"]');
+// AdminShell의 캐시 갱신 실패 배너도 빈 polite 영역을 갖는다. 프로필 화면(main 안의 section)의 안내만 고른다.
+const polite = (page: Page) => page.locator('main section [aria-live="polite"]');
 const footer = (page: Page) => page.getByRole('contentinfo');
 const author = (page: Page) => page.getByTestId('author-info');
 const aboutText = (page: Page) =>
@@ -351,8 +352,8 @@ test('④ 아바타·이력서·소셜 링크·이메일 검사가 서버 규칙
   await openAdmin(page);
 
   /** 화면에서 한 필드를 값으로 바꿔 저장해 본다. 오류 표시(aria-invalid)가 없고 저장됐는지 돌려준다. */
-  async function screenAccepts(label: string, value: string, reset: () => Promise<void>) {
-    await reset();
+  async function screenAccepts(label: string, value: string, validValue: string) {
+    await field(page, label).fill(validValue);
     await field(page, label).fill(value);
     await saveButton(page).click();
     await expect
@@ -364,7 +365,11 @@ test('④ 아바타·이력서·소셜 링크·이메일 검사가 서버 규칙
         { timeout: FLOW_TIMEOUT_MS },
       )
       .not.toBe('wait');
-    return (await field(page, label).getAttribute('aria-invalid')) !== 'true';
+    const accepted = (await field(page, label).getAttribute('aria-invalid')) !== 'true';
+    // 다음 칸 검사에 잘못된 값이 남지 않게 이 칸을 유효한 값으로 되돌리고, 오류가 지워졌는지 확인한다.
+    await field(page, label).fill(validValue);
+    await expect(field(page, label)).not.toHaveAttribute('aria-invalid', 'true');
+    return accepted;
   }
 
   for (const [value, expected] of MEDIA_URL_CASES) {
@@ -375,10 +380,9 @@ test('④ 아바타·이력서·소셜 링크·이메일 검사가 서버 규칙
       expect(await serverAccepts({ [key]: value }), `서버 ${key} ${value.slice(0, 40)}`).toBe(
         expected,
       );
-      expect(
-        await screenAccepts(label, value, () => field(page, label).fill('')),
-        `화면 ${label} ${value.slice(0, 40)}`,
-      ).toBe(expected);
+      expect(await screenAccepts(label, value, ''), `화면 ${label} ${value.slice(0, 40)}`).toBe(
+        expected,
+      );
     }
   }
   for (const [value, expected] of LINK_URL_CASES) {
@@ -387,17 +391,14 @@ test('④ 아바타·이력서·소셜 링크·이메일 검사가 서버 규칙
       `서버 소셜 ${value}`,
     ).toBe(expected);
     expect(
-      await screenAccepts('1번째 링크 URL', value, async () => {
-        await linkUrl(page, 1).fill('https://github.example.invalid/fs');
-      }),
+      await screenAccepts('1번째 링크 URL', value, 'https://github.example.invalid/fs'),
       `화면 소셜 ${value}`,
     ).toBe(expected);
   }
   for (const [value, expected] of EMAIL_CASES) {
     expect(await serverAccepts({ email: value }), `서버 이메일 ${value}`).toBe(expected);
-    expect(
-      await screenAccepts('이메일', value, () => field(page, '이메일').fill(INPUT.email)),
-      `화면 이메일 ${value}`,
-    ).toBe(expected);
+    expect(await screenAccepts('이메일', value, INPUT.email), `화면 이메일 ${value}`).toBe(
+      expected,
+    );
   }
 });

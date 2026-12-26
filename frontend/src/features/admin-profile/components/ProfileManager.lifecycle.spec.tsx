@@ -30,6 +30,7 @@ import {
   openManager,
   polite,
   PROFILE_PATH,
+  renderManager,
   saveButton,
   sleep,
   type,
@@ -324,5 +325,64 @@ describe('화면을 떠난 뒤 늦은 응답 (규약 18)', () => {
 
     expect(blocked()).toBe(false);
     await slow.resolve(documentResponse());
+  });
+});
+
+describe('다시 열 때 캐시의 옛 값으로 채우지 않는다 (규약 4)', () => {
+  const NEW_VALUES = makeProfile({ name: '다른 창에서 저장한 이름', title: '다른 창 직함' });
+
+  it('같은 캐시로 다시 열면 새 응답이 올 때까지 로딩이고 폼이 없으며, 온 뒤에는 새 값으로 채운다', async () => {
+    const first = await openManager(client);
+    expect(field('이름')).toHaveValue('Example Kim');
+    first.unmount();
+    server.profile = NEW_VALUES;
+    const slow = deferredResponse();
+    server.onGet = () => slow.promise;
+
+    const second = await renderManager(client);
+
+    expect(await screen.findByRole('status')).toHaveTextContent('프로필을 불러오고 있습니다…');
+    expect(screen.queryByRole('textbox', { name: '이름' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^저장/ })).toBeNull();
+    await slow.resolve(jsonResponse(200, NEW_VALUES));
+    expect(await screen.findByRole('textbox', { name: '이름' })).toHaveValue(
+      '다른 창에서 저장한 이름',
+    );
+    expect(field('직함')).toHaveValue('다른 창 직함');
+    second.unmount();
+  });
+
+  it('캐시가 null(아직 없음)이었고 그사이 프로필이 생겼으면 새 값으로 채운다(빈 폼 저장으로 덮어쓰기 방지)', async () => {
+    server.profile = null;
+    const first = await openManager(client);
+    expect(field('이름')).toHaveValue('');
+    first.unmount();
+    server.profile = NEW_VALUES;
+    const slow = deferredResponse();
+    server.onGet = () => slow.promise;
+
+    const second = await renderManager(client);
+
+    expect(screen.queryByRole('textbox', { name: '이름' })).toBeNull();
+    await slow.resolve(jsonResponse(200, NEW_VALUES));
+    expect(await screen.findByRole('textbox', { name: '이름' })).toHaveValue(
+      '다른 창에서 저장한 이름',
+    );
+    second.unmount();
+  });
+
+  it('다시 연 첫 조회가 실패하면 캐시가 있어도 실패 문구만 보이고 폼이 없다', async () => {
+    const first = await openManager(client);
+    first.unmount();
+    server.onGet = () => errorResponse(500, 'INTERNAL_ERROR');
+
+    const second = await renderManager(client);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '프로필을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
+    );
+    expect(screen.queryByRole('textbox', { name: '이름' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^저장/ })).toBeNull();
+    second.unmount();
   });
 });
