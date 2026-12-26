@@ -10,6 +10,11 @@ import type { Locator } from '@playwright/test';
  */
 export async function wordsBrokenDespiteFitting(heading: Locator): Promise<string[]> {
   return heading.evaluateAll((headings) => {
+    // 단어의 나눔 단위: 공백 앞뒤, 그리고 하이픈 뒤(하이픈은 앞 조각에 붙는다).
+    // 하이픈 뒤는 `keep-all`에서도 브라우저가 정상적으로 줄을 바꾸는 자리라서 "Distributed-Systems"를 한 단어로 보면
+    // 글꼴이 넓은 환경(CI Linux)에서 정상 줄바꿈이 위반으로 잡힌다. "Distributed-"나 "Systems"의 안쪽이 꺾이면 여전히 잡는다.
+    const WORD_PIECE = /[^\s-]*-+|[^\s-]+/g;
+    // (브라우저 안에서 실행되므로 함수 밖 상수를 쓸 수 없어 여기에 둔다)
     const textNodesOf = (root: Element) => {
       const nodes: Text[] = [];
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -28,7 +33,7 @@ export async function wordsBrokenDespiteFitting(heading: Locator): Promise<strin
     return headings.flatMap((element) => {
       const lineWidth = element.getBoundingClientRect().width;
       return textNodesOf(element).flatMap((node) =>
-        [...(node.textContent ?? '').matchAll(/\S+/g)]
+        [...(node.textContent ?? '').matchAll(WORD_PIECE)]
           .filter((match) => isBrokenFitting(node, match, lineWidth))
           .map((match) => match[0]),
       );
