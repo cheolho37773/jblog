@@ -12,16 +12,25 @@ import {
   ADMIN_SEED_PATH,
 } from '../fixtures/server';
 import { FIXED_CATEGORIES, mockCategoryApi } from './categories-mock';
+import { FIXED_TECH_STACKS, mockTechStackApi } from './tech-stacks-mock';
 import { mockSiteSettingsApi } from './site-settings-mock';
 import { FIXED_SITE_MENUS, mockSiteMenuApi } from './site-menus-mock';
 import { FIXTURE_API_ORIGIN } from './post';
 import { waitForFonts, waitForTransitions } from './theme';
 
 // M3-13b: 관리자 화면 검수(B 규칙·axe·시각 회귀)가 같이 쓰는 화면 목록과 준비 도구.
-// 화면 7개: 로그인·글 목록·에디터·카테고리(M3-18)·미디어·메뉴 설정(M3-20)·보안 설정. 로그인 이외는 admin-posts.spec.ts의 signIn과 같은 방식으로 jb_at 쿠키를 넣는다.
+// 화면 8개: 로그인·글 목록·에디터·카테고리(M3-18)·기술스택(M4-08a)·미디어·메뉴 설정(M3-20)·보안 설정. 로그인 이외는 admin-posts.spec.ts의 signIn과 같은 방식으로 jb_at 쿠키를 넣는다.
 
 export type AdminScreenKey =
-  'login' | 'posts' | 'editor' | 'editor-preview' | 'categories' | 'media' | 'menus' | 'security';
+  | 'login'
+  | 'posts'
+  | 'editor'
+  | 'editor-preview'
+  | 'categories'
+  | 'tech-stacks'
+  | 'media'
+  | 'menus'
+  | 'security';
 
 export interface AdminScreenContext {
   page: Page;
@@ -217,6 +226,23 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
         await expect(page.getByRole('heading', { level: 1, name: '카테고리' })).toBeVisible();
         await expect(page.getByRole('table')).toBeVisible();
         await expect(page.getByText(FIXED_CATEGORIES[0]!.name, { exact: true })).toBeVisible();
+        await settle(page);
+      },
+    },
+    {
+      key: 'tech-stacks',
+      name: '기술스택',
+      // M4-08a: 이 화면만 page.route로 고정 목록(로고 있음·없음, Home 숨김, 긴 이름, 프로젝트 0개·여러 개)을 준다.
+      // 로고는 서버 액션이 늦게 채우므로 로고 칸이 다 그려진 뒤(그려질 로고 4개 + "로고 없음" 1개)에 찍는다.
+      open: async ({ page, context, baseURL }) => {
+        await signIn(context, baseURL);
+        await mockTechStackApi(page, FIXED_TECH_STACKS);
+        await page.goto('/admin/tech-stacks');
+        await expect(page.getByRole('heading', { level: 1, name: '기술스택' })).toBeVisible();
+        await expect(page.getByRole('table')).toBeVisible();
+        await expect(page.getByText(FIXED_TECH_STACKS[0]!.name, { exact: true })).toBeVisible();
+        await expect(page.getByRole('table').locator('tbody td:nth-child(2) svg')).toHaveCount(4);
+        await expect(page.getByRole('table').getByText('로고 없음')).toHaveCount(1);
         await settle(page);
       },
     },
