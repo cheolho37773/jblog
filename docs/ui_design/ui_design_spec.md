@@ -494,7 +494,7 @@ About 페이지 상단과 글 상세 하단의 “작성자 소개”에 재사�
 **프로젝트 상세** `/projects/[slug]`: Single Post 레이아웃을 재사용하고, 상단에 메타 테이블(기간, 역할, 기술 스택 배지, GitHub/Demo 버튼)을 추가한다.
 
 - 순서: 제목(h1) → 정보 패널 → 큰 이미지(썸네일, 800×462, radius 12) → 본문. 블록 간 gap 32, ≥1280px에서 목차(§7.3)
-- 정보 패널 (2026-12-26 M4-06b G2): border 1px `--color-border`, radius 12, padding 24(mobile 16). 왼쪽 항목 이름(폭 80, 14/20 `--color-text-muted`), 오른쪽 값(16/24 `--color-text-body`), 열 간격 16, 줄 간격 16
+- 정보 패널 (2026-12-26 M4-06b G2): border 1px `--color-border`, radius 12, padding 24(mobile 16). 왼쪽 항목 이름(폭 80, 14/20 `--color-text-muted`), 오른쪽 값(16/24 `--color-text-body`), 열 간격 16, 줄 간격 16. 이름과 값의 첫 줄은 글자 기준선을 맞춘다
 - 항목은 기간 · 역할 · 기술 스택(soft 배지 전부, 고른 순서, 간격 8). 맨 아래 24 간격으로 버튼: GitHub `pill-solid`, Demo `pill-outline`, 간격 12
 
 ### 7.5 About `/about`
