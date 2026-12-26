@@ -117,6 +117,15 @@ describe('ProjectCard: 링크·제목 (규약 15)', () => {
       'text-strong',
     );
   });
+
+  it('제목은 단어(띄어쓰기) 단위로 줄바꿈하고 한 줄보다 긴 단어만 꺾는다(break-keep·wrap-anywhere, M4-06a 규약 13)', async () => {
+    await renderCard(makeProject({ title: '카드 제목' }));
+
+    expect(screen.getByRole('heading', { name: '카드 제목' })).toHaveClass(
+      'break-keep',
+      'wrap-anywhere',
+    );
+  });
 });
 
 describe('ProjectCard: 썸네일', () => {
