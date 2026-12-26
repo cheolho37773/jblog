@@ -92,14 +92,24 @@ test.describe('화면 구성 (규약 8)', () => {
     });
   }
 
-  test('AdminShell 메뉴 이름은 그대로다(글·카테고리·미디어·메뉴 설정·보안 설정)', async ({
+  test('AdminShell 메뉴 이름은 그대로다(글·카테고리·프로젝트·경력·기술스택·프로필·미디어·메뉴 설정·보안 설정)', async ({
     page,
   }) => {
     await openThemeSettings(page);
 
     await expect(
       page.getByRole('navigation', { name: '관리자 메뉴' }).getByRole('link'),
-    ).toHaveText(['글', '카테고리', '미디어', '메뉴 설정', '보안 설정']);
+    ).toHaveText([
+      '글',
+      '카테고리',
+      '프로젝트',
+      '경력',
+      '기술스택',
+      '프로필',
+      '미디어',
+      '메뉴 설정',
+      '보안 설정',
+    ]);
   });
 });
 
