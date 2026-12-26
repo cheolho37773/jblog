@@ -229,7 +229,7 @@ test.describe('UI §5.1 Navbar', () => {
   });
 });
 
-test.describe('UI §5.9 Footer (공개 사이트 `/`, Category만 값이 있다)', () => {
+test.describe('UI §5.9 Footer (공개 사이트 `/`, 소개·Category·연락처 값이 모두 있다)', () => {
   test('칸 제목은 Plus Jakarta 600 18/28, 링크는 400 16/24이다', async ({ page }) => {
     const title = footer(page).getByRole('heading', { name: 'Quick Link' });
     const link = footer(page).getByRole('link', { name: 'Blog', exact: true });
@@ -254,7 +254,11 @@ test.describe('UI §5.9 Footer (공개 사이트 `/`, Category만 값이 있다)
 
   test('Footer 내용 폭은 1216px이다', async ({ page }) => {
     const rule = await footer(page).evaluate((root) => {
-      const grid = root.querySelector('h2')!.closest('div')!.parentElement!.parentElement!;
+      // 첫 h2는 소개 칸(About)일 수 있어 칸 순서에 기대지 않고 Quick Link 제목에서 올라간다(제목 → 칸 → Links 묶음 → 3덩어리 그리드).
+      const quick = Array.from(root.querySelectorAll('h2')).find(
+        (h) => h.textContent?.trim() === 'Quick Link',
+      )!;
+      const grid = quick.closest('div')!.parentElement!.parentElement!;
       return grid.getBoundingClientRect().width;
     });
 
@@ -299,55 +303,78 @@ test.describe('UI §5.9 Footer 저작권 줄 (로고 + 문구 묶음)', () => {
 // 자체 검사 수정 1(M2-07에서 Category 칸이 생겨 갱신): Info·Contact Me가 없어도 Links 묶음(495px = Quick Link ─80─ Category 207.5px)이
 // 콘텐츠 왼쪽에서 시작해야 한다. 수정 전에는 Links 묶음이 오른쪽에 붙어 1920에서 약 472에서 시작했다.
 // Category가 있으면 Quick Link는 자기 칸(207.5px) 안에서 오른쪽에 붙어 Category 칸 80px 앞에서 끝난다.
+// M4-07b: 픽스처 서버가 프로필을 항상 돌려줘 `/`의 Footer에 Info(289)와 Contact Me 카드가 생겼다. "값이 없을 때" 검사는 없애지 않고,
+//   React가 값 없이 그리는 DOM과 같게 Info 칸·카드 내용을 지운 뒤 같은 위치를 잰다(칸 위치는 CSS가 형제 칸 유무로 정하므로 DOM 제거로 재현된다).
+//   프로필이 정말 없는 화면은 풀스택 E2E(about.spec ①), 값 없는 Footer의 마크업은 Footer 단위 테스트가 맡는다.
 const QUICK_LINK_CATEGORY_GAP = 80;
 const LINKS_WIDTH = 495;
+const INFO_WIDTH = 289;
+const BLOCK_GAP = 20;
 const CATEGORY_COLUMN_WIDTH = (LINKS_WIDTH - QUICK_LINK_CATEGORY_GAP) / 2;
-test.describe('Footer Info·Contact 없음: Links 묶음(Quick Link ─80─ Category)은 콘텐츠 왼쪽에서 시작한다', () => {
-  for (const width of [1920, 1280]) {
-    test(`${width}px에서 Category 칸이 콘텐츠 왼쪽 + 287.5px에 있고 Quick Link는 그 80px 앞에서 끝난다`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: FRAME_HEIGHT });
-      await page.goto('/');
-      const positions = await footer(page).evaluate((root) => {
-        const container = root.querySelector<HTMLElement>('.container-site')!;
-        const style = getComputedStyle(container);
-        const contentLeft =
-          container.getBoundingClientRect().left +
-          parseFloat(style.paddingLeft) +
-          parseFloat(style.borderLeftWidth);
-        const heading = (name: string) => {
-          const title = Array.from(root.querySelectorAll('h2')).find(
-            (h) => h.textContent?.trim() === name,
-          );
-          if (!title) throw new Error(`${name} 제목을 찾을 수 없다`);
-          return title;
-        };
-        const quick = heading('Quick Link');
-        const category = heading('Category');
-        // Quick Link 칸의 오른쪽 끝 = 제목과 링크 중 가장 오른쪽 글자 상자
-        const quickRight = Math.max(
-          ...Array.from(quick.closest('div')!.querySelectorAll('h2, a')).map(
-            (el) => el.getBoundingClientRect().right,
-          ),
-        );
-        return {
-          contentLeft,
-          categoryLeft: category.getBoundingClientRect().left,
-          quickRight,
-        };
-      });
 
-      expectNear(
-        positions.categoryLeft - positions.contentLeft,
-        LINKS_WIDTH - CATEGORY_COLUMN_WIDTH,
-        `Links 묶음이 콘텐츠 왼쪽에서 시작(${width})`,
+/** Footer의 Category 칸 왼쪽·Quick Link 칸 오른쪽·콘텐츠 왼쪽을 잰다. withoutValues면 소개 칸과 연락처 카드를 먼저 지운다. */
+async function linksPositions(page: Page, withoutValues: boolean) {
+  return footer(page).evaluate((root, remove) => {
+    const heading = (name: string) => {
+      const title = Array.from(root.querySelectorAll('h2')).find(
+        (h) => h.textContent?.trim() === name,
       );
-      expectNear(
-        positions.categoryLeft - positions.quickRight,
-        QUICK_LINK_CATEGORY_GAP,
-        `Quick Link ↔ Category 간격(${width})`,
-      );
-    });
-  }
-});
+      if (!title) throw new Error(`${name} 제목을 찾을 수 없다`);
+      return title;
+    };
+    if (remove) {
+      // 값이 있는 화면(픽스처)에서는 두 칸이 있고, 없으면 이미 없는 모양이다. 어느 쪽이든 "값 없음" DOM이 된다.
+      const titleOf = (name: string) =>
+        Array.from(root.querySelectorAll('h2')).find((h) => h.textContent?.trim() === name);
+      titleOf('About')?.parentElement?.remove();
+      titleOf('Contact Me')?.closest('[class*="bg-footer-card"]')?.remove();
+    }
+    const container = root.querySelector<HTMLElement>('.container-site')!;
+    const style = getComputedStyle(container);
+    const contentLeft =
+      container.getBoundingClientRect().left +
+      parseFloat(style.paddingLeft) +
+      parseFloat(style.borderLeftWidth);
+    const quick = heading('Quick Link');
+    const category = heading('Category');
+    // Quick Link 칸의 오른쪽 끝 = 제목과 링크 중 가장 오른쪽 글자 상자
+    const quickRight = Math.max(
+      ...Array.from(quick.closest('div')!.querySelectorAll('h2, a')).map(
+        (el) => el.getBoundingClientRect().right,
+      ),
+    );
+    return { contentLeft, categoryLeft: category.getBoundingClientRect().left, quickRight };
+  }, withoutValues);
+}
+
+for (const [title, withoutValues, offset] of [
+  ['Footer Info·Contact 없음', true, LINKS_WIDTH - CATEGORY_COLUMN_WIDTH],
+  [
+    'Footer Info·Contact 있음',
+    false,
+    INFO_WIDTH + BLOCK_GAP + (LINKS_WIDTH - CATEGORY_COLUMN_WIDTH),
+  ],
+] as const) {
+  test.describe(`${title}: Links 묶음(Quick Link ─80─ Category)의 위치`, () => {
+    for (const width of [1920, 1280]) {
+      test(`${width}px에서 Category 칸이 콘텐츠 왼쪽 + ${offset}px에 있고 Quick Link는 그 80px 앞에서 끝난다`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: FRAME_HEIGHT });
+        await page.goto('/');
+        const positions = await linksPositions(page, withoutValues);
+
+        expectNear(
+          positions.categoryLeft - positions.contentLeft,
+          offset,
+          `Category 칸 왼쪽(${width}, ${title})`,
+        );
+        expectNear(
+          positions.categoryLeft - positions.quickRight,
+          QUICK_LINK_CATEGORY_GAP,
+          `Quick Link ↔ Category 간격(${width}, ${title})`,
+        );
+      });
+    }
+  });
+}

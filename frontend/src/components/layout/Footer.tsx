@@ -35,29 +35,33 @@ function ContactCard({ email, githubUrl }: { email?: string; githubUrl?: string 
   return (
     <div className="bg-footer-card border-border flex flex-col gap-7.5 rounded-lg border p-8">
       <h2 className="text-h4 text-strong">Contact Me</h2>
-      {/* 연락처 글자는 복사 방지 예외(.allow-select)다 (프론트엔드 §7). 주소 복사 버튼은 글자가 아니라서 밖에 두고 이메일 줄 옆에 붙인다 */}
-      <div className="flex flex-wrap items-start gap-x-4">
-        <div className="allow-select flex flex-col items-start gap-2">
-          {email && (
-            <a href={`mailto:${email}`} className={cn(LINK_CLASS, 'min-h-11 break-all')}>
-              {email}
-            </a>
-          )}
-          {githubUrl && (
+      {/* 연락처 글자(이메일·GitHub)만 복사 방지 예외(.allow-select)다 (프론트엔드 §7). 주소 복사 버튼은 글자가 아니라서 밖에 둔다.
+          순서: [이메일 + 주소 복사](자리가 모자라면 버튼만 이메일 바로 아래 줄) → GitHub. 값이 없는 줄은 만들지 않는다 */}
+      <div className="flex flex-col items-start gap-2">
+        {email && (
+          <div className="flex flex-wrap items-start gap-x-4">
+            <div className="allow-select">
+              <a href={`mailto:${email}`} className={cn(LINK_CLASS, 'min-h-11 break-all')}>
+                {email}
+              </a>
+            </div>
+            <div className="flex min-h-11 items-center">
+              <CopyTextButton text={email} label="주소 복사" successMessage="주소를 복사했습니다" />
+            </div>
+          </div>
+        )}
+        {githubUrl && (
+          <div className="allow-select">
+            {/* 아이콘은 왼쪽 정렬이라 아이콘 왼쪽 끝이 이메일 글자 왼쪽 끝과 맞는다. 눌리는 영역은 44x44 */}
             <a
               href={githubUrl}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="GitHub"
-              className={cn(LINK_CLASS, 'min-h-11 min-w-11 justify-center')}
+              className={cn(LINK_CLASS, 'min-h-11 min-w-11')}
             >
               <Icon name="github" size={24} />
             </a>
-          )}
-        </div>
-        {email && (
-          <div className="flex min-h-11 items-center">
-            <CopyTextButton text={email} label="주소 복사" successMessage="주소를 복사했습니다" />
           </div>
         )}
       </div>
@@ -106,7 +110,7 @@ function QuickLinkColumn({ menus }: { menus: readonly Menu[] }) {
 // Links 안에서는 Category 칸이 (495 - 80) / 2 = 207.5px로 고정이고, Quick Link는 글자 폭만큼만 차지해 그 칸 80px 앞에 붙는다(오른쪽 정렬).
 
 /**
- * 사이트 Footer (UI §5.9). 값을 받지 못한 칸은 통째로 숨긴다. 값은 API가 붙는 M2~M3에서 넘긴다.
+ * 사이트 Footer (UI §5.9). 값을 받지 못한 칸은 통째로 숨긴다. 소개·연락처는 호출 쪽(SiteChrome)이 프로필에서 넘긴다.
  * role을 명시한 이유: <main> 안에 놓이면(개발 페이지 미리보기) 브라우저가 contentinfo로 보지 않는다.
  */
 export function Footer({ about, contact, categories, menus = MENUS }: FooterProps) {
@@ -122,7 +126,9 @@ export function Footer({ about, contact, categories, menus = MENUS }: FooterProp
           {about && (
             <div className="desktop:w-[289px] desktop:shrink-0">
               <h2 className="text-footer-title font-jakarta text-strong mb-4">About</h2>
-              <p className="text-footer-body text-muted font-jakarta max-w-70">{about}</p>
+              <p className="text-footer-body text-muted font-jakarta max-w-70 break-keep wrap-anywhere">
+                {about}
+              </p>
             </div>
           )}
           <div className={cn('grid grid-cols-2 gap-6 laptop:gap-20 desktop:shrink-0', linksLayout)}>

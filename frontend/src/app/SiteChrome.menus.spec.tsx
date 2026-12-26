@@ -20,6 +20,10 @@ vi.mock('@/features/posts/lib/blog-list-api', () => ({ loadCategories: mocks.loa
 vi.mock('@/features/site-menus/lib/load-visible-menus', () => ({
   loadVisibleMenus: mocks.loadVisibleMenus,
 }));
+// M4-07b: SiteChrome이 프로필도 조회한다. 이 파일은 프로필을 보지 않으므로 조회만 "프로필 없음"으로 가짜로 둔다(실제 모듈은 server-only를 불러 오기 때문이다).
+vi.mock('@/features/profile/lib/profile-api', () => ({
+  loadOptionalProfile: vi.fn().mockResolvedValue(null),
+}));
 // M4-T3: SiteChrome이 공개 테마도 조회해 provider로 감싼다. 이 파일은 메뉴만 보므로 두 가지는 가짜로 둔다.
 vi.mock('@/features/site-settings/lib/load-public-theme', () => ({
   loadPublicTheme: mocks.loadPublicTheme,

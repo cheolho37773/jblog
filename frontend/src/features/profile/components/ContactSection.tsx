@@ -12,9 +12,6 @@ const RESUME_LINK_CLASS =
 
 const MAIL_ICON_SIZE = 16;
 
-// 복사 버튼의 눌리는 영역은 테두리 안쪽(높이 30) 기준이라 기본 6px 확장은 42에 그친다. 7px로 넓혀 터치 높이 44를 맞춘다(UI §4.2).
-const COPY_BUTTON_TOUCH_CLASS = 'after:-inset-y-1.75';
-
 function EmailRow({ email }: { email: string }) {
   return (
     // 이메일 글자만 복사 방지 예외(.allow-select)다. 주소 복사 버튼은 글자가 아니라서 밖에 두고 줄 옆에 붙인다
@@ -32,12 +29,7 @@ function EmailRow({ email }: { email: string }) {
         </a>
       </div>
       <div className="flex min-h-11 items-center">
-        <CopyTextButton
-          text={email}
-          label="주소 복사"
-          successMessage="주소를 복사했습니다"
-          className={COPY_BUTTON_TOUCH_CLASS}
-        />
+        <CopyTextButton text={email} label="주소 복사" successMessage="주소를 복사했습니다" />
       </div>
     </div>
   );

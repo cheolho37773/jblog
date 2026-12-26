@@ -138,8 +138,12 @@ test('Navbar의 현재 메뉴: / 에서는 Home만 aria-current="page"이다', a
   }
 });
 
-test.describe('공개 사이트 Footer (Category만 값이 있다. Email·GitHub·Contact Me는 아직 없다)', () => {
-  test('Quick Link 6개와 Category 칸이 있고 Contact Me 카드·정책 링크는 없다', async ({ page }) => {
+// M4-07b: Footer에 프로필 값(소개·이메일·GitHub)이 연결되었다. 픽스처 서버가 프로필을 항상 돌려주므로 모든 공개 화면의 Footer가 같다.
+// 값이 없을 때(프로필 없음) 모양은 Footer 단위 테스트와 풀스택 E2E(about.spec ①)가 맡는다.
+test.describe('공개 사이트 Footer (소개·Category·Contact Me 카드 모두 값이 있다)', () => {
+  test('Quick Link 6개와 Category 칸, About 소개와 Contact Me 카드가 있고 정책 링크는 없다', async ({
+    page,
+  }) => {
     await open(page, 1280);
     const footer = page.getByRole('contentinfo');
 
@@ -149,7 +153,10 @@ test.describe('공개 사이트 Footer (Category만 값이 있다. Email·GitHub
     await expect(footer.getByRole('link', { name: 'RSS' })).toHaveAttribute('href', '/feed.xml');
     await expect(footer.getByRole('heading', { name: 'Category' })).toBeVisible();
     await expect(footer.locator('a[href^="/blog?category="]').first()).toBeVisible();
-    await expect(footer.getByRole('heading', { name: 'Contact Me' })).toHaveCount(0);
+    await expect(footer.getByRole('heading', { name: 'About', exact: true })).toBeVisible();
+    await expect(footer.getByRole('heading', { name: 'Contact Me' })).toBeVisible();
+    await expect(footer.locator('a[href^="mailto:"]')).toHaveCount(1);
+    await expect(footer.getByRole('link', { name: 'GitHub', exact: true })).toBeVisible();
     for (const policy of POLICY_LINKS)
       await expect(footer.getByRole('link', { name: policy })).toHaveCount(0);
   });

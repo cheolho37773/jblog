@@ -41,23 +41,26 @@ const indexOfSlug = (slug: string) => INTERNAL_POSTS.findIndex((post) => post.sl
 
 test.describe('레이아웃: 순서·간격·폭 (UI §7.3)', () => {
   for (const size of [DESKTOP, MOBILE]) {
-    test(`${size.width}px 블록 순서와 간격(32·16·20·32·32·32·32·32)`, async ({ page }) => {
+    // M4-07b: 태그와 이전/다음 사이에 작성자 소개(프로필이 있을 때)가 들어와 간격이 하나 늘었다.
+    test(`${size.width}px 블록 순서와 간격(32·16·20·32·32·32·32·32·32)`, async ({ page }) => {
       await openPost(page, FULL_SLUG, { size });
       const root = articleRoot(page);
       const header = page.locator('header').first();
       const badge = root.locator('a[href^="/blog?category="]').first();
       const h1 = root.locator('h1');
-      const [navbar, badgeBox, h1Box, meta, cover, body, tags, nav, related] = await Promise.all([
-        boxOf(header),
-        boxOf(badge),
-        boxOf(h1),
-        boxOf(postMeta(page)),
-        boxOf(postCover(page)),
-        boxOf(postBody(page)),
-        boxOf(tagNav(page)),
-        boxOf(postNav(page)),
-        boxOf(relatedSection(page).locator('h2')),
-      ]);
+      const [navbar, badgeBox, h1Box, meta, cover, body, tags, author, nav, related] =
+        await Promise.all([
+          boxOf(header),
+          boxOf(badge),
+          boxOf(h1),
+          boxOf(postMeta(page)),
+          boxOf(postCover(page)),
+          boxOf(postBody(page)),
+          boxOf(tagNav(page)),
+          boxOf(page.getByTestId('author-info')),
+          boxOf(postNav(page)),
+          boxOf(relatedSection(page).locator('h2')),
+        ]);
 
       near(badgeBox.top - navbar.bottom, 32);
       near(h1Box.top - badgeBox.bottom, 16);
@@ -65,7 +68,8 @@ test.describe('레이아웃: 순서·간격·폭 (UI §7.3)', () => {
       near(cover.top - meta.bottom, 32);
       near(body.top - cover.bottom, 32);
       near(tags.top - body.bottom, 32);
-      near(nav.top - tags.bottom, 32);
+      near(author.top - tags.bottom, 32);
+      near(nav.top - author.bottom, 32);
       near(related.top - nav.bottom, 32);
     });
   }

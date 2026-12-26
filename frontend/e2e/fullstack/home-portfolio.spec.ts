@@ -173,7 +173,8 @@ test('② 세 스위치를 켜면 Hero → 기술 로고 → 대표 프로젝트
   await expect(hero(page)).toContainText('headline');
   await expect(hero(page).locator('.text-gradient-primary')).toHaveText('headline');
   await expect(page.getByRole('heading', { level: 1, name: 'jblog' })).toHaveCount(0);
-  await expect(page.getByText('더미 소개문 첫 줄')).toBeVisible();
+  // Footer 소개 칸(M4-07b)도 같은 프로필 intro를 보이므로 본문(main)의 Hero 소개문만 본다.
+  await expect(page.locator('main').getByText('더미 소개문 첫 줄')).toBeVisible();
   await expect(projectsCta(page)).toHaveAttribute('href', '#projects');
   await expect(page.getByRole('link', { name: '이력서 다운로드' })).toHaveAttribute(
     'target',

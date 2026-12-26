@@ -1,5 +1,11 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { CSRF_HEADERS, loginAsTestAdmin, resetFullstackData, runBackendJobs } from './helpers';
+import {
+  CSRF_HEADERS,
+  SEED,
+  loginAsTestAdmin,
+  resetFullstackData,
+  runBackendJobs,
+} from './helpers';
 
 // M4-07a ① 선작성: `/about`을 진짜 백엔드(NODE_ENV=test)·PostgreSQL과 함께 확인한다.
 // 프로필 없음 404 → 관리자 API로 프로필·경력 저장(값은 모두 명백한 더미) → 노출 → 수정 반영 → 경력 0개면 섹션 생략 → 기술 추가·삭제.
@@ -117,6 +123,16 @@ const techHeading = (page: Page) =>
   page.getByRole('heading', { level: 2, name: 'Experience with', exact: true });
 const contact = (page: Page) => page.locator('section#contact');
 
+/** 프로필이 없을 때 Footer에는 소개 칸·Contact Me 카드·이메일·GitHub가 없다. */
+async function expectNoProfileInFooter(page: Page) {
+  const footer = page.getByRole('contentinfo');
+  await expect(footer.getByRole('heading', { name: 'About', exact: true })).toHaveCount(0);
+  await expect(footer.getByRole('heading', { name: 'Contact Me' })).toHaveCount(0);
+  await expect(footer.locator('a[href^="mailto:"]')).toHaveCount(0);
+  await expect(footer.getByRole('link', { name: 'GitHub', exact: true })).toHaveCount(0);
+  await expect(footer.getByRole('button', { name: '주소 복사' })).toHaveCount(0);
+}
+
 /** 캐시 갱신이 늦을 수 있어 /about을 다시 열며 조건이 맞을 때까지 기다린다. */
 async function expectAbout(page: Page, check: () => Promise<boolean>, message: string) {
   await expect
@@ -130,7 +146,7 @@ async function expectAbout(page: Page, check: () => Promise<boolean>, message: s
     .toBe(true);
 }
 
-test('① 프로필이 없으면 /about은 상태 404와 사이트 404 화면이고 다른 주소로 보내지 않는다', async ({
+test('① 프로필이 없으면 /about은 상태 404와 사이트 404 화면이고 다른 주소로 보내지 않으며, Footer 소개·연락처와 글 하단 작성자 소개는 빠진다', async ({
   page,
   request,
   browser,
@@ -146,6 +162,41 @@ test('① 프로필이 없으면 /about은 상태 404와 사이트 404 화면이
   await expect(main.getByText(`${NOT_FOUND_TEXT}.`)).toBeVisible();
   await expect(page.locator('h1')).toHaveCount(0);
   await expect(contact(page)).toHaveCount(0);
+
+  // M4-07b: 같은 "프로필 없음"이 Footer와 글 하단에도 퍼진다 — 소개 칸·Contact Me 카드와 작성자 소개가 빠지고 페이지는 그대로 열린다.
+  // (Footer 칸 생략과 위치는 단위 테스트가 값 조합별로 보고, 여기서는 진짜 백엔드의 404 PROFILE_NOT_FOUND가 null로 이어지는지 본다.
+  //  프론트 데이터 캐시에 프로필이 없는 첫 방문이어야 해서 이 파일 첫 테스트에 둔다.)
+  await page.setViewportSize(DESKTOP);
+  const footer = page.getByRole('contentinfo');
+  await expect(footer.getByRole('heading', { name: 'Quick Link' })).toBeVisible();
+  await expectNoProfileInFooter(page);
+  for (const path of ['/blog', `/blog/${SEED.publishedFirst.slug}`]) {
+    const opened = await page.goto(path);
+    expect(opened?.status(), `${path} 응답`).toBe(OK_STATUS);
+    await expect(footer.getByRole('heading', { name: 'Quick Link' })).toBeVisible();
+    await expectNoProfileInFooter(page);
+  }
+  // 본문 첫 줄 `# 제목`도 h1이라 글 머리(header)의 제목만 본다.
+  await expect(page.locator('main article header h1')).toHaveText(SEED.publishedFirst.title);
+  await expect(page.getByTestId('author-info')).toHaveCount(0);
+  // 소개 칸이 없으면 Links 묶음이 콘텐츠 왼쪽에서 바로 시작한다(기존 모양 그대로).
+  const offsets = await page.evaluate(() => {
+    const root = document.querySelector('footer')!;
+    const container = root.querySelector<HTMLElement>('.container-site')!;
+    const style = getComputedStyle(container);
+    const contentLeft =
+      container.getBoundingClientRect().left +
+      parseFloat(style.paddingLeft) +
+      parseFloat(style.borderLeftWidth);
+    const quick = Array.from(root.querySelectorAll('h2')).find(
+      (h) => h.textContent === 'Quick Link',
+    )!;
+    return {
+      contentLeft,
+      linksLeft: quick.parentElement!.parentElement!.getBoundingClientRect().left,
+    };
+  });
+  expect(Math.abs(offsets.linksLeft - offsets.contentLeft)).toBeLessThanOrEqual(1);
 
   // 자바스크립트를 꺼도 상태 코드는 404다(본문은 generateMetadata의 notFound 때문에 비어 있다)
   const context = await browser.newContext({ javaScriptEnabled: false });
