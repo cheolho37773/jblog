@@ -1,11 +1,18 @@
-import { render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentType } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { installHttpMock } from '../../../../../test/admin/browser-mocks';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  errorResponse,
+  installFakeBroadcastChannel,
+  installHttpMock,
+  jsonResponse,
+  polyfillDialog,
+} from '../../../../../test/admin/browser-mocks';
 
 /**
- * M4-08a ① 선작성: 준비 중 페이지 /admin/profile (지시서 동작 규약 3).
- * 기본 내보내기가 h1 "프로필"와 "준비 중입니다."를 그린다. 이 화면만의 API 요청은 없다(fetch 호출 0).
+ * M4-08b ① 선작성: 프로필 페이지 /admin/profile (지시서 "테스트 대상 인터페이스" page.tsx).
+ * 기본 내보내기가 ProfileManager를 그린다(기술스택 페이지와 같은 방식). 준비 중 화면("준비 중입니다.")은 더 이상 없다.
  */
 
 const http = installHttpMock();
@@ -24,27 +31,68 @@ async function loadPage(): Promise<ComponentType> {
   return loaded.default;
 }
 
+let client: QueryClient;
+
 beforeEach(() => {
   vi.resetModules();
   http.reset();
+  installFakeBroadcastChannel();
+  Reflect.deleteProperty(navigator, 'locks');
+  polyfillDialog();
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
 
-describe('프로필 준비 중 페이지', () => {
-  it('h1 "프로필"와 "준비 중입니다."를 그린다', async () => {
-    const Page = await loadPage();
+afterEach(() => client.clear());
 
-    render(<Page />);
+async function renderPage() {
+  const Page = await loadPage();
+  await act(async () => {
+    render(
+      <QueryClientProvider client={client}>
+        <Page />
+      </QueryClientProvider>,
+    );
+  });
+}
+
+describe('프로필 페이지', () => {
+  it('h1 "프로필"과 불러온 프로필 폼을 그린다(ProfileManager)', async () => {
+    http.respondWith(() =>
+      jsonResponse(200, {
+        name: '페이지 이름',
+        title: '직함',
+        headline: '헤드라인',
+        intro: '소개문',
+        bio: 'Bio',
+        email: 'page@example.com',
+        avatarUrl: null,
+        resumeUrl: null,
+        socialLinks: [],
+        updatedAt: '2026-12-26T00:00:00.000Z',
+      }),
+    );
+
+    await renderPage();
 
     expect(screen.getByRole('heading', { level: 1, name: '프로필' })).toBeInTheDocument();
-    expect(screen.getByText('준비 중입니다.')).toBeInTheDocument();
+    expect(await screen.findByRole('textbox', { name: '이름' })).toHaveValue('페이지 이름');
+    expect(screen.getByRole('button', { name: '저장' })).toBeInTheDocument();
   });
 
-  it('API 요청을 하지 않는다', async () => {
-    const Page = await loadPage();
+  it('더 이상 준비 중 화면이 아니다', async () => {
+    http.respondWith(() => errorResponse(404, 'PROFILE_NOT_FOUND'));
 
-    render(<Page />);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await renderPage();
 
-    expect(http.calls).toEqual([]);
+    await screen.findByRole('textbox', { name: '이름' });
+    expect(screen.queryByText('준비 중입니다.')).toBeNull();
+  });
+
+  it('GET /api/admin/profile을 한 번 부른다', async () => {
+    http.respondWith(() => errorResponse(404, 'PROFILE_NOT_FOUND'));
+
+    await renderPage();
+
+    await waitFor(() => expect(http.callsTo('/api/admin/profile', 'GET')).toHaveLength(1));
   });
 });

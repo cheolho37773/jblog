@@ -21,6 +21,10 @@ export const IMAGE_UPLOAD_MIME_TYPES: readonly string[] = [
   'image/gif',
 ];
 
+export const DOCUMENT_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
+// 이력서용 문서는 PDF만 올린다. 서버가 내용으로 최종 판정하므로 안내용 검사다.
+export const DOCUMENT_UPLOAD_MIME_TYPE = 'application/pdf';
+
 /** 관리자 미디어 쿼리 키의 공통 접두. 삭제가 성공하면 이 아래(이미지 선택 창 목록 포함)를 모두 무효화한다. */
 export const MEDIA_QUERY_KEY = ['admin', 'media'] as const;
 
@@ -31,6 +35,7 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_CONFLICT = 409;
 const MEDIA_IN_USE_CODE = 'MEDIA_IN_USE';
 const IMAGE_KIND = 'image';
+const DOCUMENT_KIND = 'document';
 
 /** 미디어 API 실패. 401이면 adminApi가 이미 로그인 페이지로 보내는 중이다. */
 export class MediaApiError extends Error {
@@ -83,26 +88,37 @@ export function checkImageFile(file: File): 'ok' | 'type' | 'size' {
   return 'ok';
 }
 
+/** 올리기 전에 형식(PDF)을 먼저, 용량을 그다음에 본다. 서버가 최종 판정한다. */
+export function checkDocumentFile(file: File): 'ok' | 'type' | 'size' {
+  if (file.type !== DOCUMENT_UPLOAD_MIME_TYPE) return 'type';
+  if (file.size > DOCUMENT_UPLOAD_MAX_BYTES) return 'size';
+  return 'ok';
+}
+
 // multipart 본문은 FormData를 그대로 보낸다. Content-Type은 브라우저가 경계값과 함께 정한다.
 // 전역 FormData는 호출할 때 읽는다(모듈을 불러올 때 잡아 두지 않는다).
-function uploadForm(file: File): FormData {
+function uploadForm(file: File, kind: 'image' | 'document'): FormData {
   const form = new FormData();
   form.append('file', file);
-  form.append('kind', IMAGE_KIND);
+  form.append('kind', kind);
   return form;
 }
 
-export async function uploadImage(file: File): Promise<MediaDto> {
-  const form = uploadForm(file);
+async function upload(file: File, kind: 'image' | 'document'): Promise<MediaDto> {
+  const form = uploadForm(file, kind);
   return dataOrThrow(
     await adminApi.POST('/api/admin/media', {
       params: { header: CSRF_HEADERS },
       // 타입은 JSON 모양(file: string)이지만 실제 본문은 아래 직렬화기가 만든 FormData다.
-      body: { file: '', kind: IMAGE_KIND },
+      body: { file: '', kind },
       bodySerializer: () => form,
     }),
   );
 }
+
+export const uploadImage = (file: File): Promise<MediaDto> => upload(file, IMAGE_KIND);
+
+export const uploadDocument = (file: File): Promise<MediaDto> => upload(file, DOCUMENT_KIND);
 
 export async function listImages(page: number, size?: number): Promise<MediaListResponse> {
   return dataOrThrow(

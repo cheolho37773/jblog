@@ -3,8 +3,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { signIn } from './helpers/admin';
 import { freezeColorTransitions, pinTheme, THEMES } from './helpers/theme';
 
-// M4-08a ① 선작성: 준비 중 화면 3개 /admin/projects·/admin/experiences·/admin/profile (지시서 동작 규약 3, prod 프로젝트, 픽스처 API).
-// h1(프로젝트·경력·프로필) + "준비 중입니다."가 보호 레이아웃(관리자 메뉴·머리글) 안에 있고, 이 화면만의 API 요청은 없다.
+// M4-08a ① 선작성: 준비 중 화면 2개 /admin/projects·/admin/experiences (지시서 동작 규약 3, prod 프로젝트, 픽스처 API).
+// M4-08b: 프로필(/admin/profile)은 실제 화면이 되어 이 검사에서 뺐다(e2e/admin-profile.spec.ts).
+// h1(프로젝트·경력) + "준비 중입니다."가 보호 레이아웃(관리자 메뉴·머리글) 안에 있고, 이 화면만의 API 요청은 없다.
 // 로그인하지 않으면 로그인 화면으로 간다. axe serious·critical 0(Light·Dark), 375~1920에서 가로 넘침 없음.
 
 const BLOCKING_IMPACTS = ['serious', 'critical'];
@@ -12,7 +13,6 @@ const WIDTHS = [375, 768, 1024, 1440, 1920];
 const SCREENS = [
   { path: '/admin/projects', title: '프로젝트', api: '/api/admin/projects' },
   { path: '/admin/experiences', title: '경력', api: '/api/admin/experiences' },
-  { path: '/admin/profile', title: '프로필', api: '/api/admin/profile' },
 ] as const;
 const COMING_SOON = '준비 중입니다.';
 
