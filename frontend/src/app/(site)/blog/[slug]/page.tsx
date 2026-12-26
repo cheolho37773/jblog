@@ -10,6 +10,8 @@ import { PostJsonLd } from '@/features/posts/components/PostJsonLd';
 import { PostNav } from '@/features/posts/components/PostNav';
 import { PostTags } from '@/features/posts/components/PostTags';
 import { RelatedPosts } from '@/features/posts/components/RelatedPosts';
+import { AuthorInfoBox } from '@/features/profile/components/AuthorInfoBox';
+import { loadOptionalProfile } from '@/features/profile/lib/profile-api';
 import { loadPostDetail } from '@/features/posts/lib/post-detail-api';
 import { postAbsoluteUrl, siteOrigin } from '@/features/posts/lib/post-url';
 import { buildPostMetadata } from '@/features/posts/lib/post-metadata';
@@ -91,7 +93,11 @@ export default async function PostPage({ params }: PostPageProps) {
   // 요청 시 렌더: 빌드(백엔드 없음)에서 조회하지 않게 한다 (프론트엔드 §4 "빌드와 데이터").
   await connection();
   const { slug } = await params;
-  const { post, prev, next, related } = await loadPostDetail(slug);
+  // 글과 작성자 프로필은 서로 기다릴 필요가 없어 동시에 시작한다. 프로필이 없거나 실패하면 null이다.
+  const [{ post, prev, next, related }, profile] = await Promise.all([
+    loadPostDetail(slug),
+    loadOptionalProfile(),
+  ]);
   const siteUrl = env.public.NEXT_PUBLIC_SITE_URL;
   const headings = extractHeadings(post.contentMd);
   const content = await renderMarkdown(post.contentMd, { siteOrigin: siteOrigin(siteUrl) });
@@ -112,6 +118,7 @@ export default async function PostPage({ params }: PostPageProps) {
           <DesktopTableOfContents headings={headings} className={TOC_PLACEMENT} />
         </div>
         <PostTags tags={post.tags} className={COLUMN} />
+        {profile && <AuthorInfoBox profile={profile} className={COLUMN} />}
         <PostNav prev={prev} next={next} className={COLUMN} />
         <RelatedPosts posts={related} className={COLUMN} />
       </article>

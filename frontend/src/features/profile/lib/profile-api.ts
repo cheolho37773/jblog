@@ -29,6 +29,19 @@ export const loadProfile = cache(async (): Promise<ProfileDto | null> => {
   throw new Error('프로필 조회 실패');
 });
 
+/**
+ * 프로필 조회(없어도 되는 곳용). 없음은 물론 어떤 실패도 null이고 예외를 올리지 않는다.
+ * Footer·글 하단 작성자 소개처럼 프로필 때문에 화면 전체가 오류가 되면 안 되는 곳이 쓴다.
+ * 안에서 loadProfile을 부르므로 한 요청 안의 조회는 1번이다. 실패 원인·응답 본문은 기록하지 않는다.
+ */
+export async function loadOptionalProfile(): Promise<ProfileDto | null> {
+  try {
+    return await loadProfile();
+  } catch {
+    return null;
+  }
+}
+
 /** 경력 조회(API 순서 그대로). 조회 실패를 빈 목록으로 바꾸지 않고 예외로 올린다. */
 export const loadExperiences = cache(async (): Promise<ExperienceDto[]> => {
   const result = await createServerApi(EXPERIENCE_TAGS).GET('/api/experiences');

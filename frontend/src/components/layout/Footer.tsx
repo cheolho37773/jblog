@@ -106,7 +106,7 @@ function QuickLinkColumn({ menus }: { menus: readonly Menu[] }) {
 // Links 안에서는 Category 칸이 (495 - 80) / 2 = 207.5px로 고정이고, Quick Link는 글자 폭만큼만 차지해 그 칸 80px 앞에 붙는다(오른쪽 정렬).
 
 /**
- * 사이트 Footer (UI §5.9). 값을 받지 못한 칸은 통째로 숨긴다. 값은 API가 붙는 M2~M3에서 넘긴다.
+ * 사이트 Footer (UI §5.9). 값을 받지 못한 칸은 통째로 숨긴다. 소개·연락처는 호출 쪽(SiteChrome)이 프로필에서 넘긴다.
  * role을 명시한 이유: <main> 안에 놓이면(개발 페이지 미리보기) 브라우저가 contentinfo로 보지 않는다.
  */
 export function Footer({ about, contact, categories, menus = MENUS }: FooterProps) {
@@ -122,7 +122,9 @@ export function Footer({ about, contact, categories, menus = MENUS }: FooterProp
           {about && (
             <div className="desktop:w-[289px] desktop:shrink-0">
               <h2 className="text-footer-title font-jakarta text-strong mb-4">About</h2>
-              <p className="text-footer-body text-muted font-jakarta max-w-70">{about}</p>
+              <p className="text-footer-body text-muted font-jakarta max-w-70 break-keep wrap-anywhere">
+                {about}
+              </p>
             </div>
           )}
           <div className={cn('grid grid-cols-2 gap-6 laptop:gap-20 desktop:shrink-0', linksLayout)}>
