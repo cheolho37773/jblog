@@ -7,6 +7,7 @@ import {
   waitForFonts,
   type Theme,
 } from '../helpers/theme';
+import { wordsBrokenDespiteFitting } from '../helpers/word-wrap';
 
 // M4-05c ① 선작성: /dev/home-portfolio (HomePortfolio 예시 데이터) 간격·폭·열 수·앵커·접근성·넘침.
 // 지시서 동작 규약 4·8~14·17. 기본은 전체(기술 5개·프로젝트 4개), ?case=minimal은 아바타·이력서 없음·모르는 아이콘 1개·프로젝트 0개.
@@ -553,27 +554,7 @@ test.describe('넘침 없음 (규약 7)', () => {
   }) => {
     await openPreview(page, { width: 375 });
 
-    const broken = await page.locator(`${PREVIEW} h1`).evaluate((heading) => {
-      const maxWidth = heading.getBoundingClientRect().width;
-      const words: { word: string; rects: number; width: number }[] = [];
-      const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const text = node.textContent ?? '';
-        for (const match of text.matchAll(/\S+/g)) {
-          const range = document.createRange();
-          range.setStart(node, match.index);
-          range.setEnd(node, match.index + match[0].length);
-          const rects = [...range.getClientRects()].filter((rect) => rect.width > 0);
-          const width = Math.max(...rects.map((rect) => rect.width), 0);
-          const lines = new Set(rects.map((rect) => Math.round(rect.top))).size;
-          words.push({ word: match[0], rects: lines, width });
-        }
-      }
-      // 한 줄보다 긴 단어는 꺾여도 된다. 줄 수가 둘 이상이면서 한 줄 폭에 들어가는 단어만 위반이다.
-      return words
-        .filter(({ rects, width }) => rects > 1 && width < maxWidth)
-        .map(({ word }) => word);
-    });
+    const broken = await wordsBrokenDespiteFitting(page.locator(`${PREVIEW} h1`));
 
     expect(broken).toEqual([]);
   });
