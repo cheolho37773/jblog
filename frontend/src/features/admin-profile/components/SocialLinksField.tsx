@@ -8,7 +8,7 @@ import type { SocialRow } from '../lib/use-profile-form';
 import { ProfileField } from './ProfileField';
 
 const SELECT_CLASS =
-  'text-b4 bg-input-bg text-body border-border-strong w-full rounded-md border px-3 py-3 tablet:w-40 tablet:shrink-0';
+  'text-b4 bg-input-bg text-body border-border-strong h-12.5 w-full rounded-md border px-3 tablet:w-40 tablet:shrink-0';
 
 /** 추가·삭제 뒤 포커스를 보낼 곳(규약 14). 줄이 다시 그려진 뒤에 옮긴다. */
 type FocusTarget = { type: 'row-type'; key: number } | { type: 'row-remove'; index: number };
@@ -41,7 +41,8 @@ function LinkRow({
   onChange: (change: Partial<SocialLinkInput>) => void;
 }) {
   return (
-    <li className="tablet:flex-row tablet:items-start flex flex-col gap-2">
+    // 모바일: 종류·삭제가 윗줄, 주소가 아랫줄(순서는 DOM 그대로 종류·주소·삭제). 태블릿부터 한 줄.
+    <li className="tablet:flex tablet:items-start grid grid-cols-[1fr_auto] gap-2">
       <select
         id={linkTypeId(idBase, row.key)}
         aria-label={`${position}번째 링크 종류`}
@@ -61,7 +62,7 @@ function LinkRow({
         id={linkUrlId(idBase, row.key)}
         label={`${position}번째 링크 URL`}
         hideLabel
-        className="min-w-0 flex-1"
+        className="tablet:order-none tablet:col-span-1 tablet:flex-1 order-3 col-span-2 min-w-0"
         value={row.url}
         error={error}
         onChange={(url) => onChange({ url })}
@@ -69,7 +70,7 @@ function LinkRow({
       <Button
         id={linkRemoveId(idBase, row.key)}
         variant="outline"
-        className="text-b5-medium px-3 py-3"
+        className="text-b5-medium tablet:order-none h-12.5 order-2 px-4"
         aria-label={`${position}번째 링크 삭제`}
         onClick={onRemove}
       >
@@ -119,7 +120,7 @@ export function SocialLinksField({
     <fieldset className="flex min-w-0 flex-col gap-3">
       <legend className="text-b5-medium text-strong mb-3">소셜 링크</legend>
       {rows.length > 0 && (
-        <ul className="flex flex-col gap-4">
+        <ul className="flex flex-col gap-5">
           {rows.map((row, index) => (
             <LinkRow
               key={row.key}
