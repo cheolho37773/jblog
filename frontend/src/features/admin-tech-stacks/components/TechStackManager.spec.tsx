@@ -720,6 +720,156 @@ describe('순서 바꾸기 (규약 7)', () => {
   });
 });
 
+describe('순서 변경 성공 뒤 목록 무효화 (규약 17, Codex r1-1)', () => {
+  const ORIGINAL = ['TypeScript', 'React', 'Java', 'Node.js', 'Docker'];
+
+  it('200이면 응답 순서가 바로 보이고, 이어서 목록을 한 번 더 불러와 그사이 바뀐 다른 필드가 표에 반영된다', async () => {
+    await openManager();
+    expect(listCalls()).toHaveLength(1);
+    // 서버에서 그사이 Node.js의 이름이 바뀌었다(다른 변경). 순서 응답은 이전 이름을 담고, 다시 불러온 목록은 새 이름을 담는다.
+    fake.onOrder = (call) => {
+      const ids = bodyOf(call).ids as number[];
+      const reordered = ids.map((id, index) => ({
+        ...fake.items.find((item) => item.id === id)!,
+        sortOrder: index,
+      }));
+      const response = jsonResponse(200, reordered);
+      fake.items = reordered.map((item) =>
+        item.id === 4 ? { ...item, name: 'Node.js 22' } : item,
+      );
+      return response;
+    };
+
+    fireEvent.click(button('Java 위로 이동'));
+
+    await waitFor(() => expect(rowNames()).toContain('Node.js 22'));
+    expect(rowNames()).toEqual(['TypeScript', 'Java', 'React', 'Node.js 22', 'Docker']);
+    expect(listCalls()).toHaveLength(2);
+  });
+
+  it('다시 불러온 뒤에도 포커스는 옮긴 기술의 같은 방향 버튼에 남는다', async () => {
+    await openManager();
+    const up = button('Java 위로 이동');
+    up.focus();
+
+    fireEvent.click(up);
+
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+    await sleep(50);
+    expect(rowNames()).toEqual(['TypeScript', 'Java', 'React', 'Node.js', 'Docker']);
+    expect(button('Java 위로 이동')).toHaveFocus();
+  });
+
+  it('다시 불러오는 중에도 순서 버튼은 잠기지 않는다', async () => {
+    const gate = deferred();
+    await openManager();
+    fake.onList = async () => {
+      await gate.gate;
+      return jsonResponse(200, fake.items);
+    };
+
+    fireEvent.click(button('Java 위로 이동'));
+
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+    expect(isDisabled(button('React 위로 이동'))).toBe(false);
+    expect(isDisabled(button('Docker 위로 이동'))).toBe(false);
+    gate.release();
+  });
+
+  it('실패(500)에서는 목록을 다시 불러오지 않는다', async () => {
+    fake.onOrder = () => errorResponse(500, 'INTERNAL_ERROR');
+    await openManager();
+
+    fireEvent.click(button('Java 위로 이동'));
+    await screen.findByText(TEXT.orderFailed);
+    await sleep(100);
+
+    expect(listCalls()).toHaveLength(1);
+    expect(rowNames()).toEqual(ORIGINAL);
+  });
+
+  it('409에서는 응답 items로만 바꾸고 목록을 다시 불러오지 않는다', async () => {
+    const latest = [make(9, ['새로 생긴 기술', 'fresh', 'react'])];
+    fake.onOrder = () => conflict('TECH_STACK_ORDER_OUTDATED', { items: latest });
+    await openManager();
+
+    fireEvent.click(button('Java 위로 이동'));
+    await screen.findByText(TEXT.orderOutdated);
+    await sleep(100);
+
+    expect(listCalls()).toHaveLength(1);
+    expect(rowNames()).toEqual(['새로 생긴 기술']);
+  });
+});
+
+describe('로고 조회 나누기 (규약 5·13, Codex r1-2)', () => {
+  const keyed = (count: number): TechStack[] =>
+    Array.from({ length: count }, (_, index) => {
+      const n = String(index + 1).padStart(3, '0');
+      return make(index + 1, [`기술${n}`, `t${n}`, `k${n}`]);
+    });
+  const lookupAll = (keys: string[]): Promise<TechIconResult> =>
+    Promise.resolve(ok(keys.map((key) => ({ key, title: key, path: `M${key} 0h1v1z` }))));
+  const logoOf = (name: string) => cellsOf(name)[1]!;
+  const keysPerCall = () => actions.lookup.mock.calls.map(([keys]) => keys);
+
+  async function openMany(count: number) {
+    fake.items = keyed(count);
+    await renderManager();
+    await screen.findByText('기술001');
+  }
+
+  it('서로 다른 키 200개는 조회 1번이다', async () => {
+    actions.lookup.mockImplementation(lookupAll);
+
+    await openMany(200);
+    await waitFor(() => expect(logoOf('기술200').querySelector('svg')).not.toBeNull());
+
+    expect(keysPerCall()).toHaveLength(1);
+    expect(keysPerCall()[0]).toHaveLength(200);
+  });
+
+  it('201개는 조회 2번이고 각 200개 이하·합치면 전체 키·중복 없음이며 두 조회의 로고가 모두 보인다', async () => {
+    actions.lookup.mockImplementation(lookupAll);
+
+    await openMany(201);
+    await waitFor(() => expect(logoOf('기술201').querySelector('svg')).not.toBeNull());
+
+    const calls = keysPerCall();
+    expect(calls).toHaveLength(2);
+    for (const keys of calls) expect(keys.length).toBeLessThanOrEqual(200);
+    const all = calls.flat();
+    expect(all).toHaveLength(201);
+    expect(new Set(all)).toEqual(new Set(keyed(201).map((item) => item.iconKey)));
+    expect(logoOf('기술001').querySelector('svg')).not.toBeNull();
+    expect(logoOf('기술100').querySelector('svg')).not.toBeNull();
+    expect(screen.queryByText(TEXT.noLogo)).toBeNull();
+  });
+
+  it('나눈 조회 하나가 실패하면 성공한 쪽 로고는 보이고 실패한 쪽만 빈칸이다("로고 없음"이 아니다)', async () => {
+    actions.lookup.mockImplementation((keys: string[]) =>
+      keys.includes('k201') ? Promise.reject(new Error('lookup failed')) : lookupAll(keys),
+    );
+
+    await openMany(201);
+    await waitFor(() => expect(keysPerCall().length).toBeGreaterThanOrEqual(2));
+    await sleep(100);
+
+    const failed = new Set(keysPerCall().find((keys) => keys.includes('k201')));
+    for (const item of keyed(201)) {
+      const cell = logoOf(item.name);
+      if (failed.has(item.iconKey)) {
+        expect(cell.querySelector('svg'), item.name).toBeNull();
+        expect(cell, item.name).toHaveTextContent('');
+      } else {
+        expect(cell.querySelector('svg'), item.name).not.toBeNull();
+      }
+    }
+    expect(failed.size).toBeLessThan(201);
+    expect(screen.queryByText(TEXT.noLogo)).toBeNull();
+  });
+});
+
 // ───────────────────────── Home 노출 스위치 (규약 8) ─────────────────────────
 
 describe('Home 노출 스위치 (규약 8)', () => {
