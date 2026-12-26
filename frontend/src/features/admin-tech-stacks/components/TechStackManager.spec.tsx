@@ -802,73 +802,7 @@ describe('순서 변경 성공 뒤 목록 무효화 (규약 17, Codex r1-1)', ()
   });
 });
 
-describe('로고 조회 나누기 (규약 5·13, Codex r1-2)', () => {
-  const keyed = (count: number): TechStack[] =>
-    Array.from({ length: count }, (_, index) => {
-      const n = String(index + 1).padStart(3, '0');
-      return make(index + 1, [`기술${n}`, `t${n}`, `k${n}`]);
-    });
-  const lookupAll = (keys: string[]): Promise<TechIconResult> =>
-    Promise.resolve(ok(keys.map((key) => ({ key, title: key, path: `M${key} 0h1v1z` }))));
-  const logoOf = (name: string) => cellsOf(name)[1]!;
-  const keysPerCall = () => actions.lookup.mock.calls.map(([keys]) => keys);
-
-  async function openMany(count: number) {
-    fake.items = keyed(count);
-    await renderManager();
-    await screen.findByText('기술001');
-  }
-
-  it('서로 다른 키 200개는 조회 1번이다', async () => {
-    actions.lookup.mockImplementation(lookupAll);
-
-    await openMany(200);
-    await waitFor(() => expect(logoOf('기술200').querySelector('svg')).not.toBeNull());
-
-    expect(keysPerCall()).toHaveLength(1);
-    expect(keysPerCall()[0]).toHaveLength(200);
-  });
-
-  it('201개는 조회 2번이고 각 200개 이하·합치면 전체 키·중복 없음이며 두 조회의 로고가 모두 보인다', async () => {
-    actions.lookup.mockImplementation(lookupAll);
-
-    await openMany(201);
-    await waitFor(() => expect(logoOf('기술201').querySelector('svg')).not.toBeNull());
-
-    const calls = keysPerCall();
-    expect(calls).toHaveLength(2);
-    for (const keys of calls) expect(keys.length).toBeLessThanOrEqual(200);
-    const all = calls.flat();
-    expect(all).toHaveLength(201);
-    expect(new Set(all)).toEqual(new Set(keyed(201).map((item) => item.iconKey)));
-    expect(logoOf('기술001').querySelector('svg')).not.toBeNull();
-    expect(logoOf('기술100').querySelector('svg')).not.toBeNull();
-    expect(screen.queryByText(TEXT.noLogo)).toBeNull();
-  });
-
-  it('나눈 조회 하나가 실패하면 성공한 쪽 로고는 보이고 실패한 쪽만 빈칸이다("로고 없음"이 아니다)', async () => {
-    actions.lookup.mockImplementation((keys: string[]) =>
-      keys.includes('k201') ? Promise.reject(new Error('lookup failed')) : lookupAll(keys),
-    );
-
-    await openMany(201);
-    await waitFor(() => expect(keysPerCall().length).toBeGreaterThanOrEqual(2));
-    await sleep(100);
-
-    const failed = new Set(keysPerCall().find((keys) => keys.includes('k201')));
-    for (const item of keyed(201)) {
-      const cell = logoOf(item.name);
-      if (failed.has(item.iconKey)) {
-        expect(cell.querySelector('svg'), item.name).toBeNull();
-        expect(cell, item.name).toHaveTextContent('');
-      } else {
-        expect(cell.querySelector('svg'), item.name).not.toBeNull();
-      }
-    }
-    expect(failed.size).toBeLessThan(201);
-    expect(screen.queryByText(TEXT.noLogo)).toBeNull();
-  });
-});
+// 로고 조회 나누기(200·201개 경계, 일부·전부 실패)는 lib/use-tech-icon-lookup.spec.tsx에서 훅으로 본다.
 
 // ───────────────────────── Home 노출 스위치 (규약 8) ─────────────────────────
 
