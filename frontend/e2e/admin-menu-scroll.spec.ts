@@ -156,6 +156,11 @@ test.describe('웹 글꼴이 늦게 와도 처음 스크롤 위치는 글꼴이 
   const FONT_URL = '**/*.woff2';
   const SCROLL_SETTLE_MS = 300;
   const USER_PUSH = 30;
+  const USER_PUSH_MARGIN = 60;
+  // 글꼴을 붙잡은 동안 메뉴 글자 간격. 양수면 대체 글꼴이 웹 글꼴보다 넓은 경우, 음수면 좁은 경우다.
+  const SPACING_WIDER_FALLBACK = '0.25em';
+  const SPACING_MUCH_WIDER_FALLBACK = '1em';
+  const SPACING_NARROWER_FALLBACK = '-0.06em';
 
   test.beforeEach(async ({ page }) => {
     await pinTheme(page, 'light');
@@ -195,19 +200,19 @@ test.describe('웹 글꼴이 늦게 와도 처음 스크롤 위치는 글꼴이 
     page.evaluate((id) => document.getElementById(id)?.remove(), WIDE_FALLBACK_STYLE_ID);
 
   /** 글꼴을 붙잡은 채로 열고 하이드레이션 뒤 잠시 기다린다(글꼴은 아직 안 왔다). */
-  async function openWithHeldFonts(page: Page, path: string, options: { wide?: boolean } = {}) {
+  async function openWithHeldFonts(page: Page, path: string, options: { spacing?: string } = {}) {
     const fonts = await holdFonts(page);
-    if (options.wide) {
+    if (options.spacing) {
       await page.addInitScript(
-        ([id]) => {
+        ([id, spacing]) => {
           document.addEventListener('DOMContentLoaded', () => {
             const style = document.createElement('style');
             style.id = id!;
-            style.textContent = 'nav[aria-label="관리자 메뉴"] a { letter-spacing: 0.25em; }';
+            style.textContent = `nav[aria-label="관리자 메뉴"] a { letter-spacing: ${spacing}; }`;
             document.head.appendChild(style);
           });
         },
-        [WIDE_FALLBACK_STYLE_ID],
+        [WIDE_FALLBACK_STYLE_ID, options.spacing!],
       );
     }
     await page.goto(path, { waitUntil: 'commit' });
@@ -226,35 +231,60 @@ test.describe('웹 글꼴이 늦게 와도 처음 스크롤 위치는 글꼴이 
     return { scrollLeft: await scrollLeftOf(page), rowWidth: await rowWidthOf(page) };
   }
 
+  const clientWidthOf = (page: Page) => menuRow(page).evaluate((element) => element.clientWidth);
+
+  const SPACING_CASES = [
+    ['대체 글꼴이 더 넓다(0.25em)', SPACING_WIDER_FALLBACK, 'wider'],
+    [
+      '대체 글꼴이 훨씬 넓어 글꼴 적용 뒤 줄이 좁아지며 브라우저가 스크롤을 새 끝으로 잘라 낸다(1em)',
+      SPACING_MUCH_WIDER_FALLBACK,
+      'clipped',
+    ],
+    ['웹 글꼴이 더 넓다(대체 글꼴이 더 좁다)', SPACING_NARROWER_FALLBACK, 'narrower'],
+  ] as const;
+
   for (const [path, label] of [
     ['/admin/media', '미디어'],
     ['/admin/settings/menus', '메뉴 설정'],
   ] as const) {
-    test(`${path}: 글꼴이 늦게 와도 글꼴 적용 뒤 스크롤 위치가 글꼴을 늦추지 않고 연 경우와 같고 "${label}"가 완전히 보인다`, async ({
-      page,
-    }) => {
-      const expected = await baseline(page, path);
+    for (const [situation, spacing, kind] of SPACING_CASES) {
+      test(`${path}: ${situation}: 글꼴이 늦게 와도 글꼴 적용 뒤 스크롤 위치가 글꼴을 늦추지 않고 연 경우와 같고 "${label}"가 완전히 보인다`, async ({
+        page,
+      }) => {
+        const expected = await baseline(page, path);
 
-      const fonts = await openWithHeldFonts(page, path, { wide: true });
-      const widthWithFallback = await rowWidthOf(page);
-      await restoreFallback(page);
-      await fonts.release();
-      await fontsReady(page);
-      await page.waitForTimeout(SCROLL_SETTLE_MS);
-      expect(await pretendardStatus(page), '글꼴이 적용됐다').toBe('loaded');
+        const fonts = await openWithHeldFonts(page, path, { spacing });
+        const widthWithFallback = await rowWidthOf(page);
+        const heldScrollLeft = await scrollLeftOf(page);
+        await restoreFallback(page);
+        await fonts.release();
+        await fontsReady(page);
+        await page.waitForTimeout(SCROLL_SETTLE_MS);
+        expect(await pretendardStatus(page), '글꼴이 적용됐다').toBe('loaded');
 
-      // 전제: 대체 글꼴과 실제 글꼴의 줄 폭이 달라야 이 검사가 의미가 있다(같으면 우연히 통과한다).
-      expect(
-        Math.abs(widthWithFallback - expected.rowWidth),
-        '대체 글꼴과 웹 글꼴의 메뉴 줄 폭이 다르다',
-      ).toBeGreaterThan(EDGE_TOLERANCE);
-      expect(await rowWidthOf(page)).toBeCloseTo(expected.rowWidth, 0);
-      await expect(currentLink(page)).toHaveText(label);
-      expect(Math.abs((await scrollLeftOf(page)) - expected.scrollLeft)).toBeLessThanOrEqual(
-        EDGE_TOLERANCE,
-      );
-      await expectFullyVisible(page);
-    });
+        // 전제: 대체 글꼴과 실제 글꼴의 줄 폭이 달라야 이 검사가 의미가 있다(같으면 우연히 통과한다).
+        const widthDifference = widthWithFallback - expected.rowWidth;
+        expect(
+          Math.abs(widthDifference),
+          '대체 글꼴과 웹 글꼴의 메뉴 줄 폭이 다르다',
+        ).toBeGreaterThan(EDGE_TOLERANCE);
+        if (kind === 'narrower') expect(widthDifference, '웹 글꼴이 더 넓다').toBeLessThan(0);
+        else expect(widthDifference, '대체 글꼴이 더 넓다').toBeGreaterThan(0);
+        if (kind === 'clipped') {
+          const maxAfter = (await rowWidthOf(page)) - (await clientWidthOf(page));
+          expect(
+            heldScrollLeft,
+            '글꼴 적용 전 scrollLeft가 적용 뒤 최대값(scrollWidth − clientWidth)보다 커서 브라우저가 잘라 낸다',
+          ).toBeGreaterThan(maxAfter + EDGE_TOLERANCE);
+        }
+        expect(await rowWidthOf(page)).toBeCloseTo(expected.rowWidth, 0);
+        await expect(currentLink(page)).toHaveText(label);
+        expect(Math.abs((await scrollLeftOf(page)) - expected.scrollLeft)).toBeLessThanOrEqual(
+          EDGE_TOLERANCE,
+        );
+        await expectFullyVisible(page);
+      });
+    }
   }
 
   test('글꼴이 오기 전에 사용자가 메뉴 줄을 직접 밀면 글꼴이 온 뒤에도 그 위치가 유지된다', async ({
@@ -278,6 +308,36 @@ test.describe('웹 글꼴이 늦게 와도 처음 스크롤 위치는 글꼴이 
     await page.waitForTimeout(SCROLL_SETTLE_MS);
 
     expect(Math.abs((await scrollLeftOf(page)) - userPosition)).toBeLessThanOrEqual(EDGE_TOLERANCE);
+  });
+
+  test('줄이 좁아지는 상황에서 사용자가 새 끝보다 안쪽으로 밀었다면 글꼴이 온 뒤에도 그 위치가 유지된다', async ({
+    page,
+  }) => {
+    const expected = await baseline(page, '/admin/media');
+    const maxAfter = expected.rowWidth - (await clientWidthOf(page));
+    const userTarget = Math.max(0, maxAfter - USER_PUSH_MARGIN);
+
+    const fonts = await openWithHeldFonts(page, '/admin/media', {
+      spacing: SPACING_MUCH_WIDER_FALLBACK,
+    });
+    const box = (await menuRow(page).boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const before = await scrollLeftOf(page);
+    await page.mouse.wheel(userTarget - before, 0);
+    await expect
+      .poll(() => scrollLeftOf(page), { message: '사용자가 새 끝보다 안쪽으로 밀었다' })
+      .toBe(userTarget);
+    await page.waitForTimeout(SCROLL_SETTLE_MS);
+
+    await restoreFallback(page);
+    await fonts.release();
+    await fontsReady(page);
+    await page.waitForTimeout(SCROLL_SETTLE_MS);
+
+    // 전제: 줄이 실제로 좁아졌고, 사용자 위치는 새 최대값 안쪽이라 잘림이 아닌 사용자 위치로 읽힌다.
+    expect(before, '글꼴 적용 전 위치가 새 최대값보다 바깥쪽이었다').toBeGreaterThan(maxAfter);
+    expect(userTarget).toBeLessThan(maxAfter);
+    expect(Math.abs((await scrollLeftOf(page)) - userTarget)).toBeLessThanOrEqual(EDGE_TOLERANCE);
   });
 });
 
