@@ -1543,6 +1543,64 @@ describe('로고 검색 (규약 11)', () => {
   });
 });
 
+describe('이전 결과를 고른 직후 새 검색 결과가 늦게 와도 고른 것이 유지된다 (규약 11·12)', () => {
+  async function openWithReactResults() {
+    await openManager();
+    const dialog = await openCreate();
+    typeInto(iconField(dialog), 'react');
+    await within(dialog).findByRole('button', { name: 'React 로고 선택' }, { timeout: 2000 });
+    return dialog;
+  }
+
+  function expectPickKept(dialog: HTMLElement) {
+    expect(iconField(dialog)).toHaveValue('react');
+    expect(within(dialog).queryByText(TEXT.noMatch)).toBeNull();
+    const group = resultsGroup(dialog)!;
+    expect(within(group).getByRole('button', { name: 'React 로고 선택' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(
+      within(group).getByRole('button', { name: 'React Router 로고 선택' }),
+    ).toBeInTheDocument();
+    expect(within(group).queryByRole('button', { name: 'Docker 로고 선택' })).toBeNull();
+    const previews = within(dialog)
+      .getAllByText('React')
+      .filter((element) => !group.contains(element));
+    expect(previews.length).toBeGreaterThan(0);
+  }
+
+  it('디바운스 대기 중에 이전 결과를 고르면 그 뒤의 새 검색을 하지 않고 목록·미리보기가 그대로다', async () => {
+    const dialog = await openWithReactResults();
+    typeInto(iconField(dialog), 'docker');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'React 로고 선택' }));
+    await sleep(DEBOUNCE_MS + 300);
+
+    expectPickKept(dialog);
+  });
+
+  it('검색 요청 중에 이전 결과를 고르면 늦게 온 새 결과를 버리고 목록·미리보기가 그대로다', async () => {
+    const slow = deferred();
+    actions.search.mockImplementation(async (query: string) => {
+      if (query === 'docker') {
+        await slow.gate;
+        return ok([CATALOG[3]!]);
+      }
+      return defaultSearch(query);
+    });
+    const dialog = await openWithReactResults();
+    typeInto(iconField(dialog), 'docker');
+    await waitFor(() => expect(actions.search).toHaveBeenCalledWith('docker'), { timeout: 2000 });
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'React 로고 선택' }));
+    slow.release();
+    await sleep(100);
+
+    expectPickKept(dialog);
+  });
+});
+
 describe('미리보기·로고 없음 (규약 12)', () => {
   async function openCreateWithKey(iconKey: string) {
     await openManager();

@@ -254,9 +254,11 @@ test('④ 순서를 바꾸면 공개 로고 행의 순서가 바뀐다', async (
   await openAdmin(page);
 
   await page.getByRole('button', { name: `${THIRD.name} 위로 이동` }).click();
-  await expect(page.getByRole('button', { name: `${THIRD.name} 위로 이동` })).toBeDisabled({
+  // "위로 이동"이 꺼지는 것은 요청 중에도 참이다(규약 7). 응답이 와서 표 첫 행이 바뀐 뒤에야 서버 순서가 저장된 것이다.
+  await expect(table(page).getByRole('row').nth(1)).toContainText(THIRD.name, {
     timeout: FLOW_TIMEOUT_MS,
   });
+  await expect(page.getByRole('button', { name: `${THIRD.name} 아래로 이동` })).toBeFocused();
   await runBackendJobs(request);
 
   await expectPublic(
