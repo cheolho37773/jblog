@@ -386,3 +386,99 @@ describe('다시 열 때 캐시의 옛 값으로 채우지 않는다 (규약 4)'
     second.unmount();
   });
 });
+
+const submitForm = () => fireEvent.submit(field('이름').closest('form')!);
+
+describe('서로 잠금: Enter(폼 제출)로도 겹치지 않는다 (규약 12·15, 독립 검증 보충)', () => {
+  it('PDF를 올리는 중에 Enter로 제출해도 저장 요청이 나가지 않는다', async () => {
+    const slow = deferredResponse();
+    media.once('POST', () => slow.promise);
+    await openManager(client);
+    type(field('이름'), '올리는 중에 고친 이름');
+    chooseFile();
+    await waitFor(() => expect(http.callsTo('/api/admin/media', 'POST')).toHaveLength(1));
+
+    submitForm();
+    await sleep(20);
+
+    expect(putCalls()).toEqual([]);
+    await slow.resolve(documentResponse());
+    await waitFor(() => expect(polite()).toContain('PDF를 올렸습니다'));
+  });
+
+  it('저장 중에 Enter로 다시 제출해도 요청은 1개다', async () => {
+    const slow = deferredResponse();
+    server.onPut = () => slow.promise;
+    await openManager(client);
+    type(field('이름'), '저장할 이름');
+
+    submitForm();
+    await waitForCalls(http, 'PUT', 1);
+    submitForm();
+    submitForm();
+    await sleep(20);
+
+    expect(putCalls()).toHaveLength(1);
+    await slow.resolve(
+      jsonResponse(200, makeProfile({ name: '저장할 이름', socialLinks: [LINKS[0]] })),
+    );
+  });
+});
+
+describe('StrictMode·떠난 뒤 도착한 저장 응답 (규약 4·18, 독립 검증 보충)', () => {
+  it('StrictMode(효과·상태 두 번 실행)에서도 폼은 한 번 채워지고 입력·재조회가 값을 지키지 않는 일이 없다', async () => {
+    const { StrictMode } = await import('react');
+    const { QueryClientProvider } = await import('@tanstack/react-query');
+    const loaded = (await import('./ProfileManager')) as {
+      ProfileManager: () => React.JSX.Element;
+    };
+    const { render } = await import('@testing-library/react');
+    await act(async () => {
+      render(
+        <StrictMode>
+          <QueryClientProvider client={client}>
+            <loaded.ProfileManager />
+          </QueryClientProvider>
+        </StrictMode>,
+      );
+    });
+    await screen.findByRole('textbox', { name: '이름' });
+    expect(field('이름')).toHaveValue('Example Kim');
+    type(field('이름'), 'StrictMode 입력');
+    server.profile = makeProfile({ name: '서버가 바뀐 이름' });
+
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['admin', 'profile'] });
+    });
+    await sleep(20);
+
+    expect(field('이름')).toHaveValue('StrictMode 입력');
+    expect(screen.getAllByRole('button', { name: '저장' })).toHaveLength(1);
+  });
+
+  it('저장 중 화면을 떠나 다시 열고(로딩 중) 저장 응답이 도착해도 폼은 정상으로 열리고 성공 안내가 새지 않는다', async () => {
+    const slowPut = deferredResponse();
+    server.onPut = () => slowPut.promise;
+    const first = await openManager(client);
+    type(field('이름'), '떠나며 저장한 이름');
+    click(saveButton());
+    await waitForCalls(http, 'PUT', 1);
+    first.unmount();
+    const slowGet = deferredResponse();
+    server.onGet = () => slowGet.promise;
+    const second = await renderManager(client);
+    expect(await screen.findByRole('status')).toBeInTheDocument();
+
+    await slowPut.resolve(
+      jsonResponse(200, makeProfile({ name: '떠나며 저장한 이름', socialLinks: [LINKS[0]] })),
+    );
+    await slowGet.resolve(
+      jsonResponse(200, makeProfile({ name: '떠나며 저장한 이름', socialLinks: [LINKS[0]] })),
+    );
+
+    expect(await screen.findByRole('textbox', { name: '이름' })).toHaveValue('떠나며 저장한 이름');
+    expect(polite()).not.toContain('프로필을 저장했습니다.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    second.unmount();
+  });
+});

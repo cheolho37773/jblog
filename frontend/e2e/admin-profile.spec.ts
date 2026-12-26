@@ -960,3 +960,78 @@ test.describe('배치', () => {
     });
   }
 });
+
+test.describe('키보드 (독립 검증 보충. 한국어 입력기 조합 중 Enter는 CDP로 실제 입력기를 흉내 낼 수 없어 자동 검사에서 뺐다)', () => {
+  /** 지금 포커스가 있는 요소의 이름(라벨·aria-label·글자). */
+  const focusedName = (page: Page) =>
+    page.evaluate(() => {
+      const element = document.activeElement as HTMLElement | null;
+      if (!element) return '';
+      const labelled = (element as HTMLInputElement).labels?.[0]?.textContent?.trim();
+      return labelled || element.getAttribute('aria-label') || element.textContent?.trim() || '';
+    });
+
+  test('Tab만으로 모든 조작 요소를 화면 순서대로 지나 "저장"에 닿는다(비활성 버튼은 건너뛴다)', async ({
+    page,
+  }) => {
+    await mockProfileApi(page, base());
+    await openProfile(page);
+    await field(page, '이름').focus();
+
+    const visited = [await focusedName(page)];
+    for (let step = 0; step < 40 && visited.at(-1) !== '저장'; step += 1) {
+      await page.keyboard.press('Tab');
+      visited.push(await focusedName(page));
+    }
+
+    expect(visited).toEqual([
+      '이름',
+      '직함',
+      'Hero 헤드라인',
+      '소개문',
+      'Bio',
+      '이메일',
+      '아바타 URL',
+      '이미지 선택',
+      '이력서 URL',
+      'PDF 올리기',
+      '1번째 링크 종류',
+      '1번째 링크 URL',
+      '1번째 링크 삭제',
+      '2번째 링크 종류',
+      '2번째 링크 URL',
+      '2번째 링크 삭제',
+      '3번째 링크 종류',
+      '3번째 링크 URL',
+      '3번째 링크 삭제',
+      '링크 추가',
+      '저장',
+    ]);
+  });
+
+  test('키보드만으로 링크를 추가·삭제하고 저장한다(Enter·Space)', async ({ page }) => {
+    const api = await mockProfileApi(page, base());
+    await openProfile(page);
+    const add = group(page, '소셜 링크').getByRole('button', { name: '링크 추가' });
+
+    await add.focus();
+    await page.keyboard.press('Enter');
+    await expect(linkKind(page, 4)).toBeFocused();
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('https://github.com/keyboard');
+    await page.keyboard.press('Tab');
+    await expect(linkRemove(page, 4)).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(linkUrl(page, 4)).toHaveCount(0);
+    await expect(linkRemove(page, 3)).toBeFocused();
+
+    await field(page, '직함').focus();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('Keyboard Engineer');
+    await page.keyboard.press('Enter');
+
+    await expect(polite(page)).toHaveText(TEXT.saved);
+    expect(api.saves()).toHaveLength(1);
+    expect(api.saves()[0]!.body).toMatchObject({ title: 'Keyboard Engineer', socialLinks: LINKS });
+  });
+});
