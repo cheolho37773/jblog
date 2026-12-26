@@ -110,7 +110,7 @@ export function ExperienceFormDialog({ experience, onSave, onClose }: Experience
           emptyText={MESSAGES.logoEmpty}
           clearLabel="로고 지우기"
         />
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 tablet:grid-cols-2">
           <FormField
             id={idOf('startedOn')}
             type="date"
