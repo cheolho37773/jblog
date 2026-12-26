@@ -149,6 +149,138 @@ test.describe('좁은 화면(375px)에서 현재 메뉴가 보이도록 메뉴 �
   });
 });
 
+// 처음 위치는 "웹 글꼴이 적용된 뒤의 글자 폭" 기준이다. 글꼴이 늦게 와도 빨리 온 경우와 같아야 하고(규약 2 보충),
+// 그사이 사용자가 메뉴 줄을 직접 밀었으면 글꼴이 와도 그 위치를 지킨다.
+// 한글 글자는 Pretendard(woff2)로 그려지므로, 글꼴 응답을 붙잡아 두면 대체 글꼴 폭으로 먼저 그려진다.
+test.describe('웹 글꼴이 늦게 와도 처음 스크롤 위치는 글꼴이 적용된 폭 기준이다', () => {
+  const FONT_URL = '**/*.woff2';
+  const SCROLL_SETTLE_MS = 300;
+  const USER_PUSH = 30;
+
+  test.beforeEach(async ({ page }) => {
+    await pinTheme(page, 'light');
+    await page.setViewportSize(NARROW);
+  });
+
+  /** woff2 응답을 붙잡아 두고, release()로 한꺼번에 내보낸다. */
+  async function holdFonts(page: Page) {
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    await page.route(FONT_URL, async (route) => {
+      await gate;
+      await route.continue();
+    });
+    return { release: () => Promise.resolve(open()) };
+  }
+
+  const scrollLeftOf = (page: Page) => menuRow(page).evaluate((element) => element.scrollLeft);
+  const rowWidthOf = (page: Page) => menuRow(page).evaluate((element) => element.scrollWidth);
+  const fontsReady = (page: Page) => page.evaluate(() => document.fonts.ready.then(() => true));
+
+  /** Pretendard(한글 웹 글꼴)가 아직 안 왔는지. 붙잡아 둔 동안은 unloaded여야 한다. */
+  const pretendardStatus = (page: Page) =>
+    page.evaluate(
+      () => [...document.fonts].find((face) => face.family === 'pretendard')?.status ?? 'none',
+    );
+
+  /**
+   * macOS의 한글 대체 글꼴은 웹 글꼴과 폭이 거의 같아 글꼴이 늦어도 폭이 달라지지 않는다(Linux CI는 다르다).
+   * 그래서 글꼴을 붙잡은 동안만 메뉴 글자 간격을 넓혀 "대체 글꼴이 더 넓은" 상황을 어느 플랫폼에서든 만든다.
+   * 글꼴을 풀기 전에 이 값은 되돌린다(글꼴 적용 뒤 폭은 실제 웹 글꼴 폭이다).
+   */
+  const WIDE_FALLBACK_STYLE_ID = 'wide-fallback-for-test';
+  const restoreFallback = (page: Page) =>
+    page.evaluate((id) => document.getElementById(id)?.remove(), WIDE_FALLBACK_STYLE_ID);
+
+  /** 글꼴을 붙잡은 채로 열고 하이드레이션 뒤 잠시 기다린다(글꼴은 아직 안 왔다). */
+  async function openWithHeldFonts(page: Page, path: string, options: { wide?: boolean } = {}) {
+    const fonts = await holdFonts(page);
+    if (options.wide) {
+      await page.addInitScript(
+        ([id]) => {
+          document.addEventListener('DOMContentLoaded', () => {
+            const style = document.createElement('style');
+            style.id = id!;
+            style.textContent = 'nav[aria-label="관리자 메뉴"] a { letter-spacing: 0.25em; }';
+            document.head.appendChild(style);
+          });
+        },
+        [WIDE_FALLBACK_STYLE_ID],
+      );
+    }
+    await page.goto(path, { waitUntil: 'commit' });
+    await expect(currentLink(page)).toBeVisible();
+    await page.waitForTimeout(SCROLL_SETTLE_MS);
+    expect(await pretendardStatus(page), '글꼴이 아직 오지 않았다').not.toBe('loaded');
+    return fonts;
+  }
+
+  /** 글꼴을 늦추지 않고 열었을 때의 기준: 글꼴이 적용된 뒤의 스크롤 위치와 줄 폭. */
+  async function baseline(page: Page, path: string) {
+    await page.goto(path);
+    await expect(currentLink(page)).toBeVisible();
+    await fontsReady(page);
+    await page.waitForTimeout(SCROLL_SETTLE_MS);
+    return { scrollLeft: await scrollLeftOf(page), rowWidth: await rowWidthOf(page) };
+  }
+
+  for (const [path, label] of [
+    ['/admin/media', '미디어'],
+    ['/admin/settings/menus', '메뉴 설정'],
+  ] as const) {
+    test(`${path}: 글꼴이 늦게 와도 글꼴 적용 뒤 스크롤 위치가 글꼴을 늦추지 않고 연 경우와 같고 "${label}"가 완전히 보인다`, async ({
+      page,
+    }) => {
+      const expected = await baseline(page, path);
+
+      const fonts = await openWithHeldFonts(page, path, { wide: true });
+      const widthWithFallback = await rowWidthOf(page);
+      await restoreFallback(page);
+      await fonts.release();
+      await fontsReady(page);
+      await page.waitForTimeout(SCROLL_SETTLE_MS);
+      expect(await pretendardStatus(page), '글꼴이 적용됐다').toBe('loaded');
+
+      // 전제: 대체 글꼴과 실제 글꼴의 줄 폭이 달라야 이 검사가 의미가 있다(같으면 우연히 통과한다).
+      expect(
+        Math.abs(widthWithFallback - expected.rowWidth),
+        '대체 글꼴과 웹 글꼴의 메뉴 줄 폭이 다르다',
+      ).toBeGreaterThan(EDGE_TOLERANCE);
+      expect(await rowWidthOf(page)).toBeCloseTo(expected.rowWidth, 0);
+      await expect(currentLink(page)).toHaveText(label);
+      expect(Math.abs((await scrollLeftOf(page)) - expected.scrollLeft)).toBeLessThanOrEqual(
+        EDGE_TOLERANCE,
+      );
+      await expectFullyVisible(page);
+    });
+  }
+
+  test('글꼴이 오기 전에 사용자가 메뉴 줄을 직접 밀면 글꼴이 온 뒤에도 그 위치가 유지된다', async ({
+    page,
+  }) => {
+    const fonts = await openWithHeldFonts(page, '/admin/media');
+    const box = (await menuRow(page).boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const before = await scrollLeftOf(page);
+
+    const delta = before >= USER_PUSH ? -USER_PUSH : USER_PUSH;
+    await page.mouse.wheel(delta, 0);
+    await expect
+      .poll(() => scrollLeftOf(page), { message: '사용자가 메뉴 줄을 밀었다' })
+      .toBe(before + delta);
+    await page.waitForTimeout(SCROLL_SETTLE_MS);
+    const userPosition = await scrollLeftOf(page);
+
+    await fonts.release();
+    await fontsReady(page);
+    await page.waitForTimeout(SCROLL_SETTLE_MS);
+
+    expect(Math.abs((await scrollLeftOf(page)) - userPosition)).toBeLessThanOrEqual(EDGE_TOLERANCE);
+  });
+});
+
 test('태블릿 이상(1024px)은 세로 사이드바이고 메뉴 9개가 모두 보이며 가로 스크롤이 없다', async ({
   page,
 }) => {
