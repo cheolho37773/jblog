@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   errorResponse,
@@ -38,6 +38,7 @@ import {
   renderManager,
   rowNames,
   seed,
+  sleep,
   table,
 } from '../../../../test/admin/experiences-harness';
 import { FakeMediaApi } from '../../../../test/admin/post-editor-harness';
@@ -388,6 +389,29 @@ describe('삭제 (규약 14)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '확인' }));
 
     expect(isDisabled(within(dialog).getByRole('button', { name: '확인' }))).toBe(true);
+    expect(deleteCalls(http)).toHaveLength(1);
+    gate.release();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('같은 틱에 확인을 두 번 눌러도(버튼이 아직 잠기기 전) DELETE는 한 번이다', async () => {
+    const gate = deferred();
+    fake.onDelete = async () => {
+      await gate.gate;
+      fake.items = fake.items.filter((item) => item.id !== 3);
+      return new Response(null, { status: 204 });
+    };
+    await openManager(client);
+    fireEvent.click(button('Beta Works Intern 삭제'));
+    const dialog = await screen.findByRole('dialog', { name: TEXT.deleteTitle });
+    const confirm = within(dialog).getByRole('button', { name: '확인' });
+
+    act(() => {
+      confirm.click();
+      confirm.click();
+    });
+    await sleep(30);
+
     expect(deleteCalls(http)).toHaveLength(1);
     gate.release();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

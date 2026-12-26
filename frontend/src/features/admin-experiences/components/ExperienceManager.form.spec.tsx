@@ -37,6 +37,7 @@ import {
   roleField,
   rowNames,
   save,
+  sleep,
   seed,
   startedField,
   typeInto,
@@ -207,6 +208,12 @@ describe('현재 진행 중 (규약 9)', () => {
   });
 
   it('켜 둔 채 종료일을 입력했던 값이 잘못돼도 막지 않는다', async () => {
+    // 응답을 붙잡아 창이 열려 있는 동안 오류 표시를 본다(바로 닫히면 떨어진 창을 보게 된다).
+    const gate = deferred();
+    fake.onCreate = async (call) => {
+      await gate.gate;
+      return jsonResponse(201, { ...seed()[0]!, id: 9, ...bodyOf(call) });
+    };
     await openManager(client);
     const dialog = await openCreate();
     fillCreate(dialog, { startedOn: '2024-06-30', endedOn: '2024-01-01' });
@@ -216,6 +223,9 @@ describe('현재 진행 중 (규약 9)', () => {
 
     await waitFor(() => expect(createCalls(http)).toHaveLength(1));
     expect(errorTextsOf(endedField(dialog))).toEqual([]);
+    expect(bodyOf(createCalls(http)[0]!).endedOn ?? null).toBeNull();
+    gate.release();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });
 
@@ -497,6 +507,8 @@ describe('생성 보내기 (규약 12·13)', () => {
     fireEvent.submit(dialog.querySelector('form')!);
 
     expect(isDisabled(within(dialog).getByRole('button', { name: '저장' }))).toBe(true);
+    // fetch는 비동기로 불리므로 한 틱 더 기다린 뒤에도 1개인지 본다(막지 않았다면 이때 두 번째가 나간다).
+    await sleep(30);
     expect(createCalls(http)).toHaveLength(1);
     gate.release();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -763,6 +775,8 @@ describe('편집 창 (규약 7·12)', () => {
     save(dialog);
     await waitFor(() => expect(updateCalls(http)).toHaveLength(1));
     save(dialog);
+    fireEvent.submit(dialog.querySelector('form')!);
+    await sleep(30);
 
     expect(isDisabled(within(dialog).getByRole('button', { name: '저장' }))).toBe(true);
     expect(updateCalls(http)).toHaveLength(1);
