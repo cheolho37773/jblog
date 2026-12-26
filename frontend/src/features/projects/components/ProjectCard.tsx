@@ -64,7 +64,7 @@ export function ProjectCard({ project, headingLevel = 3 }: ProjectCardProps) {
             )}
             <Heading
               id={titleId}
-              className="text-project-title font-display text-strong wrap-anywhere"
+              className="text-project-title font-display text-strong wrap-anywhere break-keep"
             >
               {project.title}
             </Heading>
