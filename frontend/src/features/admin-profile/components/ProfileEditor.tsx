@@ -33,14 +33,25 @@ export function ProfileEditor({ initial }: ProfileEditorProps) {
   const { notice, notify } = useNotice();
   // 저장 기준: 처음 불러온 값, 저장에 성공한 뒤에는 그 응답. 다시 불러온 값으로는 바뀌지 않는다.
   const [saved, setSaved] = useState(initial);
-  const { form, rows, errors, rowErrors, setField, ...formActions } = useProfileForm(initial);
+  const {
+    form,
+    rows,
+    errors,
+    rowErrors,
+    setField,
+    applySaved,
+    showErrors,
+    addRow,
+    removeRow,
+    changeRow,
+  } = useProfileForm(initial);
 
   const handleSaved = useCallback(
     (response: AdminProfile, submitted: typeof form) => {
       setSaved(response);
-      formActions.applySaved(response, submitted);
+      applySaved(response, submitted);
     },
-    [formActions.applySaved], // eslint-disable-line react-hooks/exhaustive-deps -- applySaved만 쓴다(구조 분해한 나머지는 매 렌더 바뀐다)
+    [applySaved],
   );
   const { saving, save } = useProfileSave({ notify, mounted, onSaved: handleSaved });
   const handleUploaded = useCallback((url: string) => setField('resumeUrl', url), [setField]);
@@ -54,7 +65,7 @@ export function ProfileEditor({ initial }: ProfileEditorProps) {
     notify.clear();
     const plan = planProfileSave(saved, form);
     if (plan.type === 'invalid') {
-      formActions.showErrors(plan.errors);
+      showErrors(plan.errors);
       const rowKeys = rows.map((row) => row.key);
       document.getElementById(firstErrorId(idBase, plan.errors, rowKeys) ?? '')?.focus();
     } else if (plan.type === 'unchanged') {
@@ -139,9 +150,9 @@ export function ProfileEditor({ initial }: ProfileEditorProps) {
         idBase={idBase}
         rows={rows}
         errors={rowErrors}
-        onAdd={formActions.addRow}
-        onRemove={formActions.removeRow}
-        onChange={formActions.changeRow}
+        onAdd={addRow}
+        onRemove={removeRow}
+        onChange={changeRow}
       />
       <div className="flex flex-col gap-3">
         <Notices notice={notice} />
