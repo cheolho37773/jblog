@@ -1157,8 +1157,8 @@ function listTechStacks(query: URLSearchParams): Schemas['TechStackDto'][] {
 }
 
 // M4-07a: 공개 프로필·경력 조회(GET /api/profile, /api/experiences). 값은 모두 가짜다.
-// Home 스위치(SITE_SETTINGS_RESPONSE)는 계속 꺼져 있고 Footer에도 연결하지 않으므로 /about만 이 값을 쓴다(기존 화면·기준 이미지는 그대로).
-// 프로필 없음(404 PROFILE_NOT_FOUND)·조회 실패는 단위 테스트와 풀스택 E2E가 맡는다(공개 화면은 서버가 조회해 page.route가 닿지 않는다).
+// Home 스위치(SITE_SETTINGS_RESPONSE)는 계속 꺼져 있다. M4-07b부터 Footer·글 하단 작성자 소개도 이 값을 쓴다(모든 공개 화면에 Footer가 있다).
+// 프로필 없음(404 PROFILE_NOT_FOUND)은 풀스택 E2E가, 조회 실패(4xx·5xx·연결 실패)는 단위 테스트가 맡는다(공개 화면은 서버가 조회해 page.route가 닿지 않고, 성공 응답은 프론트 데이터 캐시에 남아 실패를 가린다).
 export const PROFILE_BIO_LINES = [
   '서버와 데이터베이스를 중심으로 일하는 더미 개발자입니다.',
   '읽기 좋은 코드와 작은 함수를 좋아하고, 문서로 남기는 습관을 지킵니다.',
@@ -1169,6 +1169,9 @@ export const PROFILE_BIO_LINES = [
 export const PROFILE_BIO = PROFILE_BIO_LINES.join('\n');
 // 375px에서 한 줄에 들어가지 않는 이메일(공백이 없어 줄바꿈 후보가 없다).
 export const PROFILE_EMAIL = 'very.long.fixture.address.for.overflow.checks@subdomain.example.com';
+// M4-07b: Footer 소개 칸에 그대로 들어가는 값이다. 줄바꿈이 있어 "공백으로 이어 보인다"를, 280px 칸 폭에서 여러 줄로 이어지는 것을 함께 본다.
+export const PROFILE_INTRO =
+  '서버와 데이터를 다루는 더미 개발자입니다.\n읽기 좋은 코드와 기록을 남깁니다.';
 export const PROFILE_RESUME_URL = 'https://resume.example.invalid/fixture-resume.pdf';
 // API 순서를 그대로 보여 주는지 보려고 일부러 type 이름 순서가 아니다.
 export const PROFILE_SOCIAL_LINKS: Schemas['SocialLinkDto'][] = [
@@ -1183,7 +1186,7 @@ export const FIXTURE_PROFILE: Schemas['ProfileDto'] = {
   name: 'Fixture Kim',
   title: 'Backend Developer',
   headline: '더미 **헤드라인**',
-  intro: '더미 소개문입니다.',
+  intro: PROFILE_INTRO,
   bio: PROFILE_BIO,
   email: PROFILE_EMAIL,
   avatarUrl: null,

@@ -176,7 +176,8 @@ test.describe('구성: 순서·값·제목 단계 (UI §7.5, 규약 5·7)', () =
       );
     }
     for (const name of SOCIAL_NAMES) {
-      await expect(page.getByRole('link', { name })).toHaveCount(2);
+      // Footer(M4-07b)에도 GitHub 링크가 있으므로 본문(main)으로 범위를 좁힌다. 작성자 소개와 연락처에 하나씩, 모두 둘이다.
+      await expect(page.locator('main').getByRole('link', { name })).toHaveCount(2);
     }
   });
 
