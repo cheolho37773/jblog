@@ -14,6 +14,11 @@ import {
   ADMIN_FIXTURE_SESSION_IDS,
   CACHE_CONTROL,
   COVER_FILES,
+  EXPERIENCE_LONG_COMPANY,
+  EXPERIENCE_NO_LOGO_COMPANY,
+  FIXTURE_EXPERIENCES,
+  FIXTURE_PROFILE,
+  PROFILE_BIO,
   FEATURED_SLUG,
   FIXTURE_TECH_STACKS,
   HIDDEN_TECH_SLUG,
@@ -1309,5 +1314,106 @@ describe('GET /internal/projects/{slug} (M4-06b)', () => {
       expect(item).not.toHaveProperty('githubUrl');
       expect(item.techStacks.length).toBeLessThanOrEqual(PROJECT_CARD_TECH_LIMIT);
     }
+  });
+});
+
+// M4-07a: 공개 프로필·경력 조회. 백엔드 계약(openapi.json ProfileDto·ExperienceDto)과 같은 모양이고 값은 모두 가짜다.
+describe('GET /api/profile·/api/experiences (M4-07a)', () => {
+  const profile = () => getJson<Schemas['ProfileDto']>('/api/profile');
+  const experiences = () => getJson<Schemas['ExperienceDto'][]>('/api/experiences');
+
+  it('프로필은 공용 캐시 헤더와 함께 ProfileDto 필드를 모두 준다', async () => {
+    const { res, body } = await profile();
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe(CACHE_CONTROL.public);
+    expect(body).toEqual(FIXTURE_PROFILE);
+    expect(Object.keys(body).sort()).toEqual(
+      [
+        'avatarUrl',
+        'bio',
+        'email',
+        'headline',
+        'intro',
+        'name',
+        'resumeUrl',
+        'socialLinks',
+        'title',
+      ].sort(),
+    );
+  });
+
+  it('소셜 링크 5종이 모두 있고 순서가 type 이름 순서가 아니다(API 순서 확인용)', async () => {
+    const { body } = await profile();
+
+    const types = body.socialLinks.map((link) => link.type);
+    expect([...types].sort()).toEqual(['github', 'linkedin', 'website', 'x', 'youtube']);
+    expect(types).not.toEqual([...types].sort());
+    for (const link of body.socialLinks)
+      expect(link.url).toMatch(/^https:\/\/.+\.example\.invalid/);
+  });
+
+  it('이력서가 있고, 소개문(bio)은 여러 줄이며 160자보다 길다', async () => {
+    const { body } = await profile();
+
+    expect(body.resumeUrl).toMatch(/^https:\/\//);
+    expect(body.bio).toBe(PROFILE_BIO);
+    expect(body.bio.split('\n').length).toBeGreaterThanOrEqual(3);
+    expect(body.bio.length).toBeGreaterThan(160);
+    // 메타 설명은 앞 160자다. 그 안에 줄바꿈이 있고 160번째 글자가 공백이 아니어야 시험이 흔들리지 않는다.
+    expect(body.bio.slice(0, 160)).toContain('\n');
+    expect(body.bio.charAt(159)).not.toMatch(/\s/);
+  });
+
+  it('이메일은 375px에서 한 줄에 못 들어갈 만큼 길고 공백이 없다', async () => {
+    const { body } = await profile();
+
+    expect(body.email.length).toBeGreaterThan(50);
+    expect(body.email).not.toMatch(/\s/);
+    expect(body.email).toMatch(/@.+\.example\.com$/);
+  });
+
+  it('경력은 공용 캐시 헤더와 함께 4개를 순서대로 준다(진행 중·로고 없음·여러 줄 설명·긴 회사 이름)', async () => {
+    const { res, body } = await experiences();
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe(CACHE_CONTROL.public);
+    expect(body).toEqual(FIXTURE_EXPERIENCES);
+    expect(body).toHaveLength(4);
+    expect(new Set(body.map((item) => item.id)).size).toBe(4);
+    expect(body.some((item) => item.endedOn === null)).toBe(true);
+    expect(body.find((item) => item.company === EXPERIENCE_NO_LOGO_COMPANY)?.logoUrl).toBeNull();
+    expect(body.some((item) => item.description.includes('\n'))).toBe(true);
+    expect(body.some((item) => item.company === EXPERIENCE_LONG_COMPANY)).toBe(true);
+    expect(Object.keys(body[0]!).sort()).toEqual(
+      ['company', 'description', 'endedOn', 'id', 'logoUrl', 'role', 'startedOn'].sort(),
+    );
+  });
+
+  it('경력의 로고는 /uploads/fixtures 자산을 가리키고 실제로 열린다', async () => {
+    const { body } = await experiences();
+
+    const logos = body.map((item) => item.logoUrl).filter((url): url is string => url !== null);
+    expect(logos.length).toBeGreaterThanOrEqual(2);
+    for (const url of logos) {
+      const res = await fetch(`${base}${url}`);
+      expect(res.status, url).toBe(200);
+    }
+  });
+
+  it('기술 스택 목록은 /about이 쓰는 전체(필터 없음)에 6개가 있다', async () => {
+    const { body } = await getJson<Schemas['TechStackDto'][]>('/api/tech-stacks');
+
+    expect(body).toHaveLength(6);
+  });
+
+  it('Home 스위치는 계속 꺼져 있다(Home·Footer 기존 화면은 바뀌지 않는다)', async () => {
+    const { body } = await getJson<Schemas['SiteSettingsDto']>('/api/site-settings');
+
+    expect([body.showHomeProfile, body.showHomeTechStacks, body.showHomeProjects]).toEqual([
+      false,
+      false,
+      false,
+    ]);
   });
 });
