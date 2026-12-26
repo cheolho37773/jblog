@@ -167,7 +167,10 @@ export function TechStackFormDialog({ techStack, onSave, onClose }: TechStackFor
             change({ iconKey });
             logoSearch.search(iconKey);
           }}
-          onPick={(iconKey) => change({ iconKey })}
+          onPick={(iconKey) => {
+            logoSearch.settle();
+            change({ iconKey });
+          }}
         />
         <label className="text-b5 text-body flex min-h-11 items-center gap-2">
           <input

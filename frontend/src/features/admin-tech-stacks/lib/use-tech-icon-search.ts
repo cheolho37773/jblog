@@ -33,6 +33,8 @@ async function runSearch(query: string): Promise<LogoSearchState> {
 export function useTechIconSearch(initialQuery: string): {
   state: LogoSearchState;
   search: (query: string) => void;
+  /** 결과를 골랐을 때: 대기 중인 검색과 요청 중인 응답을 버리고, 보이던 결과를 그대로 둔 채 끝낸다. */
+  settle: () => void;
 } {
   const [state, setState] = useState<LogoSearchState>(
     initialQuery.trim() === '' ? IDLE : { status: 'searching', icons: [] },
@@ -74,6 +76,14 @@ export function useTechIconSearch(initialQuery: string): {
     [cancelPending, schedule],
   );
 
+  const settle = useCallback(() => {
+    cancelPending();
+    // 고른 결과가 새 검색 결과로 바뀌거나 "맞는 로고 없음"이 잘못 뜨지 않게, 검색 중에 머물지 않고 done으로 끝낸다.
+    setState((current) =>
+      current.status === 'searching' ? { ...current, status: 'done' } : current,
+    );
+  }, [cancelPending]);
+
   useEffect(() => {
     const first = initialQuery.trim();
     if (first !== '') schedule(first);
@@ -82,5 +92,5 @@ export function useTechIconSearch(initialQuery: string): {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return { state, search };
+  return { state, search, settle };
 }
