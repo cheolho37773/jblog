@@ -1,6 +1,6 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import {
   TECH_STACK_QUERY_KEY,
@@ -34,6 +34,20 @@ const isNotFound = (error: unknown) =>
 
 const isSignedOut = (error: unknown) => error instanceof TechStackApiError && error.isSignedOut;
 
+type CachedList = AdminTechStack[] | undefined;
+
+/**
+ * 변경 성공 응답을 목록 캐시에 먼저 반영한다. 뒤따르는 목록 재조회(GET)가 늦어도 표가 낡은 값을 보이지 않아,
+ * 같은 행을 다시 누르거나(스위치) 삭제한 행을 또 지우거나(404) 새 행을 모른 채 순서를 옮기는(409) 일이 없다.
+ * 캐시에 목록이 없으면 아무것도 하지 않는다.
+ */
+function updateCachedList(
+  queryClient: QueryClient,
+  change: (list: AdminTechStack[]) => AdminTechStack[],
+) {
+  queryClient.setQueryData<CachedList>(TECH_STACK_QUERY_KEY, (list) => list && change(list));
+}
+
 /**
  * 진행 중인 id를 모은다. 하나의 mutation을 행들이 공유하면 다른 행을 누를 때 앞 행의 진행 상태가 사라진다.
  * ref는 같은 틱의 재클릭을 막고, state는 화면 잠금을 그린다.
@@ -57,6 +71,11 @@ export function useTechStackCommands(notify: Notifier, dialog: DialogControl) {
   const toggling = useBusyIds();
   const deleting = useBusyIds();
 
+  const replaceCachedRow = (updated: AdminTechStack) =>
+    updateCachedList(queryClient, (list) =>
+      list.map((item) => (item.id === updated.id ? updated : item)),
+    );
+
   const refreshList = () => queryClient.invalidateQueries({ queryKey: TECH_STACK_QUERY_KEY });
 
   /** 확인 없이 바로 바꾼다. 요청 중에는 그 행의 스위치만 잠근다. */
@@ -66,7 +85,8 @@ export function useTechStackCommands(notify: Notifier, dialog: DialogControl) {
     const next = !techStack.showOnHome;
     toggling.mark(techStack.id, true);
     try {
-      await updateTechStack(techStack.id, { showOnHome: next });
+      const updated = await updateTechStack(techStack.id, { showOnHome: next });
+      replaceCachedRow(updated);
       notify.status(next ? MESSAGES.shownOnHome : MESSAGES.hiddenFromHome);
       void refreshList();
     } catch (error) {
@@ -86,7 +106,11 @@ export function useTechStackCommands(notify: Notifier, dialog: DialogControl) {
   async function create(input: TechStackCreateInput) {
     notify.clear();
     const isStillOpen = dialog.trackOpen();
-    await createTechStack(input);
+    const created = await createTechStack(input);
+    // 서버도 새 기술을 끝 순서에 넣는다. 이미 있으면(재조회가 먼저 온 경우) 더하지 않는다.
+    updateCachedList(queryClient, (list) =>
+      list.some((item) => item.id === created.id) ? list : [...list, created],
+    );
     if (isStillOpen()) dialog.close();
     notify.status(MESSAGES.created);
     void refreshList();
@@ -96,7 +120,7 @@ export function useTechStackCommands(notify: Notifier, dialog: DialogControl) {
     notify.clear();
     const isStillOpen = dialog.trackOpen();
     try {
-      await updateTechStack(techStack.id, patch);
+      replaceCachedRow(await updateTechStack(techStack.id, patch));
       notify.status(MESSAGES.saved);
     } catch (error) {
       if (!isNotFound(error)) throw error;
@@ -114,6 +138,7 @@ export function useTechStackCommands(notify: Notifier, dialog: DialogControl) {
     deleting.mark(techStack.id, true);
     try {
       await deleteTechStack(techStack.id);
+      updateCachedList(queryClient, (list) => list.filter((item) => item.id !== techStack.id));
       if (isStillOpen()) dialog.close();
       notify.status(MESSAGES.deleted);
       void refreshList();
