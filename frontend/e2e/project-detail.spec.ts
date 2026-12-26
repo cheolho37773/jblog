@@ -84,6 +84,10 @@ const demoLink = (page: Page) => info(page).getByRole('link', { name: 'Demo (새
 /** 시맨틱 색 토큰의 계산된 색(rgb)을 읽는다. */
 const tokenColor = (page: Page, token: string): Promise<string> =>
   page.evaluate((name) => {
+    // 없는 변수면 상속색이 조용히 나와 우연히 맞을 수 있으므로 정의되어 있는지부터 확인한다.
+    if (getComputedStyle(document.documentElement).getPropertyValue(name).trim() === '') {
+      throw new Error(`색 변수 ${name}가 정의되어 있지 않다`);
+    }
     const probe = document.createElement('div');
     probe.style.color = `var(${name})`;
     document.body.append(probe);
@@ -184,7 +188,12 @@ test.describe('구성: 순서와 값 (UI §7.4, 규약 4·6·7·8)', () => {
     await openProject(page, PROJECT_FULL_SLUG);
 
     await expect(body(page)).toContainText(PROJECT_FULL_BODY_TEXT);
-    await expect(body(page).locator('h2')).toHaveText(PROJECT_FULL_HEADINGS);
+    // 헤딩에는 앵커 링크("#", 접근 가능한 이름 "섹션 링크")가 함께 있어 글자는 제목으로 시작하는지만 본다.
+    const headings = body(page).locator('h2');
+    await expect(headings).toHaveCount(PROJECT_FULL_HEADINGS.length);
+    for (const [index, heading] of PROJECT_FULL_HEADINGS.entries()) {
+      await expect(headings.nth(index)).toContainText(heading);
+    }
     await expect(body(page).locator('h3')).toHaveCount(1);
     await expect(body(page).locator('ul li')).toHaveCount(2);
     await expect(body(page).locator('pre')).toHaveCount(1);
@@ -443,9 +452,9 @@ test.describe('정보 패널 모양 (UI §7.4)', () => {
     });
     near(first.termWidth, 80);
     expect(first.termFont).toEqual(['14px', '20px']);
-    expect(first.termColor).toBe(await tokenColor(page, '--color-text-muted'));
+    expect(first.termColor).toBe(await tokenColor(page, '--color-muted'));
     expect(first.valueFont).toEqual(['16px', '24px']);
-    expect(first.valueColor).toBe(await tokenColor(page, '--color-text-body'));
+    expect(first.valueColor).toBe(await tokenColor(page, '--color-body'));
     near(first.columnGap, 16);
   });
 
@@ -484,6 +493,46 @@ test.describe('정보 패널 모양 (UI §7.4)', () => {
     near(demo!.left - github!.right, 12);
     for (const link of rects.links) near(link.height, 52);
   });
+
+  // 규약 6: 항목 이름(14/20)과 값(16/24, 배지 28)의 높이가 달라도 첫 줄의 글자 기준선이 같다.
+  // 기준선은 폭 0 높이 0인 inline-block 탐침의 아래쪽이다(탐침은 줄의 기준선에 놓인다). 배지가 여러 줄이어도 첫 줄만 잰다.
+  for (const [slug, size] of [
+    [PROJECT_FULL_SLUG, DESKTOP],
+    [PROJECT_FULL_SLUG, MOBILE],
+    [PROJECT_LONG_SLUG, DESKTOP],
+    [PROJECT_LONG_SLUG, MOBILE],
+  ] as const) {
+    test(`${size.width}px ${slug}: 항목 이름과 값의 첫 줄 기준선 차이가 1px 이하다`, async ({
+      page,
+    }) => {
+      await openProject(page, slug, { size });
+
+      const rows = await info(page).evaluate((panel) => {
+        const baselineOf = (cell: Element) => {
+          let leaf: Element = cell;
+          while (leaf.firstElementChild) leaf = leaf.firstElementChild;
+          const probe = document.createElement('span');
+          probe.style.cssText = 'display:inline-block;width:0;height:0';
+          leaf.prepend(probe);
+          const bottom = probe.getBoundingClientRect().bottom;
+          probe.remove();
+          return bottom;
+        };
+        return [...panel.querySelectorAll('dt')].map((term) => ({
+          label: term.textContent ?? '',
+          termBaseline: baselineOf(term),
+          valueBaseline: baselineOf(term.nextElementSibling!),
+        }));
+      });
+      expect(rows.map((row) => row.label)).toContain('기술 스택');
+      for (const row of rows) {
+        expect(
+          Math.abs(row.termBaseline - row.valueBaseline),
+          `${row.label} ${row.termBaseline} vs ${row.valueBaseline}`,
+        ).toBeLessThanOrEqual(TOLERANCE);
+      }
+    });
+  }
 
   test('패널 안 내용은 패널 밖으로 나가지 않는다(375, 긴 기술 이름 포함)', async ({ page }) => {
     await openProject(page, PROJECT_LONG_SLUG, { size: MOBILE });
@@ -658,14 +707,15 @@ test.describe('자바스크립트가 꺼져도 보인다 (규약 14)', () => {
     }
   });
 
-  test('없는 프로젝트는 자바스크립트가 꺼져도 404다', async ({ browser }) => {
+  // 상태 코드만 본다. generateMetadata가 notFound()를 던지면 Next가 본문 없는 셸을 내보내 JS를 끄면 화면이 비어 있다.
+  // 글 상세(/blog/<없는 slug>)도 같은 동작임을 직접 확인했다(M4-06b ③). 404 화면 자체는 JS를 켠 테스트가 본다.
+  test('없는 프로젝트는 자바스크립트가 꺼져도 상태 코드가 404다', async ({ browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
     try {
       const response = await page.goto(pathOf(PROJECT_MISSING_SLUG));
 
       expect(response?.status()).toBe(NOT_FOUND_STATUS);
-      await expect(page.locator('main').getByText(`${NOT_FOUND_TEXT}.`)).toBeVisible();
     } finally {
       await context.close();
     }

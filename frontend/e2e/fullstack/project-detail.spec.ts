@@ -210,7 +210,10 @@ test('① 공개 프로젝트의 상세가 열리고 기간·역할·기술·버
     'src',
     '/uploads/dummy-thumbnail.png',
   );
-  await expect(body(page).getByRole('heading', { level: 2 })).toHaveText(['Fs 개요', 'Fs 마무리']);
+  await expect(body(page).getByRole('heading', { level: 2 })).toContainText([
+    'Fs 개요',
+    'Fs 마무리',
+  ]);
   await expect(body(page).locator('pre')).toContainText('fsAnswer');
   await expect(page).toHaveTitle(`${PROJECT.title} | jblog`);
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
@@ -293,7 +296,7 @@ test('③ 수정(제목·요약·역할·종료일·링크·기술·본문)이 �
   await expect(valueOf(page, '기술 스택').locator('span')).toHaveText([TECH_C.name, TECH_A.name]);
   await expect(info(page).getByRole('link', { name: /GitHub/ })).toHaveCount(0);
   await expect(info(page).getByRole('link', { name: 'Demo (새 탭)' })).toBeVisible();
-  await expect(body(page).getByRole('heading', { level: 2 })).toHaveText(['Fs 수정된 개요']);
+  await expect(body(page).getByRole('heading', { level: 2 })).toContainText(['Fs 수정된 개요']);
   await expect(body(page)).not.toContainText('fsAnswer');
   await expect(page).toHaveTitle('Fs 수정된 제목 | jblog');
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(

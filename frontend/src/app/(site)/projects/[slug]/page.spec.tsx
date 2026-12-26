@@ -21,6 +21,10 @@ vi.mock('next/link', () => ({
 }));
 
 const SITE_URL = 'http://site.dummy.invalid:3000';
+// Prose가 next/font/google의 글꼴 함수를 부르는데 이는 Next 컴파일러가 바꿔 주는 것이라 Vitest에서는 가짜로 둔다.
+vi.mock('next/font/google', async () =>
+  (await import('../../../../../test/admin/post-editor-harness')).nextFontGoogleMock(),
+);
 vi.mock('@/lib/env', () => ({ env: { public: { NEXT_PUBLIC_SITE_URL: SITE_URL } } }));
 
 const mocks = vi.hoisted(() => ({ connection: vi.fn(), loadProjectDetail: vi.fn() }));
@@ -291,8 +295,8 @@ describe('/projects/[slug]: 본문·목차 (규약 4·10)', () => {
     await renderPage();
 
     const body = screen.getByTestId('project-body');
-    expect(within(body).getByRole('heading', { level: 2, name: '개요' })).toBeInTheDocument();
-    expect(within(body).getByRole('heading', { level: 3, name: '세부' })).toBeInTheDocument();
+    expect(within(body).getByRole('heading', { level: 2, name: /^개요/ })).toBeInTheDocument();
+    expect(within(body).getByRole('heading', { level: 3, name: /^세부/ })).toBeInTheDocument();
     expect(within(body).getByText('본문 첫 문단입니다.')).toBeInTheDocument();
     expect(within(body).getByText('항목 하나')).toBeInTheDocument();
     expect(body.textContent).not.toContain('## ');
