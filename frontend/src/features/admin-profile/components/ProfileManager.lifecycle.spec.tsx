@@ -482,3 +482,72 @@ describe('StrictMode·떠난 뒤 도착한 저장 응답 (규약 4·18, 독립 �
     second.unmount();
   });
 });
+
+describe('이전 화면에서 보낸 저장의 늦은 응답 (규약 2·4·16, Codex r1)', () => {
+  const PUT_VALUES = makeProfile({ name: '옛 저장 응답의 이름', socialLinks: [LINKS[0]] });
+  const GET_VALUES = makeProfile({ name: '새 조회의 이름', socialLinks: [LINKS[0]] });
+
+  /** 저장 요청을 보낸 채 화면을 떠났다가 다시 열고(첫 조회는 붙잡아 둔다) 두 응답 손잡이를 돌려준다. */
+  async function leaveDuringSaveAndReopen() {
+    const slowPut = deferredResponse();
+    server.onPut = () => slowPut.promise;
+    const first = await openManager(client);
+    type(field('이름'), '옛 저장 응답의 이름');
+    click(saveButton());
+    await waitForCalls(http, 'PUT', 1);
+    first.unmount();
+    const slowGet = deferredResponse();
+    server.onGet = () => slowGet.promise;
+    const second = await renderManager(client);
+    await screen.findByRole('status');
+    return { slowPut, slowGet, second };
+  }
+
+  it('① 새 조회보다 먼저 온 옛 저장 응답은 첫 조회로 인정되지 않는다: 조회가 올 때까지 로딩이고 조회 값으로 열린다', async () => {
+    const { slowPut, slowGet, second } = await leaveDuringSaveAndReopen();
+
+    await slowPut.resolve(jsonResponse(200, PUT_VALUES));
+    await sleep(20);
+
+    expect(screen.getByRole('status')).toHaveTextContent('프로필을 불러오고 있습니다…');
+    expect(screen.queryByRole('textbox', { name: '이름' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^저장/ })).toBeNull();
+    await slowGet.resolve(jsonResponse(200, GET_VALUES));
+    expect(await screen.findByRole('textbox', { name: '이름' })).toHaveValue('새 조회의 이름');
+    second.unmount();
+  });
+
+  it('② 옛 저장 응답이 먼저 오고 새 조회가 실패하면 실패 문구만 보이고 폼이 없다', async () => {
+    const { slowPut, slowGet, second } = await leaveDuringSaveAndReopen();
+
+    await slowPut.resolve(jsonResponse(200, PUT_VALUES));
+    await slowGet.resolve(errorResponse(500, 'INTERNAL_ERROR'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '프로필을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
+    );
+    expect(screen.queryByRole('textbox', { name: '이름' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^저장/ })).toBeNull();
+    second.unmount();
+  });
+
+  it('③ 조회로 폼이 열린 뒤 옛 저장 응답이 늦게 와도 폼·저장 기준·안내가 바뀌지 않는다', async () => {
+    const { slowPut, slowGet, second } = await leaveDuringSaveAndReopen();
+    await slowGet.resolve(jsonResponse(200, GET_VALUES));
+    await screen.findByRole('textbox', { name: '이름' });
+    type(field('이름'), '새 화면에서 고친 이름');
+
+    await slowPut.resolve(jsonResponse(200, PUT_VALUES));
+    await sleep(20);
+
+    expect(field('이름')).toHaveValue('새 화면에서 고친 이름');
+    expect(polite()).not.toContain('프로필을 저장했습니다.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    // 저장 기준은 조회 값이다: 조회 값으로 되돌리면 바뀐 것이 없다(옛 저장 응답이 기준이면 바뀐 것으로 본다).
+    type(field('이름'), '새 조회의 이름');
+    click(saveButton());
+    await waitFor(() => expect(polite()).toContain('바뀐 내용이 없습니다.'));
+    expect(putCalls()).toHaveLength(1);
+    second.unmount();
+  });
+});

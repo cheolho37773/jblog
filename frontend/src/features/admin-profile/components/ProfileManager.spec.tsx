@@ -571,14 +571,18 @@ describe('저장 (규약 15)', () => {
 });
 
 describe('저장 결과 (규약 16)', () => {
-  it('성공하면 polite "프로필을 저장했습니다."를 알리고 응답을 쿼리 캐시에 넣는다', async () => {
+  it('성공하면 polite "프로필을 저장했습니다."를 알리고 응답을 쿼리 캐시에 넣지 않는다', async () => {
     await openManager(client);
     type(field('직함'), 'Staff Engineer');
 
     click(saveButton());
 
     await waitFor(() => expect(polite()).toContain(TEXT.saved));
-    expect(client.getQueryData(['admin', 'profile'])).toMatchObject({ title: 'Staff Engineer' });
+    // 저장 응답은 이 화면의 저장 기준일 뿐 쿼리 캐시에 넣지 않는다(다음에 연 화면이 옛 응답을 첫 조회로 오인하지 않게).
+    const cached = client.getQueryCache().findAll({ queryKey: ['admin', 'profile'] });
+    expect(cached.map((query) => query.state.data)).not.toContainEqual(
+      expect.objectContaining({ title: 'Staff Engineer' }),
+    );
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
