@@ -392,12 +392,96 @@ test.describe('터치 영역 44 (UI §4.2)', () => {
     });
   }
 
-  // 터치 기기 기준(375px, layout.spec의 "히트 영역 44x44"와 같다). 주소 복사 버튼은 공용 CopyTextButton이라 기본 눌림 영역이 위아래 42다.
-  // 지시서 "터치 영역 44"를 지키려면 Footer 쪽에서 확장해야 한다(M4-07a 연락처 섹션은 after:-inset-y-1.75로 맞췄다).
+  // 터치 기기 기준(375px, layout.spec의 "히트 영역 44x44"와 같다). 주소 복사 버튼은 공용 CopyTextButton이다.
+  // 규약 12: 눌리는 영역 44는 공용 컴포넌트의 기본값(after:-inset-y-1.75)이 맞춘다. Footer·연락처·글 링크 복사가 모두 같다.
   test('375px: 주소 복사 버튼의 눌리는 영역이 44x44 이상이다', async ({ page }) => {
     await openPublic(page, '/', MOBILE);
 
     expect(await hitAreaProblems(page, copyButton(page))).toEqual([]);
+  });
+
+  test('375px: 글 상세의 "링크 복사" 버튼도 눌리는 영역이 44x44 이상이다(공용 기본값)', async ({
+    page,
+  }) => {
+    await openPublic(page, `/blog/${FULL_SLUG}`, MOBILE);
+
+    const button = page.locator('main article').getByRole('button', { name: '링크 복사' });
+    expect(await hitAreaProblems(page, button)).toEqual([]);
+  });
+});
+
+/** 규약 13: Contact Me 카드 안쪽 순서·정렬. 글꼴 폭에 기대지 않고 DOM 글자를 바꿔 짧은·긴 이메일을 모두 잰다. */
+test.describe('Contact Me 카드 안쪽 배치 (규약 13)', () => {
+  const SHORT_EMAIL = 'a@b.co';
+  const boxes = (page: Page) =>
+    Promise.all([boxOf(emailLink(page)), boxOf(copyButton(page)), boxOf(githubLink(page))]);
+
+  test('긴 이메일: 복사 버튼이 이메일 바로 아래 줄에 있고 GitHub보다 위다', async ({ page }) => {
+    await openPublic(page, '/', { width: 375, height: 900 });
+    const [email, copy, github] = await boxes(page);
+
+    expect(copy.top).toBeGreaterThanOrEqual(email.bottom - TOLERANCE);
+    expect(copy.bottom).toBeLessThanOrEqual(github.top + TOLERANCE);
+    near(copy.left, email.left, '복사 버튼 왼쪽 = 이메일 왼쪽');
+  });
+
+  for (const width of [1440, 375]) {
+    test(`${width}px 짧은 이메일: 복사 버튼은 이메일과 같은 줄 오른쪽이고 GitHub보다 위다`, async ({
+      page,
+    }) => {
+      await openPublic(page, '/', { width, height: 900 });
+      await emailLink(page).evaluate((element, text) => (element.textContent = text), SHORT_EMAIL);
+      const [email, copy, github] = await boxes(page);
+
+      expect(copy.left).toBeGreaterThanOrEqual(email.right - TOLERANCE);
+      near(copy.top + copy.height / 2, email.top + email.height / 2, '같은 줄(세로 가운데)');
+      expect(github.top).toBeGreaterThanOrEqual(Math.max(email.bottom, copy.bottom) - TOLERANCE);
+    });
+  }
+
+  for (const width of [1440, 375]) {
+    test(`${width}px: GitHub 아이콘(svg) 왼쪽 끝 = 이메일 글자 왼쪽 끝이고 눌리는 영역은 44x44다`, async ({
+      page,
+    }) => {
+      await openPublic(page, '/', { width, height: 900 });
+      const [email, , github] = await boxes(page);
+      const icon = await boxOf(githubLink(page).locator('svg'));
+
+      near(icon.left, email.left, '아이콘 왼쪽 = 이메일 왼쪽');
+      near(github.left, email.left, '링크 왼쪽 = 이메일 왼쪽');
+      expect(github.width).toBeGreaterThanOrEqual(MIN_TARGET - TOLERANCE);
+      expect(github.height).toBeGreaterThanOrEqual(MIN_TARGET - TOLERANCE);
+    });
+  }
+
+  test('값이 하나만 있으면 빈 줄 없이 카드 안여백 32만 남는다(이메일만 / GitHub만)', async ({
+    page,
+  }) => {
+    const bottomGap = async (hide: 'github' | 'email') => {
+      await openPublic(page, '/');
+      return card(page).evaluate((root, which) => {
+        const rows = root.querySelectorAll<HTMLElement>('.allow-select');
+        // 이메일 줄 = mailto를 가진 .allow-select의 한 단계 위(복사 버튼과 한 줄), GitHub 줄 = 그 밖의 .allow-select
+        const emailRow = Array.from(rows).find((r) =>
+          r.querySelector('a[href^="mailto:"]'),
+        )!.parentElement!;
+        const githubRow = Array.from(rows).find((r) => !r.querySelector('a[href^="mailto:"]'))!;
+        (which === 'github' ? githubRow : emailRow).remove();
+        const left = (which === 'github' ? emailRow : githubRow).getBoundingClientRect();
+        const heading = root.querySelector('h2')!.getBoundingClientRect();
+        return {
+          below: root.getBoundingClientRect().bottom - left.bottom,
+          above: left.top - heading.bottom,
+        };
+      }, hide);
+    };
+
+    for (const hide of ['github', 'email'] as const) {
+      const gap = await bottomGap(hide);
+      // 카드 아래 안쪽 여백 32(+ 테두리 1), 제목과 연락처 줄 사이 30 — 지운 줄의 간격이 남아 있지 않다
+      expect(Math.abs(gap.below - 33), `${hide} 제거 뒤 아래`).toBeLessThanOrEqual(TOLERANCE + 1);
+      near(gap.above, 30, `${hide} 제거 뒤 제목 아래`);
+    }
   });
 });
 
