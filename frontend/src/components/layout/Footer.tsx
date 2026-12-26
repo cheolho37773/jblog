@@ -35,29 +35,33 @@ function ContactCard({ email, githubUrl }: { email?: string; githubUrl?: string 
   return (
     <div className="bg-footer-card border-border flex flex-col gap-7.5 rounded-lg border p-8">
       <h2 className="text-h4 text-strong">Contact Me</h2>
-      {/* 연락처 글자는 복사 방지 예외(.allow-select)다 (프론트엔드 §7). 주소 복사 버튼은 글자가 아니라서 밖에 두고 이메일 줄 옆에 붙인다 */}
-      <div className="flex flex-wrap items-start gap-x-4">
-        <div className="allow-select flex flex-col items-start gap-2">
-          {email && (
-            <a href={`mailto:${email}`} className={cn(LINK_CLASS, 'min-h-11 break-all')}>
-              {email}
-            </a>
-          )}
-          {githubUrl && (
+      {/* 연락처 글자(이메일·GitHub)만 복사 방지 예외(.allow-select)다 (프론트엔드 §7). 주소 복사 버튼은 글자가 아니라서 밖에 둔다.
+          순서: [이메일 + 주소 복사](자리가 모자라면 버튼만 이메일 바로 아래 줄) → GitHub. 값이 없는 줄은 만들지 않는다 */}
+      <div className="flex flex-col items-start gap-2">
+        {email && (
+          <div className="flex flex-wrap items-start gap-x-4">
+            <div className="allow-select">
+              <a href={`mailto:${email}`} className={cn(LINK_CLASS, 'min-h-11 break-all')}>
+                {email}
+              </a>
+            </div>
+            <div className="flex min-h-11 items-center">
+              <CopyTextButton text={email} label="주소 복사" successMessage="주소를 복사했습니다" />
+            </div>
+          </div>
+        )}
+        {githubUrl && (
+          <div className="allow-select">
+            {/* 아이콘은 왼쪽 정렬이라 아이콘 왼쪽 끝이 이메일 글자 왼쪽 끝과 맞는다. 눌리는 영역은 44x44 */}
             <a
               href={githubUrl}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="GitHub"
-              className={cn(LINK_CLASS, 'min-h-11 min-w-11 justify-center')}
+              className={cn(LINK_CLASS, 'min-h-11 min-w-11')}
             >
               <Icon name="github" size={24} />
             </a>
-          )}
-        </div>
-        {email && (
-          <div className="flex min-h-11 items-center">
-            <CopyTextButton text={email} label="주소 복사" successMessage="주소를 복사했습니다" />
           </div>
         )}
       </div>
