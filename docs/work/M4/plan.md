@@ -56,8 +56,9 @@ M4는 **처음으로 운영 중인 사이트 위에서 진행하는 마일스톤
 | **M4-05b** | **관리자 Home 섹션 스위치**<br>• 메뉴 설정 화면에 스위치 3개(프로필 소개·기술 로고·대표 프로젝트), 안내 문구 | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 낮음 · Sonnet | M4-05a |
 | **M4-05c0** | **프로젝트 카드 타이포 토큰**(2026-12-25 추가, 협업 §5.3 토큰 대조)<br>• 라벨·프로젝트명·작은 배지 3종, 화면 변화 없음 | 공유 계약 · test-engineer → frontend-dev | 낮음 · Sonnet | M4-05b |
 | **M4-05c** | **FE-09a Home 포트폴리오 섹션**<br>• 켠 섹션만 그림(M4-05a 설정)<br>• `ProfileHero`(헤드라인 `**강조**` → gradient, CTA "프로젝트 보기"·"기술 글 읽기", 보조 링크 이력서·연락하기), `TechLogoRow`(simple-icons, `currentColor`), Featured Projects 2열 + `ProjectCard`<br>• Home 섹션 순서(UI §7.1). h1: Hero가 있으면 Hero 헤드라인이 보이는 h1이 되고 지금의 숨긴 h1(`sr-only`)을 그리지 않는다. 프로필이 없어 Hero를 생략하면 숨긴 h1을 그대로 둔다 — 어느 경우든 h1은 1개<br>• 데이터 없을 때 동작(결정 1) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M4-03, M4-05b |
-| **M4-06** | **FE-09b Projects 목록·상세**<br>• `/projects` 3열 + 기술스택 필터 칩, `/projects/[slug]`(메타 패널 + Markdown 본문, 내부 API 한 번, 복사 방지 그대로)<br>• 사이트맵에 프로젝트 URL, 프로젝트 변경 뒤 사이트맵 갱신 확인(M3-09에서 넘긴 검증)<br>• 메뉴 `prefetch` 복원(#43의 `/projects`) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M4-05c |
-| **M4-07** | **FE-09c About·작성자 소개**<br>• `/about`: `AuthorInfoBox` → `TechLogoRow` → Experience 타임라인 → `ContactSection`(`id="contact"`, 이메일·소셜 복사 예외)<br>• 글 상세 하단 `AuthorInfoBox`(M2에서 넘김), Footer 이메일(UI §6.5)<br>• 메뉴 `prefetch` 복원(#43의 `/about`) → #43 닫음 | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M4-06 |
+| **M4-06a** | **FE-09b Projects 목록**(2026-12-26 M4-06을 목록·상세로 나눔)<br>• `/projects` 3열 + 기술스택 필터 칩(카드에 보이는 기술만, G2), 빈 상태<br>• 메뉴 `prefetch` 복원(#43의 `/projects`) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M4-05c |
+| **M4-06b** | **FE-09b Projects 상세**<br>• `/projects/[slug]`(메타 패널 + Markdown 본문, 내부 API 한 번, 복사 방지 그대로), 카드 `prefetch` 복원<br>• 사이트맵에 `/projects`·프로젝트 URL, 프로젝트 변경 뒤 사이트맵 갱신 확인(M3-09에서 넘긴 검증) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M4-06a |
+| **M4-07** | **FE-09c About·작성자 소개**<br>• `/about`: `AuthorInfoBox` → `TechLogoRow` → Experience 타임라인 → `ContactSection`(`id="contact"`, 이메일·소셜 복사 예외)<br>• 글 상세 하단 `AuthorInfoBox`(M2에서 넘김), Footer 이메일(UI §6.5)<br>• 메뉴 `prefetch` 복원(#43의 `/about`) → #43 닫음 | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M4-06b |
 | **M4-08** | **FE-10a 관리자 프로필·기술스택**<br>• AdminShell 메뉴 **M4 관리자 메뉴 4개를 이 작업에서 한 번에 추가**(프로필·기술스택·경력·프로젝트, 아래 메모)<br>• 프로필 폼(헤드라인 강조 문법 안내, 아바타, 이력서 PDF `kind=document` 또는 외부 URL, 소셜 링크 반복 입력)<br>• 기술스택 표(simple-icons 키 검색·미리보기, Home 노출 토글, 순서) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 보통 · Sonnet | M4-07 |
 | **M4-09** | **FE-10b 관리자 경력**<br>• 목록(순서) + 폼(회사, 로고, 직함, 기간, Present, 설명) | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 낮음 · Sonnet | M4-08 |
 | **M4-10** | **FE-10c 관리자 프로젝트**<br>• 목록(순서·공개 상태) + 폼(썸네일, 한 줄 요약 60자, 기간, 역할, 링크, 기술스택 다중 선택(카드엔 앞 3개), Markdown 본문 — 새 프로젝트는 권장 구조 템플릿, 에디터·이미지 선택 창 재사용)<br>• 공개 전환 시 썸네일 없음 안내(422), slug 변경 확인 | 서브에이전트 조합 · test-engineer → frontend-dev → test-engineer | 높음 · Opus | M4-09 |
@@ -74,7 +75,7 @@ M4는 **처음으로 운영 중인 사이트 위에서 진행하는 마일스톤
 ```
 M4-T1 (테마 기획) → M4-T2 (사이트 설정 계약·백엔드) → M4-T3 (공개 테마·관리자 선택) → 릴리스 PR → v0.1.8 (개발자 지시)
 → M4-00 (기획 변경) → M4-01 (계약) → M4-02 (프로필·기술스택·경력) → M4-03 (프로젝트)
-→ M4-04 (그라디언트 토큰) → M4-05a (Home 섹션 설정) → M4-05b (관리자 스위치) → M4-05c0 (카드 글자 토큰) → M4-05c (Home) → M4-06 (Projects) → M4-07 (About)
+→ M4-04 (그라디언트 토큰) → M4-05a (Home 섹션 설정) → M4-05b (관리자 스위치) → M4-05c0 (카드 글자 토큰) → M4-05c (Home) → M4-06a (Projects 목록) → M4-06b (Projects 상세) → M4-07 (About)
 → M4-08 (관리자 프로필·기술스택 + 메뉴 4개) → M4-09 (관리자 경력) → M4-10 (관리자 프로젝트)
 → M4-11 (완료 기준·디자인 검수) → M4-12 (report)
 ```
@@ -100,7 +101,8 @@ M4-T1 (테마 기획) → M4-T2 (사이트 설정 계약·백엔드) → M4-T3 (
 | M4-05a | 표시 설정 조회·일부 수정·캐시 이벤트, OpenAPI·생성 타입 | 기본 꺼짐(기존 행 포함), 빈 요청·`null` 400, 테마 동작 불변, 마이그레이션 추가만 |
 | M4-05b | 스위치 3개 즉시 반영 | 저장 실패 시 되돌림·안내, 메뉴·테마 설정 회귀, axe 0 |
 | M4-05c | 켠 섹션만 표시, Home 섹션 순서·Hero·기술 행·Featured Projects 2열 | 데이터 없음 동작(결정 1), 기존 Featured·Latest Post 회귀, 프로필 있음·없음 각각 h1 정확히 1개, axe 0 |
-| M4-06 | 목록 3열·필터·상세·사이트맵 프로젝트 URL·갱신 | 없는·비공개 slug 404, 복사 방지 유지, `/internal/*` 외부 404 |
+| M4-06a | 목록 3열·필터·빈 상태 | 없는 기술 slug 404, 조회 실패는 오류, axe 0 |
+| M4-06b | 상세·사이트맵 프로젝트 URL·갱신 | 없는·비공개 slug 404, 복사 방지 유지, `/internal/*` 외부 404 |
 | M4-07 | About 4섹션·`#contact` 앵커·글 상세 작성자 소개 | 이메일·소셜만 선택·복사 가능(그 밖은 복사 방지), 데이터 없음 동작 |
 | M4-08 | 프로필 저장·이력서 PDF·소셜 반복 입력, 기술스택 CRUD·순서·아이콘 미리보기, 관리자 메뉴 4개 | 없는 아이콘 키 안내, 10MB 초과·PDF 아님 거부 안내, 관리자 기준 이미지 재생성·픽셀 비교 |
 | M4-09 | 경력 CRUD·순서·Present | 종료일 < 시작일 거부 |
