@@ -160,7 +160,10 @@ test.describe('웹 글꼴이 늦게 와도 처음 스크롤 위치는 글꼴이 
   // 글꼴을 붙잡은 동안 메뉴 글자 간격. 양수면 대체 글꼴이 웹 글꼴보다 넓은 경우, 음수면 좁은 경우다.
   const SPACING_WIDER_FALLBACK = '0.25em';
   const SPACING_MUCH_WIDER_FALLBACK = '1em';
-  const SPACING_NARROWER_FALLBACK = '-0.06em';
+  // Linux의 한글 대체 글꼴은 원래 웹 글꼴보다 줄 폭이 약 56px 넓다(메뉴 글자 31자 x 글자 크기 14px 기준, CI 실측).
+  // 웹 글꼴이 확실히 더 넓어지려면 이 차이보다 더 줄여야 한다: 31 x 14px x 0.3em = 약 130px을 줄이면 Linux에서도 웹 글꼴이 약 74px 더 넓다.
+  // 줄 폭은 웹 글꼴 641px에서 Linux 대체 글꼴 약 567px, macOS 약 511px로 모두 375px보다 넓어 가로 스크롤이 남는다.
+  const SPACING_NARROWER_FALLBACK = '-0.3em';
 
   test.beforeEach(async ({ page }) => {
     await pinTheme(page, 'light');
