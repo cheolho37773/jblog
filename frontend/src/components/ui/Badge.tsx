@@ -10,6 +10,8 @@ const badgeVariants = cva('text-b5-medium inline-block max-w-full rounded-md wra
       soft: 'bg-primary-soft text-primary-text',
     },
     size: {
+      // 프로젝트 카드 등 좁은 곳의 작은 배지. 글자는 전용 토큰(badge-sm 12/16)이다 (UI §3.5)
+      sm: 'text-badge-sm px-2 py-0.5',
       md: 'px-2.5 py-1',
       lg: 'px-3 py-1.5',
     },

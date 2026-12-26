@@ -85,7 +85,7 @@ for (const theme of THEMES) {
       ).toBe(true);
     });
 
-    for (const route of ['/', '/dev/components']) {
+    for (const route of ['/', '/dev/components', '/dev/home-portfolio']) {
       test(`${route} 1440px: color·background·border·outline·font-family는 토큰·투명·폰트 토큰뿐이다`, async ({
         page,
       }) => {
