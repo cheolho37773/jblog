@@ -1,8 +1,11 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
+import { Notices, type Notice } from '@/components/admin/Notices';
+import type { OrderDirection } from '@/components/admin/OrderButtons';
+import { useOrderFocus } from '@/components/admin/use-order-focus';
 import { Button } from '@/components/ui/Button';
 import {
   CATEGORY_QUERY_KEY,
@@ -26,7 +29,7 @@ import {
 } from '../lib/category-messages';
 import { CategoryDeleteDialog } from './CategoryDeleteDialog';
 import { CategoryFormDialog, type CategorySaveRequest } from './CategoryFormDialog';
-import { CategoryTable, orderButtonKey, type OrderDirection } from './CategoryTable';
+import { CategoryTable } from './CategoryTable';
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
@@ -44,29 +47,11 @@ type OpenDialog =
   | { type: 'deleteConfirm'; category: AdminCategory }
   | { type: 'deletePicker'; category: AdminCategory; counts: CategoryPostCounts };
 
-type Notice = { kind: 'status' | 'alert'; text: string };
-
 const hasReferences = ({ postCount, draftOnlyCount }: CategoryPostCounts) =>
   postCount > 0 || draftOnlyCount > 0;
 
 const isApiError = (error: unknown, status: number): error is CategoryApiError =>
   error instanceof CategoryApiError && error.status === status;
-
-/** 순서를 옮긴 뒤 포커스를 둘 버튼. 옮긴 방향 버튼이 끝에 닿아 비활성이면 반대 방향이다. */
-function focusTargetAfterMove(
-  categories: AdminCategory[],
-  moved: { id: number; direction: OrderDirection },
-): string | null {
-  const index = categories.findIndex((category) => category.id === moved.id);
-  if (index < 0) return null;
-  const atEdge = moved.direction === 'up' ? index === 0 : index === categories.length - 1;
-  const direction: OrderDirection = atEdge
-    ? moved.direction === 'up'
-      ? 'down'
-      : 'up'
-    : moved.direction;
-  return orderButtonKey(moved.id, direction);
-}
 
 /** 편집 창이 열려 있을 때의 대상. 편집이 아닌 창에서는 저장 요청이 오지 않는다. */
 function editingCategory(dialog: OpenDialog | null): AdminCategory {
@@ -130,22 +115,6 @@ function OpenDialogHost({ dialog, categories, confirmingDelete, ...handlers }: D
   }
 }
 
-function Notices({ notice }: { notice: Notice | null }) {
-  return (
-    <>
-      {/* 안내 영역은 내용이 생기기 전에도 있어야 보조기기가 변화를 알린다. */}
-      <p aria-live="polite" className="text-b5 text-muted empty:hidden">
-        {notice?.kind === 'status' ? notice.text : ''}
-      </p>
-      {notice?.kind === 'alert' && (
-        <p role="alert" className="text-b5 text-danger">
-          {notice.text}
-        </p>
-      )}
-    </>
-  );
-}
-
 function ListBody({
   list,
   tableProps,
@@ -184,9 +153,6 @@ export function CategoryManager() {
   const openDialogId = useRef<number | null>(null);
   const lastDialogId = useRef(0);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const tableRef = useRef<HTMLDivElement>(null);
-  const pendingFocus = useRef<{ id: number; direction: OrderDirection } | null>(null);
-
   const list = useQuery({ queryKey: CATEGORY_QUERY_KEY, queryFn: fetchAdminCategories });
   const categories = list.data ?? [];
 
@@ -210,7 +176,7 @@ export function CategoryManager() {
     mutationFn: reorderCategories,
     onSuccess: (next) => queryClient.setQueryData(CATEGORY_QUERY_KEY, next),
     onError: (error) => {
-      pendingFocus.current = null;
+      forget();
       if (error instanceof CategoryApiError && error.isSignedOut) return;
       if (
         isApiError(error, HTTP_CONFLICT) &&
@@ -256,14 +222,11 @@ export function CategoryManager() {
     }
   }
 
-  // 순서 요청이 끝나 버튼이 다시 켜진 뒤에야 포커스를 옮길 수 있다(꺼진 버튼은 포커스를 받지 못한다).
-  useEffect(() => {
-    const moved = pendingFocus.current;
-    if (!moved || reorder.isPending || !list.data) return;
-    pendingFocus.current = null;
-    const key = focusTargetAfterMove(list.data, moved);
-    tableRef.current?.querySelector<HTMLElement>(`[data-order-button="${key}"]`)?.focus();
-  }, [list.data, reorder.isPending]);
+  const categoryIds = useMemo(() => list.data?.map((category) => category.id), [list.data]);
+  const { containerRef, remember, forget } = useOrderFocus({
+    ids: categoryIds,
+    pending: reorder.isPending,
+  });
 
   function moveCategory(category: AdminCategory, direction: OrderDirection) {
     clearNotice();
@@ -273,7 +236,7 @@ export function CategoryManager() {
       index,
       direction,
     );
-    pendingFocus.current = { id: category.id, direction };
+    remember({ id: category.id, direction });
     reorder.mutate(ids);
   }
 
@@ -398,7 +361,7 @@ export function CategoryManager() {
 
       <Notices notice={notice} />
 
-      <div ref={tableRef}>
+      <div ref={containerRef}>
         <ListBody
           list={list}
           tableProps={{

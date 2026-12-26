@@ -1,5 +1,8 @@
 import type { AdminCategory } from './category-api';
 
+// 순서 바꾸기는 기술스택도 쓰므로 공용 lib로 옮겼다. 이전 경로는 다시 내보낸다.
+export { swapOrder } from '@/lib/ordering/swap-order';
+
 // 카테고리 생성·편집 입력 검사와 순서 바꾸기 도구 (지시서 M3-18 규약 5·7·8).
 
 export const NAME_MAX_LENGTH = 50;
@@ -41,15 +44,6 @@ export function changedFields(
     ...(input.slug !== original.slug && { slug: input.slug }),
     ...(input.isActive !== original.isActive && { isActive: input.isActive }),
   };
-}
-
-/** 이웃과 자리를 바꾼 새 배열. 맨 위의 위로·맨 아래의 아래로는 그대로다. */
-export function swapOrder(ids: number[], index: number, direction: 'up' | 'down'): number[] {
-  const neighbor = direction === 'up' ? index - 1 : index + 1;
-  const next = [...ids];
-  if (neighbor < 0 || neighbor >= ids.length) return next;
-  [next[index], next[neighbor]] = [next[neighbor]!, next[index]!];
-  return next;
 }
 
 export type CategoryFormInput = { name: string; slug: string; isActive: boolean };
