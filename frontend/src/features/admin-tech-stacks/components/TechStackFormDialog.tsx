@@ -152,7 +152,7 @@ export function TechStackFormDialog({ techStack, onSave, onClose }: TechStackFor
       ref={dialogRef}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="bg-surface text-body border-border shadow-md backdrop:bg-overlay m-auto max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-lg border p-6"
+      className="bg-surface text-body border-border shadow-md backdrop:bg-overlay m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-lg border p-6"
     >
       <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
         <h2 id={titleId} className="text-h4 text-strong">

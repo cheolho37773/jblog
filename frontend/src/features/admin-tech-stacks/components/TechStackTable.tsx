@@ -36,7 +36,7 @@ function LogoCell({
 }) {
   if (!logos) return null;
   const logo = logos.get(iconKey);
-  if (!logo) return <span className="text-muted">{MESSAGES.noLogo}</span>;
+  if (!logo) return <span className="text-muted whitespace-nowrap">{MESSAGES.noLogo}</span>;
   return <TechLogo path={logo.path} />;
 }
 
