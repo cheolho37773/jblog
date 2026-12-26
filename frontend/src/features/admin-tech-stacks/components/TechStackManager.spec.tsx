@@ -935,7 +935,7 @@ describe('Home 노출 스위치 (규약 8)', () => {
     const gate = deferred();
     fake.onUpdate = async (call) => {
       if (call.path.endsWith('/1')) await gate.gate;
-      return jsonResponse(200, fake.items[0]);
+      return jsonResponse(200, fake.items[call.path.endsWith('/1') ? 0 : 1]);
     };
     await openManager();
 
@@ -990,6 +990,102 @@ describe('Home 노출 스위치 (규약 8)', () => {
     await waitFor(() => expect(redirectedToLogin()).toBe(true));
     expect(screen.queryByText(TEXT.homeFailed)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('변경 성공 응답을 바로 반영한다: 후속 목록 GET이 늦어도 (규약 8·9·17, Codex r2)', () => {
+  /** 변경 요청이 성공한 뒤 목록 GET을 붙잡아 둔다. 놓으면 그때의 서버 값으로 응답한다. */
+  async function openWithSlowList() {
+    await openManager();
+    const gate = deferred();
+    fake.onList = async () => {
+      await gate.gate;
+      return jsonResponse(200, fake.items);
+    };
+    return gate;
+  }
+  const homeSwitch = (name: string) => screen.getByRole('switch', { name: `${name} Home 노출` });
+
+  it('끄기 성공 뒤 목록 GET이 늦어도 스위치는 곧바로 꺼진 채 활성이고, 다시 누르면 {showOnHome:true}를 보낸다', async () => {
+    const gate = await openWithSlowList();
+
+    fireEvent.click(homeSwitch('TypeScript'));
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+
+    await waitFor(() => expect(homeSwitch('TypeScript')).toHaveAttribute('aria-checked', 'false'));
+    expect(homeSwitch('TypeScript')).not.toBeDisabled();
+    fireEvent.click(homeSwitch('TypeScript'));
+    await waitFor(() => expect(updateCalls()).toHaveLength(2));
+    expect(JSON.parse(updateCalls()[1]!.body!)).toEqual({ showOnHome: true });
+    gate.release();
+  });
+
+  it('켜기 성공 뒤에도 같다: 켜진 채 활성이고, 다시 누르면 {showOnHome:false}를 보낸다', async () => {
+    const gate = await openWithSlowList();
+
+    fireEvent.click(homeSwitch('Java'));
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+
+    await waitFor(() => expect(homeSwitch('Java')).toHaveAttribute('aria-checked', 'true'));
+    expect(homeSwitch('Java')).not.toBeDisabled();
+    fireEvent.click(homeSwitch('Java'));
+    await waitFor(() => expect(updateCalls()).toHaveLength(2));
+    expect(JSON.parse(updateCalls()[1]!.body!)).toEqual({ showOnHome: false });
+    gate.release();
+  });
+
+  it('다른 행은 바뀌지 않고, 늦게 온 목록은 서버 값으로 표를 맞춘다', async () => {
+    const gate = await openWithSlowList();
+
+    fireEvent.click(homeSwitch('TypeScript'));
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+    await waitFor(() => expect(homeSwitch('TypeScript')).toHaveAttribute('aria-checked', 'false'));
+
+    expect(rowNames()).toEqual(['TypeScript', 'React', 'Java', 'Node.js', 'Docker']);
+    expect(homeSwitch('React')).toHaveAttribute('aria-checked', 'true');
+    expect(homeSwitch('Java')).toHaveAttribute('aria-checked', 'false');
+    fake.items = fake.items.map((item) => (item.id === 4 ? { ...item, name: 'Node.js 22' } : item));
+    gate.release();
+
+    expect(await screen.findByText('Node.js 22')).toBeInTheDocument();
+    expect(homeSwitch('TypeScript')).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('편집 저장 성공 뒤 목록 GET이 늦어도 표의 이름이 새 값이고, 편집 창을 다시 열면 새 값으로 채워진다', async () => {
+    const gate = await openWithSlowList();
+    const dialog = await openEdit('React');
+    typeInto(nameField(dialog), 'React 19');
+    typeInto(slugField(dialog), 'react-19');
+
+    save(dialog);
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(within(table()).getByText('React 19')).toBeInTheDocument();
+    expect(within(table()).queryByText('React')).toBeNull();
+    expect(rowNames()).toEqual(['TypeScript', 'React 19', 'Java', 'Node.js', 'Docker']);
+    const reopened = await openEdit('React 19');
+    expect(nameField(reopened)).toHaveValue('React 19');
+    expect(slugField(reopened)).toHaveValue('react-19');
+    gate.release();
+  });
+
+  it('편집 저장 성공 뒤 다른 행은 바뀌지 않고, 늦게 온 목록은 서버 값으로 맞춘다', async () => {
+    const gate = await openWithSlowList();
+    const dialog = await openEdit('React');
+    typeInto(nameField(dialog), 'React 19');
+
+    save(dialog);
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    expect(homeSwitch('TypeScript')).toHaveAttribute('aria-checked', 'true');
+    expect(homeSwitch('Java')).toHaveAttribute('aria-checked', 'false');
+    fake.items = fake.items.map((item) => (item.id === 5 ? { ...item, name: 'Docker 27' } : item));
+    gate.release();
+
+    expect(await screen.findByText('Docker 27')).toBeInTheDocument();
+    expect(within(table()).getByText('React 19')).toBeInTheDocument();
   });
 });
 
