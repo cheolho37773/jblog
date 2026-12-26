@@ -36,17 +36,25 @@ function isOrderOutdated(
 export function useExperienceOrder(experiences: AdminExperience[] | undefined, notify: Notifier) {
   const queryClient = useQueryClient();
   const ids = useMemo(() => experiences?.map((experience) => experience.id), [experiences]);
+  const cachedList = () => queryClient.getQueryData<AdminExperience[]>(EXPERIENCE_QUERY_KEY);
+  /**
+   * 순서 응답은 요청을 보낼 때의 목록(context)이 캐시에 그대로일 때만 캐시에 쓴다. 응답이 늦는 사이 편집·삭제·생성·재조회로
+   * 캐시가 바뀌었다면 응답은 낡은 목록이라 쓰면 끝난 변경을 되돌린다. 비교는 참조로 한다: react-query는 내용이 같은
+   * 재조회에서 기존 참조를 유지하므로(structuralSharing) 내용이 바뀐 경우에만 참조가 달라진다. 어느 쪽이든 다시 불러온다.
+   */
+  const applyIfUnchanged = (sentWith: AdminExperience[] | undefined, next: AdminExperience[]) => {
+    if (cachedList() === sentWith) queryClient.setQueryData(EXPERIENCE_QUERY_KEY, next);
+    // 재조회를 기다리느라 순서 버튼을 잠그지 않도록 promise는 돌려주지 않는다.
+    void queryClient.invalidateQueries({ queryKey: EXPERIENCE_QUERY_KEY });
+  };
   const reorder = useMutation({
     mutationFn: reorderExperiences,
-    onSuccess: (next) => {
-      queryClient.setQueryData(EXPERIENCE_QUERY_KEY, next);
-      // 서버 순서가 곧 정답이므로 다시 불러와 맞춘다(규약 15). 재조회를 기다리느라 순서 버튼을 잠그지 않도록 promise는 돌려주지 않는다.
-      void queryClient.invalidateQueries({ queryKey: EXPERIENCE_QUERY_KEY });
-    },
-    onError: (error) => {
+    onMutate: cachedList,
+    onSuccess: (next, _ids, sentWith) => applyIfUnchanged(sentWith, next),
+    onError: (error, _ids, sentWith) => {
       if (error instanceof ExperienceApiError && error.isSignedOut) return;
       if (isOrderOutdated(error)) {
-        queryClient.setQueryData(EXPERIENCE_QUERY_KEY, error.items);
+        applyIfUnchanged(sentWith, error.items);
         notify.alert(MESSAGES.orderOutdated);
         return;
       }
@@ -60,9 +68,11 @@ export function useExperienceOrder(experiences: AdminExperience[] | undefined, n
     notify.clear();
     const current = ids ?? [];
     remember({ id: experience.id, direction });
-    // 실패하면 옮길 포커스를 잊는다(목록이 그대로라 옮길 곳이 없다).
+    // 실패하면 옮길 포커스를 잊는다(목록이 그대로라 옮길 곳이 없다). 409는 표가 바뀌므로 같은 행 버튼에 포커스를 남긴다.
     reorder.mutate(swapOrder(current, current.indexOf(experience.id), direction), {
-      onError: forget,
+      onError: (error) => {
+        if (!isOrderOutdated(error)) forget();
+      },
     });
   }
 
