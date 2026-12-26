@@ -1091,6 +1091,128 @@ describe('변경 성공 응답을 바로 반영한다: 후속 목록 GET이 늦�
 
 // ───────────────────────── 생성·편집 창 (규약 9) ─────────────────────────
 
+describe('생성·삭제 성공을 바로 반영한다: 후속 목록 GET이 늦어도 (규약 9·16·17)', () => {
+  async function openWithSlowList() {
+    await openManager();
+    const gate = deferred();
+    fake.onList = async () => {
+      await gate.gate;
+      return jsonResponse(200, fake.items);
+    };
+    return gate;
+  }
+  const idsOfLastOrder = () => {
+    const calls = orderCalls();
+    return bodyOf(calls[calls.length - 1]!).ids as number[];
+  };
+  async function createRust() {
+    const dialog = await openCreate();
+    await fillCreate(dialog, { name: 'Rust', iconKey: 'rust' });
+    save(dialog);
+  }
+
+  it('생성 성공 뒤 GET이 늦어도 새 기술이 표 맨 아래에 보이고, 순서를 옮기면 ids에 새 id가 들어 있다', async () => {
+    const gate = await openWithSlowList();
+
+    await createRust();
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+
+    await waitFor(() =>
+      expect(rowNames()).toEqual(['TypeScript', 'React', 'Java', 'Node.js', 'Docker', 'Rust']),
+    );
+    fireEvent.click(button('Rust 위로 이동'));
+    await waitFor(() => expect(orderCalls()).toHaveLength(1));
+    expect(idsOfLastOrder()).toEqual([1, 2, 3, 4, 6, 5]);
+    gate.release();
+  });
+
+  it('생성 뒤 GET이 오면 중복 행 없이 서버 목록과 같다', async () => {
+    const gate = await openWithSlowList();
+    await createRust();
+    await waitFor(() => expect(rowNames()).toContain('Rust'));
+    fake.items = fake.items.map((item) => (item.id === 4 ? { ...item, name: 'Node.js 22' } : item));
+
+    gate.release();
+
+    await waitFor(() => expect(rowNames()).toContain('Node.js 22'));
+    expect(rowNames()).toEqual(['TypeScript', 'React', 'Java', 'Node.js 22', 'Docker', 'Rust']);
+  });
+
+  it('생성 응답보다 목록 재조회가 먼저 와서 이미 있으면 같은 행을 또 더하지 않는다', async () => {
+    await openManager();
+    const gate = deferred();
+    // 생성 응답 앞의 재조회(2번째 GET)는 바로 답하고, 응답 뒤의 재조회(3번째 이후)는 붙잡아 캐시 값만 본다.
+    fake.onList = async () => {
+      if (listCalls().length > 2) await gate.gate;
+      return jsonResponse(200, fake.items);
+    };
+    fake.onCreate = async () => {
+      const created = make(6, ['Rust', 'rust', 'rust'], { sortOrder: 5 });
+      fake.items = [...fake.items, created];
+      await client.invalidateQueries({ queryKey: ['admin', 'tech-stacks'] });
+      return jsonResponse(201, created);
+    };
+
+    await createRust();
+
+    await waitFor(() => expect(politeText()).toContain(TEXT.created));
+    await waitFor(() => expect(listCalls()).toHaveLength(3));
+    expect(rowNames()).toEqual(['TypeScript', 'React', 'Java', 'Node.js', 'Docker', 'Rust']);
+    gate.release();
+  });
+
+  it('삭제 성공 뒤 GET이 늦어도 행이 바로 사라지고, 순서를 옮기면 ids에 지운 id가 없다', async () => {
+    const gate = await openWithSlowList();
+    fireEvent.click(button('React 삭제'));
+    await confirmIn(TEXT.deleteTitle);
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+
+    await waitFor(() => expect(rowNames()).toEqual(['TypeScript', 'Java', 'Node.js', 'Docker']));
+    fireEvent.click(button('Node.js 위로 이동'));
+    await waitFor(() => expect(orderCalls()).toHaveLength(1));
+    expect(idsOfLastOrder()).toEqual([1, 4, 3, 5]);
+    gate.release();
+  });
+
+  it('마지막 한 개를 지우면 GET이 늦어도 "기술스택이 없습니다."가 보인다', async () => {
+    fake.items = [make(1, ['TypeScript', 'typescript', 'typescript'])];
+    const gate = await openWithSlowList();
+
+    fireEvent.click(button('TypeScript 삭제'));
+    await confirmIn(TEXT.deleteTitle);
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+
+    expect(await screen.findByText(TEXT.empty)).toBeInTheDocument();
+    gate.release();
+  });
+
+  it.each([
+    ['409 이름 중복', () => errorResponse(409, 'TECH_STACK_NAME_TAKEN')],
+    ['500', () => errorResponse(500, 'INTERNAL_ERROR')],
+  ])('생성 %s이면 목록이 그대로다', async (_label, reply) => {
+    await openManager();
+    fake.onCreate = reply;
+
+    await createRust();
+
+    await waitFor(() => expect(createCalls()).toHaveLength(1));
+    await sleep(50);
+    expect(rowNames()).toEqual(['TypeScript', 'React', 'Java', 'Node.js', 'Docker']);
+  });
+
+  it('삭제 500이면 목록이 그대로다', async () => {
+    await openManager();
+    fake.onDelete = () => errorResponse(500, 'INTERNAL_ERROR');
+
+    fireEvent.click(button('React 삭제'));
+    await confirmIn(TEXT.deleteTitle);
+
+    await waitFor(() => expect(deleteCalls()).toHaveLength(1));
+    await sleep(50);
+    expect(rowNames()).toEqual(['TypeScript', 'React', 'Java', 'Node.js', 'Docker']);
+  });
+});
+
 describe('새 기술 창 (규약 9)', () => {
   it('"새 기술"을 누르면 모달이 열리고 이름·slug·아이콘 키·Home 노출(기본 켬)·취소·저장이 있다', async () => {
     await openManager();
