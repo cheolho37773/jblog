@@ -4,7 +4,7 @@ import type { components } from '@/generated/api-types';
 // match: 현재 경로와 어떻게 비교해 활성 표시를 할지. Contact는 같은 페이지의 앵커라 표시하지 않는다.
 export type MenuMatch = 'exact' | 'prefix' | 'none';
 
-// prefetch: 페이지가 아직 없는 메뉴(About·Contact)는 미리 불러오기가 404 요청을 내므로 false. 페이지가 생기면(M4-07) true로 바꾼다.
+// prefetch: 모든 메뉴의 페이지가 있어 미리 불러오기를 켠다. 페이지가 없는 메뉴를 새로 두면 그 메뉴만 false로 둔다.
 export type SiteMenuKey = components['schemas']['SiteMenuDto']['key'];
 
 export type Menu = {
@@ -19,8 +19,8 @@ export const MENUS: readonly Menu[] = [
   { key: 'HOME', label: 'Home', href: '/', prefetch: true, match: 'exact' },
   { key: 'BLOG', label: 'Blog', href: '/blog', prefetch: true, match: 'prefix' },
   { key: 'PROJECTS', label: 'Projects', href: '/projects', prefetch: true, match: 'prefix' },
-  { key: 'ABOUT', label: 'About', href: '/about', prefetch: false, match: 'prefix' },
-  { key: 'CONTACT', label: 'Contact', href: '/about#contact', prefetch: false, match: 'none' },
+  { key: 'ABOUT', label: 'About', href: '/about', prefetch: true, match: 'prefix' },
+  { key: 'CONTACT', label: 'Contact', href: '/about#contact', prefetch: true, match: 'none' },
 ];
 
 export const RSS_HREF = '/feed.xml';
