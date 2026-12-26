@@ -36,13 +36,7 @@ export function ProjectCard({ project, headingLevel = 3 }: ProjectCardProps) {
   const label = buildLabel(project);
   return (
     <article className="h-full">
-      {/* /projects/{slug}는 M4-06b에서 생긴다. 그때까지 미리 가져오지 않는다 */}
-      <Link
-        href={`/projects/${project.slug}`}
-        prefetch={false}
-        aria-labelledby={titleId}
-        className={CARD_LINK}
-      >
+      <Link href={`/projects/${project.slug}`} aria-labelledby={titleId} className={CARD_LINK}>
         <div className="bg-bg-subtle aspect-[390/235] w-full overflow-hidden">
           {project.thumbnailUrl && (
             // /uploads 이미지는 최적화 대상이 아니라 일반 img를 쓴다 (프론트엔드 §5.3). 제목이 링크 이름이라 장식이다.
