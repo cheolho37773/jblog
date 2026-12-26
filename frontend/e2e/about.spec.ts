@@ -38,6 +38,13 @@ const SOCIAL_NAMES = ['GitHub', 'X', 'LinkedIn', 'YouTube', '웹사이트'].map(
 );
 const PERIODS = ['2024.03 – 진행 중', '2021.09 – 2024.02', '2019.01', '2017.05 – 2018.12'];
 
+/** 대상을 화면 안으로 스크롤하고(dragAcross는 스크롤하지 않는다) 뷰포트 안에 있음을 확인한 뒤 끈다. 화면 밖이면 선택이 비어 헛통과한다. */
+async function dragInView(page: Page, target: Locator) {
+  await target.scrollIntoViewIfNeeded();
+  await expect(target).toBeInViewport();
+  await dragAcross(page, target);
+}
+
 const near = (actual: number, expected: number) =>
   expect(Math.abs(actual - expected), `${actual} vs ${expected}`).toBeLessThanOrEqual(TOLERANCE);
 
@@ -837,7 +844,7 @@ test.describe('복사 방지 (규약 14, 04 §2.1)', () => {
       bio(page),
       experienceItems(page).nth(0).getByText(FIXTURE_EXPERIENCES[0]!.description),
     ]) {
-      await dragAcross(page, locator);
+      await dragInView(page, locator);
       expect(await selectionText(page)).toBe('');
     }
   });
@@ -857,7 +864,7 @@ test.describe('복사 방지 (규약 14, 04 §2.1)', () => {
     await openProtected(page);
     await primeClipboard(page);
 
-    await dragAcross(page, emailLink(page));
+    await dragInView(page, emailLink(page));
     expect(await selectionText(page)).toContain(PROFILE_EMAIL.slice(0, 10));
     await page.keyboard.press(`${MOD}+c`);
 
