@@ -6,3 +6,6 @@ import type { TechIconOption } from '@/lib/tech-icons/tech-icon';
  */
 export type TechIconResult =
   { ok: true; icons: TechIconOption[] } | { ok: false; reason: 'unauthorized' | 'invalid' };
+
+/** 키 조회 한 번에 보낼 수 있는 키 개수 상한. 서버 액션의 검사와 화면의 나누기가 같은 값을 쓴다. */
+export const MAX_LOOKUP_KEYS = 200;

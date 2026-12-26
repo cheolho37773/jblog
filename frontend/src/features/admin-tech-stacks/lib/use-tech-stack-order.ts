@@ -36,7 +36,11 @@ export function useTechStackOrder(techStacks: AdminTechStack[] | undefined, noti
   const ids = useMemo(() => techStacks?.map((techStack) => techStack.id), [techStacks]);
   const reorder = useMutation({
     mutationFn: reorderTechStacks,
-    onSuccess: (next) => queryClient.setQueryData(TECH_STACK_QUERY_KEY, next),
+    onSuccess: (next) => {
+      queryClient.setQueryData(TECH_STACK_QUERY_KEY, next);
+      // 서버 순서가 곧 정답이므로 다시 불러와 맞춘다(규약 17). 재조회를 기다리느라 순서 버튼을 잠그지 않도록 promise는 돌려주지 않는다.
+      void queryClient.invalidateQueries({ queryKey: TECH_STACK_QUERY_KEY });
+    },
     onError: (error) => {
       if (error instanceof TechStackApiError && error.isSignedOut) return;
       if (isOrderOutdated(error)) {

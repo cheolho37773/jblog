@@ -1,9 +1,9 @@
 import { OrderButtons, type OrderDirection } from '@/components/admin/OrderButtons';
 import { Button } from '@/components/ui/Button';
 import { Switch } from '@/components/ui/Switch';
-import type { TechIconOption } from '@/lib/tech-icons/tech-icon';
 import type { AdminTechStack } from '../lib/tech-stack-api';
 import { MESSAGES } from '../lib/tech-stack-messages';
+import type { TechLogoLookup } from '../lib/use-tech-icon-lookup';
 import { TechLogo } from './TechLogo';
 
 const COLUMN_TITLES = ['순서', '로고', '이름', 'slug', '프로젝트 수', 'Home 노출', '작업'];
@@ -23,20 +23,14 @@ export type TechStackRowHandlers = {
 
 type TechStackTableProps = TechStackRowHandlers & {
   techStacks: AdminTechStack[];
-  /** 키로 찾은 로고. 아직 조회 중이거나 조회에 실패했으면 null이고 로고 칸을 비운다. */
-  logos: ReadonlyMap<string, TechIconOption> | null;
+  /** 키로 찾은 로고. 아직 조회 중이거나 조회에 실패한 키는 undefined이고 그 로고 칸을 비운다. */
+  logos: TechLogoLookup;
 };
 
-function LogoCell({
-  iconKey,
-  logos,
-}: {
-  iconKey: string;
-  logos: ReadonlyMap<string, TechIconOption> | null;
-}) {
-  if (!logos) return null;
-  const logo = logos.get(iconKey);
-  if (!logo) return <span className="text-muted whitespace-nowrap">{MESSAGES.noLogo}</span>;
+function LogoCell({ iconKey, logos }: { iconKey: string; logos: TechLogoLookup }) {
+  const logo = logos(iconKey);
+  if (logo === undefined) return null;
+  if (logo === null) return <span className="text-muted whitespace-nowrap">{MESSAGES.noLogo}</span>;
   return <TechLogo path={logo.path} />;
 }
 
