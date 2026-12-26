@@ -2,7 +2,7 @@ import { useCallback, useRef, useState, type RefObject } from 'react';
 import { saveAdminProfile, type AdminProfile, type ProfileInput } from './profile-api';
 import type { ProfileFormInput } from './profile-form';
 import { MESSAGES, saveErrorMessage } from './profile-messages';
-import type { NoticeControls } from './use-notice';
+import type { NoticeControls } from '@/components/admin/use-notice';
 
 interface ProfileSaveOptions {
   notify: NoticeControls;

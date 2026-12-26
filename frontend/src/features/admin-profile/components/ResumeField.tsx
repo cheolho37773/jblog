@@ -1,9 +1,9 @@
 import { useRef, type ChangeEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { DOCUMENT_UPLOAD_MIME_TYPE } from '@/lib/media/media-api';
-import { displayableMediaUrl } from '../lib/profile-form';
+import { displayableMediaUrl } from '@/lib/media/media-url';
 import { MESSAGES } from '../lib/profile-messages';
-import { ProfileField } from './ProfileField';
+import { FormField } from '@/components/admin/FormField';
 
 const BUTTON_CLASS = 'text-b5-medium px-3 py-1.5';
 
@@ -41,7 +41,7 @@ export function ResumeField({
   return (
     <fieldset className="flex min-w-0 flex-col gap-3">
       <legend className="text-b5-medium text-strong mb-3">이력서</legend>
-      <ProfileField
+      <FormField
         id={id}
         label="이력서 URL"
         value={value}

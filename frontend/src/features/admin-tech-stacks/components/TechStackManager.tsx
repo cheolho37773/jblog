@@ -17,7 +17,7 @@ import {
   MESSAGES,
   deleteConfirmDescription,
 } from '../lib/tech-stack-messages';
-import { useDialogSession } from '../lib/use-dialog-session';
+import { useDialogSession } from '@/components/admin/use-dialog-session';
 import { useTechIconLookup } from '../lib/use-tech-icon-lookup';
 import { useTechStackCommands } from '../lib/use-tech-stack-commands';
 import { useTechStackOrder } from '../lib/use-tech-stack-order';

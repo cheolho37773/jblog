@@ -100,7 +100,13 @@ export function ImagePickerDialog({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      onClose={onClose}
+      // React는 dialog의 close·cancel 이벤트를 부모 쪽으로도 올린다. 다른 창(예: 경력 편집 창) 안에서 열린 경우
+      // 이 창이 닫힐 때 바깥 창까지 닫지 않도록 여기서 멈춘다.
+      onClose={(event) => {
+        event.stopPropagation();
+        onClose();
+      }}
+      onCancel={(event) => event.stopPropagation()}
       className="bg-surface text-body border-border shadow-md backdrop:bg-overlay m-auto w-full max-w-2xl rounded-lg border p-6"
     >
       <div className="flex items-center justify-between gap-3">

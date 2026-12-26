@@ -3,7 +3,7 @@ import { checkDocumentFile } from '@/lib/media/media-api';
 import { documentPrecheckMessage, documentUploadErrorMessage } from '@/lib/media/media-messages';
 import { useDocumentUploader } from '@/lib/media/use-document-uploader';
 import { MESSAGES } from './profile-messages';
-import type { NoticeControls } from './use-notice';
+import type { NoticeControls } from '@/components/admin/use-notice';
 
 interface ResumeUploadOptions {
   notify: NoticeControls;
