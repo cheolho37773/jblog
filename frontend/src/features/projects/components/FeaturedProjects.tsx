@@ -31,9 +31,7 @@ export function FeaturedProjects({ projects }: { projects: ProjectSummaryDto[] }
       </ul>
       <div className="mt-8 flex justify-center">
         <Button asChild variant="outline">
-          <Link href="/projects" prefetch={false}>
-            View All Projects
-          </Link>
+          <Link href="/projects">View All Projects</Link>
         </Button>
       </div>
     </section>

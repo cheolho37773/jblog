@@ -78,9 +78,7 @@ export function ProfileHero({ profile, projectsHref }: ProfileHeroProps) {
       </p>
       <div className="mt-13.5 flex flex-wrap justify-center gap-4">
         <Button asChild variant="pillSolid">
-          <Link href={projectsHref} prefetch={false}>
-            프로젝트 보기
-          </Link>
+          <Link href={projectsHref}>프로젝트 보기</Link>
         </Button>
         <Button asChild variant="pillOutline">
           <Link href="/blog">기술 글 읽기</Link>

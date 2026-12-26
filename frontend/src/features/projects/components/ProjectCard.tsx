@@ -36,7 +36,7 @@ export function ProjectCard({ project, headingLevel = 3 }: ProjectCardProps) {
   const label = buildLabel(project);
   return (
     <article className="h-full">
-      {/* /projects/{slug}는 M4-06에서 생긴다. 그때까지 미리 가져오지 않는다 */}
+      {/* /projects/{slug}는 M4-06b에서 생긴다. 그때까지 미리 가져오지 않는다 */}
       <Link
         href={`/projects/${project.slug}`}
         prefetch={false}
