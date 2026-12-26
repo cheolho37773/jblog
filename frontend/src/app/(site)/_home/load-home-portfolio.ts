@@ -1,4 +1,5 @@
 import 'server-only';
+import { loadProfile } from '@/features/profile/lib/profile-api';
 import { loadHomeSections } from '@/features/site-settings/lib/load-home-sections';
 import type { components } from '@/generated/api-types';
 import { createServerApi } from '@/lib/api/server';
@@ -16,22 +17,6 @@ export type HomePortfolioData = {
 export const HOME_FEATURED_PROJECT_COUNT = 4;
 // 계약 타입이 쿼리 값을 문자열로 정한다("true"면 필터, 그 밖은 필터 없음)
 const API_TRUE = 'true';
-const PROFILE_NOT_FOUND_STATUS = 404;
-const PROFILE_NOT_FOUND_CODE = 'PROFILE_NOT_FOUND';
-
-/** 프로필이 아직 없는 것(404 + 코드)만 "없음"이다. 그 밖의 실패를 없음으로 숨기면 오류를 못 보게 된다. */
-function isProfileNotFound(result: { error?: unknown; response: { status: number } }): boolean {
-  if (result.response.status !== PROFILE_NOT_FOUND_STATUS) return false;
-  const error = result.error as { code?: unknown } | undefined;
-  return error?.code === PROFILE_NOT_FOUND_CODE;
-}
-
-async function fetchProfile(): Promise<ProfileDto | null> {
-  const result = await createServerApi(['profile']).GET('/api/profile');
-  if (result.data !== undefined) return result.data;
-  if (isProfileNotFound(result)) return null;
-  throw new Error('Home 프로필 조회 실패');
-}
 
 async function fetchTechStacks(): Promise<TechStackDto[]> {
   const result = await createServerApi(['tech-stacks']).GET('/api/tech-stacks', {
@@ -57,7 +42,7 @@ async function fetchFeaturedProjects(): Promise<ProjectSummaryDto[]> {
 export async function loadHomePortfolio(): Promise<HomePortfolioData> {
   const sections = await loadHomeSections();
   const [profile, techStacks, projects] = await Promise.all([
-    sections.profile ? fetchProfile() : null,
+    sections.profile ? loadProfile() : null,
     sections.techStacks ? fetchTechStacks() : [],
     sections.projects ? fetchFeaturedProjects() : [],
   ]);

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { render, screen, within } from '@testing-library/react';
 import type { ComponentType, ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -8,7 +10,7 @@ import type { components } from '@/generated/api-types';
  * - 헤드라인이 h1(줄바꿈·`**강조**` → text-gradient-primary span, HTML 해석 없음). 소개문은 줄바꿈 유지.
  * - 아바타: 이미지가 있으면 alt=이름 이미지, 없으면 이름 첫 글자. CTA "프로젝트 보기"(projectsHref)·"기술 글 읽기"(/blog).
  * - 보조 링크: 이력서(있을 때만, 새 탭, noopener noreferrer) · 연락하기(/about#contact). `·`는 장식이고 둘 다 있을 때만.
- * - 아직 없는 페이지(/about#contact) 링크는 prefetch={false}(M4-06a: /projects는 기본값). next/link를 prefetch 값이 보이는 가짜로 바꿔 확인한다.
+ * - /about#contact 링크는 prefetch 기본값(M4-07a 규약 15: 페이지가 생겨 prefetch={false}를 걷어 냄). next/link를 prefetch 값이 보이는 가짜로 바꿔 확인한다.
  * 크기·간격·색은 E2E(/dev/home-portfolio)가 계산값으로 확인한다.
  */
 
@@ -225,12 +227,18 @@ describe('ProfileHero: 보조 링크 (규약 10)', () => {
     expect(screen.queryByRole('link', { name: '이력서 다운로드' })).not.toBeInTheDocument();
   });
 
-  it('"연락하기"는 /about#contact로 가고 prefetch가 꺼져 있다 (규약 16)', async () => {
+  it('"연락하기"는 /about#contact로 가고 prefetch를 끄지 않는다 — 기본값이다 (M4-07a 규약 15)', async () => {
     await renderHero({ resumeUrl: RESUME_URL });
 
     const link = screen.getByRole('link', { name: '연락하기' });
     expect(link).toHaveAttribute('href', '/about#contact');
-    expect(link).toHaveAttribute('data-prefetch', 'false');
+    expect(link).not.toHaveAttribute('data-prefetch', 'false');
+  });
+
+  it('ProfileHero.tsx에 "/about은 M4-07에서 생긴다" 같은 낡은 주석이 남아 있지 않다 (M4-07a 규약 15)', () => {
+    const source = readFileSync(path.resolve(__dirname, 'ProfileHero.tsx'), 'utf8');
+
+    expect(source).not.toMatch(/M4-07에서 생긴다|prefetch=\{false\}/);
   });
 
   it('둘 다 있으면 장식 `·` 구분자가 하나 있고 보조 기술에서 숨겨진다', async () => {

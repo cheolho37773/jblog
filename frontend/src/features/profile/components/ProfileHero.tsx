@@ -56,8 +56,7 @@ function SubLinks({ resumeUrl }: { resumeUrl: string | null }) {
           </span>
         </>
       )}
-      {/* /about은 M4-07에서 생긴다. 그때까지 미리 가져오지 않는다 (규약 16) */}
-      <Link href="/about#contact" prefetch={false} className={SUB_LINK_CLASS}>
+      <Link href="/about#contact" className={SUB_LINK_CLASS}>
         연락하기
       </Link>
     </div>

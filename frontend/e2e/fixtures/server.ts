@@ -1156,12 +1156,98 @@ function listTechStacks(query: URLSearchParams): Schemas['TechStackDto'][] {
   return FIXTURE_TECH_ROWS.filter((tech) => !homeOnly || tech.showOnHome).map(toPublicTech);
 }
 
+// M4-07a: 공개 프로필·경력 조회(GET /api/profile, /api/experiences). 값은 모두 가짜다.
+// Home 스위치(SITE_SETTINGS_RESPONSE)는 계속 꺼져 있고 Footer에도 연결하지 않으므로 /about만 이 값을 쓴다(기존 화면·기준 이미지는 그대로).
+// 프로필 없음(404 PROFILE_NOT_FOUND)·조회 실패는 단위 테스트와 풀스택 E2E가 맡는다(공개 화면은 서버가 조회해 page.route가 닿지 않는다).
+export const PROFILE_BIO_LINES = [
+  '서버와 데이터베이스를 중심으로 일하는 더미 개발자입니다.',
+  '읽기 좋은 코드와 작은 함수를 좋아하고, 문서로 남기는 습관을 지킵니다.',
+  '이 소개문은 픽스처 값이며 실제 사람과 관련이 없습니다. 줄바꿈이 그대로 보여야 합니다.',
+  '메타데이터 설명은 이 소개문의 앞 160자만 쓰므로, 이 마지막 줄의 뒷부분은 설명에 들어가지 않습니다. 끝.',
+] as const;
+// 앞 160자 안에 줄바꿈이 있고 160자를 넘는 길이라, 메타 설명의 줄바꿈 치환·자르기를 함께 볼 수 있다.
+export const PROFILE_BIO = PROFILE_BIO_LINES.join('\n');
+// 375px에서 한 줄에 들어가지 않는 이메일(공백이 없어 줄바꿈 후보가 없다).
+export const PROFILE_EMAIL = 'very.long.fixture.address.for.overflow.checks@subdomain.example.com';
+export const PROFILE_RESUME_URL = 'https://resume.example.invalid/fixture-resume.pdf';
+// API 순서를 그대로 보여 주는지 보려고 일부러 type 이름 순서가 아니다.
+export const PROFILE_SOCIAL_LINKS: Schemas['SocialLinkDto'][] = [
+  { type: 'github', url: 'https://github.example.invalid/fixture' },
+  { type: 'x', url: 'https://x.example.invalid/fixture' },
+  { type: 'linkedin', url: 'https://linkedin.example.invalid/in/fixture' },
+  { type: 'youtube', url: 'https://youtube.example.invalid/@fixture' },
+  { type: 'website', url: 'https://site.example.invalid/' },
+];
+
+export const FIXTURE_PROFILE: Schemas['ProfileDto'] = {
+  name: 'Fixture Kim',
+  title: 'Backend Developer',
+  headline: '더미 **헤드라인**',
+  intro: '더미 소개문입니다.',
+  bio: PROFILE_BIO,
+  email: PROFILE_EMAIL,
+  avatarUrl: null,
+  resumeUrl: PROFILE_RESUME_URL,
+  socialLinks: PROFILE_SOCIAL_LINKS,
+};
+
+export const EXPERIENCE_LONG_COMPANY = 'Supercalifragilisticexpialidocious-Fixture-Laboratories';
+export const EXPERIENCE_LONG_ROLE = 'Principal Distributed-Systems Reliability Engineer';
+export const EXPERIENCE_NO_LOGO_COMPANY = 'Fixture Works';
+
+/** 목록 순서(API 순서) 그대로다. 진행 중 → 로고 없음 → 여러 줄 긴 설명 → 긴 회사 이름. */
+export const FIXTURE_EXPERIENCES: Schemas['ExperienceDto'][] = [
+  {
+    id: 11,
+    company: 'Fixture Labs',
+    role: 'Senior Backend Developer',
+    startedOn: '2024-03-01',
+    endedOn: null,
+    logoUrl: coverUrlAt(0),
+    description: '결제 서비스의 API를 설계하고 운영했습니다.',
+  },
+  {
+    id: 12,
+    company: EXPERIENCE_NO_LOGO_COMPANY,
+    role: 'Backend Developer',
+    startedOn: '2021-09-01',
+    endedOn: '2024-02-28',
+    logoUrl: null,
+    description: '로고 없이 등록한 경력입니다.',
+  },
+  {
+    id: 13,
+    company: 'Fixture Systems',
+    role: 'Software Engineer',
+    startedOn: '2019-01-01',
+    endedOn: '2019-01-31',
+    logoUrl: coverUrlAt(1),
+    description: [
+      '첫째 줄: 배치 작업을 정리해 실행 시간을 줄였습니다.',
+      '둘째 줄: 장애 대응 문서를 새로 만들고 온콜 체계를 갖췄습니다.',
+      '',
+      '넷째 줄: 설명이 길어도 잘리지 않고 전부 보여야 합니다. 이 문장은 일부러 길게 써서 좁은 화면에서도 여러 줄로 이어지게 합니다.',
+    ].join('\n'),
+  },
+  {
+    id: 14,
+    company: EXPERIENCE_LONG_COMPANY,
+    role: EXPERIENCE_LONG_ROLE,
+    startedOn: '2017-05-01',
+    endedOn: '2018-12-31',
+    logoUrl: coverUrlAt(2),
+    description: '긴 회사 이름이 좁은 화면에서 넘치지 않는지 보는 경력입니다.',
+  },
+];
+
 // 요청과 상관없이 같은 값을 돌려주는 공개 조회.
 const PUBLIC_STATIC_RESPONSES: Record<string, unknown> = {
   '/api/categories': CATEGORIES_RESPONSE,
   '/api/tags': TAGS_RESPONSE,
   '/api/site-menus': SITE_MENUS_RESPONSE,
   '/api/site-settings': SITE_SETTINGS_RESPONSE,
+  '/api/profile': FIXTURE_PROFILE,
+  '/api/experiences': FIXTURE_EXPERIENCES,
 };
 
 // 쿼리(featured·tech·home)에 따라 달라지는 공개 조회.

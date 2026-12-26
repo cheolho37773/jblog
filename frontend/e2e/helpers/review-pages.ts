@@ -9,7 +9,7 @@ import {
 } from '../fixtures/server';
 import { FULL_SLUG } from './post';
 
-// M2-11 규약 5 (+M4-06a: /projects 4곳, +M4-06b: 프로젝트 상세 3곳): 블로그·프로젝트 화면 검수(규칙 준수·axe)가 같이 쓰는 실제 페이지 목록.
+// M2-11 규약 5 (+M4-06a: /projects 4곳, +M4-06b: 프로젝트 상세 3곳, +M4-07a: /about): 블로그·프로젝트 화면 검수(규칙 준수·axe)가 같이 쓰는 실제 페이지 목록.
 export interface ReviewPage {
   name: string;
   path: string;
@@ -27,6 +27,7 @@ export const REVIEW_PAGES: readonly ReviewPage[] = [
   { name: '프로젝트 상세(모두 채운 것)', path: `/projects/${PROJECT_FULL_SLUG}` },
   { name: '프로젝트 상세(긴 제목·긴 기술 이름)', path: `/projects/${PROJECT_LONG_SLUG}` },
   { name: '프로젝트 상세(링크·본문·역할·날짜 없음)', path: `/projects/${PROJECT_MINIMAL_SLUG}` },
+  { name: '/about (작성자 소개·기술·경력·연락처)', path: '/about' },
   { name: '상세(TOC 있는 긴 글)', path: `/blog/${LONG_SLUG}` },
   { name: '상세(코드 블록·캡션 있는 일반 글)', path: `/blog/${FULL_SLUG}` },
   { name: '/search 결과', path: `/search?q=${encodeURIComponent('캐시')}` },

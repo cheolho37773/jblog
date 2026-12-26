@@ -3,8 +3,8 @@ import { CATEGORIES_RESPONSE, PROJECT_SUMMARIES, PROJECT_FULL_SLUG } from './fix
 import { DESKTOP, MOBILE, openBlog } from './helpers/blog';
 
 // M2-09 ① 필수 검증(성공·회귀): prefetch 복원(#43). 운영 빌드에서만 Link prefetch가 동작한다(prod 프로젝트).
-// 페이지가 있는 `/blog`·`/projects`(Navbar·모바일 메뉴·Footer)는 prefetch하고, 아직 없는 `/about`은 하지 않는다(M4-07에서 복원).
-// M4-06b: 상세 페이지(`/projects/{slug}`)가 생겼으므로 카드 링크의 prefetch를 되돌린다(규약 13). `/about`은 M4-07까지 그대로 끈다.
+// 페이지가 있는 `/blog`·`/projects`·`/about`(Navbar·모바일 메뉴·Footer)은 모두 prefetch한다(M4-07a 규약 15: `/about` 복원).
+// M4-06b: 상세 페이지(`/projects/{slug}`)가 생겼으므로 카드 링크의 prefetch를 되돌린다(규약 13). M4-07a: `/about`·`/about#contact` 링크도 기본값으로 되돌렸다.
 // 관찰 수단: 브라우저가 보내는 RSC prefetch 요청(`Next-Router-Prefetch` 또는 `Next-Router-Segment-Prefetch` 헤더).
 
 const SETTLE_MS = 800;
@@ -40,15 +40,13 @@ async function settle(page: Page) {
 }
 
 test.describe('Link prefetch', () => {
-  test('데스크톱: Navbar의 /blog·/projects 링크가 prefetch되고, /about은 prefetch도 요청도 없다', async ({
-    page,
-  }) => {
+  test('데스크톱: Navbar의 /blog·/projects·/about 링크가 prefetch된다', async ({ page }) => {
     const watch = watchPrefetch(page);
     await openBlog(page, '/', { size: DESKTOP });
     await expect
       .poll(async () => {
         const prefetched = await watch.prefetched();
-        return prefetched.includes('/blog') && prefetched.includes('/projects');
+        return ['/blog', '/projects', '/about'].every((path) => prefetched.includes(path));
       })
       .toBe(true);
     await settle(page);
@@ -56,8 +54,7 @@ test.describe('Link prefetch', () => {
     const prefetched = await watch.prefetched();
     expect(prefetched).toContain('/blog');
     expect(prefetched).toContain('/projects');
-    expect(prefetched, '/about prefetch').not.toContain('/about');
-    expect(watch.allRequested(), '/about 요청').not.toContain('/about');
+    expect(prefetched, '/about prefetch').toContain('/about');
   });
 
   test('Footer(Quick Link·Category)가 화면에 들어오면 /blog와 /blog?category=가 prefetch된다', async ({
@@ -80,13 +77,10 @@ test.describe('Link prefetch', () => {
     const prefetched = await watch.prefetched();
     expect(prefetched).toContain('/blog');
     expect(prefetched).toContain('/projects');
-    expect(prefetched).not.toContain('/about');
-    expect(watch.allRequested()).not.toContain('/about');
+    expect(prefetched).toContain('/about');
   });
 
-  test('모바일 메뉴를 열면 /projects가 prefetch되고 /about은 prefetch되지 않는다', async ({
-    page,
-  }) => {
+  test('모바일 메뉴를 열면 /projects·/about이 prefetch된다', async ({ page }) => {
     const watch = watchPrefetch(page);
     await openBlog(page, '/', { size: MOBILE });
     await page.getByRole('banner').getByRole('button', { name: '메뉴 열기' }).click();
@@ -95,11 +89,10 @@ test.describe('Link prefetch', () => {
 
     const prefetched = await watch.prefetched();
     expect(prefetched).toContain('/projects');
-    expect(prefetched).not.toContain('/about');
-    expect(watch.allRequested()).not.toContain('/about');
+    expect(prefetched).toContain('/about');
   });
 
-  test('/projects의 카드 링크(/projects/{slug})가 화면에 들어오면 prefetch되고, /about은 요청도 없다', async ({
+  test('/projects의 카드 링크(/projects/{slug})가 화면에 들어오면 prefetch된다', async ({
     page,
   }) => {
     const watch = watchPrefetch(page);
@@ -111,8 +104,6 @@ test.describe('Link prefetch', () => {
     await expect
       .poll(async () => (await watch.prefetched()).filter((path) => detailPaths.includes(path)))
       .not.toEqual([]);
-    expect(await watch.prefetched()).not.toContain('/about');
-    expect(watch.allRequested()).not.toContain('/about');
   });
 
   test('RSS(/feed.xml)는 prefetch하지 않는다', async ({ page }) => {
@@ -131,6 +122,7 @@ test.describe('prefetch 복원 후 콘솔·네트워크 오류 없음', () => {
     ['/blog', '/blog'],
     ['/projects', '/projects'],
     ['프로젝트 상세', `/projects/${PROJECT_FULL_SLUG}`],
+    ['/about', '/about'],
     ['/search', '/search?q=%EC%BA%90%EC%8B%9C'],
   ] as const) {
     test(`${label}: 콘솔 오류와 4xx·5xx 응답(prefetch 404 포함)이 없다`, async ({ page }) => {

@@ -42,8 +42,8 @@ describe('Menu.key (규약 10, 인터페이스)', () => {
       { label: 'Home', href: '/', match: 'exact', prefetch: true },
       { label: 'Blog', href: '/blog', match: 'prefix', prefetch: true },
       { label: 'Projects', href: '/projects', match: 'prefix', prefetch: true },
-      { label: 'About', href: '/about', match: 'prefix', prefetch: false },
-      { label: 'Contact', href: '/about#contact', match: 'none', prefetch: false },
+      { label: 'About', href: '/about', match: 'prefix', prefetch: true },
+      { label: 'Contact', href: '/about#contact', match: 'none', prefetch: true },
     ]);
   });
 });
