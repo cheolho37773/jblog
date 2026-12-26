@@ -35,12 +35,15 @@ function isCurrentMenu(pathname: string, menu: AdminMenu): boolean {
   return pathname === menu.href || pathname.startsWith(`${menu.href}/`);
 }
 
+const currentMenuLink = (row: HTMLElement) =>
+  row.querySelector<HTMLElement>('[aria-current="page"]');
+
 /**
- * 메뉴 줄 안에서 현재 메뉴가 가로로 완전히 보이도록 줄의 스크롤 위치만 바꾼다.
+ * 메뉴를 옮길 때: 현재 메뉴가 줄 안에서 잘려 있을 때만 필요한 만큼 밀어 보이게 한다.
  * scrollIntoView는 페이지 세로 스크롤까지 움직이므로 쓰지 않는다(애니메이션도 없다).
  */
 function revealCurrentMenu(row: HTMLElement) {
-  const current = row.querySelector<HTMLElement>('[aria-current="page"]');
+  const current = currentMenuLink(row);
   if (!current) return;
   const rowBox = row.getBoundingClientRect();
   const linkBox = current.getBoundingClientRect();
@@ -50,14 +53,62 @@ function revealCurrentMenu(row: HTMLElement) {
   else if (hiddenRight > 0) row.scrollLeft += hiddenRight;
 }
 
+/** 처음 열 때: 처음 위치(0)에서 현재 메뉴가 다 보일 만큼만 민다. 지금 위치와 상관없이 같은 값이 나온다. */
+function placeCurrentMenuFromStart(row: HTMLElement) {
+  const current = currentMenuLink(row);
+  if (!current) return;
+  const linkRightFromStart =
+    current.getBoundingClientRect().right - row.getBoundingClientRect().left + row.scrollLeft;
+  row.scrollLeft = Math.max(0, linkRightFromStart - row.clientWidth);
+}
+
+// 글꼴이 새로 요청되는 경우(unicode-range로 나뉜 글꼴)를 놓치지 않도록, ready 뒤에도 다시 "불러오는 중"이면 한 번 더 기다린다.
+const MAX_FONT_WAITS = 3;
+
+/** 웹 글꼴 적용을 기다린다. 글꼴 API가 없는 환경(jsdom)에서는 기다릴 것이 없으므로 false. */
+async function waitForWebFonts(): Promise<boolean> {
+  const fonts = typeof document === 'undefined' ? undefined : document.fonts;
+  if (!fonts) return false;
+  for (let waits = 0; waits < MAX_FONT_WAITS; waits += 1) {
+    await fonts.ready;
+    if (fonts.status !== 'loading') break;
+  }
+  return true;
+}
+
 // 태블릿 폭 미만에서는 상단 가로 메뉴, 이상에서는 왼쪽 세로 사이드바다. 한 벌만 두고 배치만 바꾼다.
 function AdminNav({ className }: { className?: string }) {
   const pathname = usePathname();
   const rowRef = useRef<HTMLUListElement>(null);
 
-  // 화면을 열거나 메뉴를 옮길 때마다 현재 메뉴를 보이게 한다.
+  // 처음 열 때의 위치는 웹 글꼴이 적용된 폭 기준이어야 한다. 대체 글꼴 폭으로 정한 위치는 글꼴이 늦게 오면 어긋나므로
+  // 바로 한 번 놓고, 글꼴이 온 뒤 같은 규칙으로 다시 놓는다. 그사이 사용자가 밀었으면(우리가 놓은 값과 다르면) 건드리지 않는다.
+  const placedLeft = useRef<number | null>(null);
+  const fontSettled = useRef(false);
+
   useEffect(() => {
-    if (rowRef.current) revealCurrentMenu(rowRef.current);
+    const row = rowRef.current;
+    if (!row) return;
+    if (fontSettled.current) {
+      revealCurrentMenu(row);
+      return;
+    }
+    if (placedLeft.current === null) placeCurrentMenuFromStart(row);
+    else revealCurrentMenu(row);
+    // 브라우저가 값을 반올림하거나 끝에서 잘라 낼 수 있으므로 넣은 뒤 다시 읽은 값을 기억한다.
+    const placed = row.scrollLeft;
+    placedLeft.current = placed;
+
+    // 글꼴을 기다리는 동안 경로가 바뀌거나 사라지면 이 예약은 버린다.
+    let cancelled = false;
+    void waitForWebFonts().then((waited) => {
+      if (cancelled) return;
+      fontSettled.current = true;
+      if (waited && row.scrollLeft === placed) placeCurrentMenuFromStart(row);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [pathname]);
 
   return (
