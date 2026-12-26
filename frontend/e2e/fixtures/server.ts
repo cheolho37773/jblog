@@ -673,6 +673,16 @@ function sendError({ req, res }: Exchange, { status, code, message, latest, extr
 
 const NOT_FOUND: Failure = { status: 404, code: 'NOT_FOUND', message: 'Not found' };
 const POST_NOT_FOUND: Failure = { status: 404, code: 'POST_NOT_FOUND', message: 'Post not found' };
+const PROJECT_NOT_FOUND: Failure = {
+  status: 404,
+  code: 'PROJECT_NOT_FOUND',
+  message: 'Project not found',
+};
+const UNAUTHORIZED_KEY: Failure = {
+  status: 401,
+  code: 'UNAUTHORIZED',
+  message: 'Invalid internal key',
+};
 const INVALID_PATH: Failure = {
   status: 400,
   code: 'VALIDATION_FAILED',
@@ -1004,6 +1014,143 @@ export const PROJECT_SUMMARIES: Schemas['ProjectSummaryDto'][] = listProjects(
 export const projectsOfTech = (slug: string): Schemas['ProjectSummaryDto'][] =>
   listProjects(new URLSearchParams({ tech: slug }));
 
+// ───────── 프로젝트 상세 (M4-06b) ─────────
+// `/internal/projects/{slug}`는 공개 프로젝트 5개의 상세를 준다. 목록 응답(위)은 바꾸지 않아 기존 화면·기준 이미지가 그대로다.
+// 상세의 기술은 목록의 앞 3개로 시작해 전부(고른 순서)를 준다. 모두 가짜 값이다.
+export const PROJECT_ENDED_SLUG = 'fixture-project-api'; // 종료일이 있다 (2024.06 – 2024.12), 링크는 GitHub만
+export const PROJECT_DATA_SLUG = 'fixture-project-data'; // 종료일이 있다 (2023.01 – 2023.09), 본문 헤딩 없음
+export const PROJECT_MISSING_SLUG = 'no-such-project'; // 없는·비공개·삭제된 프로젝트와 같다: 404 PROJECT_NOT_FOUND
+export const PROJECT_OLD_SLUG = 'fixture-project-old-slug'; // 이전 slug: 이동 없이 404 PROJECT_NOT_FOUND
+/** 내부 API가 이 slug에 500 / 401로 답한다(404로 바뀌지 않고 오류로 끝나는지 보는 시험용). */
+export const PROJECT_SERVER_ERROR_SLUG = 'fixture-project-error';
+export const PROJECT_UNAUTHORIZED_SLUG = 'fixture-project-unauthorized';
+/** 이 접두사로 시작하는 slug는 어떤 값이든 모두 채운 프로젝트(복제)로 열린다. 호출 수를 세는 시험이 새 slug를 쓰려는 용도다. */
+export const PROJECT_CALL_PROBE_PREFIX = 'fixture-project-call-probe-';
+/** 긴 제목 프로젝트의 마지막(4번째) 기술. 공백 없는 긴 이름이라 375px에서 넘치지 않는지 본다. 목록(앞 3개)에는 나오지 않는다. */
+export const PROJECT_LONG_TECH_NAME = 'SuperLongTechnologyNameWithoutAnySpacesForOverflowChecks';
+export const PROJECT_GITHUB_URL = 'https://git.example.invalid/fixture/jblog';
+export const PROJECT_DEMO_URL = 'https://demo.example.invalid/fixture/jblog';
+/** 내부 API 호출 수 조회(`CALLS_PATH?slug=`)에서 프로젝트 slug를 세는 키. 글 slug와 겹치지 않는다. */
+export const projectCallKey = (slug: string) => `project:${slug}`;
+/** 모두 채운 프로젝트 본문의 원문 조각. 렌더 결과(HTML·RSC)에는 이 문자열이 그대로 있으면 안 된다. */
+export const PROJECT_RAW_FRAGMENTS = [
+  '## 개요',
+  '### 해결한 문제',
+  '```ts',
+  '| 항목 | 선택 | 이유 |',
+  '- 첫째 해결 항목',
+];
+export const PROJECT_FULL_BODY_TEXT = '프로젝트 상세 픽스처 본문입니다'; // 모두 채운 프로젝트 본문 첫 문단의 일부
+export const PROJECT_FULL_CODE_TEXT = 'describeProject'; // 코드 블록 안 식별자
+export const PROJECT_FULL_HEADINGS = ['개요', '기술 선택 이유', '회고']; // h2 순서(목차 항목)
+export const PROJECT_DETAIL_UPDATED_AT = '2026-12-20T03:00:00.000Z';
+
+const PROJECT_FULL_MD = `## 개요
+
+${PROJECT_FULL_BODY_TEXT}. 실제 프로젝트가 아니며 화면 검증에만 쓰입니다.
+
+### 해결한 문제
+
+- 첫째 해결 항목
+- 둘째 해결 항목
+
+## 기술 선택 이유
+
+| 항목 | 선택 | 이유 |
+|---|---|---|
+| 프론트엔드 | Next.js | 서버 렌더링 |
+| 백엔드 | NestJS | 구조화된 모듈 |
+
+\`\`\`ts title="project.ts"
+export function ${PROJECT_FULL_CODE_TEXT}(name: string): string {
+  return \`Project: \${name}\`;
+}
+\`\`\`
+
+## 회고
+
+배운 점을 정리한 문단입니다.
+`;
+
+const PROJECT_SIMPLE_MD = `프로젝트 본문 문단입니다. 제목 없이 문단만 있습니다.
+
+둘째 문단입니다. 목차가 만들어지지 않는 경우를 확인합니다.
+`;
+
+interface ProjectDetailExtra {
+  githubUrl: string | null;
+  demoUrl: string | null;
+  contentMd: string | null;
+  /** 목록(앞 3개)에는 없고 상세에만 더해지는 기술. */
+  extraTechs?: Schemas['ProjectTechStackDto'][];
+}
+
+const NO_DETAIL_EXTRA: ProjectDetailExtra = { githubUrl: null, demoUrl: null, contentMd: null };
+
+// 목록에 있는 5개 프로젝트의 상세 보충. 적지 않은 프로젝트(MINIMAL)는 링크·본문이 없다.
+const PROJECT_DETAIL_EXTRAS: Record<string, ProjectDetailExtra> = {
+  [PROJECT_FULL_SLUG]: {
+    githubUrl: PROJECT_GITHUB_URL,
+    demoUrl: PROJECT_DEMO_URL,
+    contentMd: PROJECT_FULL_MD,
+  },
+  [PROJECT_ENDED_SLUG]: {
+    githubUrl: PROJECT_GITHUB_URL,
+    demoUrl: null,
+    contentMd: PROJECT_SIMPLE_MD,
+  },
+  [PROJECT_LONG_SLUG]: {
+    githubUrl: null,
+    demoUrl: PROJECT_DEMO_URL,
+    contentMd: PROJECT_FULL_MD,
+    extraTechs: [{ name: PROJECT_LONG_TECH_NAME, slug: 'long-tech', iconKey: 'typescript' }],
+  },
+  [PROJECT_DATA_SLUG]: { githubUrl: null, demoUrl: null, contentMd: PROJECT_SIMPLE_MD },
+};
+
+function toProjectDetail(fixture: FixtureProject): Schemas['InternalProjectDetailDto'] {
+  const { summary, techSlugs } = fixture;
+  const extra = PROJECT_DETAIL_EXTRAS[summary.slug] ?? NO_DETAIL_EXTRA;
+  const techStacks = [
+    ...techSlugs
+      .map(techBySlug)
+      .filter((tech): tech is Schemas['ProjectTechStackDto'] => tech !== undefined),
+    ...(extra.extraTechs ?? []),
+  ];
+  return {
+    slug: summary.slug,
+    title: summary.title,
+    summary: summary.summary,
+    role: summary.role,
+    startedOn: summary.startedOn,
+    endedOn: summary.endedOn,
+    isFeatured: summary.isFeatured,
+    thumbnailUrl: summary.thumbnailUrl,
+    techStacks,
+    githubUrl: extra.githubUrl,
+    demoUrl: extra.demoUrl,
+    contentMd: extra.contentMd,
+    updatedAt: PROJECT_DETAIL_UPDATED_AT,
+  };
+}
+
+/** 공개 프로젝트 5개의 상세(목록 순서). E2E가 기대값을 계산할 때 쓴다. */
+export const PROJECT_DETAILS: Schemas['InternalProjectDetailDto'][] =
+  FIXTURE_PROJECTS.map(toProjectDetail);
+
+export const projectDetailOf = (slug: string): Schemas['InternalProjectDetailDto'] => {
+  const detail = PROJECT_DETAILS.find((candidate) => candidate.slug === slug);
+  if (!detail) throw new Error(`픽스처에 없는 프로젝트 slug: ${slug}`);
+  return detail;
+};
+
+function findProjectDetail(slug: string): Schemas['InternalProjectDetailDto'] | undefined {
+  const listed = PROJECT_DETAILS.find((detail) => detail.slug === slug);
+  if (listed) return listed;
+  const [template] = PROJECT_DETAILS;
+  return slug.startsWith(PROJECT_CALL_PROBE_PREFIX) && template ? { ...template, slug } : undefined;
+}
+
 function listTechStacks(query: URLSearchParams): Schemas['TechStackDto'][] {
   const homeOnly = query.get('home') === 'true';
   return FIXTURE_TECH_ROWS.filter((tech) => !homeOnly || tech.showOnHome).map(toPublicTech);
@@ -1045,8 +1192,25 @@ function handlePublicApi(exchange: Exchange, pathname: string, query: URLSearchP
   return handlePublicPost(exchange, slug);
 }
 
+// 프로젝트 상세(M4-06b): 키 검사가 먼저이고, 없는·이전 slug는 이동 없이 404다.
+function handleInternalProject(exchange: Exchange, slug: string, internalKey: string) {
+  const { req, res, calls } = exchange;
+  const key = projectCallKey(slug);
+  calls.set(key, (calls.get(key) ?? 0) + 1);
+  if (req.headers[INTERNAL_KEY_HEADER] !== internalKey)
+    return sendError(exchange, UNAUTHORIZED_KEY);
+  if (slug === PROJECT_SERVER_ERROR_SLUG) return sendError(exchange, INTERNAL_ERROR);
+  if (slug === PROJECT_UNAUTHORIZED_SLUG) return sendError(exchange, UNAUTHORIZED_KEY);
+  const project = findProjectDetail(slug);
+  if (!project) return sendError(exchange, PROJECT_NOT_FOUND);
+  const body: Schemas['InternalProjectDto'] = { project };
+  return sendJson(res, { status: 200, body, cacheControl: CACHE_CONTROL.internal });
+}
+
 function handleInternalApi(exchange: Exchange, pathname: string, internalKey: string) {
   const { req, res, calls } = exchange;
+  const projectSlug = slugAfter(pathname, '/internal/projects/');
+  if (projectSlug !== undefined) return handleInternalProject(exchange, projectSlug, internalKey);
   const slug = slugAfter(pathname, '/internal/posts/');
   if (slug === undefined) return sendError(exchange, NOT_FOUND);
   calls.set(slug, (calls.get(slug) ?? 0) + 1);

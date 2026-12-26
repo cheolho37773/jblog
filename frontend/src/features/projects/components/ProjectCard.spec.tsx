@@ -8,7 +8,7 @@ import type { components } from '@/generated/api-types';
  * M4-05c ① 선작성: 프로젝트 카드 ProjectCard (지시서 동작 규약 15·16).
  * - 카드 전체가 /projects/{slug} 링크 하나(이름=프로젝트명). 썸네일 <img alt="" lazy>.
  * - 라벨(역할 · 시작 연도, 없는 값은 빼고 둘 다 없으면 줄 생략) → 프로젝트명 → 요약 → 기술 배지 앞 3개(soft sm).
- * - 제목 단계 headingLevel 2·3(기본 3). 화살표는 장식. prefetch={false}.
+ * - 제목 단계 headingLevel 2·3(기본 3). 화살표는 장식. prefetch 기본값(M4-06b에서 복원).
  * 간격·색·hover는 E2E가 계산값으로 확인한다.
  * 가정: 라벨 구분자는 " · "(공백·가운뎃점·공백), 시작 연도는 startedOn 문자열의 앞 4자리다.
  */
@@ -93,10 +93,10 @@ describe('ProjectCard: 링크·제목 (규약 15)', () => {
     expect(container.querySelector('a a')).toBeNull();
   });
 
-  it('아직 없는 /projects/{slug} 링크는 prefetch가 꺼져 있다 (규약 16)', async () => {
+  it('/projects/{slug} 링크는 prefetch를 기본값으로 둔다(false로 끄지 않는다, M4-06b 규약 13)', async () => {
     await renderCard(makeProject());
 
-    expect(screen.getByRole('link')).toHaveAttribute('data-prefetch', 'false');
+    expect(screen.getByRole('link')).not.toHaveAttribute('data-prefetch', 'false');
   });
 
   it('제목은 기본 h3이고 headingLevel로 h2로 바꿀 수 있다', async () => {
