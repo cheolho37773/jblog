@@ -18,6 +18,10 @@ import {
   deferred,
   installExperienceApis,
   isDisabled,
+  listCalls,
+  fillCreate,
+  conflict,
+  make,
   newClient,
   openEdit,
   openManager,
@@ -173,5 +177,162 @@ describe('순서 요청 중 (순서 버튼만 잠긴다)', () => {
     expect(screen.getByRole('dialog', { name: TEXT.deleteTitle })).toBeInTheDocument();
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: '확인' })).toBeEnabled();
     expect(ROW_NAMES.length).toBe(4);
+  });
+});
+
+/**
+ * Codex r1 재현(규약 15): 순서 응답은 요청을 보낸 뒤 목록 캐시가 그대로일 때만 쓴다.
+ * 순서 요청의 응답 스냅샷(요청을 받은 때의 서버 목록)을 고정해 붙잡고, 그사이 끝난 삭제·편집·생성을 되돌리지 않아야 한다.
+ */
+describe('늦게 온 순서 응답이 그사이 끝난 변경을 되돌리지 않는다 (규약 15)', () => {
+  /** 요청을 받은 때의 서버 목록을 응답으로 고정하고 풀 때까지 붙잡는다. status가 409면 그 목록을 items로 싣는다. */
+  function holdOrderSnapshot(status: 200 | 409) {
+    const gate = deferred();
+    fake.onOrder = async (call) => {
+      const ids = JSON.parse(call.body!).ids as number[];
+      const snapshot = ids.map((id, index) => ({
+        ...fake.items.find((item) => item.id === id)!,
+        sortOrder: index,
+      }));
+      fake.items = snapshot;
+      await gate.gate;
+      return status === 200
+        ? jsonResponse(200, snapshot)
+        : conflict('EXPERIENCE_ORDER_OUTDATED', { items: snapshot });
+    };
+    return gate;
+  }
+
+  /** 순서 응답을 풀기 전에 목록 GET을 붙잡아, 응답 직후의 표를 본다. */
+  function holdNextList() {
+    const gate = deferred();
+    fake.onList = async () => {
+      await gate.gate;
+      return jsonResponse(200, fake.items);
+    };
+    return gate;
+  }
+
+  async function startOrder() {
+    await openManager(client);
+    const up = button('Beta Works Intern 위로 이동');
+    up.focus();
+    fireEvent.click(up);
+    await waitFor(() => expect(orderCalls(http)).toHaveLength(1));
+  }
+
+  async function deleteGamma() {
+    fireEvent.click(button('Gamma Corp Tester 삭제'));
+    await confirmIn(TEXT.deleteTitle);
+    await waitFor(() => expect(rowNames()).not.toContain('Gamma Corp Tester'));
+    await waitFor(() => expect(listCalls(http)).toHaveLength(2));
+  }
+
+  async function editDeveloper() {
+    const dialog = await openEdit('Beta Works Developer');
+    typeInto(roleField(dialog), 'Lead');
+    save(dialog);
+    await waitFor(() => expect(rowNames()).toContain('Beta Works Lead'));
+    await waitFor(() => expect(listCalls(http)).toHaveLength(2));
+  }
+
+  async function createNew() {
+    fireEvent.click(button('새 경력'));
+    const dialog = await screen.findByRole('dialog', { name: '새 경력' });
+    fillCreate(dialog, { company: '새 회사', role: '새 직함' });
+    save(dialog);
+    await waitFor(() => expect(rowNames()).toContain('새 회사 새 직함'));
+    await waitFor(() => expect(listCalls(http)).toHaveLength(2));
+  }
+
+  const flows = [
+    {
+      name: '삭제',
+      run: deleteGamma,
+      expectKept: () => {
+        expect(rowNames()).not.toContain('Gamma Corp Tester');
+        expect(rowNames()).toHaveLength(3);
+      },
+      finalRows: ['Alpha Labs Backend Developer', 'Beta Works Intern', 'Beta Works Developer'],
+    },
+    {
+      name: '편집',
+      run: editDeveloper,
+      expectKept: () => {
+        expect(rowNames()).toContain('Beta Works Lead');
+        expect(rowNames()).not.toContain('Beta Works Developer');
+      },
+      finalRows: [
+        'Alpha Labs Backend Developer',
+        'Beta Works Intern',
+        'Beta Works Lead',
+        'Gamma Corp Tester',
+      ],
+    },
+    {
+      name: '생성',
+      run: createNew,
+      expectKept: () => expect(rowNames()).toContain('새 회사 새 직함'),
+      finalRows: [
+        'Alpha Labs Backend Developer',
+        'Beta Works Intern',
+        'Beta Works Developer',
+        'Gamma Corp Tester',
+        '새 회사 새 직함',
+      ],
+    },
+  ];
+
+  for (const status of [200, 409] as const) {
+    for (const flow of flows) {
+      it(`순서 ${status} 응답이 ${flow.name} 뒤에 늦게 와도 표를 되돌리지 않고 다시 불러온다(그 GET이 늦어도)`, async () => {
+        const gate = holdOrderSnapshot(status);
+        await startOrder();
+        await flow.run();
+        const listGate = holdNextList();
+
+        gate.release();
+
+        await waitFor(() => expect(listCalls(http)).toHaveLength(3));
+        flow.expectKept();
+        if (status === 409) expect(screen.getByText(TEXT.orderOutdated)).toBeInTheDocument();
+        expect(document.activeElement).not.toBe(document.body);
+        listGate.release();
+        await waitFor(() => expect(rowNames()).toEqual(flow.finalRows));
+      });
+    }
+  }
+
+  it('겹치지 않은 순서 200은 응답이 바로 표에 반영되고 그 GET이 늦어도 포커스는 같은 방향 버튼에 남는다', async () => {
+    await openManager(client);
+    const listGate = holdNextList();
+    const up = button('Beta Works Intern 위로 이동');
+    up.focus();
+
+    fireEvent.click(up);
+
+    await waitFor(() => expect(rowNames()[1]).toBe('Beta Works Intern'));
+    await waitFor(() => expect(button('Beta Works Intern 위로 이동')).toHaveFocus());
+    listGate.release();
+  });
+
+  it('겹치지 않은 순서 409는 응답 items가 바로 표에 반영되고 안내가 보이며 다시 불러온다', async () => {
+    const latest = [
+      make(9, ['새로 생긴 회사', '새 직함']),
+      make(1, ['Alpha Labs', 'Backend Developer']),
+    ];
+    fake.onOrder = () => conflict('EXPERIENCE_ORDER_OUTDATED', { items: latest });
+    await openManager(client);
+    const listGate = holdNextList();
+
+    fireEvent.click(button('Beta Works Developer 위로 이동'));
+
+    expect(await screen.findByText(TEXT.orderOutdated)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(rowNames()).toEqual(['새로 생긴 회사 새 직함', 'Alpha Labs Backend Developer']),
+    );
+    await waitFor(() => expect(listCalls(http)).toHaveLength(2));
+    expect(document.activeElement).not.toBe(document.body);
+    listGate.release();
   });
 });
