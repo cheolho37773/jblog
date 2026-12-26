@@ -420,6 +420,35 @@ test.describe('그리드 열·gap (UI §4.2)와 넘침', () => {
     expect(result.headingRight).toBeLessThanOrEqual(result.cardRight + TOLERANCE);
   });
 
+  test('375px: 카드 제목의 단어는 중간에서 꺾이지 않는다(한 줄보다 긴 단어 제외, 규약 13)', async ({
+    page,
+  }) => {
+    await openBlog(page, '/projects', { size: MOBILE });
+
+    const broken = await page.evaluate(() => {
+      const words: { word: string; lines: number; width: number; maxWidth: number }[] = [];
+      for (const heading of document.querySelectorAll('ul[aria-label="프로젝트"] h2')) {
+        const maxWidth = heading.getBoundingClientRect().width;
+        const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          for (const match of (node.textContent ?? '').matchAll(/\S+/g)) {
+            const range = document.createRange();
+            range.setStart(node, match.index);
+            range.setEnd(node, match.index + match[0].length);
+            const rects = [...range.getClientRects()].filter((rect) => rect.width > 0);
+            const width = Math.max(...rects.map((rect) => rect.width), 0);
+            const lines = new Set(rects.map((rect) => Math.round(rect.top))).size;
+            words.push({ word: match[0], lines, width, maxWidth });
+          }
+        }
+      }
+      // 한 줄보다 긴 단어는 꺾여도 된다. 줄 수가 둘 이상이면서 한 줄 폭에 들어가는 단어만 위반이다.
+      return words.filter((w) => w.lines > 1 && w.width < w.maxWidth).map((w) => w.word);
+    });
+
+    expect(broken).toEqual([]);
+  });
+
   for (const width of WIDTHS) {
     test(`${width}px: 한 행의 카드 높이가 같다`, async ({ page }) => {
       await openBlog(page, '/projects', { size: { width, height: 900 } });
