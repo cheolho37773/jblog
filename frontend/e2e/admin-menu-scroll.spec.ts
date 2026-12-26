@@ -108,6 +108,29 @@ test.describe('좁은 화면(375px)에서 현재 메뉴가 보이도록 메뉴 �
     expect(await menuRow(page).evaluate((element) => element.scrollLeft)).toBe(0);
   });
 
+  test('페이지가 세로로 긴 상태(본문 아래에 빈 영역을 더함)에서도 화면을 열면 페이지 세로 스크롤은 0 그대로다(scrollIntoView를 쓰지 않는다)', async ({
+    page,
+  }) => {
+    // 준비 중 화면은 짧아 세로 스크롤이 생기지 않으므로, 하이드레이션 전에 화면 맨 아래에 높은 빈 영역을 CSS로만 더한다(React DOM은 그대로).
+    await page.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => {
+        const style = document.createElement('style');
+        style.textContent = 'body::after{content:"";display:block;height:3000px}';
+        document.head.appendChild(style);
+      });
+    });
+
+    await page.goto('/admin/profile');
+    await expectFullyVisible(page);
+
+    const tall = await page.evaluate(
+      () => document.documentElement.scrollHeight > window.innerHeight * 2,
+    );
+    expect(tall, '페이지가 세로로 스크롤 가능하다').toBe(true);
+    expect(await pageScrollY(page)).toBe(0);
+    expect(await focusedTag(page)).toBe('BODY');
+  });
+
   test('메뉴를 눌러 화면을 옮기면 새 현재 메뉴가 보이도록 다시 스크롤하고 페이지 세로 스크롤은 그대로다', async ({
     page,
   }) => {
