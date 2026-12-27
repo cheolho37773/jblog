@@ -70,3 +70,25 @@
 - 프로젝트 상세는 썸네일이 항상 있어 "썸네일 없음" 경우를 쓰지 않았다.
 - Home의 og:url은 루트 끝 `/` 유무를 URL 파싱으로 비교한다.
 - 검색의 og:url, 404의 og:url은 규약에 없어 검사하지 않는다.
+
+### ② 구현 (frontend-dev)
+
+**파일**
+- 새 `frontend/public/og-default.png`: 승인된 시안 A를 그대로 복사(1200×630, 23,033바이트). 출처는 시안 A를 Chromium으로 렌더링한 PNG(로고 마크 SVG, Plus Jakarta Sans 700, Pretendard 500). 다시 만들거나 압축하지 않았다.
+- 새 `frontend/src/lib/metadata/share-metadata.ts`: `SITE_NAME`·`SITE_DESCRIPTION`·`TITLE_TEMPLATE`(`%s | jblog`)·`DEFAULT_SHARE_IMAGE`·`buildShareMetadata`. 호출마다 새 객체를 돌려준다.
+- 고침: `app/layout.tsx`(title 템플릿은 `TITLE_TEMPLATE` 상수 사용, description·openGraph·twitter 기본값), Home·글 목록·프로젝트 목록·About(`...buildShareMetadata`), `post-metadata.ts`·`project-metadata.ts`(공유 묶음 위에 type·title·시각·이미지만 덮어쓴다).
+
+**결정**
+- `<title>` 템플릿 문자열은 `TITLE_TEMPLATE` 한 곳에만 있고, 레이아웃(탭 제목)과 공유 제목(og:title)이 같이 쓴다.
+- 목록의 제목(`listTitleOf` 결과)과 canonical은 한 번만 계산해 `title`·`alternates`·`buildShareMetadata`에 나눠 쓴다. About도 설명을 한 번만 계산한다.
+- Twitter 쪽에도 title·description·images를 명시한다(루트 값이 하위 twitter에 통째로 덮이므로). 커버 있는 글·프로젝트는 커버만 쓰고 기본 이미지는 섞이지 않는다.
+- 낡은 주석("커버가 없으면 이미지 없이 summary")을 고쳤다. 화면 모양·title·canonical·robots는 바꾸지 않았다.
+
+**검사 결과**: prettier·eslint·tsc 종료 0. `pnpm verify` 종료 0(프론트 단위 252파일 4732건, 백엔드 13스위트 300건, 루트 21스위트 1123건 통과). `pnpm test:e2e` 종료 0, 2065건 통과(새 share-metadata 19건·갱신한 blog-post 포함). 자체 검사 수정 0/3. 시각 회귀는 돌리지 않았다.
+
+**실제 `<head>`** (prod 빌드·픽스처 서버, 임시 스펙으로 추출 뒤 삭제)
+- 공통 이미지 태그: `og:image=<origin>/og-default.png`, `og:image:width=1200`, `og:image:height=630`, `og:image:alt=jblog — 개발자 Jason의 기술 블로그`, `og:site_name=jblog`, `twitter:card=summary_large_image`, `twitter:image=<origin>/og-default.png`(+alt·width·height)
+- `/`: description·og:description=개발자 Jason의 기술 블로그, og:title=jblog, og:url=<origin>, og:type=website
+- `/blog`: og:title=Blog | jblog, og:url=<origin>/blog, og:type=website, 설명은 사이트 설명
+- `/about`: og:title=About | jblog, og:url=<origin>/about, og:description=description(프로필 소개 앞 160자), og:type=website
+- `/blog/fixture-no-cover`: og:title=커버 없는 글, og:url=<origin>/blog/fixture-no-cover, og:type=article, 설명=글 요약, 이미지는 위 기본 이미지, twitter:card=summary_large_image

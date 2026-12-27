@@ -25,6 +25,7 @@ import {
   parseBlogQuery,
   type BlogQuery,
 } from '@/features/posts/lib/blog-list-query';
+import { buildShareMetadata } from '@/lib/metadata/share-metadata';
 
 type BlogPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -39,9 +40,12 @@ const OVERLAY_SPACING = 'mb-12';
 
 export async function generateMetadata({ searchParams }: BlogPageProps): Promise<Metadata> {
   const query = parseBlogQuery(await searchParams);
+  const title = await listTitleOf(query);
+  const canonical = blogCanonicalPath(query);
   return {
-    title: await listTitleOf(query),
-    alternates: { canonical: blogCanonicalPath(query) },
+    title,
+    alternates: { canonical },
+    ...buildShareMetadata({ title, path: canonical }),
   };
 }
 
