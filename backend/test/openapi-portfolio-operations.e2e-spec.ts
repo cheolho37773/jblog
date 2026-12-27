@@ -1,5 +1,7 @@
 import {
   CSRF_HEADER_NAME,
+  deref,
+  dtoFields,
   flatten,
   generatedTypes,
   INTERNAL_KEY_HEADER,
@@ -169,10 +171,11 @@ const ADMIN_ROWS: Row[] = [
       '404': ['TECH_STACK_NOT_FOUND'],
     },
   }),
+  // M4-09b: 기술스택 순서 요청은 scope 를 더한 전용 DTO 다(경력·프로젝트의 ids 전용 본문은 그대로).
   row('PATCH', '/api/admin/tech-stacks/order', {
     ok: '200',
     body: ['AdminTechStackDto'],
-    request: 'ORDER',
+    request: 'TechStackOrderDto',
     errors: {
       '409': ['TECH_STACK_ORDER_OUTDATED'],
     },
@@ -341,6 +344,73 @@ describe('OpenAPI 계약: 포트폴리오 작업 (M4-01 3~6절)', () => {
         }
       },
     );
+  });
+
+  describe('기술스택 두 목록 (M4-09b)', () => {
+    const scopeValues = (path: string) => {
+      const schema = parameterOf('GET', path, { in: 'query', name: 'scope' })?.schema;
+      return [...(deref(schema)?.enum ?? [])].sort();
+    };
+
+    it('관리자 GET /api/admin/tech-stacks 의 query scope 는 선택이고 ABOUT·PROJECT 만 받는다', () => {
+      const scope = parameterOf('GET', '/api/admin/tech-stacks', { in: 'query', name: 'scope' });
+
+      expect(scope).toBeDefined();
+      expect(scope?.required).toBeFalsy();
+      expect(scopeValues('/api/admin/tech-stacks')).toEqual(['ABOUT', 'PROJECT']);
+    });
+
+    it('공개 GET /api/tech-stacks 의 query scope 는 선택이다(PROJECT 가 아니면 About 목록이라 enum 은 강제하지 않는다)', () => {
+      const scope = parameterOf('GET', '/api/tech-stacks', { in: 'query', name: 'scope' });
+
+      expect(scope).toBeDefined();
+      expect(scope?.required).toBeFalsy();
+    });
+
+    it('PATCH /api/admin/tech-stacks/order 의 요청 본문은 TechStackOrderDto(ids 필수, scope 선택)다', () => {
+      const schema = requestSchemaOf('PATCH', '/api/admin/tech-stacks/order');
+      const { properties, required } = flatten(schema);
+
+      expect(refNameOf(schema)).toBe('TechStackOrderDto');
+      expect(Object.keys(properties).sort()).toEqual(['ids', 'scope']);
+      expect(required).toEqual(['ids']);
+      expect(properties.ids?.items?.type).toBe('integer');
+    });
+
+    it('경력·프로젝트 순서 요청은 그대로 ids 만 가진 본문이다(회귀)', () => {
+      for (const path of ['/api/admin/experiences/order', '/api/admin/projects/order']) {
+        const { properties, required } = flatten(requestSchemaOf('PATCH', path));
+
+        expect([path, Object.keys(properties)]).toEqual([path, ['ids']]);
+        expect([path, required]).toEqual([path, ['ids']]);
+      }
+    });
+
+    it('PATCH /api/admin/tech-stacks/order 의 409 본문은 공통 오류 키와 현재 목록 items(AdminTechStackDto) 다', () => {
+      const { properties, required } = flatten(
+        responseSchemaOf('PATCH', '/api/admin/tech-stacks/order', '409'),
+      );
+
+      for (const key of ['statusCode', 'code', 'message', 'path', 'timestamp', 'items']) {
+        expect([key, key in properties, required.includes(key)]).toEqual([key, true, true]);
+      }
+      expect(refNameOf(properties.items?.items)).toBe('AdminTechStackDto');
+    });
+
+    it('UpdateTechStackDto 에는 scope 가 없다(만든 뒤 바꾸지 않는다)', () => {
+      expect(Object.keys(dtoFields('UpdateTechStackDto').properties)).not.toContain('scope');
+    });
+
+    it.each([
+      ['PortfolioController_techStacks', 'scope'],
+      ['AdminTechStacksController_list', 'scope'],
+    ])('생성 타입의 %s 쿼리에 선택 %s 가 있다', (operationName, query) => {
+      const start = generatedTypes.indexOf(`    ${operationName}: {`);
+      const block = generatedTypes.slice(start, generatedTypes.indexOf('\n    };', start));
+
+      expect(start).toBeGreaterThan(0);
+      expect(block).toMatch(new RegExp(`\\n\\s+${query}\\?: `));
+    });
   });
 
   describe('쿼리·경로 파라미터', () => {

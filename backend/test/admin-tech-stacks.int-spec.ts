@@ -6,8 +6,13 @@ import {
   ADMIN_TECH_STACKS_PATH,
   type AdminTechStackBody,
   expectApiError,
+  adminTechStacksIn,
+  insertProjectTechStack,
   insertProjectWith,
   insertTechStack,
+  PROJECT_TECH_STACK_CHANGED_EVENT,
+  storedScopes,
+  type TechStackScope,
   sortOrdersOf,
   storedTechStacks,
   TECH_STACK_CHANGED_EVENT,
@@ -98,12 +103,12 @@ describe('관리자 기술스택 (실제 PostgreSQL)', () => {
     });
 
     it('projectCount 는 연결된 프로젝트 수이고 공개 여부와 무관하다', async () => {
-      const stack = await insertTechStack(h.prisma, { name: 'Linked' });
-      const unused = await insertTechStack(h.prisma, { name: 'Unused' });
+      const stack = await insertProjectTechStack(h.prisma, { name: 'Linked' });
+      const unused = await insertProjectTechStack(h.prisma, { name: 'Unused' });
       await insertProjectWith(h.prisma, [stack.id], { isPublished: true });
       await insertProjectWith(h.prisma, [stack.id], { isPublished: false });
 
-      const response = await h.get(ADMIN_TECH_STACKS_PATH);
+      const response = await h.get(adminTechStacksIn('PROJECT'));
 
       const counts = Object.fromEntries(
         (response.body as AdminTechStackBody[]).map((item) => [item.id, item.projectCount]),
@@ -199,7 +204,7 @@ describe('관리자 기술스택 (실제 PostgreSQL)', () => {
       }
     });
 
-    it('생성은 이벤트 1건(태그 tech-stacks·projects, 이유 tech_stack_changed)이다', async () => {
+    it('About 목록의 생성은 이벤트 1건(태그 tech-stacks, 이유 tech_stack_changed)이다', async () => {
       await createOk({ name: 'Go', iconKey: 'go' });
 
       expect(await eventsOf(h.prisma)).toEqual([TECH_STACK_CHANGED_EVENT]);
@@ -306,7 +311,7 @@ describe('관리자 기술스택 (실제 PostgreSQL)', () => {
     });
 
     it('응답의 projectCount 는 현재 연결된 프로젝트 수다', async () => {
-      const target = await seedTarget();
+      const target = await insertProjectTechStack(h.prisma, { name: 'TypeScript' });
       await insertProjectWith(h.prisma, [target.id]);
 
       const response = await update(target.id, { name: 'TS' });
@@ -420,14 +425,15 @@ describe('관리자 기술스택 (실제 PostgreSQL)', () => {
     });
 
     it('프로젝트 연결은 함께 지워지고 프로젝트는 남으며, 남은 연결의 sort_order 는 다시 매기지 않는다', async () => {
-      const a = await insertTechStack(h.prisma, { name: 'A' });
-      const b = await insertTechStack(h.prisma, { name: 'B' });
-      const c = await insertTechStack(h.prisma, { name: 'C' });
+      const a = await insertProjectTechStack(h.prisma, { name: 'A' });
+      const b = await insertProjectTechStack(h.prisma, { name: 'B' });
+      const c = await insertProjectTechStack(h.prisma, { name: 'C' });
       const project = await insertProjectWith(h.prisma, [a.id, b.id, c.id]);
 
       const response = await h.del(techStackPath(b.id));
 
       expect(response.status).toBe(NO_CONTENT);
+      expect(await eventsOf(h.prisma)).toEqual([PROJECT_TECH_STACK_CHANGED_EVENT]);
       expect(await h.prisma.project.count({ where: { id: project.id } })).toBe(1);
       const links = await h.prisma.projectTechStack.findMany({
         where: { projectId: project.id },
@@ -601,5 +607,542 @@ describe('관리자 기술스택 (실제 PostgreSQL)', () => {
         expect(await snapshot()).toEqual(before);
       },
     );
+  });
+
+  // ---------- M4-09b: 기술스택 두 목록 (규약 1~5·7) ----------
+
+  describe('기술스택 두 목록 ABOUT·PROJECT (M4-09b)', () => {
+    const BAD_REQUEST = 400;
+    const BAD_SCOPES = ['', 'about', 'PROJECTS', 'ALL', '1', 'null'];
+    const createIn = (scope: TechStackScope, body: Record<string, unknown>) =>
+      create({ ...body, scope });
+    const reorderIn = (scope: TechStackScope | undefined, ids: unknown) =>
+      h.patch(TECH_STACK_ORDER_PATH, scope === undefined ? { ids } : { scope, ids });
+    const listIn = async (scope?: string) =>
+      (await h.get(adminTechStacksIn(scope))).body as AdminTechStackBody[];
+    const idsOf = (items: AdminTechStackBody[]) => items.map((item) => item.id);
+    const expectValidationFailed = (response: { status: number; body: { code?: string } }) => {
+      expect({ status: response.status, code: response.body.code }).toEqual({
+        status: BAD_REQUEST,
+        code: 'VALIDATION_FAILED',
+      });
+    };
+
+    describe('조회 ?scope', () => {
+      beforeEach(async () => {
+        await insertTechStack(h.prisma, { name: 'About1', slug: 'about-1', sortOrder: 0 });
+        await insertTechStack(h.prisma, { name: 'About2', slug: 'about-2', sortOrder: 1 });
+        await insertProjectTechStack(h.prisma, { name: 'Proj1', slug: 'proj-1', sortOrder: 0 });
+      });
+
+      it('scope 를 생략하면 About 목록이고 모든 행에 scope 가 있다', async () => {
+        const body = await listIn();
+
+        expect(body.map((item) => item.name)).toEqual(['About1', 'About2']);
+        expect(body.map((item) => item.scope)).toEqual(['ABOUT', 'ABOUT']);
+      });
+
+      it('scope=ABOUT 은 About 목록, scope=PROJECT 는 프로젝트 목록만 준다', async () => {
+        const about = await listIn('ABOUT');
+        const project = await listIn('PROJECT');
+
+        expect(about.map((item) => item.name)).toEqual(['About1', 'About2']);
+        expect(project.map((item) => item.name)).toEqual(['Proj1']);
+        expect(project[0]).toMatchObject({ scope: 'PROJECT', showOnHome: false });
+        expect(Object.keys(project[0]!).sort()).toEqual(ADMIN_TECH_STACK_KEYS);
+      });
+
+      it.each(BAD_SCOPES)('알 수 없는 scope(%j)는 400 VALIDATION_FAILED 다', async (value) => {
+        expectValidationFailed(await h.get(adminTechStacksIn(value)));
+      });
+
+      it('scope 를 두 번 보내도 400 VALIDATION_FAILED 다', async () => {
+        expectValidationFailed(await h.get(`${ADMIN_TECH_STACKS_PATH}?scope=ABOUT&scope=PROJECT`));
+      });
+
+      it('비로그인은 scope 가 있어도 401 이다', async () => {
+        const response = await h.anonymous().get(adminTechStacksIn('PROJECT'));
+
+        expect(response.status).toBe(UNAUTHORIZED);
+      });
+    });
+
+    describe('생성 scope (규약 1·2·3·4)', () => {
+      it('scope 를 생략하면 ABOUT 이고 showOnHome 기본값은 true 다', async () => {
+        const body = await createOk({ name: 'Go', iconKey: 'go' });
+
+        expect(body).toMatchObject({ scope: 'ABOUT', showOnHome: true });
+      });
+
+      it('scope=PROJECT 이면 showOnHome 기본값은 false 다', async () => {
+        const body = await createOk({ name: 'Go', iconKey: 'go', scope: 'PROJECT' });
+
+        expect(body).toMatchObject({ scope: 'PROJECT', showOnHome: false, sortOrder: 0 });
+        expect(await storedScopes(h.prisma)).toEqual([[body.id, 'PROJECT']]);
+      });
+
+      it('scope=PROJECT 에서 showOnHome=false 를 직접 보내는 것은 허용한다', async () => {
+        const body = await createOk({
+          name: 'Go',
+          iconKey: 'go',
+          scope: 'PROJECT',
+          showOnHome: false,
+        });
+
+        expect(body.showOnHome).toBe(false);
+      });
+
+      it('scope=ABOUT 에서 showOnHome=false 는 그대로 저장한다', async () => {
+        const body = await createOk({
+          name: 'Go',
+          iconKey: 'go',
+          scope: 'ABOUT',
+          showOnHome: false,
+        });
+
+        expect(body).toMatchObject({ scope: 'ABOUT', showOnHome: false });
+      });
+
+      it('새 기술은 자기 목록의 맨 뒤다(다른 목록의 sortOrder 는 세지 않는다)', async () => {
+        await insertTechStack(h.prisma, { sortOrder: 9 });
+        await insertProjectTechStack(h.prisma, { sortOrder: 1 });
+
+        const project = await createIn('PROJECT', { name: 'P', iconKey: 'p' });
+        const about = await createIn('ABOUT', { name: 'A', iconKey: 'a' });
+
+        expect([project.body.sortOrder, about.body.sortOrder]).toEqual([2, 10]);
+      });
+
+      it('같은 이름·slug 를 두 목록에 모두 저장할 수 있다', async () => {
+        const about = await createIn('ABOUT', { name: 'Go', iconKey: 'go', slug: 'go' });
+        const project = await createIn('PROJECT', { name: 'Go', iconKey: 'go', slug: 'go' });
+
+        expect([about.status, project.status]).toEqual([CREATED, CREATED]);
+        expect(await storedScopes(h.prisma)).toEqual([
+          [about.body.id, 'ABOUT'],
+          [project.body.id, 'PROJECT'],
+        ]);
+      });
+
+      it('이름 중복 409 는 같은 목록 안에서만 판단하고, 거부되면 표·이벤트는 그대로다', async () => {
+        await insertProjectTechStack(h.prisma, { name: 'Go', slug: 'go' });
+        await insertTechStack(h.prisma, { name: 'Rust', slug: 'rust' });
+        const before = await snapshot();
+
+        const duplicate = await createIn('PROJECT', { name: 'Go', iconKey: 'go', slug: 'go-2' });
+
+        expectApiError(duplicate, {
+          status: CONFLICT,
+          code: 'TECH_STACK_NAME_TAKEN',
+          path: ADMIN_TECH_STACKS_PATH,
+        });
+        expect(await snapshot()).toEqual(before);
+      });
+
+      it('slug 중복 409 는 같은 목록 안에서만 판단하고, 거부되면 표·이벤트는 그대로다', async () => {
+        await insertTechStack(h.prisma, { name: 'Golang', slug: 'go' });
+        const before = await snapshot();
+
+        const duplicate = await createIn('ABOUT', { name: 'Go', iconKey: 'go', slug: 'go' });
+
+        expectApiError(duplicate, {
+          status: CONFLICT,
+          code: 'TECH_STACK_SLUG_TAKEN',
+          path: ADMIN_TECH_STACKS_PATH,
+        });
+        expect(await snapshot()).toEqual(before);
+      });
+
+      it('자동 slug 의 -2 는 같은 목록 안에서만 붙는다', async () => {
+        await insertTechStack(h.prisma, { name: '자바스크립트', slug: 'javascript' });
+
+        const otherList = await createIn('PROJECT', { name: 'JavaScript', iconKey: 'javascript' });
+        const sameList = await createIn('ABOUT', { name: 'JavaScript', iconKey: 'javascript' });
+        const sameListAgain = await createIn('PROJECT', { name: 'JAVASCRIPT', iconKey: 'x' });
+
+        expect(otherList.body.slug).toBe('javascript');
+        expect(sameList.body.slug).toBe('javascript-2');
+        expect(sameListAgain.body.slug).toBe('javascript-2');
+      });
+
+      it('이름의 대소문자 구분은 프로젝트 목록 안에서도 같다(go 와 Go 는 다른 이름)', async () => {
+        await createIn('PROJECT', { name: 'Go', iconKey: 'go', slug: 'go' });
+
+        const response = await createIn('PROJECT', { name: 'go', iconKey: 'go', slug: 'go-lower' });
+
+        expect(response.status).toBe(CREATED);
+      });
+
+      it('PROJECT 기술에 showOnHome=true 를 보내면 400 VALIDATION_FAILED 이고 표·이벤트는 그대로다', async () => {
+        const before = await snapshot();
+
+        const response = await createIn('PROJECT', { name: 'Go', iconKey: 'go', showOnHome: true });
+
+        expectApiError(response, {
+          status: BAD_REQUEST,
+          code: 'VALIDATION_FAILED',
+          path: ADMIN_TECH_STACKS_PATH,
+        });
+        expect(await snapshot()).toEqual(before);
+      });
+
+      it.each(BAD_SCOPES.filter((value) => value !== ''))(
+        '알 수 없는 scope(%j)로 만들면 400 VALIDATION_FAILED 이고 표·이벤트는 그대로다',
+        async (value) => {
+          const before = await snapshot();
+
+          const response = await create({ name: 'Go', iconKey: 'go', scope: value });
+
+          expectApiError(response, {
+            status: BAD_REQUEST,
+            code: 'VALIDATION_FAILED',
+            path: ADMIN_TECH_STACKS_PATH,
+          });
+          expect(await snapshot()).toEqual(before);
+        },
+      );
+
+      it('scope 가 null 이면 400 VALIDATION_FAILED 이고 표·이벤트는 그대로다', async () => {
+        const before = await snapshot();
+
+        const response = await create({ name: 'Go', iconKey: 'go', scope: null });
+
+        expectApiError(response, {
+          status: BAD_REQUEST,
+          code: 'VALIDATION_FAILED',
+          path: ADMIN_TECH_STACKS_PATH,
+        });
+        expect(await snapshot()).toEqual(before);
+      });
+
+      it('프로젝트 목록 생성은 이벤트 1건(태그 projects·tech-stacks)이고 About 생성은 tech-stacks 뿐이다', async () => {
+        await createIn('PROJECT', { name: 'P', iconKey: 'p' });
+        await createIn('ABOUT', { name: 'A', iconKey: 'a' });
+
+        expect(await eventsOf(h.prisma)).toEqual([
+          PROJECT_TECH_STACK_CHANGED_EVENT,
+          TECH_STACK_CHANGED_EVENT,
+        ]);
+      });
+
+      it('CSRF 헤더 없는 scope 생성은 403 이고 표·이벤트는 그대로다', async () => {
+        const before = await snapshot();
+
+        const response = await h
+          .anonymous()
+          .post(ADMIN_TECH_STACKS_PATH)
+          .set('Cookie', `jb_at=${h.admin.access}`)
+          .send({ name: 'Go', iconKey: 'go', scope: 'PROJECT' });
+
+        expectApiError(response, {
+          status: FORBIDDEN,
+          code: 'CSRF_REQUIRED',
+          path: ADMIN_TECH_STACKS_PATH,
+        });
+        expect(await snapshot()).toEqual(before);
+      });
+    });
+
+    describe('수정 (규약 1·2·4·7)', () => {
+      it('한 목록의 기술을 고쳐도 다른 목록의 같은 이름 행은 그대로다', async () => {
+        const about = await insertTechStack(h.prisma, { name: 'Go', slug: 'go' });
+        const project = await insertProjectTechStack(h.prisma, { name: 'Go', slug: 'go' });
+
+        const response = await update(project.id, { name: 'Golang', iconKey: 'golang' });
+
+        expect(response.body).toMatchObject({ scope: 'PROJECT', name: 'Golang' });
+        const stored = await storedTechStacks(h.prisma);
+        expect(stored.find((row) => row.id === about.id)).toMatchObject({
+          name: 'Go',
+          slug: 'go',
+          iconKey: about.iconKey,
+        });
+      });
+
+      it('다른 목록에만 있는 이름·slug 로 바꾸는 것은 허용한다', async () => {
+        await insertTechStack(h.prisma, { name: 'Other', slug: 'other' });
+        const project = await insertProjectTechStack(h.prisma, { name: 'Mine', slug: 'mine' });
+
+        const response = await update(project.id, { name: 'Other', slug: 'other' });
+
+        expect(response.status).toBe(OK);
+        expect(response.body).toMatchObject({ name: 'Other', slug: 'other', scope: 'PROJECT' });
+      });
+
+      it('같은 목록의 이름으로 바꾸면 409 TECH_STACK_NAME_TAKEN 이고 표·이벤트는 그대로다(수정은 그 행의 목록 기준)', async () => {
+        await insertTechStack(h.prisma, { name: 'Mine2', slug: 'mine-2' });
+        await insertProjectTechStack(h.prisma, { name: 'Other', slug: 'other' });
+        const project = await insertProjectTechStack(h.prisma, { name: 'Mine', slug: 'mine' });
+        const before = await snapshot();
+
+        const response = await update(project.id, { name: 'Other' });
+
+        expectApiError(response, {
+          status: CONFLICT,
+          code: 'TECH_STACK_NAME_TAKEN',
+          path: techStackPath(project.id),
+        });
+        expect(await snapshot()).toEqual(before);
+      });
+
+      it('같은 목록의 slug 로 바꾸면 409 TECH_STACK_SLUG_TAKEN 이고 표·이벤트는 그대로다', async () => {
+        await insertProjectTechStack(h.prisma, { name: 'Other', slug: 'other' });
+        const project = await insertProjectTechStack(h.prisma, { name: 'Mine', slug: 'mine' });
+        const before = await snapshot();
+
+        const response = await update(project.id, { slug: 'other' });
+
+        expectApiError(response, {
+          status: CONFLICT,
+          code: 'TECH_STACK_SLUG_TAKEN',
+          path: techStackPath(project.id),
+        });
+        expect(await snapshot()).toEqual(before);
+      });
+
+      it('수정 본문에 scope 를 보내면 모르는 필드로 400 이고 표·이벤트는 그대로다', async () => {
+        const target = await insertTechStack(h.prisma, { name: 'Go' });
+        const before = await snapshot();
+
+        const response = await update(target.id, { scope: 'PROJECT' });
+
+        expect(response.status).toBe(BAD_REQUEST);
+        expect(await snapshot()).toEqual(before);
+      });
+
+      it('PROJECT 기술을 showOnHome=true 로 고치면 400 VALIDATION_FAILED 이고 표·이벤트는 그대로다', async () => {
+        const project = await insertProjectTechStack(h.prisma, { name: 'Go' });
+        const before = await snapshot();
+
+        const response = await update(project.id, { showOnHome: true, name: 'Golang' });
+
+        expectApiError(response, {
+          status: BAD_REQUEST,
+          code: 'VALIDATION_FAILED',
+          path: techStackPath(project.id),
+        });
+        expect(await snapshot()).toEqual(before);
+      });
+
+      it('PROJECT 기술에 showOnHome=false 는 허용하고 바뀐 것이 없으니 이벤트도 없다', async () => {
+        const project = await insertProjectTechStack(h.prisma, { name: 'Go' });
+
+        const response = await update(project.id, { showOnHome: false });
+
+        expect(response.status).toBe(OK);
+        expect(response.body).toMatchObject({ showOnHome: false, scope: 'PROJECT' });
+        expect(await eventsOf(h.prisma)).toEqual([]);
+      });
+
+      it('ABOUT 기술의 showOnHome=true·false 전환은 그대로 된다(이벤트 tech-stacks)', async () => {
+        const about = await insertTechStack(h.prisma, { name: 'Go', showOnHome: false });
+
+        const response = await update(about.id, { showOnHome: true });
+
+        expect(response.body.showOnHome).toBe(true);
+        expect(await eventsOf(h.prisma)).toEqual([TECH_STACK_CHANGED_EVENT]);
+      });
+
+      it('PROJECT 기술 수정은 이벤트 1건(태그 projects·tech-stacks)이다', async () => {
+        const project = await insertProjectTechStack(h.prisma, { name: 'Go' });
+
+        await update(project.id, { iconKey: 'golang' });
+
+        expect(await eventsOf(h.prisma)).toEqual([PROJECT_TECH_STACK_CHANGED_EVENT]);
+      });
+    });
+
+    describe('삭제 (규약 1·7)', () => {
+      it('About 기술을 지워도 프로젝트 목록의 같은 이름 행과 프로젝트 연결은 그대로고 이벤트는 tech-stacks 뿐이다', async () => {
+        const about = await insertTechStack(h.prisma, { name: 'Go', slug: 'go' });
+        const project = await insertProjectTechStack(h.prisma, { name: 'Go', slug: 'go' });
+        const linked = await insertProjectWith(h.prisma, [project.id]);
+
+        const response = await h.del(techStackPath(about.id));
+
+        expect(response.status).toBe(NO_CONTENT);
+        expect(await storedScopes(h.prisma)).toEqual([[project.id, 'PROJECT']]);
+        expect(await h.prisma.projectTechStack.count({ where: { projectId: linked.id } })).toBe(1);
+        expect(await eventsOf(h.prisma)).toEqual([TECH_STACK_CHANGED_EVENT]);
+      });
+
+      it('프로젝트 목록의 기술을 지워도 About 목록은 그대로다', async () => {
+        const about = await insertTechStack(h.prisma, { name: 'Go', slug: 'go', sortOrder: 4 });
+        const project = await insertProjectTechStack(h.prisma, { name: 'Go', slug: 'go' });
+
+        const response = await h.del(techStackPath(project.id));
+
+        expect(response.status).toBe(NO_CONTENT);
+        expect(await storedScopes(h.prisma)).toEqual([[about.id, 'ABOUT']]);
+        expect((await listIn()).map((item) => [item.id, item.sortOrder])).toEqual([[about.id, 4]]);
+      });
+    });
+
+    describe('순서 변경 (규약 1·3·7)', () => {
+      let about: { id: number }[];
+      let project: { id: number }[];
+
+      beforeEach(async () => {
+        about = [
+          await insertTechStack(h.prisma, { name: 'A1', sortOrder: 0 }),
+          await insertTechStack(h.prisma, { name: 'A2', sortOrder: 1 }),
+        ];
+        project = [
+          await insertProjectTechStack(h.prisma, { name: 'P1', sortOrder: 0 }),
+          await insertProjectTechStack(h.prisma, { name: 'P2', sortOrder: 1 }),
+          await insertProjectTechStack(h.prisma, { name: 'P3', sortOrder: 2 }),
+        ];
+      });
+
+      it('scope=PROJECT 순서 변경은 프로젝트 목록만 바꾸고 About 목록은 그대로다(이벤트 projects·tech-stacks)', async () => {
+        const ids = project.map((row) => row.id);
+        const aboutBefore = await listIn('ABOUT');
+
+        const response = await reorderIn('PROJECT', [...ids].reverse());
+
+        expect(response.status).toBe(OK);
+        expect((response.body as AdminTechStackBody[]).map((item) => item.scope)).toEqual([
+          'PROJECT',
+          'PROJECT',
+          'PROJECT',
+        ]);
+        expect(idsOf(response.body)).toEqual([...ids].reverse());
+        expect(await listIn('ABOUT')).toEqual(aboutBefore);
+        expect(await sortOrdersOf(h.prisma, 'tech_stacks', 'PROJECT')).toEqual([0, 1, 2]);
+        expect(await eventsOf(h.prisma)).toEqual([PROJECT_TECH_STACK_CHANGED_EVENT]);
+      });
+
+      // M4-03 결정: 순서 변경은 카테고리·경력·프로젝트와 같게, 지금과 같은 순서여도 이벤트를 남긴다.
+      it.each([
+        ['ABOUT', TECH_STACK_CHANGED_EVENT],
+        ['PROJECT', PROJECT_TECH_STACK_CHANGED_EVENT],
+      ] as const)(
+        'scope=%s 에 지금과 같은 순서를 보내도 200 이고 순서는 그대로, 이벤트는 1건이다',
+        async (scope, event) => {
+          const before = await listIn(scope);
+          const ids = idsOf(before);
+
+          const response = await reorderIn(scope, ids);
+
+          expect(response.status).toBe(OK);
+          expect(response.body).toEqual(before);
+          expect(await listIn(scope)).toEqual(before);
+          expect(await eventsOf(h.prisma)).toEqual([event]);
+        },
+      );
+
+      it('scope 를 생략한 순서 변경은 About 목록이고 프로젝트 목록은 그대로다(이벤트 tech-stacks)', async () => {
+        const projectBefore = await listIn('PROJECT');
+
+        const response = await reorderIn(undefined, about.map((row) => row.id).reverse());
+
+        expect(response.status).toBe(OK);
+        expect(idsOf(response.body)).toEqual(about.map((row) => row.id).reverse());
+        expect(await listIn('PROJECT')).toEqual(projectBefore);
+        expect(await eventsOf(h.prisma)).toEqual([TECH_STACK_CHANGED_EVENT]);
+      });
+
+      it('scope=ABOUT 을 명시해도 같다', async () => {
+        const response = await reorderIn('ABOUT', about.map((row) => row.id).reverse());
+
+        expect(response.status).toBe(OK);
+        expect(
+          (response.body as AdminTechStackBody[]).every((item) => item.scope === 'ABOUT'),
+        ).toBe(true);
+      });
+
+      it.each([
+        ['다른 목록의 id 가 섞임', () => [project[0]!.id, project[1]!.id, about[0]!.id]],
+        ['다른 목록의 id 가 더해짐', () => [...project.map((row) => row.id), about[0]!.id]],
+        ['그 목록의 id 가 빠짐', () => project.slice(1).map((row) => row.id)],
+        ['다른 목록의 id 만 보냄', () => about.map((row) => row.id)],
+      ])(
+        'scope=PROJECT 에 %s 이면 409 TECH_STACK_ORDER_OUTDATED + 프로젝트 목록 현재 상태이고 표·이벤트는 그대로다',
+        async (_label, makeIds) => {
+          const before = await snapshot();
+
+          const response = await reorderIn('PROJECT', makeIds());
+
+          expectApiError(response, {
+            status: CONFLICT,
+            code: 'TECH_STACK_ORDER_OUTDATED',
+            path: TECH_STACK_ORDER_PATH,
+            extraKeys: ['items'],
+          });
+          const items = response.body.items as AdminTechStackBody[];
+          expect(idsOf(items)).toEqual(project.map((row) => row.id));
+          expect(items.every((item) => item.scope === 'PROJECT')).toBe(true);
+          expect(await snapshot()).toEqual(before);
+        },
+      );
+
+      it('scope 를 생략하고 프로젝트 목록의 id 를 보내면 409 이고 목록은 About 의 현재 상태다', async () => {
+        const before = await snapshot();
+
+        const response = await reorderIn(
+          undefined,
+          project.map((row) => row.id),
+        );
+
+        expect(response.status).toBe(CONFLICT);
+        expect(response.body.code).toBe('TECH_STACK_ORDER_OUTDATED');
+        expect(idsOf(response.body.items)).toEqual(about.map((row) => row.id));
+        expect(await snapshot()).toEqual(before);
+      });
+
+      it.each(['about', 'ALL', '', 1])(
+        '순서 요청의 알 수 없는 scope(%j)는 400 VALIDATION_FAILED 이고 표·이벤트는 그대로다',
+        async (value) => {
+          const before = await snapshot();
+
+          const response = await h.patch(TECH_STACK_ORDER_PATH, {
+            scope: value,
+            ids: about.map((row) => row.id),
+          });
+
+          expectApiError(response, {
+            status: BAD_REQUEST,
+            code: 'VALIDATION_FAILED',
+            path: TECH_STACK_ORDER_PATH,
+          });
+          expect(await snapshot()).toEqual(before);
+        },
+      );
+
+      it('순서 요청의 scope 가 null 이면 400 VALIDATION_FAILED 이고 표·이벤트는 그대로다', async () => {
+        const before = await snapshot();
+
+        const response = await h.patch(TECH_STACK_ORDER_PATH, {
+          scope: null,
+          ids: about.map((row) => row.id),
+        });
+
+        expectApiError(response, {
+          status: BAD_REQUEST,
+          code: 'VALIDATION_FAILED',
+          path: TECH_STACK_ORDER_PATH,
+        });
+        expect(await snapshot()).toEqual(before);
+      });
+
+      it('비로그인·CSRF 없는 scope 순서 요청은 401·403 이고 표·이벤트는 그대로다', async () => {
+        const before = await snapshot();
+        const payload = { scope: 'PROJECT', ids: project.map((row) => row.id) };
+
+        const unauth = await h
+          .anonymous()
+          .patch(TECH_STACK_ORDER_PATH)
+          .set(CSRF_HEADER, 'jblog')
+          .send(payload);
+        const noCsrf = await h
+          .anonymous()
+          .patch(TECH_STACK_ORDER_PATH)
+          .set('Cookie', `jb_at=${h.admin.access}`)
+          .send(payload);
+
+        expect([unauth.status, noCsrf.status]).toEqual([UNAUTHORIZED, FORBIDDEN]);
+        expect(await snapshot()).toEqual(before);
+      });
+    });
   });
 });

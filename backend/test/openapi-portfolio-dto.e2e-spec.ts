@@ -1,5 +1,6 @@
 import { ERROR_CODES } from '../src/common/errors/error-codes';
 import {
+  deref,
   dtoFields,
   flatten,
   generatedSchemaBlock,
@@ -29,6 +30,11 @@ interface Field {
   itemRef?: string;
   /** array 항목이 이름 없는 DTO 일 때 그 필드 이름 목록. */
   itemFields?: string[];
+  /**
+   * 요청 DTO 의 선택 필드인데 OpenAPI default 를 정하지 않은 것(M4-09b: 기본값이 scope 에 따라 달라진다).
+   * 생성 타입의 `?` 표시는 default 선언 여부에 따라 달라지므로 있든 없든 허용한다.
+   */
+  looseOptional?: true;
 }
 
 const S: Field = { t: 'string' };
@@ -53,6 +59,10 @@ const text = (min: number, max: number, extra: Partial<Field> = {}): Field => ({
 });
 const url = (extra: Partial<Field> = {}): Field => ({ t: 'string', max: 500, ...extra });
 const SOCIAL_TYPES = ['github', 'linkedin', 'website', 'x', 'youtube'];
+// M4-09b: 기술스택 목록 구분. enum 은 인라인이든 이름 있는 스키마든 deref 해서 본다.
+const TECH_STACK_SCOPES = ['ABOUT', 'PROJECT'];
+const SCOPE: Field = { t: 'string', enumValues: TECH_STACK_SCOPES };
+const SCOPE_OPTIONAL: Field = { ...SCOPE, looseOptional: true };
 
 const PROJECT_SUMMARY: Record<string, Field> = {
   slug: S,
@@ -132,6 +142,7 @@ const RESPONSE_DTOS: Record<string, Record<string, Field>> = {
     showOnHome: BOOL,
     sortOrder: INT,
     projectCount: INT,
+    scope: SCOPE,
   },
 };
 
@@ -216,10 +227,14 @@ const REQUEST_DTOS: Record<string, [Record<string, Field>, string[]]> = {
       iconKey: text(1, 100, { pattern: '^[a-z0-9]+$' }),
       slug: slugField(),
       category: text(1, 50, { n: true }),
-      showOnHome: { ...BOOL, def: true },
+      // 기본값이 scope 에 따라 달라진다(ABOUT true, PROJECT false). OpenAPI default 는 정하지 않는다.
+      showOnHome: { ...BOOL, looseOptional: true },
+      scope: SCOPE_OPTIONAL,
     },
     ['name', 'iconKey'],
   ],
+  // UpdateTechStackDto 는 scope 를 받지 않는다(만든 뒤 바꾸지 않는다).
+  TechStackOrderDto: [{ ids: { t: 'array' }, scope: SCOPE_OPTIONAL }, ['ids']],
   UpdateTechStackDto: [
     {
       name: text(1, 50),
@@ -248,9 +263,10 @@ const REQUEST_DTOS: Record<string, [Record<string, Field>, string[]]> = {
 
 /** [기대 값, 스키마의 실제 값, 이름]. 기대 값이 없는(undefined) 항목은 검사하지 않는다(nullable 은 항상 검사). */
 function constraintsOf(
-  node: SchemaNode | undefined,
+  rawNode: SchemaNode | undefined,
   expected: Field,
 ): Array<[string, unknown, unknown]> {
+  const node = deref(rawNode);
   return [
     ['type', node?.type, expected.t],
     ['format', node?.format, expected.fmt],
@@ -281,7 +297,7 @@ function expectGenerated(dto: string, fields: Record<string, Field>, required: s
   for (const [name, field] of Object.entries(fields)) {
     // default 가 있는 필드는 생성기가 필수로 출력한다(기존 CreateCategoryDto.isActive 도 같다). `?` 는 있든 없든 허용하고,
     // OpenAPI 쪽 required 제외·default 값은 요청 DTO 검사가 본다.
-    const hasDefault = field.def !== undefined;
+    const hasDefault = field.def !== undefined || field.looseOptional === true;
     const optional = hasDefault ? '\\??' : required.includes(name) ? '' : '\\?';
     const nullable = field.n ? ' \\| null' : '';
     const pattern = new RegExp(`\\n\\s+${name}${optional}: [^\\n]*?${nullable};`);

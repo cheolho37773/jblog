@@ -4,7 +4,7 @@
 // 관리자 계정(User)은 넣지 않는다: 허용된 GitHub 계정의 최초 로그인 때 만들어진다.
 import { readProcessEnv } from '../src/config/env.source';
 import { isDatabaseUrl } from '../src/config/env.validation';
-import { PostStatus, PrismaClient } from '../src/generated/prisma/client';
+import { PostStatus, PrismaClient, TechStackScope } from '../src/generated/prisma/client';
 import { createPrismaAdapter } from '../src/prisma/prisma-adapter';
 import {
   PROFILE_SINGLETON_ID,
@@ -60,10 +60,21 @@ async function seedTags(prisma: PrismaClient): Promise<Map<string, number>> {
   return tagIds;
 }
 
-// 이름·slug가 이미 있는 기술스택은 건너뛰고(관리자가 고친 값 보존) 빠진 것만 채운다.
+// 두 목록(About용·프로젝트용)을 같은 기술로 채운다. 이름·slug가 같은 목록 안에 이미 있는 기술스택은 건너뛰고
+// (관리자가 고친 값 보존) 빠진 것만 채운다. 프로젝트용은 Home 로고 줄에 나오지 않으므로 showOnHome이 항상 false다.
 async function seedTechStacks(prisma: PrismaClient): Promise<void> {
+  const aboutStacks = SEED_TECH_STACKS.map((stack, sortOrder) => ({
+    ...stack,
+    scope: TechStackScope.ABOUT,
+    sortOrder,
+  }));
+  const projectStacks = aboutStacks.map((stack) => ({
+    ...stack,
+    scope: TechStackScope.PROJECT,
+    showOnHome: false,
+  }));
   await prisma.techStack.createMany({
-    data: SEED_TECH_STACKS.map((stack, sortOrder) => ({ ...stack, sortOrder })),
+    data: [...aboutStacks, ...projectStacks],
     skipDuplicates: true,
   });
 }
@@ -103,7 +114,11 @@ async function seedProject(
 }
 
 async function seedProjects(prisma: PrismaClient): Promise<void> {
-  const stacks = await prisma.techStack.findMany({ select: { id: true, slug: true } });
+  // 샘플 프로젝트는 프로젝트용(PROJECT) 기술에만 연결한다.
+  const stacks = await prisma.techStack.findMany({
+    where: { scope: TechStackScope.PROJECT },
+    select: { id: true, slug: true },
+  });
   const techStackIds = new Map(stacks.map((stack) => [stack.slug, stack.id]));
   for (const [sortOrder, project] of SAMPLE_PROJECTS.entries()) {
     await seedProject(prisma, project, { sortOrder, techStackIds });

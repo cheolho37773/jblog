@@ -4,7 +4,7 @@ import type { components } from '@/generated/api-types';
 /**
  * M4-06a ① 선작성: `/projects` 데이터 조회 (지시서 규약 2·3).
  * - loadProjects(): GET /api/projects(태그 projects). loadProjects(tech): GET /api/projects?tech=<slug>(태그 projects).
- * - loadTechStacks(): GET /api/tech-stacks(태그 tech-stacks).
+ * - loadTechStacks(): GET /api/tech-stacks?scope=PROJECT(태그 tech-stacks, M4-09b).
  * - 실패(4xx·5xx·연결 실패)는 빈 목록으로 바꾸지 않고 예외. 빈 배열 응답은 그대로 돌려준다.
  * - 둘 다 React cache: 같은 인자의 조회는 한 요청 안에서 한 번만 나간다(generateMetadata와 페이지가 나눠 쓴다).
  * 가정: 5xx·연결 실패는 createServerApi가 던지는 예외, 4xx는 data 없이 error·response로 돌아온다(lib/api/server.ts).
@@ -126,7 +126,8 @@ describe('loadProjects (규약 2)', () => {
 });
 
 describe('loadTechStacks (규약 2)', () => {
-  it('태그 tech-stacks로 GET /api/tech-stacks를 부르고 home 쿼리를 붙이지 않는다', async () => {
+  // M4-09b 규약 6: 프로젝트 화면의 필터 칩은 프로젝트용 기술스택 목록(scope=PROJECT)으로 만든다.
+  it('태그 tech-stacks로 GET /api/tech-stacks?scope=PROJECT를 부르고 home 쿼리를 붙이지 않는다', async () => {
     mocks.get.mockResolvedValue(ok([tech(1), tech(2)]));
     const { loadTechStacks } = await load();
 
@@ -134,7 +135,7 @@ describe('loadTechStacks (규약 2)', () => {
 
     const [call] = callsTo(TECH_PATH);
     expect(call![0]).toEqual(['tech-stacks']);
-    expect(queryOf(call!)?.home).toBeUndefined();
+    expect(queryOf(call!)).toEqual({ scope: 'PROJECT' });
   });
 
   it('빈 배열은 예외 없이 빈 배열로 돌려준다', async () => {

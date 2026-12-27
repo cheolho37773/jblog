@@ -105,3 +105,12 @@ export function projectTechStackMissing(): AppException {
     'techStackIds contains an unknown tech stack',
   );
 }
+
+// PROJECT 기술은 Home 로고 줄에 나오지 않으므로 showOnHome을 켤 수 없다(M4-09b 규약 4).
+export function projectTechStackNotOnHome(): AppException {
+  return new AppException(
+    HttpStatus.BAD_REQUEST,
+    VALIDATION_FAILED_CODE,
+    'showOnHome must be false for a PROJECT tech stack',
+  );
+}

@@ -32,13 +32,14 @@ export async function lockProjectRow(tx: Tx, id: number): Promise<boolean> {
   return rows.length > 0;
 }
 
-// 연결할 기술스택을 삭제되지 않게 잠그고 모두 있는지 알려 준다. 연결을 넣기 전에 잠가야 동시 삭제가
+// 연결할 기술스택을 삭제되지 않게 잠그고 모두 있는지 알려 준다. 프로젝트용(PROJECT) 목록의 기술만 연결할 수 있어
+// About용 기술은 없는 것으로 센다. 연결을 넣기 전에 잠가야 동시 삭제가
 // 외래 키 오류(500)로 드러나지 않는다. id 순으로 잠가 저장끼리 엇갈려 기다리지 않게 한다.
 export async function lockTechStacksForLink(tx: Tx, ids: number[]): Promise<boolean> {
   if (ids.length === 0) return true;
   if (!ids.every(isPossibleRowId)) return false;
   const rows = await tx.$queryRaw<Array<{ id: number }>>`
-    SELECT id FROM tech_stacks WHERE id = ANY(${ids}::int[]) ORDER BY id FOR KEY SHARE`;
+    SELECT id FROM tech_stacks WHERE id = ANY(${ids}::int[]) AND scope = 'PROJECT' ORDER BY id FOR KEY SHARE`;
   return rows.length === ids.length;
 }
 
@@ -74,6 +75,7 @@ export async function techStacksByProject(
       FROM project_tech_stacks link
       JOIN tech_stacks stack ON stack.id = link.tech_stack_id
      WHERE link.project_id = ANY(${projectIds}::int[])
+       AND stack.scope = 'PROJECT'
      ORDER BY link.sort_order, link.tech_stack_id`;
   for (const { projectId, ...stack } of rows) stacksByProject.get(projectId)!.push(stack);
   return stacksByProject;

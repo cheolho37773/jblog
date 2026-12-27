@@ -6,6 +6,7 @@ import {
   ArrayUnique,
   IsArray,
   IsEmail,
+  IsEnum,
   IsInt,
   MaxLength,
   ValidateIf,
@@ -19,6 +20,7 @@ import {
   trimString,
   UrlField,
 } from './portfolio-field-decorators';
+import { TechStackScope } from '../../../generated/prisma/client';
 import { SocialLinkDto } from './portfolio-response.dto';
 
 // 포트폴리오 관리자 요청 DTO (백엔드 §5.1-e, M4-01 계약 5절).
@@ -197,7 +199,14 @@ export class UpdateExperienceDto {
   endedOn?: string | null;
 }
 
+// scope: ABOUT(About 화면·Home 로고 줄) 또는 PROJECT(프로젝트의 기술), 없으면 ABOUT.
+// OpenAPI에서 인라인 열거형으로 나가게 enumName을 쓰지 않는다(allOf 래핑 방지).
 export class CreateTechStackDto {
+  @ApiPropertyOptional({ enum: TechStackScope })
+  @ValidateIf(isSent)
+  @IsEnum(TechStackScope)
+  scope?: TechStackScope;
+
   @TextField(
     { min: 1, max: TECH_STACK_NAME_MAX },
     { description: '겹치면 409 TECH_STACK_NAME_TAKEN' },
@@ -220,7 +229,11 @@ export class CreateTechStackDto {
   @TextField({ min: 1, max: TECH_STACK_CATEGORY_MAX }, { nullable: true })
   category?: string | null;
 
-  @BooleanField({ optional: true, defaultValue: true })
+  @BooleanField({
+    optional: true,
+    description:
+      '없으면 ABOUT은 true, PROJECT는 false. PROJECT에 true를 보내면 400 VALIDATION_FAILED',
+  })
   showOnHome?: boolean;
 }
 
@@ -238,7 +251,10 @@ export class UpdateTechStackDto {
   @TextField({ min: 1, max: TECH_STACK_CATEGORY_MAX }, { nullable: true })
   category?: string | null;
 
-  @BooleanField({ optional: true })
+  @BooleanField({
+    optional: true,
+    description: 'PROJECT 기술에 true를 보내면 400 VALIDATION_FAILED',
+  })
   showOnHome?: boolean;
 }
 
@@ -294,4 +310,12 @@ export class ReorderIdsDto {
   @ArrayUnique()
   @IsInt({ each: true })
   ids!: number[];
+}
+
+// 기술스택의 순서 변경은 목록(scope) 안에서만 한다. ids는 그 목록의 모든 기술이어야 한다.
+export class TechStackOrderDto extends ReorderIdsDto {
+  @ApiPropertyOptional({ enum: TechStackScope })
+  @ValidateIf(isSent)
+  @IsEnum(TechStackScope)
+  scope?: TechStackScope;
 }

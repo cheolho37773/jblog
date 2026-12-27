@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsIn } from 'class-validator';
+import { TechStackScope } from '../../../generated/prisma/client';
 import { UrlField } from './portfolio-field-decorators';
 
 // 포트폴리오 공개·관리자 응답 DTO (백엔드 §4.2·§4.4·§5.1-e, M4-01 계약 3·5절).
@@ -227,6 +228,9 @@ export class AdminExperienceDto extends ExperienceDto {
 export class AdminTechStackDto extends TechStackDto {
   @ApiProperty(ID)
   id!: number;
+
+  @ApiProperty({ enum: TechStackScope })
+  scope!: TechStackScope;
 
   @ApiProperty({ description: '홈의 "EXPERIENCE WITH"에 보일지' })
   showOnHome!: boolean;

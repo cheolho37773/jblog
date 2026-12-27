@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma, Project } from '../../generated/prisma/client';
+import { type Prisma, type Project, TechStackScope } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SLUG_PATTERN } from '../admin-posts/dto/admin-post-requests.dto';
 import type { PublicProjectsQueryDto } from './dto/portfolio-query.dto';
@@ -37,7 +37,9 @@ export class ProjectsPublicService {
     const where: Prisma.ProjectWhereInput = {
       isPublished: true,
       ...(featured === FEATURED_FILTER_ON && { isFeatured: true }),
-      ...(tech !== undefined && { techStacks: { some: { techStack: { slug: tech } } } }),
+      ...(tech !== undefined && {
+        techStacks: { some: { techStack: { slug: tech, scope: TechStackScope.PROJECT } } },
+      }),
     };
     return readInSnapshot(this.prisma, async (tx) => {
       const projects = await tx.project.findMany({

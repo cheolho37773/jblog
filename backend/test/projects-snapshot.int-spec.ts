@@ -6,7 +6,7 @@ import {
 } from './fixtures/admin-categories';
 import { createHarness, type Harness } from './fixtures/admin-posts-app';
 import { INTERNAL_KEY_HEADER_NAME, TEST_INTERNAL_KEY } from './fixtures/internal-key';
-import { insertTechStack } from './fixtures/portfolio';
+import { insertProjectTechStack } from './fixtures/portfolio';
 import {
   adminProjectPath,
   insertProject,
@@ -42,7 +42,8 @@ describe('프로젝트 상세의 한 시점 읽기 (실제 PostgreSQL)', () => {
     await h.reset();
     const insertPair = async (names: string[]) => {
       const rows = [];
-      for (const name of names) rows.push(await insertTechStack(h.prisma, { name, slug: name }));
+      for (const name of names)
+        rows.push(await insertProjectTechStack(h.prisma, { name, slug: name }));
       return rows.map((row) => row.id);
     };
     oldStackIds = await insertPair(['old-a', 'old-b']);

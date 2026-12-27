@@ -39,7 +39,7 @@ export class PortfolioController {
   @ApiOperation({ summary: '기술스택 목록 (sortOrder·id 순, 없으면 빈 배열)' })
   @ApiOkResponse({ type: [TechStackDto] })
   techStacks(@Query() query: PublicTechStacksQueryDto): Promise<TechStackDto[]> {
-    return this.portfolio.listTechStacks(query.home);
+    return this.portfolio.listTechStacks(query.home, query.scope);
   }
 
   @Get('experiences')

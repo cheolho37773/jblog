@@ -17,7 +17,7 @@ import {
   usagesOfMedia,
 } from './fixtures/media-app';
 import {
-  insertTechStack,
+  insertProjectTechStack,
   outcomeOf,
   TECH_STACK_ORDER_PATH,
   techStackPath,
@@ -192,7 +192,7 @@ describe('프로젝트 동시 실행 (실제 PostgreSQL)', () => {
       '삭제와 기술·썸네일을 넣는 수정 동시(라운드 %i) → 삭제 204, 수정 200 또는 404, 남는 연결·사용처가 없다',
       async () => {
         const media = await seedMedia(h.prisma);
-        const stack = await insertTechStack(h.prisma);
+        const stack = await insertProjectTechStack(h.prisma);
         const target = await insertProject(h.prisma);
 
         const [deleted, updated] = await Promise.all([
@@ -213,7 +213,7 @@ describe('프로젝트 동시 실행 (실제 PostgreSQL)', () => {
     it.each(rounds)(
       '서로 다른 필드를 고친 2개(라운드 %i) → 둘 다 200 이고 둘 다 남는다',
       async () => {
-        const stack = await insertTechStack(h.prisma);
+        const stack = await insertProjectTechStack(h.prisma);
         const target = await insertProject(h.prisma, { title: '원래', contentMd: '원래' });
 
         const responses = await Promise.all([
@@ -239,7 +239,10 @@ describe('프로젝트 동시 실행 (실제 PostgreSQL)', () => {
         const versions = [];
         for (const title of ['A', 'B']) {
           const media = await seedMedia(h.prisma);
-          const stacks = [await insertTechStack(h.prisma), await insertTechStack(h.prisma)];
+          const stacks = [
+            await insertProjectTechStack(h.prisma),
+            await insertProjectTechStack(h.prisma),
+          ];
           versions.push({
             title,
             mediaId: media.id,
@@ -313,8 +316,8 @@ describe('프로젝트 동시 실행 (실제 PostgreSQL)', () => {
     it.each(rounds)(
       '생성·수정과 그 기술스택 삭제 동시(라운드 %i) → 삭제 204, 저장은 성공 또는 400, 끊긴 연결이 없다',
       async () => {
-        const kept = await insertTechStack(h.prisma);
-        const removed = await insertTechStack(h.prisma);
+        const kept = await insertProjectTechStack(h.prisma);
+        const removed = await insertProjectTechStack(h.prisma);
         const target = await insertProject(h.prisma, { techStackIds: [removed.id] });
         const techStackIds = [removed.id, kept.id];
 
@@ -342,7 +345,10 @@ describe('프로젝트 동시 실행 (실제 PostgreSQL)', () => {
     it.each(rounds)(
       '같은 기술들을 반대 순서로 저장하는 두 프로젝트와 두 기술스택 삭제 동시(라운드 %i) → 교착·500 없음',
       async () => {
-        const stacks = [await insertTechStack(h.prisma), await insertTechStack(h.prisma)];
+        const stacks = [
+          await insertProjectTechStack(h.prisma),
+          await insertProjectTechStack(h.prisma),
+        ];
         const ids = stacks.map((stack) => stack.id);
         const first = await insertProject(h.prisma, { techStackIds: ids });
         const second = await insertProject(h.prisma, { techStackIds: [...ids].reverse() });
@@ -396,7 +402,7 @@ describe('프로젝트 동시 실행 (실제 PostgreSQL)', () => {
         const stacks = [];
         const medias = [];
         for (let index = 0; index < 3; index += 1) {
-          stacks.push(await insertTechStack(h.prisma, { sortOrder: index }));
+          stacks.push(await insertProjectTechStack(h.prisma, { sortOrder: index }));
           medias.push(await seedMedia(h.prisma, { withFile: true }));
         }
         const stackIds = stacks.map((stack) => stack.id);
@@ -474,8 +480,8 @@ describe('프로젝트 동시 실행 (실제 PostgreSQL)', () => {
     ])(
       '기술스택이 먼저 지워지면 %s은 외래 키 오류(500)가 아니라 400 이고 DB 는 그대로다',
       async (_label, sendWith) => {
-        const kept = await insertTechStack(h.prisma);
-        const removed = await insertTechStack(h.prisma);
+        const kept = await insertProjectTechStack(h.prisma);
+        const removed = await insertProjectTechStack(h.prisma);
         const target = await insertProject(h.prisma, { techStackIds: [kept.id] });
         const before = await projectState(h.prisma);
 

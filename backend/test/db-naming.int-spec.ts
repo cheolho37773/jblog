@@ -57,6 +57,7 @@ const ENUMS: Record<string, string[]> = {
   media_kind: ['IMAGE', 'DOCUMENT'],
   site_menu_key: ['HOME', 'BLOG', 'PROJECTS', 'ABOUT', 'CONTACT'],
   public_theme: ['LIGHT', 'DARK', 'SYSTEM'],
+  tech_stack_scope: ['ABOUT', 'PROJECT'],
 };
 
 // 규칙 4: 새 테이블 기준의 이름 (직접 지정한 인덱스 포함)
@@ -69,6 +70,9 @@ const EXPECTED_NAMES = [
   'post_slugs_current_unique',
   'post_tags_pkey',
   'users_github_id_key',
+  // M4-09b: 기술스택 유일 제약은 목록(scope)마다다. 단독 name·slug 인덱스는 없어진다.
+  'tech_stacks_scope_name_key',
+  'tech_stacks_scope_slug_key',
 ];
 
 interface NameRow {
@@ -128,6 +132,7 @@ describe('DB 이름 규칙 (실제 PostgreSQL, 로컬 테스트 DB)', () => {
           'revalidate_events.next_attempt_at',
           'post_slugs.is_current',
           'project_tech_stacks.sort_order',
+          'tech_stacks.scope',
         ]),
       );
       expect(columns).not.toContain('posts.publishedAt');
@@ -180,6 +185,8 @@ describe('DB 이름 규칙 (실제 PostgreSQL, 로컬 테스트 DB)', () => {
       ];
 
       expect(all).toEqual(expect.arrayContaining(EXPECTED_NAMES));
+      expect(all).not.toContain('tech_stacks_name_key');
+      expect(all).not.toContain('tech_stacks_slug_key');
       expect(all).not.toContain('post_title_trgm');
       expect(all).not.toContain('post_slug_current_unique');
     });
