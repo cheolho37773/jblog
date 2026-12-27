@@ -98,10 +98,10 @@ describe('@codemirror 패키지 import 경계', () => {
       'components/markdown-editor/use-image-insertion.ts',
       'components/markdown-editor/MarkdownBodyEditor.tsx',
       'lib/markdown-editor/markdown-commands.ts',
-      'lib/markdown-preview/render-preview.ts',
-      'lib/markdown-preview/render-preview-action.ts',
-      'lib/markdown-preview/preview-limits.ts',
-      'lib/markdown-preview/preview-result.ts',
+      'lib/markdown-editor/render-preview.ts',
+      'lib/markdown-editor/render-preview-action.ts',
+      'lib/markdown-editor/preview-limits.ts',
+      'lib/markdown-editor/preview-result.ts',
     ];
 
     const missing = expected.filter((file) => !fs.existsSync(path.join(SRC, file)));

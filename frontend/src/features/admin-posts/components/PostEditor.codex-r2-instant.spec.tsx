@@ -48,7 +48,7 @@ vi.mock('next/font/google', async () =>
   (await import('../../../../test/admin/post-editor-harness')).nextFontGoogleMock(),
 );
 
-vi.mock('@/lib/markdown-preview/render-preview', () => ({
+vi.mock('@/lib/markdown-editor/render-preview', () => ({
   renderPreview: async () => ({ ok: true, node: null }),
   MAX_PREVIEW_CHARS: 200_000,
 }));

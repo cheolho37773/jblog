@@ -67,7 +67,7 @@ vi.mock('next/font/google', async () =>
 const preview = vi.hoisted(() => ({
   renderPreview: vi.fn<(markdown: string) => Promise<PreviewResult>>(),
 }));
-vi.mock('@/lib/markdown-preview/render-preview', () => ({
+vi.mock('@/lib/markdown-editor/render-preview', () => ({
   renderPreview: (markdown: string) => preview.renderPreview(markdown),
   MAX_PREVIEW_CHARS: 200_000,
 }));

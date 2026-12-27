@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Prose } from '@/lib/markdown/Prose';
-import { renderPreview, type PreviewFailure } from '@/lib/markdown-preview/render-preview';
+import { renderPreview, type PreviewFailure } from '@/lib/markdown-editor/render-preview';
 import { fieldsFromDetail, type AdminCategory, type AdminPostDetail } from '../lib/editor-fields';
 import { isSignedOutFailure } from '../lib/error-messages';
 import { CATEGORY_QUERY_KEY, fetchAdminCategories } from '@/lib/categories/category-api';
