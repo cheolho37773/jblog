@@ -676,11 +676,18 @@ test.describe('순서 바꾸기', () => {
       makeExperience(9, ['새로 생긴 회사', '새 직함']),
       makeExperience(1, ['Alpha Labs', 'Backend Developer']),
     ];
-    await mockExperienceApi(page, base(), (call) =>
-      call.path === `${EXPERIENCES_API}/order`
-        ? { status: 409, body: conflictBody('EXPERIENCE_ORDER_OUTDATED', { items: latest }) }
-        : undefined,
-    );
+    // 실제 서버처럼 409의 items와 뒤따르는 재조회가 같은 최신 목록을 준다(규약 15).
+    // 재조회는 늦춰서, 표가 재조회 전에 이미 items로 바뀌는지 본다.
+    let outdated = false;
+    const api = await mockExperienceApi(page, base(), (call) => {
+      if (call.path === `${EXPERIENCES_API}/order`) {
+        outdated = true;
+        return { status: 409, body: conflictBody('EXPERIENCE_ORDER_OUTDATED', { items: latest }) };
+      }
+      return outdated && call.method === 'GET'
+        ? { status: 200, body: latest, delayMs: 1500 }
+        : undefined;
+    });
     await openExperiences(page);
 
     await page.getByRole('button', { name: 'Beta Works Developer 위로 이동' }).click();
@@ -688,6 +695,11 @@ test.describe('순서 바꾸기', () => {
     await expect(page.getByRole('alert').filter({ hasText: TEXT.orderOutdated })).toBeVisible();
     await expect
       .poll(() => rowNames(page))
+      .toEqual(['새로 생긴 회사 새 직함', 'Alpha Labs Backend Developer']);
+    // 409 뒤에도 다시 불러오고, 그 결과도 같은 목록이다.
+    await expect.poll(() => api.calls.filter((call) => call.method === 'GET').length).toBe(2);
+    await expect
+      .poll(() => rowNames(page), { timeout: 4000 })
       .toEqual(['새로 생긴 회사 새 직함', 'Alpha Labs Backend Developer']);
   });
 

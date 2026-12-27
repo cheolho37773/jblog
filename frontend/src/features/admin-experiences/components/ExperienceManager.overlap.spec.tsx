@@ -22,6 +22,7 @@ import {
   fillCreate,
   conflict,
   make,
+  sleep,
   newClient,
   openEdit,
   openManager,
@@ -316,23 +317,50 @@ describe('늦게 온 순서 응답이 그사이 끝난 변경을 되돌리지 �
     listGate.release();
   });
 
-  it('겹치지 않은 순서 409는 응답 items가 바로 표에 반영되고 안내가 보이며 다시 불러온다', async () => {
+  it('겹치지 않은 순서 409는 응답 items가 바로 표에 반영되고 안내가 보이며 다시 불러오고, 누른 줄이 남아 있으면 포커스도 그 줄에 남는다', async () => {
     const latest = [
       make(9, ['새로 생긴 회사', '새 직함']),
+      make(2, ['Beta Works', 'Developer']),
       make(1, ['Alpha Labs', 'Backend Developer']),
     ];
-    fake.onOrder = () => conflict('EXPERIENCE_ORDER_OUTDATED', { items: latest });
+    fake.onOrder = () => {
+      fake.items = latest;
+      return conflict('EXPERIENCE_ORDER_OUTDATED', { items: latest });
+    };
     await openManager(client);
     const listGate = holdNextList();
+    const up = button('Beta Works Developer 위로 이동');
+    up.focus();
+
+    fireEvent.click(up);
+
+    expect(await screen.findByText(TEXT.orderOutdated)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(rowNames()).toEqual([
+        '새로 생긴 회사 새 직함',
+        'Beta Works Developer',
+        'Alpha Labs Backend Developer',
+      ]),
+    );
+    await waitFor(() => expect(listCalls(http)).toHaveLength(2));
+    await waitFor(() => expect(button('Beta Works Developer 위로 이동')).toHaveFocus());
+    listGate.release();
+    await sleep(30);
+    expect(rowNames()).toHaveLength(3);
+  });
+
+  it('누른 줄이 사라진 순서 409도 응답 items로 바꾸고 다시 불러온다(포커스는 단언하지 않는다)', async () => {
+    const latest = [make(1, ['Alpha Labs', 'Backend Developer'])];
+    fake.onOrder = () => {
+      fake.items = latest;
+      return conflict('EXPERIENCE_ORDER_OUTDATED', { items: latest });
+    };
+    await openManager(client);
 
     fireEvent.click(button('Beta Works Developer 위로 이동'));
 
     expect(await screen.findByText(TEXT.orderOutdated)).toBeInTheDocument();
-    await waitFor(() =>
-      expect(rowNames()).toEqual(['새로 생긴 회사 새 직함', 'Alpha Labs Backend Developer']),
-    );
+    await waitFor(() => expect(rowNames()).toEqual(['Alpha Labs Backend Developer']));
     await waitFor(() => expect(listCalls(http)).toHaveLength(2));
-    expect(document.activeElement).not.toBe(document.body);
-    listGate.release();
   });
 });

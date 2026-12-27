@@ -296,8 +296,18 @@ describe('순서 바꾸기 (규약 6)', () => {
       make(9, ['새로 생긴 회사', '새 직함']),
       make(1, ['Alpha Labs', 'Backend Developer']),
     ];
-    fake.onOrder = () => conflict('EXPERIENCE_ORDER_OUTDATED', { items: latest });
+    // 실제 서버처럼 409의 items와 뒤따르는 재조회가 같은 최신 목록을 준다(규약 15: 409도 다시 불러온다).
+    fake.onOrder = () => {
+      fake.items = latest;
+      return conflict('EXPERIENCE_ORDER_OUTDATED', { items: latest });
+    };
     await openManager(client);
+    // 재조회를 붙잡아 items를 바로 쓰는지 본다.
+    const gate = deferred();
+    fake.onList = async () => {
+      await gate.gate;
+      return jsonResponse(200, fake.items);
+    };
 
     fireEvent.click(button('Beta Works Developer 위로 이동'));
 
@@ -305,6 +315,10 @@ describe('순서 바꾸기 (규약 6)', () => {
     await waitFor(() =>
       expect(rowNames()).toEqual(['새로 생긴 회사 새 직함', 'Alpha Labs Backend Developer']),
     );
+    await waitFor(() => expect(listCalls(http)).toHaveLength(2));
+    gate.release();
+    await sleep(30);
+    expect(rowNames()).toEqual(['새로 생긴 회사 새 직함', 'Alpha Labs Backend Developer']);
   });
 
   it('그 밖의 실패(500)는 안내만 하고 표는 그대로이며 버튼은 다시 켜진다', async () => {
