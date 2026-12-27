@@ -590,13 +590,19 @@ test.describe('메타데이터·구조화 데이터', () => {
     expect(await content('name="twitter:image"')).toEqual([`${origin}${post.coverImageUrl}`]);
   });
 
-  test('커버가 없으면 og:image 없이 Twitter 카드는 summary다', async ({ page }) => {
+  test('커버가 없으면 기본 이미지 하나와 Twitter 카드 summary_large_image다 (FEAT-273 규약 6)', async ({
+    page,
+  }) => {
     await openPost(page, NO_COVER_SLUG);
-    await expect(page.locator('head meta[property="og:image"]')).toHaveCount(0);
-    await expect(page.locator('head meta[name="twitter:image"]')).toHaveCount(0);
+    const defaultImage = `${originOf(page)}/og-default.png`;
+    await expect(page.locator('head meta[property="og:image"]')).toHaveCount(1);
+    await expect(page.locator('head meta[property="og:image"]')).toHaveAttribute(
+      'content',
+      defaultImage,
+    );
     await expect(page.locator('head meta[name="twitter:card"]')).toHaveAttribute(
       'content',
-      'summary',
+      'summary_large_image',
     );
     await expect(page.locator('head meta[property="og:type"]')).toHaveAttribute(
       'content',

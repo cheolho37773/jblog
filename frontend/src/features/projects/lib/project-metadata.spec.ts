@@ -89,4 +89,13 @@ describe('buildProjectMetadata', () => {
     expect(meta.openGraph?.modifiedTime).toBe('2027-01-02T00:00:00.000Z');
     expect(meta.openGraph?.images).toEqual(['/uploads/another.png']);
   });
+
+  // FEAT-273 규약 6·7: 프로젝트 이미지는 지금 그대로(썸네일 하나), 기본 이미지는 섞이지 않고 site_name만 붙는다.
+  it('og:site_name은 jblog이고 기본 이미지가 섞이지 않는다', async () => {
+    const { openGraph, twitter } = (await load())(project);
+
+    expect(openGraph?.siteName).toBe('jblog');
+    expect(JSON.stringify([openGraph?.images, twitter?.images])).not.toContain('og-default');
+    expect(openGraph?.title).toBe('더미 프로젝트');
+  });
 });

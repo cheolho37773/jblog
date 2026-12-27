@@ -48,3 +48,25 @@
   - [ ] 프론트 Docker 이미지에 `/og-default.png`가 들어가 200으로 나온다 — 오케스트레이터가 깨끗한 클론에서
 
 ## 인계 노트
+
+### ① 테스트 선작성 (test-engineer)
+
+**파일**
+- 새 `frontend/src/lib/metadata/share-metadata.spec.ts`: 상수·`buildShareMetadata`(규약 2·3, title 템플릿, path 없으면 og:url 없음, 호출마다 새 객체). 동적 import라 구현 전에는 이 파일만 실패한다.
+- 새 `frontend/src/app/layout.metadata.spec.ts`: 루트 `metadata`의 description·openGraph·twitter 기본값, metadataBase·title 템플릿 회귀(규약 2). 글꼴·CSS·env는 가짜.
+- 새 `frontend/src/features/posts/lib/post-metadata.spec.ts`: 커버 없음 = 기본 이미지 + `summary_large_image`, 커버 있음 = 커버만, `siteName`, 기존 title·description·canonical 회귀(규약 6·7).
+- 고침 `frontend/src/features/projects/lib/project-metadata.spec.ts`: `siteName` jblog, 기본 이미지 미혼입 1건 추가.
+- 새 `frontend/e2e/share-metadata.spec.ts`(19건): `/og-default.png` 200·`image/png`·PNG 헤더 1200×630, og:image 주소 실제 응답, Home·글 목록(필터 3종)·프로젝트 목록(필터 2종)·About의 og:title=탭 제목·og:url=canonical·설명·기본 이미지(절대 주소·width·height·alt·`summary_large_image`), 검색·404(사이트 안쪽 404 포함)의 루트 상속, 커버 없는 글·커버 있는 글·프로젝트 상세의 이미지·og:title·site_name, 모든 페이지에서 og:image·og:title·og:description·description 각 1개(규약 8).
+- 고침 `frontend/e2e/blog-post.spec.ts`: "커버가 없으면 og:image 없이 summary" → 기본 이미지 1개 + `summary_large_image`. canonical·title·noindex 검사는 그대로.
+
+**실패 확인(구현 전)**
+- vitest: 4개 파일 25건 중 16 실패·9 통과. 실패 이유는 모두 의도한 것(없는 `share-metadata`·`layout` 기본값 없음, `summary`, `siteName` undefined). 통과 9건은 커버 있는 글·기존 회귀(SEO 값·canonical·썸네일 등).
+- Playwright(prod, share-metadata + blog-post 메타): 19건 실패(새 18 + 갱신한 blog-post 1). 이유는 `/og-default.png` 404, og:title·og:url·og:image·og:site_name 태그 없음. 컴파일·환경 실패 없음. 이 외 다른 e2e는 돌리지 않았다.
+- prettier·eslint·typecheck 통과. 자체 검사 수정 0/3.
+
+**가정·모호한 점**
+- `buildShareMetadata`가 돌려주는 `images`는 객체 하나든 배열이든 같게 본다(배열로 펴서 비교). `og:url`은 `path` 값을 그대로 담는다고 보고(상대 경로, `metadataBase`가 절대화) 단위에서 검사한다.
+- Twitter 쪽 `title`·`description`·`images`는 규약에 없어 `card`만 검사한다(커버 있는 글·프로젝트의 `twitter:image`는 지금 그대로 E2E에서 확인).
+- 프로젝트 상세는 썸네일이 항상 있어 "썸네일 없음" 경우를 쓰지 않았다.
+- Home의 og:url은 루트 끝 `/` 유무를 URL 파싱으로 비교한다.
+- 검색의 og:url, 404의 og:url은 규약에 없어 검사하지 않는다.
