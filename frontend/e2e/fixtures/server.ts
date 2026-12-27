@@ -307,6 +307,56 @@ ${NARROW_TABLE_MD}
 
 ${AFTER_TABLE_TEXT}.
 `;
+/** FIX-266 ③: 표 안 한글 줄바꿈(규약 6)과 넘침 경계(긴 URL·긴 코드·이미지, 목록·인용문·콜아웃 안의 넓은 표) 확인용 글. slug로만 열린다. */
+export const TABLE_EDGE_SLUG = 'fixture-table-edge';
+export const KOREAN_TABLE_HEADING = '한글 표';
+export const PARAGRAPH_WRAP_TEXT = '문단 줄바꿈 확인용 문단입니다 ';
+const EDGE_LONG_URL =
+  'https://example.invalid/aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffgggggggggghhhhhhhhhh/path';
+const EDGE_WIDE_TABLE_MD = WIDE_TABLE_MD;
+const indentLines = (md: string, prefix: string) =>
+  md
+    .split('\n')
+    .map((line) => `${prefix}${line}`)
+    .join('\n');
+export const TABLE_EDGE_MD = `## ${KOREAN_TABLE_HEADING}
+
+| 구분 | 설명 | 비고 |
+| --- | --- | --- |
+| 휴대폰 | 화면에서 표 안의 글자가 단어 중간에서 나뉘면 읽기 어렵습니다 | 단어 단위로 줄을 바꿉니다 |
+| 데스크톱 | 넓은 화면에서는 한 줄에 들어갑니다 | 문제없음 |
+
+${PARAGRAPH_WRAP_TEXT.repeat(8)}
+
+## 긴 URL 표
+
+| 이름 | 주소 |
+| --- | --- |
+| 링크 | ${EDGE_LONG_URL} |
+
+## 이미지 표
+
+| 이름 | 그림 |
+| --- | --- |
+| 표지 | ![표 안 이미지](${UPLOADS_PREFIX}cover-indigo.png) |
+
+## 목록 안의 표
+
+- 항목
+
+${indentLines(EDGE_WIDE_TABLE_MD, '  ')}
+
+## 인용문 안의 표
+
+${indentLines(EDGE_WIDE_TABLE_MD, '> ')}
+
+## 콜아웃 안의 표
+
+> [!NOTE]
+${indentLines(EDGE_WIDE_TABLE_MD, '> ')}
+
+${AFTER_TABLE_TEXT}.
+`;
 export const SCRIPT_TITLE_SLUG = 'fixture-script-title'; // 제목에 `</script>`가 들어 있다(JSON-LD 탈출 방지)
 export const SCRIPT_TITLE = '</script><script>window.__pwned = 1</script> 위험한 제목';
 /** 이 접두사로 시작하는 slug는 어떤 값이든 같은 글(첫 글 복제)로 열린다. 호출 수를 세는 테스트가 재시도마다 새 slug를 쓰려는 용도다. */
@@ -486,6 +536,16 @@ const detailOnlyRows: Array<{ row: PostRow; patch: Partial<InternalPost> }> = [
       publishedAt: '2026-06-04T09:00:00.000Z',
     },
     patch: { contentMd: TABLE_ARTICLE_MD, seoTitle: null, seoDescription: null },
+  },
+  {
+    row: {
+      slug: TABLE_EDGE_SLUG,
+      title: '표 줄바꿈과 넘침 경계',
+      category: CATEGORIES.frontend,
+      tags: [],
+      publishedAt: '2026-06-03T09:00:00.000Z',
+    },
+    patch: { contentMd: TABLE_EDGE_MD, seoTitle: null, seoDescription: null },
   },
 ];
 

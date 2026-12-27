@@ -10,6 +10,8 @@ import {
   AFTER_TABLE_TEXT,
   NARROW_TABLE_HEADING,
   NARROW_TABLE_MD,
+  PARAGRAPH_WRAP_TEXT,
+  TABLE_EDGE_SLUG,
   TABLE_ARTICLE_SLUG,
   TABLE_PROJECT_SLUG,
   WIDE_TABLE_HEADING,
@@ -17,6 +19,7 @@ import {
 } from './fixtures/server';
 import { blockingViolations, openBlog } from './helpers/blog';
 import { FIXTURE_API_ORIGIN, boxOf, expectNoHorizontalScroll, postBody } from './helpers/post';
+import { wordsBrokenDespiteFitting } from './helpers/word-wrap';
 import { THEMES, type Theme } from './helpers/theme';
 
 // FIX-266 ① 재현 테스트: 본문의 표가 본문 열보다 넓어도 페이지는 넘치지 않고, 표를 감싼 상자 안에서만 가로로 스크롤한다.
@@ -225,5 +228,94 @@ test.describe('관리자 미리보기: 같은 렌더러 (규약 4)', () => {
     const prose = page.locator('.prose-jblog').first();
     await expect(prose.locator(BOX)).toHaveCount(2);
     await expectWideBoxScrollsInside(page, prose);
+  });
+});
+
+// FIX-266 ③ 규약 6: 표 칸의 한글은 단어(띄어쓰기) 단위로 줄을 바꾼다. 문단은 그대로(단어 중간에서 나뉠 수 있다).
+const EDGE = `/blog/${TABLE_EDGE_SLUG}`;
+const EDGE_WIDTHS = [375, 390] as const;
+
+test.describe('표 칸 줄바꿈: 단어 단위 (규약 6)', () => {
+  for (const width of EDGE_WIDTHS) {
+    test(`${width}px: 표 칸의 한글 단어는 한 줄에 들어가는데 중간에서 나뉘지 않는다`, async ({
+      page,
+    }) => {
+      await open(page, EDGE, { width });
+      const korean = postBody(page).locator('table').first();
+      const multiLine = await korean.locator('td').evaluateAll(
+        (cells) =>
+          cells.filter((cell) => {
+            const range = document.createRange();
+            range.selectNodeContents(cell);
+            return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1;
+          }).length,
+      );
+      expect(multiLine, '여러 줄로 줄바꿈되는 칸이 있어야 의미 있는 검사다').toBeGreaterThan(0);
+
+      expect(await wordsBrokenDespiteFitting(korean.locator('th, td'))).toEqual([]);
+      expect(
+        await korean
+          .locator('td')
+          .first()
+          .evaluate((el) => getComputedStyle(el).wordBreak),
+      ).toBe('keep-all');
+    });
+  }
+
+  test('375px: 표 밖 문단의 줄바꿈 방식은 그대로다(keep-all이 아니다)', async ({ page }) => {
+    await open(page, EDGE, { width: 375 });
+
+    const paragraph = postBody(page).locator('p', { hasText: PARAGRAPH_WRAP_TEXT.trim() }).first();
+    expect(await paragraph.evaluate((el) => getComputedStyle(el).wordBreak)).not.toBe('keep-all');
+  });
+});
+
+test.describe('넘침 경계: 긴 URL·긴 코드·이미지·중첩 표', () => {
+  for (const width of WIDTHS) {
+    test(`${width}px: 표 안 긴 URL·이미지와 목록·인용문·콜아웃 안의 넓은 표도 페이지를 넘치게 하지 않는다`, async ({
+      page,
+    }) => {
+      await open(page, EDGE, { width });
+
+      await expectNoHorizontalScroll(page);
+      await expectNavbarFitsViewport(page);
+      const boxes = postBody(page).locator(BOX);
+      await expect(boxes).toHaveCount(6);
+      const viewport = await page.evaluate(() => document.documentElement.clientWidth);
+      for (const rect of await boxes.evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().right),
+      )) {
+        expect(rect).toBeLessThanOrEqual(viewport + TOLERANCE_PX);
+      }
+    });
+  }
+
+  test('390px: 목록·인용문·콜아웃 안의 넓은 표 상자는 안에서 스크롤된다', async ({ page }) => {
+    await open(page, EDGE, { width: 390 });
+
+    for (const selector of ['li', 'blockquote']) {
+      const box = postBody(page).locator(`${selector} ${BOX}`).first();
+      const sizes = await metrics(box);
+      expect(sizes.scroll, `${selector} 안의 표`).toBeGreaterThan(sizes.client);
+    }
+  });
+});
+
+test.describe('포커스 표시', () => {
+  test('상자에 키보드 포커스하면 윤곽선이 보인다', async ({ page }) => {
+    await open(page, POSTS, { width: 390 });
+    const box = wideBox(postBody(page));
+
+    await page.keyboard.press('Tab');
+    await box.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(box).toBeFocused();
+    const outline = await box.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) };
+    });
+    expect(outline.style, '포커스 윤곽선 스타일').not.toBe('none');
+    expect(outline.width, '포커스 윤곽선 두께').toBeGreaterThan(0);
   });
 });
