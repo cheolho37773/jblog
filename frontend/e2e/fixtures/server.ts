@@ -279,6 +279,34 @@ export const LONG_SEO_DESCRIPTION = '긴 글 SEO 설명입니다.';
 export const DESIGN_ARTICLE_SLUG = 'fixture-design-article';
 /** M3-11b 확장 문법(이미지 폭·정렬, 갤러리) 확인용 글. 시각 회귀가 쓰지 않는 slug·본문이다(기준 이미지와 무관). */
 export const LAYOUT_ARTICLE_SLUG = 'fixture-markdown-layout';
+/** FIX-266 표 가로 넘침 확인용 글(넓은 표·좁은 표). 목록·검색·시각 회귀에 나오지 않고 slug로만 열린다. */
+export const TABLE_ARTICLE_SLUG = 'fixture-wide-table';
+/** FIX-266: 프로젝트 상세의 넓은 표. 프로젝트 목록 5개에 들지 않고 slug로만 열린다. */
+export const TABLE_PROJECT_SLUG = 'fixture-project-wide-table';
+/** 표 제목(헤딩)·표 칸 글자. 넓은 표는 4열이고 칸마다 공백 없는 긴 인라인 코드라 열의 최소 폭 합이 모바일 본문보다 크다. */
+export const WIDE_TABLE_HEADING = '넓은 표';
+export const NARROW_TABLE_HEADING = '좁은 표';
+export const AFTER_TABLE_TEXT = '표 뒤 문단입니다';
+const WIDE_CELL = (n: number) =>
+  '`fixtureLongIdentifierWithoutAnySpaces_' + n + '_abcdefghijklmnop`';
+export const WIDE_TABLE_MD = `| 이름 | 설명 | 예시 | 비고 |
+| --- | --- | --- | --- |
+| 첫째 | ${WIDE_CELL(1)} | ${WIDE_CELL(2)} | ${WIDE_CELL(3)} |
+| 둘째 | ${WIDE_CELL(4)} | ${WIDE_CELL(5)} | ${WIDE_CELL(6)} |`;
+export const NARROW_TABLE_MD = `| 항목 | 값 |
+| --- | --- |
+| 가 | 1 |
+| 나 | 2 |`;
+export const TABLE_ARTICLE_MD = `## ${WIDE_TABLE_HEADING}
+
+${WIDE_TABLE_MD}
+
+## ${NARROW_TABLE_HEADING}
+
+${NARROW_TABLE_MD}
+
+${AFTER_TABLE_TEXT}.
+`;
 export const SCRIPT_TITLE_SLUG = 'fixture-script-title'; // 제목에 `</script>`가 들어 있다(JSON-LD 탈출 방지)
 export const SCRIPT_TITLE = '</script><script>window.__pwned = 1</script> 위험한 제목';
 /** 이 접두사로 시작하는 slug는 어떤 값이든 같은 글(첫 글 복제)로 열린다. 호출 수를 세는 테스트가 재시도마다 새 slug를 쓰려는 용도다. */
@@ -448,6 +476,16 @@ const detailOnlyRows: Array<{ row: PostRow; patch: Partial<InternalPost> }> = [
       publishedAt: '2026-06-05T09:00:00.000Z',
     },
     patch: { contentMd: LAYOUT_ARTICLE_MD, seoTitle: null, seoDescription: null },
+  },
+  {
+    row: {
+      slug: TABLE_ARTICLE_SLUG,
+      title: '넓은 표와 좁은 표',
+      category: CATEGORIES.frontend,
+      tags: [],
+      publishedAt: '2026-06-04T09:00:00.000Z',
+    },
+    patch: { contentMd: TABLE_ARTICLE_MD, seoTitle: null, seoDescription: null },
   },
 ];
 
@@ -1144,8 +1182,16 @@ export const projectDetailOf = (slug: string): Schemas['InternalProjectDetailDto
   return detail;
 };
 
+/** FIX-266: 목록(PROJECT_DETAILS) 밖에 두는 상세 전용 프로젝트. 첫 프로젝트를 바탕으로 본문만 표로 바꾼다. */
+export const TABLE_PROJECT_DETAIL: Schemas['InternalProjectDetailDto'] = {
+  ...PROJECT_DETAILS[0]!,
+  slug: TABLE_PROJECT_SLUG,
+  title: '넓은 표가 든 프로젝트',
+  contentMd: `## ${WIDE_TABLE_HEADING}\n\n${WIDE_TABLE_MD}\n\n${AFTER_TABLE_TEXT}.\n`,
+};
+
 function findProjectDetail(slug: string): Schemas['InternalProjectDetailDto'] | undefined {
-  const listed = PROJECT_DETAILS.find((detail) => detail.slug === slug);
+  const listed = [...PROJECT_DETAILS, TABLE_PROJECT_DETAIL].find((detail) => detail.slug === slug);
   if (listed) return listed;
   const [template] = PROJECT_DETAILS;
   return slug.startsWith(PROJECT_CALL_PROBE_PREFIX) && template ? { ...template, slug } : undefined;
