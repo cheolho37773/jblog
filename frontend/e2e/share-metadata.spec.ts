@@ -44,6 +44,10 @@ async function expectDefaultImage(page: Page) {
   expect(property['og:image:height']).toEqual([String(IMAGE_HEIGHT)]);
   expect(property['og:image:alt']).toEqual([IMAGE_ALT]);
   expect(name['twitter:card']).toEqual(['summary_large_image']);
+  // Twitter 제목·설명·이미지는 og와 같다
+  expect(name['twitter:title']).toEqual(property['og:title']);
+  expect(name['twitter:description']).toEqual(property['og:description']);
+  expect(name['twitter:image']).toEqual(property['og:image']);
 }
 
 /** 목록·About: og:title은 탭 제목과 같고, og:url은 canonical과 같다 (규약 5). */
@@ -272,6 +276,12 @@ test.describe('글 상세 (규약 6·7)', () => {
     expect(property['og:site_name']).toEqual(['jblog']);
     expect(property['og:title']).toEqual(['긴 글 SEO 제목']);
     expect(JSON.stringify([property, name])).not.toContain('og-default');
+    // 기본 이미지의 크기·대체 텍스트가 커버에 섞이지 않는다
+    for (const key of ['og:image:width', 'og:image:height', 'og:image:alt']) {
+      expect(property[key], key).toBeUndefined();
+    }
+    expect(name['twitter:title']).toEqual(property['og:title']);
+    expect(name['twitter:description']).toEqual(property['og:description']);
     await expectSingleTags(page);
   });
 });
@@ -289,6 +299,23 @@ test.describe('프로젝트 상세 (규약 6·7)', () => {
     expect(property['og:title']).toEqual([project.title]);
     expect(property['og:site_name']).toEqual(['jblog']);
     expect(JSON.stringify([property, name])).not.toContain('og-default');
+    for (const key of ['og:image:width', 'og:image:height', 'og:image:alt']) {
+      expect(property[key], key).toBeUndefined();
+    }
+    expect(name['twitter:title']).toEqual(property['og:title']);
+    expect(name['twitter:description']).toEqual(property['og:description']);
+    expect(name['twitter:image']).toEqual(property['og:image']);
     await expectSingleTags(page);
+  });
+});
+
+test.describe('관리자 로그인 (회귀)', () => {
+  test('title은 "관리자 | jblog"이고 noindex, nofollow가 그대로다', async ({ page }) => {
+    await page.goto('/admin/login');
+
+    const meta = await readMeta(page);
+    expect(meta.title).toBe('관리자 | jblog');
+    expect(meta.name['robots']?.[0]).toContain('noindex');
+    expect(meta.name['robots']?.[0]).toContain('nofollow');
   });
 });

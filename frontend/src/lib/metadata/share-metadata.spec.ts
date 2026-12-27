@@ -121,4 +121,29 @@ describe('buildShareMetadata', () => {
 
     expect(buildShareMetadata({}).openGraph?.title).toBe('jblog');
   });
+
+  // 검증 단계 추가: 제목은 치환 문자열이 아니라 그대로 들어간다.
+  it.each(['$&', '$$', "$'", '$`', '가격 $& 표'])(
+    '제목 "%s"의 $ 기호가 치환되지 않는다',
+    async (title) => {
+      const { buildShareMetadata } = await load();
+
+      const { openGraph, twitter } = buildShareMetadata({ title });
+
+      expect(openGraph?.title).toBe(`${title} | jblog`);
+      expect(twitter?.title).toBe(`${title} | jblog`);
+    },
+  );
+
+  it('Twitter 제목·설명·이미지는 og와 같다(기본값과 직접 지정 모두)', async () => {
+    const { buildShareMetadata } = await load();
+
+    for (const input of [{}, { title: 'About', description: '더미 소개', path: '/about' }]) {
+      const { openGraph, twitter } = buildShareMetadata(input);
+      expect(twitter?.title).toBe(openGraph?.title);
+      expect(twitter?.description).toBe(openGraph?.description);
+      expect(imagesOf(twitter)).toEqual(imagesOf(openGraph));
+      expect(imagesOf(twitter)).toHaveLength(1);
+    }
+  });
 });

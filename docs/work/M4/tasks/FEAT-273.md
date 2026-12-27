@@ -41,10 +41,10 @@
 ## 필수 검증
 
 - 성공
-  - [ ] 규약 1~8: Home·글 목록(필터 포함)·프로젝트 목록·About·검색·404·커버 있는 글·없는 글·프로젝트 상세의 실제 HTML
+  - [x] 규약 1~8: Home·글 목록(필터 포함)·프로젝트 목록·About·검색·404·커버 있는 글·없는 글·프로젝트 상세의 실제 HTML
 - 회귀
-  - [ ] 기존 "커버가 없으면 og:image 없이 summary" 검사를 규약 6으로 갱신, canonical·title·noindex 그대로
-  - [ ] `pnpm verify`·`pnpm test:e2e`
+  - [x] 기존 "커버가 없으면 og:image 없이 summary" 검사를 규약 6으로 갱신, canonical·title·noindex 그대로
+  - [x] `pnpm verify`·`pnpm test:e2e`
   - [ ] 프론트 Docker 이미지에 `/og-default.png`가 들어가 200으로 나온다 — 오케스트레이터가 깨끗한 클론에서
 
 ## 인계 노트
@@ -92,3 +92,11 @@
 - `/blog`: og:title=Blog | jblog, og:url=<origin>/blog, og:type=website, 설명은 사이트 설명
 - `/about`: og:title=About | jblog, og:url=<origin>/about, og:description=description(프로필 소개 앞 160자), og:type=website
 - `/blog/fixture-no-cover`: og:title=커버 없는 글, og:url=<origin>/blog/fixture-no-cover, og:type=article, 설명=글 요약, 이미지는 위 기본 이미지, twitter:card=summary_large_image
+
+### ③ 독립 검증 (test-engineer)
+
+- 대상: `a3b8ca15`. 규약 1~8을 구현과 대조했고 결함은 없다.
+- 더한 검사: 제목 `$&`·`$$`·`$'`·`` $` ``가 치환되지 않음(단위), Twitter title·description·image가 og와 같음(기본 이미지 페이지·커버 있는 글·프로젝트), 커버 있는 글·프로젝트에 기본 이미지의 width·height·alt가 섞이지 않음, 관리자 로그인 title `관리자 | jblog`·noindex·nofollow 그대로.
+- 변이 3종(글 목록에서 공유 묶음 제거, 커버 없는 글의 기본 이미지 제거, 루트 기본값 제거): 모두 단위·E2E에서 실패로 잡혔고 원복했다.
+- `pnpm verify` 종료 코드 0(vitest 252개 파일 통과). `pnpm test:e2e` 2066건 통과·실패 0. 시각 회귀·풀스택·Docker는 돌리지 않았다.
+- 자체 검사 수정 누적 0/3.
