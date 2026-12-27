@@ -105,5 +105,10 @@
 
 - 완료: 링크 공유용 기본 이미지(시안 A)와 사이트 설명을 모든 공개 페이지에 적용(프론트 v0.7.14). 글별 이미지는 M5
 - 구현 확인 중 고친 것: 공유 제목에 `$&` 같은 글자가 있을 때의 치환 방지, 겹친 `siteName` 제거(`a3b8ca15`)
-- 에러 수정 횟수: 자체 검사 0 · CI 0 · Codex 0
+- Docker 확인(2026-12-27, 대상 `1577e9d2` — 이후 커밋은 문서뿐):
+  - 새 클론에서 `docker build -q -f frontend/Dockerfile --iidfile <파일> .` → 종료 0
+  - `docker run -d --rm -p 127.0.0.1:3391:3391 --read-only --tmpfs /tmp --user 10001 -e PORT=3391 -e API_INTERNAL_URL=http://127.0.0.1:9 -e NEXT_PUBLIC_SITE_URL=http://localhost:3391 …(비밀값 자리는 더미) <이미지>`
+  - `GET /og-default.png` → 200, `image/png`, 23,033바이트, 저장소 파일과 `cmp` 일치. 없는 주소의 404 HTML에 `og:image` `http://localhost:3391/og-default.png`
+  - 백엔드 없이 띄워 Navbar·Footer 조회 오류가 로그에 남는 것은 예상한 것이다. 컨테이너·이미지·클론은 지웠다
+- 에러 수정 횟수: 자체 검사 0 · CI 0 · Codex 1(Docker 확인 근거 누락)
 - 배포 뒤 확인: 카카오톡 미리보기는 공개 주소에서만 볼 수 있다. 전에 공유한 주소는 카카오가 예전 결과를 기억하므로 초기화가 필요할 수 있다
