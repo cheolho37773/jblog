@@ -362,6 +362,33 @@ describe('보기 전환 (규약 3)', () => {
     expect(screen.queryByRole('tab', { name: 'Split' })).not.toBeInTheDocument();
   });
 
+  it('Split을 고른 채 폭이 768px 미만으로 줄면 Edit 보기로 돌아가고 Split 탭이 사라진다', async () => {
+    // 폭 변화를 알릴 수 있는 matchMedia: change 리스너를 모아 두었다가 테스트가 부른다.
+    const listeners: Array<() => void> = [];
+    const state = { matches: true };
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        get matches() {
+          return state.matches;
+        },
+        media: query,
+        addEventListener: (_type: string, listener: () => void) => listeners.push(listener),
+        removeEventListener: vi.fn(),
+      })),
+    );
+    await renderHost({ initial: '안녕', images: fakeImages() });
+    await chooseMode('Split');
+    expect(screen.getByRole('tab', { name: 'Split' })).toHaveAttribute('aria-selected', 'true');
+
+    state.matches = false;
+    await act(async () => listeners.forEach((listener) => listener()));
+
+    expect(tabNames()).toEqual(['Edit', 'Preview']);
+    expect(screen.getByRole('tab', { name: 'Edit' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByText('렌더 결과: 안녕')).not.toBeInTheDocument();
+  });
+
   it('미리보기 서버 액션이 거부하면 실패 문구를 role="status"로 보인다', async () => {
     preview.renderPreview.mockResolvedValue({ ok: false, reason: 'unauthorized' });
     await renderHost({ initial: '안녕', images: fakeImages() });
