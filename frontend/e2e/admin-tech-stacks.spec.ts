@@ -6,6 +6,7 @@ import {
   accessClaims,
   signAccessJwt,
 } from './fixtures/admin-auth';
+import { ADMIN_MENU_LINK_LABELS, clickMenu, groupButton, menuLink } from './helpers/admin-nav';
 import { freezeColorTransitions, pinTheme, THEMES } from './helpers/theme';
 import {
   FIXED_TECH_STACKS,
@@ -17,12 +18,14 @@ import {
   type MockTechStack,
 } from './helpers/tech-stacks-mock';
 
-// M4-08a ① 선작성: 관리자 기술스택 화면 /admin/tech-stacks (prod 프로젝트, 픽스처 API).
+// M4-08a ① 선작성: 관리자 기술스택 화면 (prod 프로젝트, 픽스처 API).
+// M4-09c: 이 파일은 About 화면 /admin/tech-stacks/about(h1 "About 기술스택", scope=ABOUT)이다. 프로젝트 화면은 admin-tech-stacks-project.spec.ts에서 본다.
+// About에는 "프로젝트 수" 열과 삭제 확인의 프로젝트 문구가 없다(규약 9). 조회는 ?scope=ABOUT, 생성·순서 변경은 본문 scope "ABOUT"을 항상 보낸다(규약 8).
 // 관리자 API는 helpers/tech-stacks-mock.ts가 page.route로 테스트마다 흉내 내므로 서버 메모리를 공유하지 않고 병렬로 돌려도 안전하다.
 // 로고 검색·조회는 서버 액션이라 흉내 내지 않고 실제 서버 액션을 쓴다(요청 쿠키 jb_at을 같은 더미 값으로 서명해 넣는다).
 // 좌표·크기는 Linux 글꼴이 더 넓을 수 있어 여유를 두고, 재기 전에 대상을 화면 안으로 스크롤한다.
 
-const UI_PATH = '/admin/tech-stacks';
+const UI_PATH = '/admin/tech-stacks/about';
 const BLOCKING_IMPACTS = ['serious', 'critical'];
 const CSRF_VALUE = 'jblog';
 const LOGO_SIZE = 24;
@@ -87,7 +90,7 @@ const rowNames = (page: Page): Promise<string[]> =>
 
 async function openTechStacks(page: Page) {
   await page.goto(UI_PATH);
-  await expect(page.getByRole('heading', { level: 1, name: '기술스택' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'About 기술스택' })).toBeVisible();
   await expect(table(page)).toBeVisible();
 }
 
@@ -109,43 +112,32 @@ async function openCreate(page: Page) {
 }
 
 test.describe('메뉴·표', () => {
-  test('관리자 메뉴 9개 순서와 현재 위치: "기술스택"으로 /admin/tech-stacks에 간다', async ({
+  test('관리자 메뉴 그룹 5개·링크 10개와 현재 위치: About 그룹의 "기술스택"으로 /admin/tech-stacks/about에 간다', async ({
     page,
   }) => {
     await mockTechStackApi(page, base());
     await page.goto('/admin/posts');
     const menu = page.getByRole('navigation', { name: '관리자 메뉴' });
-    await expect(menu.getByRole('link')).toHaveText([
-      '글',
-      '카테고리',
-      '프로젝트',
-      '경력',
-      '기술스택',
-      '프로필',
-      '미디어',
-      '메뉴 설정',
-      '보안 설정',
+    await expect(menu.getByRole('link', { includeHidden: true })).toHaveText([
+      ...ADMIN_MENU_LINK_LABELS,
     ]);
-    await expect(menu.getByRole('link', { name: '글', exact: true })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    await expect(menuLink(page, '블로그', '글')).toHaveAttribute('aria-current', 'page');
+    await expect(groupButton(page, 'About')).toHaveAttribute('aria-expanded', 'false');
 
-    await menu.getByRole('link', { name: '기술스택' }).click();
+    await clickMenu(page, 'About', '기술스택');
 
     await page.waitForURL((url) => url.pathname === UI_PATH);
-    await expect(page.getByRole('heading', { level: 1, name: '기술스택' })).toBeVisible();
-    await expect(menu.getByRole('link', { name: '기술스택' })).toHaveAttribute(
+    await expect(page.getByRole('heading', { level: 1, name: 'About 기술스택' })).toBeVisible();
+    await expect(groupButton(page, 'About')).toHaveAttribute('aria-expanded', 'true');
+    await expect(menuLink(page, 'About', '기술스택')).toHaveAttribute('aria-current', 'page');
+    await expect(menuLink(page, '프로젝트', '기술스택')).not.toHaveAttribute(
       'aria-current',
       'page',
     );
-    await expect(menu.getByRole('link', { name: '글', exact: true })).not.toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    await expect(menuLink(page, '블로그', '글')).not.toHaveAttribute('aria-current', 'page');
   });
 
-  test('표: 열 머리·서버 순서·slug·프로젝트 수·Home 노출 스위치와 표 위 고정 안내(메뉴 설정 링크)가 보인다', async ({
+  test('표: 열 머리(프로젝트 수 없음)·서버 순서·slug·Home 노출 스위치와 표 위 고정 안내(메뉴 설정 링크)가 보인다', async ({
     page,
   }) => {
     await mockTechStackApi(page, base());
@@ -157,13 +149,13 @@ test.describe('메뉴·표', () => {
       '로고',
       '이름',
       'slug',
-      '프로젝트 수',
       'Home 노출',
       '작업',
     ]);
     expect(await rowNames(page)).toEqual(['TypeScript', 'React', 'Java', 'Node.js', 'Docker']);
     await expect(rowOf(page, 'TypeScript')).toContainText('typescript');
-    await expect(rowOf(page, 'TypeScript').getByRole('cell').nth(4)).toHaveText('3');
+    await expect(rowOf(page, 'TypeScript').getByRole('cell')).toHaveCount(6);
+    await expect(table(page).getByText('프로젝트 수')).toHaveCount(0);
     await expect(page.getByRole('switch', { name: 'TypeScript Home 노출' })).toHaveAttribute(
       'aria-checked',
       'true',
@@ -203,14 +195,17 @@ test.describe('메뉴·표', () => {
     await expect(noLogo.locator('svg')).toHaveCount(0);
   });
 
-  test('목록 요청은 쿼리 없이 한 번 나간다', async ({ page }) => {
+  test('목록 요청은 ?scope=ABOUT만 달아 한 번 나가고 프로젝트 목록은 부르지 않는다 (규약 8)', async ({
+    page,
+  }) => {
     const api = await mockTechStackApi(page, base());
 
     await openTechStacks(page);
 
     const lists = api.calls.filter((call) => call.method === 'GET');
     expect(lists).toHaveLength(1);
-    expect([...lists[0]!.query.keys()]).toEqual([]);
+    expect([...lists[0]!.query.entries()]).toEqual([['scope', 'ABOUT']]);
+    expect(api.calls.every((call) => call.scope === 'ABOUT')).toBe(true);
   });
 
   test('목록이 비면 "기술스택이 없습니다."를 보이고 "새 기술"은 그대로 있다', async ({ page }) => {
@@ -346,7 +341,12 @@ test.describe('생성 (실제 로고 검색)', () => {
     await expect(rowOf(page, 'Rust')).toBeVisible();
     const [call] = api.changes();
     expect(call!.method).toBe('POST');
-    expect(call!.body).toEqual({ name: 'Rust', iconKey: 'rust', showOnHome: true });
+    expect(call!.body).toEqual({
+      name: 'Rust',
+      iconKey: 'rust',
+      showOnHome: true,
+      scope: 'ABOUT',
+    });
     expect(call!.headers['x-requested-with']).toBe(CSRF_VALUE);
   });
 
@@ -532,7 +532,7 @@ test.describe('순서 바꾸기', () => {
       .poll(async () => rowNames(page))
       .toEqual(['TypeScript', 'Java', 'React', 'Node.js', 'Docker']);
     expect(api.changes()[0]!.path).toBe(`${TECH_STACKS_API}/order`);
-    expect(api.changes()[0]!.body).toEqual({ ids: [1, 3, 2, 4, 5] });
+    expect(api.changes()[0]!.body).toEqual({ ids: [1, 3, 2, 4, 5], scope: 'ABOUT' });
     await expect(page.getByRole('button', { name: 'Java 위로 이동' })).toBeFocused();
   });
 
@@ -580,15 +580,16 @@ test.describe('순서 바꾸기', () => {
 });
 
 test.describe('삭제', () => {
-  test('프로젝트가 연결된 기술은 확인창에 영향이 적히고, 확인하면 지워진다', async ({ page }) => {
+  test('About 화면의 삭제 확인에는 프로젝트 수가 있어도 프로젝트 문구가 없고, 확인하면 지워진다', async ({
+    page,
+  }) => {
     const api = await mockTechStackApi(page, base());
     await openTechStacks(page);
 
     await page.getByRole('button', { name: 'TypeScript 삭제' }).click();
     const dialog = formDialog(page, TEXT.deleteTitle);
-    await expect(dialog).toContainText(
-      '프로젝트 3개에서 이 기술 표시가 빠집니다. "TypeScript" 기술을 삭제합니다. 되돌릴 수 없습니다.',
-    );
+    await expect(dialog).toContainText('"TypeScript" 기술을 삭제합니다. 되돌릴 수 없습니다.');
+    await expect(dialog).not.toContainText('빠집니다');
     await dialog.getByRole('button', { name: '취소' }).click();
     await expect(dialog).toBeHidden();
     expect(api.changes()).toHaveLength(0);

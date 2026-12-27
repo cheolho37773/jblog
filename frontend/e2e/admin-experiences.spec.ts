@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
+import { ADMIN_MENU_LINK_LABELS, clickMenu, menuLink } from './helpers/admin-nav';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { signIn } from './helpers/admin';
 import {
@@ -135,29 +136,21 @@ const widthOf = (page: Page) =>
   }));
 
 test.describe('메뉴·표', () => {
-  test('관리자 메뉴 "경력"으로 /admin/experiences에 가고 현재 위치가 표시된다(메뉴 9개 그대로)', async ({
+  test('관리자 메뉴 "경력"(About 그룹)으로 /admin/experiences에 가고 현재 위치가 표시된다(메뉴 10개)', async ({
     page,
   }) => {
     await mockExperienceApi(page, base());
     await page.goto('/admin/posts');
     const menu = page.getByRole('navigation', { name: '관리자 메뉴' });
-    await expect(menu.getByRole('link')).toHaveText([
-      '글',
-      '카테고리',
-      '프로젝트',
-      '경력',
-      '기술스택',
-      '프로필',
-      '미디어',
-      '메뉴 설정',
-      '보안 설정',
+    await expect(menu.getByRole('link', { includeHidden: true })).toHaveText([
+      ...ADMIN_MENU_LINK_LABELS,
     ]);
 
-    await menu.getByRole('link', { name: '경력' }).click();
+    await clickMenu(page, 'About', '경력');
 
     await page.waitForURL((url) => url.pathname === UI_PATH);
     await expect(page.getByRole('heading', { level: 1, name: '경력' })).toBeVisible();
-    await expect(menu.getByRole('link', { name: '경력' })).toHaveAttribute('aria-current', 'page');
+    await expect(menuLink(page, 'About', '경력')).toHaveAttribute('aria-current', 'page');
     await expect(page.getByText('준비 중입니다.')).toHaveCount(0);
   });
 

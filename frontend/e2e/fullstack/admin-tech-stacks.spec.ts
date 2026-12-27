@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { CSRF_HEADERS, loginAsTestAdmin, resetFullstackData, runBackendJobs } from './helpers';
 
-// M4-08a ① 선작성: 관리자 기술스택 화면(/admin/tech-stacks)을 진짜 백엔드(NODE_ENV=test)·PostgreSQL과 함께 확인한다.
+// M4-08a ① 선작성: 관리자 기술스택 화면(M4-09c부터 About 화면 /admin/tech-stacks/about)을 진짜 백엔드(NODE_ENV=test)·PostgreSQL과 함께 확인한다.
 // 관리자 화면에서 입력한 기술이 공개 `/about` 로고 행과 Home 로고 행에 보이고, Home 노출을 끄면 Home에서만 빠지며(/about은 그대로),
 // 순서·삭제도 공개 화면에 반영된다. 로고가 없는 기술(아이콘 키 java)은 이름 글자로 보인다. 로고 검색은 실제 서버 액션을 쓴다.
 // 값은 모두 명백한 더미(접두어 Fs)다. 설정·콘텐츠는 백엔드 전역 상태이므로 serial로 돌리고, 어떤 결과로 끝나든 afterEach에서
@@ -12,7 +12,7 @@ import { CSRF_HEADERS, loginAsTestAdmin, resetFullstackData, runBackendJobs } fr
 
 test.describe.configure({ mode: 'serial' });
 
-const ADMIN_UI_PATH = '/admin/tech-stacks';
+const ADMIN_UI_PATH = '/admin/tech-stacks/about';
 const API_ADMIN_PROFILE = '/api/admin/profile';
 const API_ADMIN_TECH_STACKS = '/api/admin/tech-stacks';
 const API_ADMIN_SITE_SETTINGS = '/api/admin/site-settings';
@@ -53,10 +53,12 @@ test.beforeEach(async ({ request, context }) => {
 // 어떤 결과로 끝나든(화면에서 만든 기술 포함) Fs 기술을 모두 지우고 스위치를 끈 뒤 캐시 갱신 이벤트까지 처리한다.
 test.afterEach(async ({ request, context }) => {
   const api = context.request;
-  const listed = await api.get(API_ADMIN_TECH_STACKS);
-  const remaining = listed.ok()
-    ? ((await listed.json()) as Array<{ id: number; name: string }>)
-    : [];
+  // M4-09c: 기술스택은 두 목록이라 둘 다 훑어 Fs 기술을 지운다.
+  const remaining: Array<{ id: number; name: string }> = [];
+  for (const scope of ['ABOUT', 'PROJECT']) {
+    const listed = await api.get(`${API_ADMIN_TECH_STACKS}?scope=${scope}`);
+    if (listed.ok()) remaining.push(...((await listed.json()) as typeof remaining));
+  }
   const ids = new Set([
     ...createdIds,
     ...remaining.filter((item) => item.name.startsWith('Fs ')).map((item) => item.id),
@@ -89,7 +91,7 @@ async function createViaApi(
 ): Promise<number> {
   const response = await api.post(API_ADMIN_TECH_STACKS, {
     headers: CSRF_HEADERS,
-    data: { showOnHome: true, ...body },
+    data: { showOnHome: true, scope: 'ABOUT', ...body },
   });
   expect(response.ok(), `기술 생성 ${response.status()}`).toBe(true);
   const { id } = (await response.json()) as { id: number };
@@ -107,7 +109,7 @@ const logoList = (page: Page) => page.getByRole('list', { name: '기술 스택' 
 async function openAdmin(page: Page) {
   await page.setViewportSize(DESKTOP);
   await page.goto(ADMIN_UI_PATH);
-  await expect(page.getByRole('heading', { level: 1, name: '기술스택' })).toBeVisible({
+  await expect(page.getByRole('heading', { level: 1, name: 'About 기술스택' })).toBeVisible({
     timeout: FLOW_TIMEOUT_MS,
   });
 }
@@ -196,7 +198,7 @@ test('② 로고 검색에서 고른 키가 그대로 저장된다(관리자 API
 
   await addViaScreen(page, WITH_LOGO, { resultTitle: 'Rust' });
 
-  const listed = await context.request.get(API_ADMIN_TECH_STACKS);
+  const listed = await context.request.get(`${API_ADMIN_TECH_STACKS}?scope=ABOUT`);
   const items = (await listed.json()) as Array<{
     name: string;
     iconKey: string;
@@ -316,7 +318,7 @@ test('⑥ 이름이 같은 기술을 또 만들면 이름 필드에 오류가 �
   await expect(rowOf(page, WITH_LOGO.name)).toHaveCount(1);
 });
 
-test('⑦ 로그아웃 상태(쿠키 없음)로 /admin/tech-stacks를 열면 로그인 화면으로 간다', async ({
+test('⑦ 로그아웃 상태(쿠키 없음)로 /admin/tech-stacks/about을 열면 로그인 화면으로 간다', async ({
   browser,
 }) => {
   const context = await browser.newContext();

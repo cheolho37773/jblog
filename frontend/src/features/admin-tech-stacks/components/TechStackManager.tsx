@@ -7,10 +7,11 @@ import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Notices, type Notice } from '@/components/admin/Notices';
 import { Button } from '@/components/ui/Button';
 import {
-  TECH_STACK_QUERY_KEY,
   TechStackApiError,
   fetchAdminTechStacks,
+  techStackQueryKey,
   type AdminTechStack,
+  type TechStackScope,
 } from '../lib/tech-stack-api';
 import {
   DELETE_CONFIRM_TITLE,
@@ -18,6 +19,7 @@ import {
   deleteConfirmDescription,
 } from '../lib/tech-stack-messages';
 import { useDialogSession } from '@/components/admin/use-dialog-session';
+import { TECH_STACK_SCOPE_VIEWS } from '../lib/tech-stack-scope-view';
 import { useTechIconLookup } from '../lib/use-tech-icon-lookup';
 import { useTechStackCommands } from '../lib/use-tech-stack-commands';
 import { useTechStackOrder } from '../lib/use-tech-stack-order';
@@ -59,10 +61,11 @@ function ListBody({
 }
 
 /**
- * 관리자 기술스택 화면 (지시서 M4-08a, 프론트 §7.2). 목록은 전체를 한 번에 보이고, 생성·편집·Home 노출·순서·삭제를 맡는다.
+ * 관리자 기술스택 화면 (지시서 M4-08a·M4-09c, 프론트 §7.2). scope(About용·프로젝트용)의 목록만 다룬다. 목록은 전체를 한 번에 보이고, 생성·편집·Home 노출·순서·삭제를 맡는다.
  * 요청 결과는 표 위 안내(`Notices`) 하나로 알리며, 다음 동작을 시작할 때 지운다(규약 17).
  */
-export function TechStackManager() {
+export function TechStackManager({ scope }: { scope: TechStackScope }) {
+  const view = TECH_STACK_SCOPE_VIEWS[scope];
   const [notice, setNotice] = useState<Notice | null>(null);
   const notify = useMemo(
     () => ({
@@ -74,7 +77,10 @@ export function TechStackManager() {
   );
   const { dialog, show, trackOpen } = useDialogSession<OpenDialog>();
 
-  const list = useQuery({ queryKey: TECH_STACK_QUERY_KEY, queryFn: fetchAdminTechStacks });
+  const list = useQuery({
+    queryKey: techStackQueryKey(scope),
+    queryFn: () => fetchAdminTechStacks(scope),
+  });
   const logos = useTechIconLookup(
     useMemo(() => list.data?.map((item) => item.iconKey) ?? [], [list.data]),
   );
@@ -82,8 +88,8 @@ export function TechStackManager() {
     containerRef: tableContainerRef,
     locked: orderLocked,
     move: moveTechStack,
-  } = useTechStackOrder(list.data, notify);
-  const commands = useTechStackCommands(notify, { trackOpen, close: () => show(null) });
+  } = useTechStackOrder(scope, list.data, notify);
+  const commands = useTechStackCommands(scope, notify, { trackOpen, close: () => show(null) });
 
   function open(next: OpenDialog) {
     notify.clear();
@@ -99,18 +105,24 @@ export function TechStackManager() {
   return (
     <section className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-h1 text-strong">기술스택</h1>
+        <h1 className="text-h1 text-strong">{view.title}</h1>
         <Button variant="primary" className="px-4 py-2" onClick={() => open({ type: 'create' })}>
           새 기술
         </Button>
       </div>
 
       <p className="text-b5 text-muted">
-        Home의 기술 로고 섹션은{' '}
-        <Link href={MENU_SETTINGS_PATH} className="text-primary-text underline">
-          메뉴 설정
-        </Link>
-        에서 켜야 보입니다.
+        {view.showsHome ? (
+          <>
+            Home의 기술 로고 섹션은{' '}
+            <Link href={MENU_SETTINGS_PATH} className="text-primary-text underline">
+              메뉴 설정
+            </Link>
+            에서 켜야 보입니다.
+          </>
+        ) : (
+          view.guide
+        )}
       </p>
 
       <Notices notice={notice} />
@@ -119,6 +131,7 @@ export function TechStackManager() {
         <ListBody
           list={list}
           tableProps={{
+            view,
             logos,
             orderLocked,
             isToggling: (techStack) => commands.togglingIds.has(techStack.id),
@@ -132,6 +145,7 @@ export function TechStackManager() {
 
       {(dialog?.type === 'create' || dialog?.type === 'edit') && (
         <TechStackFormDialog
+          view={view}
           techStack={dialog.type === 'edit' ? dialog.techStack : undefined}
           onSave={save}
           onClose={() => show(null)}
@@ -142,7 +156,7 @@ export function TechStackManager() {
           title={DELETE_CONFIRM_TITLE}
           description={deleteConfirmDescription(
             dialog.techStack.name,
-            dialog.techStack.projectCount,
+            view.showsProjectCount ? dialog.techStack.projectCount : 0,
           )}
           confirmDisabled={commands.deletingIds.has(dialog.techStack.id)}
           onConfirm={() => void commands.remove(dialog.techStack)}

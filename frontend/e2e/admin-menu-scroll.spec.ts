@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { signIn } from './helpers/admin';
+import { ADMIN_MENU_GROUP_NAMES, ADMIN_MENU_LINK_LABELS, groupButton } from './helpers/admin-nav';
 import { FIXED_EXPERIENCES, mockExperienceApi } from './helpers/experiences-mock';
+import { FIXED_TECH_STACKS, mockTechStackApi } from './helpers/tech-stacks-mock';
 import { pinTheme } from './helpers/theme';
 
 // M4-08a ① 선작성: 좁은 화면(태블릿 미만) 가로 관리자 메뉴 (지시서 동작 규약 2). 메뉴가 9개라 한 줄에 다 안 들어간다.
@@ -11,23 +13,16 @@ import { pinTheme } from './helpers/theme';
 const NARROW = { width: 375, height: 800 };
 const TABLET = { width: 1024, height: 800 };
 const EDGE_TOLERANCE = 1;
-const MENU_LABELS = [
-  '글',
-  '카테고리',
-  '프로젝트',
-  '경력',
-  '기술스택',
-  '프로필',
-  '미디어',
-  '메뉴 설정',
-  '보안 설정',
-];
+// M4-09c: 메뉴는 그룹 5개·링크 10개다(그룹 순서). 좁은 화면 가로 메뉴는 그룹 이름 글자와 구분선이 더해져 더 길어진다.
+const MENU_LABELS = [...ADMIN_MENU_LINK_LABELS];
 
 test.beforeEach(async ({ context, baseURL }) => {
   await signIn(context, baseURL!);
 });
 
-const menuRow = (page: Page) => page.getByRole('navigation', { name: '관리자 메뉴' }).locator('ul');
+// 가로 스크롤 영역은 nav 바로 아래의 ul이다(그 안에 그룹별 하위 목록 ul이 또 있으므로 :scope로 바깥 줄만 고른다).
+const menuRow = (page: Page) =>
+  page.getByRole('navigation', { name: '관리자 메뉴' }).locator(':scope > ul');
 const currentLink = (page: Page) =>
   page.getByRole('navigation', { name: '관리자 메뉴' }).locator('a[aria-current="page"]');
 
@@ -62,7 +57,7 @@ test.describe('좁은 화면(375px)에서 현재 메뉴가 보이도록 메뉴 �
     await page.setViewportSize(NARROW);
   });
 
-  test('시험 전제: 375px에서 메뉴 9개는 한 줄에 다 들어가지 않는다(가로 스크롤이 필요하다)', async ({
+  test('시험 전제: 375px에서 메뉴 10개는 한 줄에 다 들어가지 않는다(가로 스크롤이 필요하다)', async ({
     page,
   }) => {
     await page.goto('/admin/profile');
@@ -81,6 +76,8 @@ test.describe('좁은 화면(375px)에서 현재 메뉴가 보이도록 메뉴 �
     ['/admin/posts', '글'],
     ['/admin/projects', '프로젝트'],
     ['/admin/experiences', '경력'],
+    ['/admin/tech-stacks/project', '기술스택'],
+    ['/admin/tech-stacks/about', '기술스택'],
     ['/admin/profile', '프로필'],
     ['/admin/settings/security', '보안 설정'],
   ] as const) {
@@ -89,6 +86,8 @@ test.describe('좁은 화면(375px)에서 현재 메뉴가 보이도록 메뉴 �
     }) => {
       // M4-09: 경력은 실제 화면이라 목록 API를 부른다. 픽스처 서버에 없으므로 이 화면만 흉내 낸다.
       if (path === '/admin/experiences') await mockExperienceApi(page, FIXED_EXPERIENCES);
+      // M4-09c: 기술스택 두 화면도 목록 API를 부른다. 이 화면만 흉내 낸다.
+      if (path.startsWith('/admin/tech-stacks/')) await mockTechStackApi(page, FIXED_TECH_STACKS);
       await page.goto(path);
       await expect(currentLink(page)).toHaveText(label);
 
@@ -347,13 +346,17 @@ test.describe('웹 글꼴이 늦게 와도 처음 스크롤 위치는 글꼴이 
   });
 });
 
-test('태블릿 이상(1024px)은 세로 사이드바이고 메뉴 9개가 모두 보이며 가로 스크롤이 없다', async ({
+test('태블릿 이상(1024px)은 세로 사이드바이고 그룹을 모두 펼치면 메뉴 10개가 모두 보이며 가로 스크롤이 없다', async ({
   page,
 }) => {
   await pinTheme(page, 'light');
   await page.setViewportSize(TABLET);
 
   await page.goto('/admin/profile');
+  // M4-09c: 접힌 그룹의 링크는 보이지 않으므로 다른 그룹을 모두 펼쳐 놓고 센다(지금 그룹 About은 이미 펼쳐져 있다).
+  await expect(groupButton(page, 'About')).toHaveAttribute('aria-expanded', 'true');
+  for (const group of ADMIN_MENU_GROUP_NAMES.filter((name) => name !== 'About'))
+    await groupButton(page, group).click();
 
   const links = page.getByRole('navigation', { name: '관리자 메뉴' }).getByRole('link');
   await expect(links).toHaveText(MENU_LABELS);

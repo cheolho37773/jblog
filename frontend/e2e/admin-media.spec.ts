@@ -14,6 +14,7 @@ import {
   accessClaims,
   signAccessJwt,
 } from './fixtures/admin-auth';
+import { clickMenu } from './helpers/admin-nav';
 import { ADMIN_MEDIA_PATH, ADMIN_MEDIA_SEED_PATH } from './fixtures/server';
 import { FIXTURE_API_ORIGIN } from './helpers/post';
 
@@ -151,7 +152,7 @@ test.describe('메뉴·이미지 목록', () => {
     await page.goto(POSTS_UI_PATH);
 
     const menu = page.getByRole('navigation', { name: '관리자 메뉴' });
-    await menu.getByRole('link', { name: '미디어' }).click();
+    await clickMenu(page, '공통', '미디어');
 
     await page.waitForURL((url) => url.pathname === MEDIA_UI_PATH);
     await expect(page.getByRole('heading', { level: 1, name: '미디어' })).toBeVisible();

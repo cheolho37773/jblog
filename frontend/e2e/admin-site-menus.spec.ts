@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
+import { ADMIN_MENU_LINK_LABELS, clickMenu } from './helpers/admin-nav';
 import { expect, test, type Page } from '@playwright/test';
 import { signIn } from './helpers/admin';
 import {
@@ -49,25 +50,17 @@ async function openMenus(page: Page, initial: readonly MockSiteMenu[] = FIXED_SI
 }
 
 test.describe('관리자 메뉴·화면 구성', () => {
-  test('관리자 메뉴 순서는 글 → 카테고리 → 프로젝트 → 경력 → 기술스택 → 프로필 → 미디어 → 메뉴 설정 → 보안 설정이고 "메뉴 설정"으로 /admin/settings/menus에 간다', async ({
+  test('관리자 메뉴는 그룹 5개·링크 10개(글 → 카테고리 → 프로젝트 → 기술스택 → 프로필 → 경력 → 기술스택 → 미디어 → 메뉴 설정 → 보안 설정)이고 "메뉴 설정"(설정 그룹)으로 /admin/settings/menus에 간다', async ({
     page,
   }) => {
     await mockSiteMenuApi(page, FIXED_SITE_MENUS);
     await page.goto('/admin/posts');
     const menu = page.getByRole('navigation', { name: '관리자 메뉴' });
-    await expect(menu.getByRole('link')).toHaveText([
-      '글',
-      '카테고리',
-      '프로젝트',
-      '경력',
-      '기술스택',
-      '프로필',
-      '미디어',
-      '메뉴 설정',
-      '보안 설정',
+    await expect(menu.getByRole('link', { includeHidden: true })).toHaveText([
+      ...ADMIN_MENU_LINK_LABELS,
     ]);
 
-    await menu.getByRole('link', { name: '메뉴 설정' }).click();
+    await clickMenu(page, '설정', '메뉴 설정');
 
     await page.waitForURL((url) => url.pathname === MENUS_UI_PATH);
     await expect(page.getByRole('heading', { level: 1, name: '메뉴 설정' })).toBeVisible();

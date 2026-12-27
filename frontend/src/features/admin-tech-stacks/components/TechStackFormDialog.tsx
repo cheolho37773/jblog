@@ -16,6 +16,7 @@ import {
   type TechStackFormInput,
 } from '../lib/tech-stack-form';
 import { MESSAGES } from '../lib/tech-stack-messages';
+import type { TechStackScopeView } from '../lib/tech-stack-scope-view';
 import { useTechIconSearch } from '../lib/use-tech-icon-search';
 import { LogoSearchField } from './LogoSearchField';
 
@@ -29,6 +30,7 @@ export type TechStackSaveRequest =
   { type: 'create'; input: TechStackCreateInput } | { type: 'update'; change: TechStackPatch };
 
 type TechStackFormDialogProps = {
+  view: TechStackScopeView;
   /** 있으면 편집, 없으면 새 기술. */
   techStack?: AdminTechStack;
   /** 성공(또는 화면이 창을 닫기로 한 실패)이면 resolve, 그 밖의 실패는 throw해 이 창이 필드·창 안내로 보인다. */
@@ -109,7 +111,12 @@ function TextFields({
  * 새 기술·기술 편집 모달 (지시서 M4-08a 규약 9~12·15). 편집은 바뀐 필드만 보내고, 바뀐 것이 없으면 요청 없이 닫는다.
  * 창이 길어져도 화면 안에서 스크롤되어 저장 버튼까지 갈 수 있다(max-h·overflow-y).
  */
-export function TechStackFormDialog({ techStack, onSave, onClose }: TechStackFormDialogProps) {
+export function TechStackFormDialog({
+  view,
+  techStack,
+  onSave,
+  onClose,
+}: TechStackFormDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [values, setValues] = useState(() => initialValues(techStack));
@@ -140,7 +147,7 @@ export function TechStackFormDialog({ techStack, onSave, onClose }: TechStackFor
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (saving) return;
-    const plan = planTechStackSave(techStack, values);
+    const plan = planTechStackSave(techStack, values, view.showsHome);
     setErrors(plan.type === 'invalid' ? plan.errors : {});
     if (plan.type === 'create') void send({ type: 'create', input: plan.input });
     else if (plan.type === 'update') void send({ type: 'update', change: plan.change });
@@ -172,14 +179,16 @@ export function TechStackFormDialog({ techStack, onSave, onClose }: TechStackFor
             change({ iconKey });
           }}
         />
-        <label className="text-b5 text-body flex min-h-11 items-center gap-2">
-          <input
-            type="checkbox"
-            checked={values.showOnHome}
-            onChange={(event) => change({ showOnHome: event.target.checked })}
-          />
-          Home 노출
-        </label>
+        {view.showsHome && (
+          <label className="text-b5 text-body flex min-h-11 items-center gap-2">
+            <input
+              type="checkbox"
+              checked={values.showOnHome}
+              onChange={(event) => change({ showOnHome: event.target.checked })}
+            />
+            Home 노출
+          </label>
+        )}
         {alert && (
           <p role="alert" className="text-b5 text-danger">
             {alert}

@@ -12,6 +12,7 @@ import {
   accessClaims,
   signAccessJwt,
 } from './fixtures/admin-auth';
+import { ADMIN_MENU_LINK_LABELS } from './helpers/admin-nav';
 import { ADMIN_SEED_PATH } from './fixtures/server';
 import {
   CATEGORIES_API,
@@ -99,22 +100,14 @@ async function openPicker(page: Page, name: string) {
 }
 
 test.describe('메뉴·표', () => {
-  test('관리자 메뉴 순서는 글 → 카테고리 → 프로젝트 → 경력 → 기술스택 → 프로필 → 미디어 → 메뉴 설정 → 보안 설정이고 "카테고리"로 /admin/categories에 간다', async ({
+  test('관리자 메뉴는 그룹 5개·링크 10개(글 → 카테고리 → 프로젝트 → 기술스택 → 프로필 → 경력 → 기술스택 → 미디어 → 메뉴 설정 → 보안 설정)이고 "카테고리"로 /admin/categories에 간다', async ({
     page,
   }) => {
     await mockCategoryApi(page, base());
     await page.goto('/admin/posts');
     const menu = page.getByRole('navigation', { name: '관리자 메뉴' });
-    await expect(menu.getByRole('link')).toHaveText([
-      '글',
-      '카테고리',
-      '프로젝트',
-      '경력',
-      '기술스택',
-      '프로필',
-      '미디어',
-      '메뉴 설정',
-      '보안 설정',
+    await expect(menu.getByRole('link', { includeHidden: true })).toHaveText([
+      ...ADMIN_MENU_LINK_LABELS,
     ]);
 
     await menu.getByRole('link', { name: '카테고리' }).click();
