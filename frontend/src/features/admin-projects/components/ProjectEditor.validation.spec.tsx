@@ -203,6 +203,18 @@ describe('오류 지우기 (규약 17)', () => {
     expectNoFieldError('종료일');
   });
 
+  it('종료일을 고치면 시작일의 오류도 지운다', async () => {
+    await openEditor(client, 1);
+    // 브라우저 날짜 입력이 받지만 서버는 거르는 100년 미만 연도다.
+    type('시작일', '0099-12-31');
+    save();
+    await waitFor(() => expectFieldError('시작일', TEXT.date));
+
+    type('종료일', '2025-08-01');
+
+    expectNoFieldError('시작일');
+  });
+
   it('공개인데 썸네일이 없으면 썸네일 필드 오류이고, 공개를 끄면 그 오류도 지워져 저장된다', async () => {
     await openEditor(client, 'new');
     fillRequired();

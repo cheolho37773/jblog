@@ -75,6 +75,7 @@ export const TEXT = {
   slug: '주소는 영문 소문자, 숫자, -로 100자까지 입력해 주세요.',
   media: 'http(s) 주소나 업로드한 파일 주소를 입력해 주세요.',
   thumbnailRequired: '공개하려면 썸네일을 넣어 주세요.',
+  date: '날짜를 확인해 주세요.',
   endedOnBefore: '종료일은 시작일보다 빠를 수 없습니다.',
   role: '역할은 100자 이하로 입력해 주세요.',
   link: 'http:// 또는 https://로 시작하는 주소를 입력해 주세요.',

@@ -57,5 +57,6 @@ describe('편집 화면은 동적으로만 불러온다 (규약 28)', () => {
     expect(source).toMatch(/import\(\s*['"]\.\/ProjectEditor['"]\s*\)/);
     expect(source).not.toMatch(/from\s+['"]\.\/ProjectEditor['"]/);
     expect(source).toMatch(/ssr:\s*false/);
+    expect(source).toContain('에디터를 불러오고 있습니다…');
   });
 });

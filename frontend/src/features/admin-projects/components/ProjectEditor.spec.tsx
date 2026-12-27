@@ -38,6 +38,7 @@ import {
   renderEditor,
   saveButton,
   saveCalls,
+  sleep,
   techCalls,
   techGroup,
   techOption,
@@ -362,6 +363,30 @@ describe('기술스택 (규약 15)', () => {
     expect(saveCalls(http)).toEqual([]);
   });
 
+  it('옮겨서 끝에 닿아 버튼이 잠기면 반대 방향 버튼에 포커스를 둔다(다른 순서 화면과 같다)', async () => {
+    await openEditor(client, 1);
+    button('NestJS 위로 이동').focus();
+
+    fireEvent.click(button('NestJS 위로 이동'));
+
+    await waitFor(() => expect(button('NestJS 아래로 이동')).toHaveFocus());
+  });
+
+  it('방금 고른 기술이 목록에서 사라져도 이름이 남아 뺄 수 있다', async () => {
+    await openEditor(client, 'new');
+    fireEvent.click(checkbox('Docker'));
+    server.tech = server.tech.filter((tech) => tech.name !== 'Docker');
+
+    await act(async () => {
+      await client.invalidateQueries();
+    });
+
+    expect(await screen.findByText(TEXT.techDeleted)).toBeInTheDocument();
+    expect(chosenTechs()).toEqual(['Docker']);
+    fireEvent.click(button('Docker 빼기'));
+    expect(chosenTechs()).toEqual([]);
+  });
+
   it('20개를 고르면 나머지 체크박스를 잠그고 안내하며, 하나를 끄면 풀린다', async () => {
     server.tech = [
       techOption(12, 'NestJS'),
@@ -466,7 +491,8 @@ describe('기술스택 (규약 15)', () => {
   it('목록을 불러오는 중이거나 조회가 실패하면 "삭제된 기술"을 보이지 않는다', async () => {
     const tech = hold(server, 'tech', () => errorResponse(500, 'INTERNAL_ERROR'));
     await renderEditor(client, 1);
-    expect(chosenRow('NestJS')).toBeInTheDocument();
+    // 상세가 먼저 와서 폼이 그려진 뒤, 기술스택 목록만 아직인 상태다.
+    await screen.findByRole('button', { name: 'NestJS 빼기' });
     expect(screen.queryByText(TEXT.techDeleted)).toBeNull();
 
     await tech.release();
@@ -501,6 +527,8 @@ describe('불러온 값 (규약 27)', () => {
       document.dispatchEvent(new Event('visibilitychange'));
       await client.invalidateQueries();
     });
+    // 재조회 결과가 화면에 그려질 때까지 기다린 뒤에 본다(바로 보면 결과가 아직 안 그려져 늘 통과한다).
+    await sleep(30);
 
     expect(await formSnapshot()).toEqual(before);
     expect(screen.queryByText(TEXT.editorLoading)).toBeNull();
@@ -510,11 +538,15 @@ describe('불러온 값 (규약 27)', () => {
     await openEditor(client, 1);
     type('제목', '입력 중');
     server.on.get = () => errorResponse(404, 'PROJECT_NOT_FOUND');
+    const before = detailCalls(1).length;
 
     await act(async () => {
       await client.invalidateQueries();
     });
+    // 재조회 결과가 화면에 그려질 때까지 기다린 뒤에 본다(바로 보면 결과가 아직 안 그려져 늘 통과한다).
+    await sleep(30);
 
+    expect(detailCalls(1).length, '재조회가 실제로 갔다').toBeGreaterThan(before);
     expect(field('제목')).toHaveValue('입력 중');
     expect(screen.queryByText(TEXT.missing)).toBeNull();
   });

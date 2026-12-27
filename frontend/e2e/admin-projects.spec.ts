@@ -345,6 +345,30 @@ test.describe('추가 (규약 9~22)', () => {
     await expect(field(page, '제목')).toHaveValue('뒤로 와도 남는 제목');
   });
 
+  test('첫 저장 뒤 목록에서 그 프로젝트를 누르면 편집이, "새 프로젝트"를 누르면 빈 화면이 열린다', async ({
+    page,
+  }) => {
+    const api = await mockApis(page);
+    await openEditor(page, NEW_PATH);
+    await fillRequired(page, '방금 만든 것');
+    await saveButton(page).click();
+    await expect(polite(page, TEXT.created)).toBeVisible();
+    await page.getByRole('link', { name: '목록으로' }).click();
+
+    await rowLinks(page).last().click();
+    await page.waitForURL(pathIs(`${LIST_PATH}/5`));
+    await expect(field(page, '제목')).toHaveValue('방금 만든 것');
+    await page.getByRole('link', { name: '목록으로' }).click();
+    await page.waitForURL(pathIs(LIST_PATH));
+    await page.getByRole('link', { name: '새 프로젝트' }).click();
+
+    await page.waitForURL(pathIs(NEW_PATH));
+    await expect(page.getByRole('heading', { level: 1, name: '새 프로젝트' })).toBeVisible();
+    await expect(field(page, '제목')).toHaveValue('');
+    await expect(source(page).locator('.cm-line').first()).toHaveText('## 개요');
+    expect(api.changes()).toHaveLength(1);
+  });
+
   test('빈 채로 저장하면 요청 없이 오류를 보이고 제목에 포커스가 간다', async ({ page }) => {
     const api = await mockApis(page);
     await openEditor(page, NEW_PATH);
@@ -631,6 +655,28 @@ test.describe('떠나기 (규약 26)', () => {
     await page.getByRole('link', { name: '목록으로' }).click();
     await page.waitForURL(pathIs(LIST_PATH));
     expect(native).toEqual(['beforeunload']);
+  });
+
+  test('관리자 메뉴의 새 탭 클릭은 묻지 않고, 머리글 링크를 그냥 누르면 묻는다', async ({
+    page,
+    context,
+  }) => {
+    await mockApis(page);
+    await page.setViewportSize(DESKTOP);
+    await openEditor(page);
+    await field(page, '제목').fill('저장하지 않은 제목');
+
+    const [opened] = await Promise.all([
+      context.waitForEvent('page'),
+      menuLink(page, '프로젝트', '기술스택').click({ modifiers: ['ControlOrMeta'] }),
+    ]);
+    await opened.close();
+    await expect(dialogOf(page, TEXT.leaveTitle)).toHaveCount(0);
+    await page.getByRole('link', { name: 'jblog 관리자' }).click();
+
+    await expect(dialogOf(page, TEXT.leaveTitle)).toBeVisible();
+    await expect(page).toHaveURL(pathIs(EDIT_PATH));
+    await expect(field(page, '제목')).toHaveValue('저장하지 않은 제목');
   });
 
   test('새 탭으로 여는 클릭(Cmd/Ctrl)은 묻지 않고 지금 화면은 그대로다', async ({

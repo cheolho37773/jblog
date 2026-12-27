@@ -44,6 +44,7 @@ import {
   normalized,
   openEditor,
   politeText,
+  pressShortcut,
   projectPath,
   save,
   saveButton,
@@ -165,6 +166,8 @@ describe('새 프로젝트 저장 (규약 18·20·21)', () => {
   });
 
   it('성공하면 화면에 남아 주소만 바뀌고(router 이동 없음) h1이 바뀌며, 편집기를 다시 마운트하지 않는다', async () => {
+    // 실제 Next는 history.state에 내부 표식을 둔다. jsdom의 처음 값(null)으로는 첫 인자를 확인할 수 없다.
+    window.history.replaceState({ __NA: true }, '');
     await openEditor(client, 'new');
     fillRequired();
     const [titleInput, source] = [field('제목'), await sourceInput()];
@@ -204,6 +207,21 @@ describe('새 프로젝트 저장 (규약 18·20·21)', () => {
     await waitFor(() => expect(politeText()).toContain(TEXT.created));
     expect(field('주소')).toHaveValue('typed-meanwhile');
     expect(politeText()).toContain(TEXT.unsaved);
+  });
+
+  it('입력해 보낸 주소를 요청 중에 지웠으면 서버 주소로 채우지 않는다', async () => {
+    const create = hold(server, 'create');
+    await openEditor(client, 'new');
+    fillRequired();
+    type('주소', 'typed-first');
+    save();
+    await waitForCalls(() => createCalls(http), 1);
+
+    type('주소', '');
+    await create.release();
+
+    await waitFor(() => expect(politeText()).toContain(TEXT.created));
+    expect(field('주소')).toHaveValue('');
   });
 
   it('그 뒤 저장은 새 id로 보내는 PATCH이고 바뀐 필드만 싣는다(POST는 1번)', async () => {
@@ -349,6 +367,25 @@ describe('요청 중 (규약 20)', () => {
       expect(saveCalls(http)).toHaveLength(1);
     },
   );
+
+  it('요청 중 단축키는 검사도 주소 확인도 시작하지 않는다', async () => {
+    const update = hold(server, 'update');
+    await openEditor(client, 1);
+    type('제목', 'Alpha 2');
+    save();
+    await waitForCalls(() => updateCalls(http), 1);
+
+    type('주소', 'alpha-2');
+    pressShortcut('s');
+    expect(dialogOf(TEXT.slugTitle)).toBeNull();
+    type('제목', '');
+    pressShortcut('s');
+
+    expectNoFieldError('제목');
+    await update.release();
+    await waitFor(() => expect(politeText()).toContain(TEXT.saved));
+    expect(updateCalls(http)).toHaveLength(1);
+  });
 
   it('입력은 잠기지 않고, 요청 중 더 고친 입력은 응답 뒤에도 남아 다음 저장에 그것만 실린다', async () => {
     const update = hold(server, 'update');
@@ -601,6 +638,46 @@ describe('저장 실패 (규약 22): 입력은 항상 그대로다', () => {
     expect(updateCalls(http)).toEqual([]);
   });
 
+  it('주소를 바꾼 저장이 실패하면 새 주소가 남고, 다시 저장할 때 다시 묻는다', async () => {
+    server.on.update = () => errorResponse(500, 'INTERNAL_ERROR');
+    await openEditor(client, 1);
+    type('주소', 'alpha-2');
+    save();
+    await answerIn(TEXT.slugTitle, '확인');
+    await waitFor(() => expect(alertTexts()).toContain(TEXT.saveFailed));
+    expect(field('주소')).toHaveValue('alpha-2');
+    expect(politeText()).toContain(TEXT.unsaved);
+    delete server.on.update;
+
+    save();
+    await answerIn(TEXT.slugTitle, '확인');
+
+    await waitFor(() => expect(politeText()).toContain(TEXT.saved));
+    expect(updateCalls(http).map(bodyOf)).toEqual([{ slug: 'alpha-2' }, { slug: 'alpha-2' }]);
+  });
+
+  it('요청 중 더 고친 뒤 실패해도 더 고친 값이 남고 다음 저장에 모두 실린다', async () => {
+    const update = hold(server, 'update', () => errorResponse(500, 'INTERNAL_ERROR'));
+    await openEditor(client, 1);
+    type('제목', '첫 고침');
+    save();
+    await waitForCalls(() => updateCalls(http), 1);
+    type('제목', '둘째 고침');
+    await setSource('요청 중 고친 본문');
+
+    await update.release();
+
+    await waitFor(() => expect(alertTexts()).toContain(TEXT.saveFailed));
+    expect(field('제목')).toHaveValue('둘째 고침');
+    expect(await sourceInput()).toHaveValue('요청 중 고친 본문');
+    save();
+    await waitForCalls(() => updateCalls(http), 2);
+    expect(bodyOf(updateCalls(http)[1]!)).toEqual({
+      title: '둘째 고침',
+      contentMd: '요청 중 고친 본문',
+    });
+  });
+
   it('네트워크 오류도 "저장하지 못했습니다."이고 입력이 남는다', async () => {
     server.on.update = () => Promise.reject(new TypeError('network'));
     await openEditor(client, 1);
@@ -659,6 +736,48 @@ describe('목록 캐시 (규약 27)', () => {
       'Epsilon',
     ]);
     expect(client.getQueryState(LIST_KEY)?.isInvalidated).toBe(true);
+  });
+
+  it('편집 저장 중 화면을 떠나도 끝난 저장은 목록 캐시에 반영된다', async () => {
+    client.setQueryData(LIST_KEY, server.items.map(listItemOf));
+    const update = hold(server, 'update');
+    const view = await openEditor(client, 1);
+    type('제목', '떠난 뒤 저장됨');
+    save();
+    await waitForCalls(() => updateCalls(http), 1);
+    view.unmount();
+
+    await update.release();
+
+    await waitFor(() => expect(cached()![0]!.title).toBe('떠난 뒤 저장됨'));
+    expect(client.getQueryState(LIST_KEY)?.isInvalidated).toBe(true);
+  });
+
+  it('떠난 뒤 실패(400)하면 기술스택 목록을 다시 부르지 않고 목록 캐시도 그대로다', async () => {
+    client.setQueryData(LIST_KEY, server.items.map(listItemOf));
+    const update = hold(server, 'update', () => errorResponse(400, 'VALIDATION_FAILED'));
+    const view = await openEditor(client, 1);
+    type('제목', '실패할 제목');
+    save();
+    await waitForCalls(() => updateCalls(http), 1);
+    view.unmount();
+
+    await update.release();
+    await sleep(30);
+
+    expect(cached()![0]!.title).toBe('Alpha');
+    expect(techCalls(http)).toHaveLength(1);
+  });
+
+  it('목록 캐시에는 목록 필드만 넣는다(본문 등 상세 필드 없음)', async () => {
+    client.setQueryData(LIST_KEY, server.items.map(listItemOf));
+    await openEditor(client, 1);
+    type('제목', 'Alpha 2');
+
+    save();
+
+    await waitFor(() => expect(politeText()).toContain(TEXT.saved));
+    expect(cached()).toEqual(server.items.map(listItemOf));
   });
 
   it('목록이 캐시에 없으면 만들지 않는다', async () => {

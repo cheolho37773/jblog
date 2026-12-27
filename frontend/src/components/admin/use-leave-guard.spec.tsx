@@ -50,6 +50,18 @@ async function setup(active: boolean) {
         <a href="#main" onClick={linkClicked}>
           본문으로
         </a>
+        <a href="/uploads/a.pdf" download onClick={linkClicked}>
+          내려받기
+        </a>
+        <a href="https://example.com/a" onClick={linkClicked}>
+          외부 링크
+        </a>
+        <a href="?page=2#main" onClick={linkClicked}>
+          다른 쪽 앵커
+        </a>
+        <a href={TARGET} target="_self" onClick={linkClicked}>
+          같은 창 링크
+        </a>
         <button type="button" onClick={linkClicked}>
           버튼
         </button>
@@ -115,12 +127,32 @@ describe('가로채기', () => {
   });
 });
 
+describe('떠나는 링크로 보는 경우', () => {
+  it('쿼리가 다른 주소는 앵커가 있어도 가로채고 주소를 그대로 담는다', async () => {
+    const { guard } = await setup(true);
+
+    expect(click(link('다른 쪽 앵커'))).toBe(false);
+
+    expect(guard().pendingHref).toMatch(/\?page=2#main$/);
+  });
+
+  it('target="_self"는 같은 창이므로 가로챈다', async () => {
+    const { guard } = await setup(true);
+
+    expect(click(link('같은 창 링크'))).toBe(false);
+
+    expect(pathnameOf(guard().pendingHref!)).toBe('/admin/posts');
+  });
+});
+
 describe('건드리지 않는 클릭', () => {
   it.each([
     ['Cmd', { metaKey: true }],
     ['Ctrl', { ctrlKey: true }],
     ['Shift', { shiftKey: true }],
-  ])('%s를 누른 클릭(새 탭·새 창)은 그대로 둔다', async (_name, init) => {
+    ['Alt', { altKey: true }],
+    ['가운데 버튼을', { button: 1 }],
+  ])('%s 누른 클릭(새 탭·새 창·내려받기)은 그대로 둔다', async (_name, init) => {
     const { guard } = await setup(true);
 
     click(link('글안쪽 글자'), init);
@@ -130,8 +162,8 @@ describe('건드리지 않는 클릭', () => {
     expect(guard().pendingHref).toBeNull();
   });
 
-  it.each(['새 탭 링크', '본문으로'])(
-    '"%s"(target=_blank·같은 화면 앵커)는 그대로 둔다',
+  it.each(['새 탭 링크', '본문으로', '내려받기', '외부 링크'])(
+    '"%s"(target=_blank·같은 화면 앵커·내려받기·외부 주소)는 그대로 둔다',
     async (name) => {
       const { guard } = await setup(true);
 

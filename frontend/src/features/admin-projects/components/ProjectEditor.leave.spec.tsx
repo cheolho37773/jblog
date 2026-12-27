@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  errorResponse,
   installFakeBroadcastChannel,
   installHttpMock,
   mockLocation,
@@ -17,6 +18,7 @@ import {
   imageFile,
   pasteFiles,
   selectSource,
+  setSource,
   sourceInput,
 } from '../../../../test/admin/post-editor-harness';
 import {
@@ -156,6 +158,44 @@ describe('이미지 업로드 중 (규약 24)', () => {
       title: '업로드 중에도 고칠 수 있다',
       contentMd: `## 저장된 본문![body.png](${media.items[0]!.url})`,
     });
+  });
+});
+
+describe('업로드와 저장이 겹침 (규약 20·24)', () => {
+  it('저장 중 시작한 업로드는 저장이 끝난 뒤에도 저장을 잠그고, 끝나면 그 본문을 저장한다', async () => {
+    const update = hold(server, 'update');
+    await openEditor(client, 1);
+    type('제목', 'Alpha 2');
+    save();
+    await waitForCalls(() => updateCalls(http), 1);
+    const release = await startUpload();
+
+    await update.release();
+    await waitFor(() => expect(politeText()).toContain(TEXT.saved));
+
+    expect(saveButton()).toBeDisabled();
+    pressShortcut('s');
+    await sleep(30);
+    expect(updateCalls(http)).toHaveLength(1);
+    await release();
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+    save();
+    await waitForCalls(() => updateCalls(http), 2);
+    expect(Object.keys(bodyOf(updateCalls(http)[1]!))).toEqual(['contentMd']);
+    expect(String(bodyOf(updateCalls(http)[1]!).contentMd)).toMatch(/!\[body\.png\]\(\/uploads\//);
+  });
+
+  it('업로드가 실패해도 저장이 풀리고 본문에 자리 표시가 남지 않는다', async () => {
+    await openEditor(client, 1);
+    const release = holdNextUpload(media, () => errorResponse(500, 'INTERNAL_ERROR'));
+    await pasteFiles([imageFile('body.png')]);
+    await waitFor(() => expect(saveButton()).toBeDisabled());
+
+    await act(async () => release());
+
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+    expect((await sourceInput()).value).not.toMatch(PLACEHOLDER);
+    expect(politeText()).not.toContain(TEXT.uploadPending);
   });
 });
 
@@ -315,6 +355,57 @@ describe('화면 안 링크 (규약 26)', () => {
     await sleep(30);
 
     expect(saveCalls(http)).toEqual([]);
+  });
+
+  it('저장 요청 중에도 묻고, 저장에 실패하면 계속 묻는다', async () => {
+    const update = hold(server, 'update', () => errorResponse(500, 'INTERNAL_ERROR'));
+    await openEditor(client, 1);
+    type('제목', 'Alpha 2');
+    save();
+    await waitForCalls(() => updateCalls(http), 1);
+    fireEvent.click(listLink());
+    await answerIn(TEXT.leaveTitle, '취소');
+
+    await update.release();
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+    fireEvent.click(listLink());
+
+    expect(await screen.findByRole('dialog', { name: TEXT.leaveTitle })).toBeInTheDocument();
+    expect(nav.push).not.toHaveBeenCalled();
+  });
+
+  it('입력을 되돌려 바뀐 것이 없어 보여도 업로드 중·저장 요청 중이면 묻고 경고한다', async () => {
+    const update = hold(server, 'update');
+    await openEditor(client, 1);
+    const upload = await startUpload();
+    await setSource('## 저장된 본문');
+    expect(politeText()).not.toContain(TEXT.unsaved);
+    expect(beforeUnloadBlocked()).toBe(true);
+    fireEvent.click(listLink());
+    await answerIn(TEXT.leaveTitle, '취소');
+    await upload();
+    await waitFor(() => expect(beforeUnloadBlocked()).toBe(false));
+
+    type('제목', 'Alpha 2');
+    save();
+    await waitForCalls(() => updateCalls(http), 1);
+    type('제목', 'Alpha');
+
+    expect(beforeUnloadBlocked()).toBe(true);
+    fireEvent.click(listLink());
+    expect(await screen.findByRole('dialog', { name: TEXT.leaveTitle })).toBeInTheDocument();
+    await update.release();
+  });
+
+  it('저장하고 나면 묻지 않는다', async () => {
+    await openEditor(client, 1);
+    type('제목', 'Alpha 2');
+    save();
+    await waitFor(() => expect(politeText()).toContain(TEXT.saved));
+
+    fireEvent.click(listLink());
+
+    expect(dialogOf(TEXT.leaveTitle)).toBeNull();
   });
 
   it('업로드 중에도 묻고 경고한다', async () => {
