@@ -802,6 +802,19 @@ describe('관리자 기술스택 (실제 PostgreSQL)', () => {
         },
       );
 
+      it('scope 가 null 이면 400 VALIDATION_FAILED 이고 표·이벤트는 그대로다', async () => {
+        const before = await snapshot();
+
+        const response = await create({ name: 'Go', iconKey: 'go', scope: null });
+
+        expectApiError(response, {
+          status: BAD_REQUEST,
+          code: 'VALIDATION_FAILED',
+          path: ADMIN_TECH_STACKS_PATH,
+        });
+        expect(await snapshot()).toEqual(before);
+      });
+
       it('프로젝트 목록 생성은 이벤트 1건(태그 projects·tech-stacks)이고 About 생성은 tech-stacks 뿐이다', async () => {
         await createIn('PROJECT', { name: 'P', iconKey: 'p' });
         await createIn('ABOUT', { name: 'A', iconKey: 'a' });
@@ -1076,6 +1089,22 @@ describe('관리자 기술스택 (실제 PostgreSQL)', () => {
           expect(await snapshot()).toEqual(before);
         },
       );
+
+      it('순서 요청의 scope 가 null 이면 400 VALIDATION_FAILED 이고 표·이벤트는 그대로다', async () => {
+        const before = await snapshot();
+
+        const response = await h.patch(TECH_STACK_ORDER_PATH, {
+          scope: null,
+          ids: about.map((row) => row.id),
+        });
+
+        expectApiError(response, {
+          status: BAD_REQUEST,
+          code: 'VALIDATION_FAILED',
+          path: TECH_STACK_ORDER_PATH,
+        });
+        expect(await snapshot()).toEqual(before);
+      });
 
       it('비로그인·CSRF 없는 scope 순서 요청은 401·403 이고 표·이벤트는 그대로다', async () => {
         const before = await snapshot();

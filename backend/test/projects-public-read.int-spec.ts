@@ -439,7 +439,7 @@ describe('공개·내부 프로젝트 조회 (실제 PostgreSQL)', () => {
 
       expect(slugsOf(list.body[0].techStacks)).toEqual(['go']);
       expect(slugsOf(detail.body.techStacks)).toEqual(['go']);
-      expect(slugsOf(internal.body.techStacks)).toEqual(['go']);
+      expect(slugsOf(internal.body.project.techStacks)).toEqual(['go']);
       expect(byAbout.body).toEqual([]);
       expect(slugsOf(byProject.body)).toEqual(['mixed']);
     });

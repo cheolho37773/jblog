@@ -345,6 +345,28 @@ describe('기술스택 scope 마이그레이션 (실제 PostgreSQL)', () => {
     expect(before[0]).toHaveLength(4);
   });
 
+  it('sort_order 가 같은 기술이 여럿이고 저장 순서가 id 순과 달라도 PROJECT 목록 순서(sort_order, id)가 원본과 같다', async () => {
+    // id 30 을 UPDATE 해 물리적 저장 위치를 뒤로 보낸다(PostgreSQL 은 갱신한 행을 새 위치에 쓴다).
+    const seed = [
+      `INSERT INTO tech_stacks (id, name, slug, icon_key, sort_order) VALUES
+         (30, 'Alpha', 'alpha', 'a', 0), (31, 'Bravo', 'bravo', 'b', 0), (32, 'Charlie', 'charlie', 'c', 0),
+         (33, 'Delta', 'delta', 'd', 1), (34, 'Echo', 'echo', 'e', 0)`,
+      `UPDATE tech_stacks SET icon_key = 'a2' WHERE id = 30`,
+      `UPDATE tech_stacks SET icon_key = 'd2' WHERE id = 33`,
+      `SELECT setval(pg_get_serial_sequence('tech_stacks', 'id'), 34)`,
+    ];
+
+    const stacks = await inScratch(seed, async (query) => query<StackRow>(STACKS_SQL));
+
+    const namesOf = (scope: string) =>
+      stacks
+        .filter((row) => row.scope === scope)
+        .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id)
+        .map((row) => row.name);
+    expect(namesOf('ABOUT')).toEqual(['Alpha', 'Bravo', 'Charlie', 'Echo', 'Delta']);
+    expect(namesOf('PROJECT')).toEqual(namesOf('ABOUT'));
+  });
+
   it('빈 표에서 실행해도 성공하고 행이 0개다', async () => {
     const result = await inScratch([], async (query) => ({
       stacks: await query<{ total: number }>(
