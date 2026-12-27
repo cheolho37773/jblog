@@ -35,9 +35,8 @@ vi.mock('next/server', () => ({ connection: mocks.connection }));
 vi.mock('@/features/profile/lib/profile-api', () => ({
   loadProfile: mocks.loadProfile,
   loadExperiences: mocks.loadExperiences,
-}));
-vi.mock('@/features/projects/lib/project-list-api', () => ({
-  loadTechStacks: mocks.loadTechStacks,
+  // M4-09b: About은 About용 기술 목록을 읽는다(프로젝트 화면의 loadTechStacks와 다르다).
+  loadAboutTechStacks: mocks.loadTechStacks,
 }));
 
 type ProfileDto = components['schemas']['ProfileDto'];

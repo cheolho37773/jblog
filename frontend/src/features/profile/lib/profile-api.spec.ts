@@ -13,6 +13,7 @@ vi.mock('server-only', () => ({}));
 
 type ProfileDto = components['schemas']['ProfileDto'];
 type ExperienceDto = components['schemas']['ExperienceDto'];
+type TechStackDto = components['schemas']['TechStackDto'];
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), createServerApi: vi.fn() }));
 
@@ -44,6 +45,7 @@ async function load() {
   return (await import(/* @vite-ignore */ MODULE_PATH)) as {
     loadProfile: () => Promise<ProfileDto | null>;
     loadExperiences: () => Promise<ExperienceDto[]>;
+    loadAboutTechStacks: () => Promise<TechStackDto[]>;
   };
 }
 
@@ -228,5 +230,65 @@ describe('loadExperiences (규약 1·2·3)', () => {
     expect(profile).toEqual(PROFILE);
     expect(experiences).toEqual([experience(1)]);
     expect(mocks.get).toHaveBeenCalledTimes(2);
+  });
+});
+
+// M4-09b: About 화면의 기술 로고는 About용 목록이다(프로젝트 화면의 scope=PROJECT 조회와 섞이지 않는다).
+describe('loadAboutTechStacks (M4-09b)', () => {
+  const TECHS: TechStackDto[] = [
+    { name: 'Go', slug: 'go', iconKey: 'go', category: null },
+    { name: 'Rust', slug: 'rust', iconKey: 'rust', category: 'Language' },
+  ];
+
+  it('태그 tech-stacks로 GET /api/tech-stacks?scope=ABOUT을 부르고 API 순서 그대로 돌려준다', async () => {
+    mocks.get.mockResolvedValue(ok(TECHS));
+    const { loadAboutTechStacks } = await load();
+
+    await expect(loadAboutTechStacks()).resolves.toEqual(TECHS);
+
+    const [call] = mocks.get.mock.calls;
+    expect(call![0]).toEqual(['tech-stacks']);
+    expect(call![1]).toBe('/api/tech-stacks');
+    expect((call![2] as { params?: { query?: unknown } }).params?.query).toEqual({
+      scope: 'ABOUT',
+    });
+  });
+
+  it('빈 배열은 그대로 돌려준다', async () => {
+    mocks.get.mockResolvedValue(ok([]));
+    const { loadAboutTechStacks } = await load();
+
+    await expect(loadAboutTechStacks()).resolves.toEqual([]);
+  });
+
+  it.each([400, 401, 404, 429, 500, 503])('상태 %i는 빈 목록이 아니라 예외다', async (status) => {
+    mocks.get.mockResolvedValue(failed(status));
+    const { loadAboutTechStacks } = await load();
+
+    await expect(loadAboutTechStacks()).rejects.toThrow();
+  });
+
+  it('연결 실패(fetch 예외)는 그대로 던진다', async () => {
+    mocks.get.mockRejectedValue(new Error('API 서버 오류: 503'));
+    const { loadAboutTechStacks } = await load();
+
+    await expect(loadAboutTechStacks()).rejects.toThrow('503');
+  });
+
+  it('본문이 비어 있으면 예외다', async () => {
+    mocks.get.mockResolvedValue({ response: { status: 200 } });
+    const { loadAboutTechStacks } = await load();
+
+    await expect(loadAboutTechStacks()).rejects.toThrow();
+  });
+
+  it('두 번 불러도 한 요청 안에서는 조회가 한 번만 나간다', async () => {
+    mocks.get.mockResolvedValue(ok(TECHS));
+    const { loadAboutTechStacks } = await load();
+
+    await loadAboutTechStacks();
+    await loadAboutTechStacks();
+
+    expect(mocks.get).toHaveBeenCalledTimes(1);
   });
 });
