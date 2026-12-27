@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { signIn } from './helpers/admin';
 import { adminNav, clickMenu, groupButton, menuLink } from './helpers/admin-nav';
+import { mockProjectApi } from './helpers/projects-mock';
 import {
   FIXED_PROJECT_TECH_STACKS,
   FIXED_TECH_STACKS,
@@ -154,6 +155,7 @@ for (const theme of THEMES) {
     await pinTheme(page, theme);
     await freezeColorTransitions(page);
     await page.setViewportSize(DESKTOP);
+    await mockProjectApi(page);
     await page.goto('/admin/projects');
     await expect(adminNav(page)).toBeVisible();
 
