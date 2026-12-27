@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Button } from '@/components/ui/Button';
 import { formatClockTime } from '@/lib/format-date-time';
-import { ImagePickerDialog } from '@/components/admin/ImagePickerDialog';
+import { ImageInsertionDialog } from '@/components/markdown-editor/ImageInsertionDialog';
 import { MarkdownBodyEditor } from '@/components/markdown-editor/MarkdownBodyEditor';
 import type { MarkdownSourceHandle } from '@/components/markdown-editor/MarkdownSourceInput';
 import {
@@ -402,19 +402,6 @@ function EditorBody({
   );
 }
 
-/** 커버·본문 이미지 버튼이 함께 쓰는 이미지 선택 창. 열려 있을 때만 그린다. */
-function ImageDialog({ images }: { images: ImageInsertion }) {
-  if (!images.picker) return null;
-  return (
-    <ImagePickerDialog
-      onSelect={images.selectImage}
-      onClose={images.closePicker}
-      // 본문 이미지는 창이 닫힌 뒤 에디터가 본문 포커스를 정한다(선택 범위를 지키려고).
-      returnFocus={images.picker.kind !== 'body'}
-    />
-  );
-}
-
 /**
  * 발행 글(revision)의 즉시 반영 필드 조작(M3-12b2 규약 2~6). 다른 서버 요청 중이거나 잠겨 있으면 막는다(저장과 동시에 보내지 않는다).
  * 초안·새 글은 모든 필드를 한 번에 저장하므로 없다(규약 1).
@@ -534,7 +521,7 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
       </div>
       <EditorDialogs editor={editor} open={openDialog} onClose={() => setOpenDialog(null)} />
       <ConflictDialogs editor={editor} />
-      <ImageDialog images={images} />
+      <ImageInsertionDialog images={images} />
       <SaveToast message={toastMessage} />
     </section>
   );

@@ -26,7 +26,8 @@ interface Options {
   contentMd: string;
   /** 발행·폐기 요청 중이면 true. 이미지를 넣지 않는다. */
   locked: boolean;
-  onPickCover: (url: string) => void;
+  /** 커버로 고른 이미지의 주소를 받는다. 커버가 없는 화면은 주지 않는다. */
+  onPickCover?: (url: string) => void;
 }
 
 interface HeldOutcome {
@@ -156,7 +157,7 @@ export function useImageInsertion({ sourceRef, contentMd, locked, onPickCover }:
     bodyRange.current = null;
     setPicker(null);
     if (!target || locked) return;
-    if (target.kind === 'cover') onPickCover(media.url);
+    if (target.kind === 'cover') onPickCover?.(media.url);
     else insertIntoBody(range ?? target, media);
   }
 

@@ -3,7 +3,7 @@
 import { useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
-import { isValidSlug } from '../lib/slug-rules';
+import { isValidSlug } from '@/lib/slug-rules';
 import { DIALOG_INPUT_CLASS, FormDialog } from './FormDialog';
 
 // 발행 글의 주소 변경 확인창 (지시서 M3-12b2 규약 5·10, 프론트 §7.3 PublishPanel slug).

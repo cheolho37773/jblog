@@ -1,3 +1,5 @@
+import { lengthOf } from '@/lib/text-length';
+
 // 미디어 주소(이미지·파일) 검사. 규칙은 서버 portfolio-field-decorators.ts의 isAllowedUrl("media")와 같다:
 // http(s) 절대 주소 또는 /uploads/ 경로, 500자 이하. 프로필(아바타·이력서)과 경력(로고)이 함께 쓴다.
 
@@ -9,9 +11,6 @@ const UPLOAD_PATH_PATTERN = /^\/uploads\/\S+$/;
 // 스킴 바로 뒤에 호스트 글자가 와야 한다. URL 파서는 `http:///x`를 `http://x/`로 고쳐 받아들이므로 미리 거른다.
 const ABSOLUTE_URL_SHAPE = /^https?:\/\/[^\s/?#]\S*$/;
 const ALLOWED_PROTOCOLS = new Set(['http:', 'https:']);
-
-/** 서로게이트 쌍(이모지)을 1자로 센다(서버 class-validator Length와 같다). */
-const lengthOf = (value: string): number => [...value].length;
 
 export function isHttpUrl(value: string): boolean {
   if (!ABSOLUTE_URL_SHAPE.test(value)) return false;

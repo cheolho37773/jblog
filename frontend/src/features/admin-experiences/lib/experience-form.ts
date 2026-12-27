@@ -1,4 +1,6 @@
+import { isCalendarDate } from '@/lib/calendar-date';
 import { MEDIA_URL_ERROR, URL_MAX_LENGTH, isMediaUrl } from '@/lib/media/media-url';
+import { lengthOf } from '@/lib/text-length';
 import type { AdminExperience, ExperienceCreateInput, ExperiencePatch } from './experience-api';
 import { FORM_ERRORS } from './experience-messages';
 
@@ -29,28 +31,8 @@ export type ExperienceSavePlan =
 const NAME_MAX_LENGTH = 100;
 const DESCRIPTION_MAX_LENGTH = 5000;
 
-// 서버 portfolio-field-decorators.ts의 isCalendarDate와 같다.
-const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-const MONTH_INDEX_OFFSET = 1;
-
-/** 서로게이트 쌍(이모지)을 1자로 센다(서버 class-validator Length와 같다). */
-const lengthOf = (value: string): number => [...value].length;
-
 const isOutOfRange = (value: string, max: number): boolean =>
   lengthOf(value) < 1 || lengthOf(value) > max;
-
-/** 달력에 있는 날짜인가. UTC로 만들었다가 되돌려 보아 2월 30일·100년 미만 연도 같은 값을 거른다. */
-function isCalendarDate(value: string): boolean {
-  const match = DATE_PATTERN.exec(value);
-  if (!match) return false;
-  const [year, month, day] = match.slice(1).map(Number) as [number, number, number];
-  const date = new Date(Date.UTC(year, month - MONTH_INDEX_OFFSET, day));
-  return (
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - MONTH_INDEX_OFFSET &&
-    date.getUTCDate() === day
-  );
-}
 
 /** 앞뒤 공백을 뺀 값. 진행 중이면 종료일은 비운다. */
 function trimmed(input: ExperienceFormInput): ExperienceFormInput {
