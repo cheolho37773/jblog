@@ -8,7 +8,11 @@ import { CSRF_HEADERS } from '@/lib/auth/refresh-session';
 type Schemas = components['schemas'];
 export type AdminTechStack = Schemas['AdminTechStackDto'];
 
-export const TECH_STACK_QUERY_KEY = ['admin', 'tech-stacks'] as const;
+export type TechStackScope = NonNullable<Schemas['CreateTechStackDto']['scope']>;
+
+/** 화면(scope)마다 목록이 따로라, 한 화면의 변경·늦은 응답이 다른 화면의 목록을 바꾸지 않는다. */
+export const techStackQueryKey = (scope: TechStackScope) =>
+  ['admin', 'tech-stacks', scope] as const;
 
 const HTTP_UNAUTHORIZED = 401;
 
@@ -52,7 +56,8 @@ export type TechStackCreateInput = {
   name: string;
   iconKey: string;
   slug?: string;
-  showOnHome: boolean;
+  /** 프로젝트용 화면은 보내지 않는다(서버는 PROJECT에 true를 거부한다). */
+  showOnHome?: boolean;
 };
 export type TechStackPatch = {
   name?: string;
@@ -61,13 +66,21 @@ export type TechStackPatch = {
   showOnHome?: boolean;
 };
 
-export async function fetchAdminTechStacks(): Promise<AdminTechStack[]> {
-  return dataOrThrow(await adminApi.GET('/api/admin/tech-stacks'));
+export async function fetchAdminTechStacks(scope: TechStackScope): Promise<AdminTechStack[]> {
+  return dataOrThrow(
+    await adminApi.GET('/api/admin/tech-stacks', { params: { query: { scope } } }),
+  );
 }
 
-export async function createTechStack(input: TechStackCreateInput): Promise<AdminTechStack> {
+export async function createTechStack(
+  scope: TechStackScope,
+  input: TechStackCreateInput,
+): Promise<AdminTechStack> {
   return dataOrThrow(
-    await adminApi.POST('/api/admin/tech-stacks', { params: withCsrf({}), body: input }),
+    await adminApi.POST('/api/admin/tech-stacks', {
+      params: withCsrf({}),
+      body: { ...input, scope },
+    }),
   );
 }
 
@@ -82,11 +95,14 @@ export async function updateTechStack(id: number, patch: TechStackPatch): Promis
 }
 
 /** ids는 화면이 본 전체 목록의 새 순서다. 목록이 그사이 바뀌었으면 409(TECH_STACK_ORDER_OUTDATED). */
-export async function reorderTechStacks(ids: number[]): Promise<AdminTechStack[]> {
+export async function reorderTechStacks(
+  scope: TechStackScope,
+  ids: number[],
+): Promise<AdminTechStack[]> {
   return dataOrThrow(
     await adminApi.PATCH('/api/admin/tech-stacks/order', {
       params: withCsrf({}),
-      body: { ids },
+      body: { ids, scope },
     }),
   );
 }

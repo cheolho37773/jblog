@@ -3,12 +3,13 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useBusyIds } from '@/components/admin/use-busy-ids';
 import {
-  TECH_STACK_QUERY_KEY,
   TechStackApiError,
   createTechStack,
   deleteTechStack,
+  techStackQueryKey,
   updateTechStack,
   type AdminTechStack,
+  type TechStackScope,
   type TechStackCreateInput,
   type TechStackPatch,
 } from './tech-stack-api';
@@ -43,23 +44,28 @@ type CachedList = AdminTechStack[] | undefined;
  */
 function updateCachedList(
   queryClient: QueryClient,
+  scope: TechStackScope,
   change: (list: AdminTechStack[]) => AdminTechStack[],
 ) {
-  queryClient.setQueryData<CachedList>(TECH_STACK_QUERY_KEY, (list) => list && change(list));
+  queryClient.setQueryData<CachedList>(techStackQueryKey(scope), (list) => list && change(list));
 }
 
 /** Home 노출 스위치·생성·편집·삭제. 결과는 표 위 안내로 알리고, 성공하면 목록을 다시 불러온다. */
-export function useTechStackCommands(notify: Notifier, dialog: DialogControl) {
+export function useTechStackCommands(
+  scope: TechStackScope,
+  notify: Notifier,
+  dialog: DialogControl,
+) {
   const queryClient = useQueryClient();
   const toggling = useBusyIds();
   const deleting = useBusyIds();
 
   const replaceCachedRow = (updated: AdminTechStack) =>
-    updateCachedList(queryClient, (list) =>
+    updateCachedList(queryClient, scope, (list) =>
       list.map((item) => (item.id === updated.id ? updated : item)),
     );
 
-  const refreshList = () => queryClient.invalidateQueries({ queryKey: TECH_STACK_QUERY_KEY });
+  const refreshList = () => queryClient.invalidateQueries({ queryKey: techStackQueryKey(scope) });
 
   /** 확인 없이 바로 바꾼다. 요청 중에는 그 행의 스위치만 잠근다. */
   async function setShowOnHome(techStack: AdminTechStack) {
@@ -89,9 +95,9 @@ export function useTechStackCommands(notify: Notifier, dialog: DialogControl) {
   async function create(input: TechStackCreateInput) {
     notify.clear();
     const isStillOpen = dialog.trackOpen();
-    const created = await createTechStack(input);
+    const created = await createTechStack(scope, input);
     // 서버도 새 기술을 끝 순서에 넣는다. 이미 있으면(재조회가 먼저 온 경우) 더하지 않는다.
-    updateCachedList(queryClient, (list) =>
+    updateCachedList(queryClient, scope, (list) =>
       list.some((item) => item.id === created.id) ? list : [...list, created],
     );
     if (isStillOpen()) dialog.close();
@@ -121,7 +127,9 @@ export function useTechStackCommands(notify: Notifier, dialog: DialogControl) {
     deleting.mark(techStack.id, true);
     try {
       await deleteTechStack(techStack.id);
-      updateCachedList(queryClient, (list) => list.filter((item) => item.id !== techStack.id));
+      updateCachedList(queryClient, scope, (list) =>
+        list.filter((item) => item.id !== techStack.id),
+      );
       if (isStillOpen()) dialog.close();
       notify.status(MESSAGES.deleted);
       void refreshList();

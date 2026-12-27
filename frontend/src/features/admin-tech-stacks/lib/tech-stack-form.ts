@@ -50,20 +50,26 @@ const withError = (field: keyof TechStackFormErrors, message: string | undefined
   message ? { [field]: message } : {};
 
 /** 원본과 다른 필드만 모은다. 이름·아이콘 키는 앞뒤 공백을 뺀 값으로 비교·전송한다. */
-function changedFields(original: AdminTechStack, input: TechStackFormInput): TechStackPatch {
+function changedFields(
+  original: AdminTechStack,
+  input: TechStackFormInput,
+  withHome: boolean,
+): TechStackPatch {
   const name = input.name.trim();
   const iconKey = input.iconKey.trim();
   return {
     ...(name !== original.name && { name }),
     ...(input.slug !== original.slug && { slug: input.slug }),
     ...(iconKey !== original.iconKey && { iconKey }),
-    ...(input.showOnHome !== original.showOnHome && { showOnHome: input.showOnHome }),
+    ...(withHome && input.showOnHome !== original.showOnHome && { showOnHome: input.showOnHome }),
   };
 }
 
 export function planTechStackSave(
   original: AdminTechStack | undefined,
   input: TechStackFormInput,
+  /** 프로젝트용 화면은 Home 노출이 없어 요청에 싣지 않는다. */
+  withHome = true,
 ): TechStackSavePlan {
   const errors = validate(input, original !== undefined);
   if (Object.keys(errors).length > 0) return { type: 'invalid', errors };
@@ -75,11 +81,11 @@ export function planTechStackSave(
         name: input.name.trim(),
         iconKey: input.iconKey.trim(),
         ...(input.slug && { slug: input.slug }),
-        showOnHome: input.showOnHome,
+        ...(withHome && { showOnHome: input.showOnHome }),
       },
     };
   }
-  const change = changedFields(original, input);
+  const change = changedFields(original, input, withHome);
   if (Object.keys(change).length === 0) return { type: 'unchanged' };
   return { type: 'update', change };
 }

@@ -1,8 +1,6 @@
-'use client';
+import { redirect } from 'next/navigation';
 
-import { TechStackManager } from '@/features/admin-tech-stacks/components/TechStackManager';
-
-// 기술스택 /admin/tech-stacks (지시서 M4-08a 규약 4). 조건을 주소에 두지 않으므로 Suspense가 필요 없다.
+// 이전 주소. 기술스택이 About용·프로젝트용으로 나뉘어 About 화면으로 보낸다(지시서 M4-09c 규약 7).
 export default function AdminTechStacksPage() {
-  return <TechStackManager />;
+  redirect('/admin/tech-stacks/about');
 }
