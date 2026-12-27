@@ -13,6 +13,7 @@ import {
   projectsCanonicalPath,
 } from '@/features/projects/lib/project-list-query';
 import { visibleTechStacks } from '@/features/projects/lib/project-tech-filter';
+import { buildShareMetadata } from '@/lib/metadata/share-metadata';
 
 type ProjectsPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -29,9 +30,12 @@ const BREADCRUMB = [{ label: 'Home', href: '/' }, { label: TITLE }];
 
 export async function generateMetadata({ searchParams }: ProjectsPageProps): Promise<Metadata> {
   const query = parseProjectQuery(await searchParams);
+  const title = await listTitleOf(query.tech);
+  const canonical = projectsCanonicalPath(query);
   return {
-    title: await listTitleOf(query.tech),
-    alternates: { canonical: projectsCanonicalPath(query) },
+    title,
+    alternates: { canonical },
+    ...buildShareMetadata({ title, path: canonical }),
   };
 }
 

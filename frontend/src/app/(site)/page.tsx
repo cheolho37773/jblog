@@ -11,9 +11,11 @@ import { POST_GRID_CLASS } from '@/features/posts/components/post-grid-class';
 import { env } from '@/lib/env';
 import { loadHomePosts } from '@/features/posts/lib/home-api';
 import { cn } from '@/lib/cn';
+import { buildShareMetadata } from '@/lib/metadata/share-metadata';
 
 export const metadata: Metadata = {
   alternates: { canonical: new URL('/', env.public.NEXT_PUBLIC_SITE_URL) },
+  ...buildShareMetadata({ path: '/' }),
 };
 
 export default async function HomePage() {

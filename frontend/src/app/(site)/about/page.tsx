@@ -12,6 +12,7 @@ import {
   loadProfile,
 } from '@/features/profile/lib/profile-api';
 import { env } from '@/lib/env';
+import { buildShareMetadata } from '@/lib/metadata/share-metadata';
 
 const TITLE = 'About';
 const ABOUT_PATH = '/about';
@@ -32,10 +33,12 @@ function toDescription(bio: string): string {
 
 export async function generateMetadata(): Promise<Metadata> {
   const profile = await requireProfile();
+  const description = toDescription(profile.bio);
   return {
     title: TITLE,
-    description: toDescription(profile.bio),
+    description,
     alternates: { canonical: new URL(ABOUT_PATH, env.public.NEXT_PUBLIC_SITE_URL) },
+    ...buildShareMetadata({ title: TITLE, description, path: ABOUT_PATH }),
   };
 }
 

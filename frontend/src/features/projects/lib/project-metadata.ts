@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { buildShareMetadata } from '@/lib/metadata/share-metadata';
 import type { ProjectDetail } from './project-detail';
 
 /**
@@ -9,19 +10,19 @@ export function buildProjectMetadata(project: ProjectDetail): Metadata {
   const { title, summary: description, thumbnailUrl } = project;
   const canonical = `/projects/${project.slug}`;
   const images = [thumbnailUrl];
+  const share = buildShareMetadata({ description, path: canonical });
 
   return {
     title,
     description,
     alternates: { canonical },
     openGraph: {
+      ...share.openGraph,
       type: 'article',
-      url: canonical,
       title,
-      description,
       modifiedTime: project.updatedAt,
       images,
     },
-    twitter: { card: 'summary_large_image', title, description, images },
+    twitter: { ...share.twitter, title, images },
   };
 }
