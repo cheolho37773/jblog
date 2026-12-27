@@ -12,6 +12,7 @@ import {
   ADMIN_SEED_PATH,
 } from '../fixtures/server';
 import { FIXED_CATEGORIES, mockCategoryApi } from './categories-mock';
+import { FIXED_EXPERIENCES, mockExperienceApi } from './experiences-mock';
 import { FIXED_PROFILE, mockProfileApi } from './profile-mock';
 import { FIXED_TECH_STACKS, mockTechStackApi } from './tech-stacks-mock';
 import { mockSiteSettingsApi } from './site-settings-mock';
@@ -20,7 +21,7 @@ import { FIXTURE_API_ORIGIN } from './post';
 import { waitForFonts, waitForTransitions } from './theme';
 
 // M3-13b: 관리자 화면 검수(B 규칙·axe·시각 회귀)가 같이 쓰는 화면 목록과 준비 도구.
-// 화면 9개: 로그인·글 목록·에디터·카테고리(M3-18)·기술스택(M4-08a)·프로필(M4-08b)·미디어·메뉴 설정(M3-20)·보안 설정. 로그인 이외는 admin-posts.spec.ts의 signIn과 같은 방식으로 jb_at 쿠키를 넣는다.
+// 화면 10개: 로그인·글 목록·에디터·카테고리(M3-18)·경력(M4-09)·기술스택(M4-08a)·프로필(M4-08b)·미디어·메뉴 설정(M3-20)·보안 설정. 로그인 이외는 admin-posts.spec.ts의 signIn과 같은 방식으로 jb_at 쿠키를 넣는다.
 
 export type AdminScreenKey =
   | 'login'
@@ -28,6 +29,7 @@ export type AdminScreenKey =
   | 'editor'
   | 'editor-preview'
   | 'categories'
+  | 'experiences'
   | 'tech-stacks'
   | 'profile'
   | 'media'
@@ -228,6 +230,39 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
         await expect(page.getByRole('heading', { level: 1, name: '카테고리' })).toBeVisible();
         await expect(page.getByRole('table')).toBeVisible();
         await expect(page.getByText(FIXED_CATEGORIES[0]!.name, { exact: true })).toBeVisible();
+        await settle(page);
+      },
+    },
+    {
+      key: 'experiences',
+      name: '경력',
+      // M4-09: 이 화면만 page.route로 고정 목록(로고 있음·없음, 진행 중·끝남, 긴 회사 이름, 같은 회사 두 개)을 준다.
+      // 로고는 같은 출처 고정 이미지이고, 모두 다 그려진 뒤(이미지 2개 + "로고 없음" 2개)에 찍는다.
+      open: async ({ page, context, baseURL }) => {
+        await signIn(context, baseURL);
+        await mockExperienceApi(page, FIXED_EXPERIENCES);
+        await page.goto('/admin/experiences');
+        await expect(page.getByRole('heading', { level: 1, name: '경력' })).toBeVisible();
+        await expect(page.getByRole('table')).toBeVisible();
+        await expect(
+          page.getByRole('table').getByText('Alpha Labs', { exact: true }),
+        ).toBeVisible();
+        await expect(page.getByRole('table').locator('tbody td:nth-child(2) img')).toHaveCount(2);
+        await expect(page.getByRole('table').getByText('로고 없음')).toHaveCount(2);
+        await expect
+          .poll(() =>
+            page
+              .getByRole('table')
+              .locator('tbody td:nth-child(2) img')
+              .evaluateAll((images) =>
+                images.every(
+                  (image) =>
+                    (image as HTMLImageElement).complete &&
+                    (image as HTMLImageElement).naturalWidth > 0,
+                ),
+              ),
+          )
+          .toBe(true);
         await settle(page);
       },
     },

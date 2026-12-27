@@ -5,7 +5,7 @@ import { linkAddId, linkRemoveId, linkTypeId, linkUrlId } from '../lib/profile-f
 import { SOCIAL_LINK_MAX_COUNT, type SocialLinkInput } from '../lib/profile-form';
 import { MESSAGES } from '../lib/profile-messages';
 import type { SocialRow } from '../lib/use-profile-form';
-import { ProfileField } from './ProfileField';
+import { FormField } from '@/components/admin/FormField';
 
 const SELECT_CLASS =
   'text-b4 bg-input-bg text-body border-border-strong h-12.5 w-full rounded-md border px-3 tablet:w-40 tablet:shrink-0';
@@ -58,7 +58,7 @@ function LinkRow({
           </option>
         ))}
       </select>
-      <ProfileField
+      <FormField
         id={linkUrlId(idBase, row.key)}
         label={`${position}번째 링크 URL`}
         hideLabel

@@ -1,17 +1,21 @@
 import { useId, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
-// 라벨·입력·오류·도움말을 한 묶음으로 그리고, 도움말과 오류를 입력의 aria-describedby로 잇는다 (지시서 M4-08b 규약 6·9).
+// 라벨·입력·오류·도움말을 한 묶음으로 그리고, 도움말과 오류를 입력의 aria-describedby로 잇는다 (지시서 M4-08b 규약 6·9, M4-09 규약 16).
 
 const CONTROL_CLASS =
   'text-b4 bg-input-bg text-body placeholder:text-input-placeholder w-full rounded-md border px-4 py-3 disabled:cursor-not-allowed disabled:opacity-50';
 
-type ProfileFieldProps = {
+const joinIds = (...ids: Array<string | undefined>): string => ids.filter(Boolean).join(' ');
+
+type FormFieldProps = {
   /** 입력 요소의 id. 첫 오류 필드로 포커스를 옮길 때 이 id로 찾는다. */
   id: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
+  /** 한 줄 입력의 종류. 날짜는 브라우저 달력 입력을 쓰고 값은 YYYY-MM-DD 문자열이다. */
+  type?: 'text' | 'date';
   error?: string;
   help?: ReactNode;
   disabled?: boolean;
@@ -25,11 +29,25 @@ type ProfileFieldProps = {
   className?: string;
 };
 
-export function ProfileField({
+type ControlProps = Pick<FormFieldProps, 'type' | 'rows' | 'inputMode' | 'onChange'> & {
+  controlProps: Record<string, unknown>;
+};
+
+/** 한 줄 입력 또는 textarea(rows를 주면). 둘의 공통 속성은 controlProps로 받는다. */
+function Control({ controlProps, type, rows, inputMode, onChange }: ControlProps) {
+  const handleChange = (event: { target: { value: string } }) => onChange(event.target.value);
+  if (rows === undefined) {
+    return <input type={type} inputMode={inputMode} onChange={handleChange} {...controlProps} />;
+  }
+  return <textarea rows={rows} onChange={handleChange} {...controlProps} />;
+}
+
+export function FormField({
   id,
   label,
   value,
   onChange,
+  type = 'text',
   error,
   help,
   disabled,
@@ -38,12 +56,10 @@ export function ProfileField({
   inputMode,
   describedBy,
   className,
-}: ProfileFieldProps) {
+}: FormFieldProps) {
   const helpId = useId();
   const errorId = `${id}-error`;
-  const descriptions = [help ? helpId : undefined, describedBy, error ? errorId : undefined]
-    .filter(Boolean)
-    .join(' ');
+  const descriptions = joinIds(help ? helpId : undefined, describedBy, error ? errorId : undefined);
   const controlProps = {
     id,
     value,
@@ -58,20 +74,13 @@ export function ProfileField({
       <label htmlFor={id} className={hideLabel ? 'sr-only' : 'text-b5-medium text-strong'}>
         {label}
       </label>
-      {rows === undefined ? (
-        <input
-          type="text"
-          inputMode={inputMode}
-          onChange={(event) => onChange(event.target.value)}
-          {...controlProps}
-        />
-      ) : (
-        <textarea
-          rows={rows}
-          onChange={(event) => onChange(event.target.value)}
-          {...controlProps}
-        />
-      )}
+      <Control
+        controlProps={controlProps}
+        type={type}
+        rows={rows}
+        inputMode={inputMode}
+        onChange={onChange}
+      />
       {error && (
         <p id={errorId} className="text-b5 text-danger">
           {error}

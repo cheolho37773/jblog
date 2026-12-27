@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { signIn } from './helpers/admin';
+import { FIXED_EXPERIENCES, mockExperienceApi } from './helpers/experiences-mock';
 import { pinTheme } from './helpers/theme';
 
 // M4-08a ① 선작성: 좁은 화면(태블릿 미만) 가로 관리자 메뉴 (지시서 동작 규약 2). 메뉴가 9개라 한 줄에 다 안 들어간다.
@@ -86,6 +87,8 @@ test.describe('좁은 화면(375px)에서 현재 메뉴가 보이도록 메뉴 �
     test(`${path} 를 열면 현재 메뉴 "${label}"가 메뉴 줄 안에 완전히 보이고 페이지 세로 스크롤·포커스는 그대로다`, async ({
       page,
     }) => {
+      // M4-09: 경력은 실제 화면이라 목록 API를 부른다. 픽스처 서버에 없으므로 이 화면만 흉내 낸다.
+      if (path === '/admin/experiences') await mockExperienceApi(page, FIXED_EXPERIENCES);
       await page.goto(path);
       await expect(currentLink(page)).toHaveText(label);
 

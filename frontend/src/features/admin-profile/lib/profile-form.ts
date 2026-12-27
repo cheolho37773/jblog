@@ -1,7 +1,17 @@
+import {
+  MEDIA_URL_ERROR,
+  URL_MAX_LENGTH,
+  displayableMediaUrl,
+  isHttpUrl,
+  isMediaUrl,
+} from '@/lib/media/media-url';
 import type { SocialType } from '@/lib/social-link';
 import type { AdminProfile, ProfileInput } from './profile-api';
 
 // 프로필 입력 검사 (지시서 M4-08b 규약 7·8). 서버 규칙(DTO 데코레이터)과 같은 값을 받고 거른다.
+
+// 미디어 주소 검사는 공용(lib/media/media-url)으로 옮겼다. 기존 import 경로를 위해 다시 내보낸다.
+export { MEDIA_URL_ERROR, URL_MAX_LENGTH, displayableMediaUrl, isMediaUrl };
 
 export type SocialLinkInput = { type: SocialType; url: string };
 
@@ -29,7 +39,6 @@ export type ProfileSavePlan =
   | { type: 'unchanged' }
   | { type: 'save'; input: ProfileInput };
 
-export const URL_MAX_LENGTH = 500;
 export const EMAIL_MAX_LENGTH = 254;
 export const SOCIAL_LINK_MAX_COUNT = 10;
 
@@ -42,45 +51,17 @@ const LENGTH_RULES = [
 ] as const satisfies ReadonlyArray<{ field: TextFieldName; max: number; error: string }>;
 
 export const EMAIL_ERROR = '이메일 주소를 확인해 주세요.';
-export const MEDIA_URL_ERROR = 'http(s) 주소나 업로드한 파일 주소를 입력해 주세요.';
 export const LINK_URL_ERROR = 'http(s) 주소를 입력해 주세요.';
 
-// 서버 portfolio-field-decorators.ts의 UPLOAD_PATH_PATTERN·ABSOLUTE_URL_SHAPE와 같다.
-const UPLOAD_PATH_PATTERN = /^\/uploads\/\S+$/;
-// 스킴 바로 뒤에 호스트 글자가 와야 한다. URL 파서는 `http:///x`를 `http://x/`로 고쳐 받아들이므로 미리 거른다.
-const ABSOLUTE_URL_SHAPE = /^https?:\/\/[^\s/?#]\S*$/;
-const ALLOWED_PROTOCOLS = new Set(['http:', 'https:']);
 // 글자@도메인.최상위 모양만 본다(공백·@ 없음, 도메인에 점이 하나 이상).
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 
 /** 서로게이트 쌍(이모지)을 1자로 센다(서버 class-validator Length와 같다). */
 const lengthOf = (value: string): number => [...value].length;
 
-function isHttpUrl(value: string): boolean {
-  if (!ABSOLUTE_URL_SHAPE.test(value)) return false;
-  try {
-    const url = new URL(value);
-    return ALLOWED_PROTOCOLS.has(url.protocol) && url.hostname !== '';
-  } catch {
-    return false;
-  }
-}
-
-/** 앞뒤 공백을 뺀 값이 http(s) 절대 주소이거나 /uploads/ 경로인지(모양만 본다. 500자 제한은 저장 검사가 본다). */
-export function isMediaUrl(value: string): boolean {
-  const trimmed = value.trim();
-  return UPLOAD_PATH_PATTERN.test(trimmed) || isHttpUrl(trimmed);
-}
-
 const isLinkUrl = (value: string): boolean => isHttpUrl(value);
 
 const withinUrlLimit = (value: string): boolean => lengthOf(value) <= URL_MAX_LENGTH;
-
-/** 화면이 미리보기·열기 링크에 그려도 되는 아바타·이력서 주소(공백을 뺀 값). 아니면 null. */
-export function displayableMediaUrl(value: string): string | null {
-  const trimmed = value.trim();
-  return isMediaUrl(trimmed) && withinUrlLimit(trimmed) ? trimmed : null;
-}
 
 const emptyForm = (): ProfileFormInput => ({
   name: '',
