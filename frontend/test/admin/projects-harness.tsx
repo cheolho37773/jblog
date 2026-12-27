@@ -67,6 +67,7 @@ export const TEXT = {
   techLimit: '20개까지 고를 수 있습니다.',
   techEmpty: '등록한 프로젝트 기술스택이 없습니다.',
   techFailed: '기술스택을 불러오지 못했습니다.',
+  techDeleted: '삭제된 기술',
   // 입력 검사
   title: '제목은 1~200자로 입력해 주세요.',
   summary: '한 줄 요약은 1~60자로 입력해 주세요.',
@@ -403,6 +404,9 @@ export function chosenTechs(): string[] {
     .queryAllByRole('button', { name: / 위로 이동$/ })
     .map((element) => element.getAttribute('aria-label')!.replace(/ 위로 이동$/, ''));
 }
+
+/** "고른 기술"에서 그 이름의 줄("<이름> 빼기" 버튼이 든 li). */
+export const chosenRow = (name: string) => button(`${name} 빼기`).closest('li')!;
 
 /** 지금 화면의 입력 값을 모두 읽는다(실패 뒤 입력 유지 비교용). */
 export async function formSnapshot() {

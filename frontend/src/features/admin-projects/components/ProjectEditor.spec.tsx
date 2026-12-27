@@ -25,6 +25,7 @@ import {
   THUMBNAIL_URL,
   button,
   checkbox,
+  chosenRow,
   chosenTechs,
   describedBy,
   field,
@@ -407,6 +408,71 @@ describe('기술스택 (규약 15)', () => {
     await waitForCalls(() => saveCalls(http), 1);
     expect(JSON.parse(saveCalls(http)[0]!.body!)).toEqual({ title: 'Alpha 고침' });
     expect(chosenTechs()).toEqual(['PostgreSQL', 'NestJS', 'TypeScript']);
+  });
+
+  it('"<이름> 빼기"로 빼면 체크박스도 꺼지고, 뺀 순서를 저장한다', async () => {
+    await openEditor(client, 1);
+
+    fireEvent.click(button('NestJS 빼기'));
+
+    expect(chosenTechs()).toEqual(['PostgreSQL', 'TypeScript']);
+    expect(checkbox('NestJS')).not.toBeChecked();
+    expect(checkbox('PostgreSQL')).toBeChecked();
+    fireEvent.click(saveButton());
+    await waitForCalls(() => saveCalls(http), 1);
+    expect(JSON.parse(saveCalls(http)[0]!.body!)).toEqual({ techStackIds: [13, 11] });
+  });
+
+  it('빼면 포커스는 같은 자리의 "빼기", 없으면 마지막 줄의 "빼기", 고른 것이 없으면 첫 체크박스로 간다', async () => {
+    await openEditor(client, 1);
+    const removeByFocus = (name: string) => {
+      button(`${name} 빼기`).focus();
+      fireEvent.click(button(`${name} 빼기`));
+    };
+
+    removeByFocus('PostgreSQL');
+    await waitFor(() => expect(button('NestJS 빼기')).toHaveFocus());
+    removeByFocus('TypeScript');
+    await waitFor(() => expect(button('NestJS 빼기')).toHaveFocus());
+    removeByFocus('NestJS');
+
+    await waitFor(() => expect(checkbox('NestJS')).toHaveFocus());
+    expect(chosenTechs()).toEqual([]);
+  });
+
+  it('고른 것도 체크박스도 없으면 포커스는 "기술스택" 묶음으로 간다', async () => {
+    server.items = server.items.map((item) =>
+      item.id === 1 ? { ...item, techStacks: item.techStacks.slice(0, 1) } : item,
+    );
+    server.tech = [];
+    await renderEditor(client, 1);
+    await screen.findByText(TEXT.techDeleted);
+
+    fireEvent.click(button('PostgreSQL 빼기'));
+
+    await waitFor(() => expect(techGroup()).toHaveFocus());
+  });
+
+  it('불러온 목록에 없는 고른 기술에만 "삭제된 기술"을 보인다', async () => {
+    server.tech = server.tech.filter((tech) => tech.name !== 'NestJS');
+    await renderEditor(client, 1);
+
+    expect(await screen.findByText(TEXT.techDeleted)).toBeInTheDocument();
+    expect(screen.getAllByText(TEXT.techDeleted)).toHaveLength(1);
+    expect(chosenRow('NestJS')).toHaveTextContent(TEXT.techDeleted);
+    expect(chosenTechs()).toEqual(['PostgreSQL', 'NestJS', 'TypeScript']);
+  });
+
+  it('목록을 불러오는 중이거나 조회가 실패하면 "삭제된 기술"을 보이지 않는다', async () => {
+    const tech = hold(server, 'tech', () => errorResponse(500, 'INTERNAL_ERROR'));
+    await renderEditor(client, 1);
+    expect(chosenRow('NestJS')).toBeInTheDocument();
+    expect(screen.queryByText(TEXT.techDeleted)).toBeNull();
+
+    await tech.release();
+
+    expect(await screen.findByText(TEXT.techFailed)).toBeInTheDocument();
+    expect(screen.queryByText(TEXT.techDeleted)).toBeNull();
   });
 
   it('조회가 401이면 안내하지 않는다', async () => {

@@ -482,6 +482,26 @@ test.describe('편집 (규약 9~22)', () => {
     expect(api.changes()[0]!.body).toEqual({ techStackIds: [101, 102, 104, 103] });
   });
 
+  test('고른 기술을 키보드로 빼면 체크박스가 꺼지고 포커스가 같은 자리의 "빼기"로 간다', async ({
+    page,
+  }) => {
+    const api = await mockApis(page);
+    await openEditor(page);
+    await expect(chosen(page)).toHaveCount(4);
+
+    await page.getByRole('button', { name: 'Spring Boot 빼기' }).focus();
+    await page.keyboard.press('Enter');
+
+    await expect(chosen(page)).toHaveCount(3);
+    await expect(
+      page.getByRole('checkbox', { name: 'Spring Boot', exact: true }),
+    ).not.toBeChecked();
+    await expect(page.getByRole('button', { name: 'Java 빼기' })).toBeFocused();
+    await saveButton(page).click();
+    await expect(polite(page, TEXT.saved)).toBeVisible();
+    expect(api.changes()[0]!.body).toEqual({ techStackIds: [102, 104, 103] });
+  });
+
   test('저장 중에 더 고친 입력이 남고, 두 번 눌러도 요청은 1개다', async ({ page }) => {
     const api = await mockApis(page);
     await openEditor(page);

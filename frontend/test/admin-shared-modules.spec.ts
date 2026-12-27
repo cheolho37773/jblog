@@ -43,6 +43,7 @@ describe('옮긴 모듈의 자리 (규약 29)', () => {
     expect(read('features/admin-experiences/lib/experience-form.ts')).not.toMatch(definesLength);
     expect(read('features/admin-experiences/lib/experience-form.ts')).not.toMatch(definesDate);
     expect(read('lib/media/media-url.ts')).not.toMatch(definesLength);
+    expect(read('features/admin-profile/lib/profile-form.ts')).not.toMatch(definesLength);
     expect(read('features/admin-posts/components/PostEditor.tsx')).not.toMatch(
       /function\s+ImageDialog\b/,
     );

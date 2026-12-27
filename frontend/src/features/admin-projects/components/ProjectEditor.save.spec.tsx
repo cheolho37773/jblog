@@ -28,6 +28,7 @@ import {
   bodyOf,
   button,
   checkbox,
+  chosenRow,
   conflict,
   createCalls,
   dialogOf,
@@ -514,6 +515,35 @@ describe('저장 실패 (규약 22): 입력은 항상 그대로다', () => {
 
     await waitFor(() => expect(alertTexts()).toContain(TEXT.badRequest));
     await waitForCalls(() => techCalls(http), 2);
+  });
+
+  it('고른 기술이 그사이 삭제돼 400이면 목록을 다시 불러와 "삭제된 기술"을 보이고, 빼면 저장된다', async () => {
+    await openEditor(client, 1);
+    // 다른 탭에서 PostgreSQL(13)을 지웠다: 실제 서버처럼 목록에 없는 id가 든 저장은 400이다.
+    server.tech = server.tech.filter((tech) => tech.id !== 13);
+    server.on.update = (call) => {
+      const ids = (bodyOf(call).techStackIds ?? []) as number[];
+      return ids.includes(13)
+        ? errorResponse(400, 'VALIDATION_FAILED')
+        : server.normalReply('update')(call);
+    };
+    type('제목', 'Alpha 2');
+    fireEvent.click(checkbox('Docker'));
+    save();
+    await waitFor(() => expect(alertTexts()).toContain(TEXT.badRequest));
+    await waitFor(() => expect(chosenRow('PostgreSQL')).toHaveTextContent(TEXT.techDeleted));
+    expect(field('제목')).toHaveValue('Alpha 2');
+
+    fireEvent.click(button('PostgreSQL 빼기'));
+    save();
+
+    await waitFor(() => expect(politeText()).toContain(TEXT.saved));
+    expect(bodyOf(updateCalls(http)[1]!)).toEqual({
+      title: 'Alpha 2',
+      techStackIds: [12, 11, 14],
+    });
+    expect(alertTexts()).toEqual([]);
+    expect(screen.queryByText(TEXT.techDeleted)).toBeNull();
   });
 
   it.each(['new', 1] as const)(
