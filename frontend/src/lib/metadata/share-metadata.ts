@@ -32,7 +32,8 @@ export function buildShareMetadata({
   description = SITE_DESCRIPTION,
   path,
 }: ShareMetadataInput): Pick<Metadata, 'openGraph' | 'twitter'> {
-  const shareTitle = title ? TITLE_TEMPLATE.replace('%s', title) : SITE_NAME;
+  // 함수로 바꿔 넣는다. 문자열로 넣으면 제목 속 `$&` 같은 글자가 치환 기호로 풀린다.
+  const shareTitle = title ? TITLE_TEMPLATE.replace('%s', () => title) : SITE_NAME;
 
   return {
     openGraph: {

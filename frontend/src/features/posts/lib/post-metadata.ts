@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import type { components } from '@/generated/api-types';
-import { buildShareMetadata, DEFAULT_SHARE_IMAGE, SITE_NAME } from '@/lib/metadata/share-metadata';
+import { buildShareMetadata, DEFAULT_SHARE_IMAGE } from '@/lib/metadata/share-metadata';
 
 type InternalPostDto = components['schemas']['InternalPostDto'];
 
@@ -23,7 +23,6 @@ export function buildPostMetadata(post: InternalPostDto): Metadata {
     openGraph: {
       ...share.openGraph,
       type: 'article',
-      siteName: SITE_NAME,
       title,
       publishedTime: post.publishedAt,
       modifiedTime: post.updatedAt,
