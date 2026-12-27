@@ -224,6 +224,22 @@ describe('새 프로젝트 저장 (규약 18·20·21)', () => {
     expect(field('주소')).toHaveValue('');
   });
 
+  it('비워 보낸 주소를 요청 중 입력했다가 지웠으면 서버 주소로 채우지 않고 변경으로 남긴다', async () => {
+    const create = hold(server, 'create');
+    await openEditor(client, 'new');
+    fillRequired();
+    save();
+    await waitForCalls(() => createCalls(http), 1);
+
+    type('주소', 'typed-meanwhile');
+    type('주소', '');
+    await create.release();
+
+    await waitFor(() => expect(politeText()).toContain(TEXT.created));
+    expect(field('주소')).toHaveValue('');
+    expect(politeText()).toContain(TEXT.unsaved);
+  });
+
   it('그 뒤 저장은 새 id로 보내는 PATCH이고 바뀐 필드만 싣는다(POST는 1번)', async () => {
     await openEditor(client, 'new');
     fillRequired();

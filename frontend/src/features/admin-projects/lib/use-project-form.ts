@@ -57,6 +57,8 @@ export function useProjectForm(
   const [errors, setErrors] = useState<ProjectFormErrors>({});
   // 늦게 온 응답·단축키가 렌더 때의 낡은 값으로 판단하지 않게, 지금 값을 state와 함께 갱신해 둔다.
   const latest = useRef({ saved, values });
+  /** 주소 입력을 고친 횟수. 값만 비교하면 입력했다가 지운 것을 손대지 않은 것과 구분할 수 없다. */
+  const slugEditCount = useRef(0);
 
   /** 입력 요소의 id. 첫 오류 필드로 포커스를 옮길 때 이 id로 찾는다(본문은 CodeMirror라 핸들로 옮긴다). */
   const idOf = (field: ProjectTextField) => `${base}-${field}`;
@@ -64,6 +66,7 @@ export function useProjectForm(
   function change<Field extends ProjectFieldName>(field: Field, value: ProjectFormInput[Field]) {
     const next = { ...latest.current.values, [field]: value };
     latest.current.values = next;
+    if (field === 'slug') slugEditCount.current += 1;
     setValues(next);
     setErrors((current) => withoutErrorsFixedBy(current, field, next));
   }
@@ -88,9 +91,12 @@ export function useProjectForm(
     setSaved(project);
   }
 
-  /** 비워 둔 주소를 서버가 만든 주소로 채운다. 그사이 입력했으면 그대로 둔다. */
-  function fillBlankSlug(slug: string) {
-    if (latest.current.values.slug.trim() === '') change('slug', slug);
+  /** 주소를 비운 채 저장을 보낼 때 부른다. 돌려주는 함수는 그 뒤 주소를 고치지 않았을 때만 서버가 만든 주소로 채운다. */
+  function trackBlankSlug() {
+    const countWhenSent = slugEditCount.current;
+    return (serverSlug: string) => {
+      if (slugEditCount.current === countWhenSent) change('slug', serverSlug);
+    };
   }
 
   return {
@@ -104,7 +110,7 @@ export function useProjectForm(
     showErrors,
     submit,
     acceptSaved,
-    fillBlankSlug,
+    trackBlankSlug,
   };
 }
 

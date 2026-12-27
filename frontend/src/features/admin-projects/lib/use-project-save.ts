@@ -97,12 +97,13 @@ export function useProjectSave({ form, notify, uploading }: ProjectSaveOptions) 
   }
 
   async function create(input: ProjectCreateInput) {
+    const fillBlankSlug = form.trackBlankSlug();
     const created = await createProject(input);
     addToProjectList(queryClient, created);
     void refreshProjectList(queryClient);
     if (!mounted.current) return;
     form.acceptSaved(created);
-    if (input.slug === undefined) form.fillBlankSlug(created.slug);
+    if (input.slug === undefined) fillBlankSlug(created.slug);
     replaceAddressOnly(created.id);
     notify.status(EDITOR_MESSAGES.created);
   }
