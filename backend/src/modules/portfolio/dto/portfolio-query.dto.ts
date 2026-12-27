@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
+import { TechStackScope } from '../../../generated/prisma/client';
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString } from 'class-validator';
+import { IsEnum, IsOptional, IsString } from 'class-validator';
 
 // 같은 키를 반복한 쿼리(?tech=a&tech=b)는 배열로 들어온다. 계약의 대체 동작("그 밖의 값")으로 처리하려고 정규화한다.
 // home·featured: 배열이면 "true"가 아닌 값이므로 필터 없음(undefined). tech: 배열이면 형식 불일치라 빈 배열이 되도록
@@ -20,6 +21,23 @@ export class PublicTechStacksQueryDto {
   @Transform(arrayToUndefined)
   @IsString()
   home?: string;
+
+  @ApiPropertyOptional({
+    description:
+      '"PROJECT"면 프로젝트용 기술 목록. 그 밖의 값·생략은 About 목록(400을 내지 않는다)',
+  })
+  @IsOptional()
+  @Transform(arrayToUndefined)
+  @IsString()
+  scope?: string;
+}
+
+// 관리자 목록 쿼리. 공개 조회와 달리 모르는 값은 400이다. 생략하면 ABOUT.
+export class AdminTechStacksQueryDto {
+  @ApiPropertyOptional({ enum: TechStackScope })
+  @IsOptional()
+  @IsEnum(TechStackScope)
+  scope?: TechStackScope;
 }
 
 export class PublicProjectsQueryDto {

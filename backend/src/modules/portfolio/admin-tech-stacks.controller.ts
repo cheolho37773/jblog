@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import {
   ApiCreatedResponse,
@@ -25,7 +26,12 @@ import {
   ApiConflictOneOf,
 } from '../../common/http/admin-api.decorators';
 import { TechStackOrderOutdatedErrorDto } from './dto/portfolio-conflict-error.dto';
-import { CreateTechStackDto, ReorderIdsDto, UpdateTechStackDto } from './dto/portfolio-request.dto';
+import { AdminTechStacksQueryDto } from './dto/portfolio-query.dto';
+import {
+  CreateTechStackDto,
+  TechStackOrderDto,
+  UpdateTechStackDto,
+} from './dto/portfolio-request.dto';
 import { AdminTechStackDto } from './dto/portfolio-response.dto';
 import { AdminTechStacksService } from './admin-tech-stacks.service';
 import { ApiNotFoundCode } from './portfolio-api.decorators';
@@ -44,10 +50,13 @@ export class AdminTechStacksController {
   constructor(private readonly techStacks: AdminTechStacksService) {}
 
   @Get()
-  @ApiOperation({ summary: '기술스택 목록 (sortOrder·id 순, 연결된 프로젝트 수 포함)' })
+  @ApiOperation({
+    summary:
+      '기술스택 목록 (?scope 목록만, 생략하면 ABOUT. sortOrder·id 순, 연결된 프로젝트 수 포함)',
+  })
   @ApiOkResponse({ type: [AdminTechStackDto] })
-  list(): Promise<AdminTechStackDto[]> {
-    return this.techStacks.list();
+  list(@Query() query: AdminTechStacksQueryDto): Promise<AdminTechStackDto[]> {
+    return this.techStacks.list(query.scope);
   }
 
   @Post()
@@ -62,10 +71,10 @@ export class AdminTechStacksController {
   // `order`가 `:id`로 해석돼 id 검증(400)에 걸리지 않도록 `:id`보다 먼저 선언한다.
   @Patch('order')
   @AdminMutationApi()
-  @ApiOperation({ summary: '기술스택 순서 변경 (모든 id를 원하는 순서로)' })
+  @ApiOperation({ summary: '기술스택 순서 변경 (그 목록의 모든 id를 원하는 순서로)' })
   @ApiOkResponse({ type: [AdminTechStackDto] })
   @ApiConflictOneOf(ERROR_CODES.TECH_STACK_ORDER_OUTDATED, TechStackOrderOutdatedErrorDto)
-  reorder(@Body() body: ReorderIdsDto): Promise<AdminTechStackDto[]> {
+  reorder(@Body() body: TechStackOrderDto): Promise<AdminTechStackDto[]> {
     return this.techStacks.reorder(body);
   }
 

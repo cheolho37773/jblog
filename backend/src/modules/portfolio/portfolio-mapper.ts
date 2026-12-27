@@ -57,6 +57,7 @@ export function toAdminTechStack(
 ): AdminTechStackDto {
   return {
     id: row.id,
+    scope: row.scope,
     ...toTechStack(row),
     showOnHome: row.showOnHome,
     sortOrder: row.sortOrder,

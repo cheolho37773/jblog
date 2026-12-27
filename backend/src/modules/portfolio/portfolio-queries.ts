@@ -1,4 +1,4 @@
-import { Prisma } from '../../generated/prisma/client';
+import { Prisma, type TechStackScope } from '../../generated/prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { Tx } from '../admin-posts/admin-post-transaction';
 import { toAdminExperience, toAdminTechStack } from './portfolio-mapper';
@@ -38,8 +38,12 @@ export function isUniqueViolation(error: unknown): boolean {
 const TECH_STACK_ORDER = [{ sortOrder: 'asc' }, { id: 'asc' }] as const;
 const WITH_PROJECT_COUNT = { _count: { select: { projects: true } } } as const;
 
-export async function listAdminTechStacks(db: PortfolioDb): Promise<AdminTechStackDto[]> {
+export async function listAdminTechStacks(
+  db: PortfolioDb,
+  scope: TechStackScope,
+): Promise<AdminTechStackDto[]> {
   const rows = await db.techStack.findMany({
+    where: { scope },
     include: WITH_PROJECT_COUNT,
     orderBy: [...TECH_STACK_ORDER],
   });
@@ -62,14 +66,14 @@ export async function lockTechStackRow(tx: Tx, id: number): Promise<boolean> {
   return rows.length > 0;
 }
 
-// 이름·slug는 앞뒤 공백을 뺀 뒤 정확히 같은 문자열을 중복으로 본다(DB 유일 제약과 같다, 대소문자 구분).
+// 이름·slug는 목록(scope) 안에서만 유일하다. 앞뒤 공백을 뺀 뒤 정확히 같은 문자열을 중복으로 본다(DB 유일 제약과 같다, 대소문자 구분).
 export async function isTechStackNameTaken(
   db: PortfolioDb,
-  name: string,
+  { scope, name }: { scope: TechStackScope; name: string },
   exceptId?: number,
 ): Promise<boolean> {
   const found = await db.techStack.findFirst({
-    where: { name, ...(exceptId !== undefined && { id: { not: exceptId } }) },
+    where: { scope, name, ...(exceptId !== undefined && { id: { not: exceptId } }) },
     select: { id: true },
   });
   return found !== null;
@@ -77,20 +81,24 @@ export async function isTechStackNameTaken(
 
 export async function isTechStackSlugTaken(
   db: PortfolioDb,
-  slug: string,
+  { scope, slug }: { scope: TechStackScope; slug: string },
   exceptId?: number,
 ): Promise<boolean> {
   const found = await db.techStack.findFirst({
-    where: { slug, ...(exceptId !== undefined && { id: { not: exceptId } }) },
+    where: { scope, slug, ...(exceptId !== undefined && { id: { not: exceptId } }) },
     select: { id: true },
   });
   return found !== null;
 }
 
 // base와 base-N 꼴로 이미 쓰인 기술스택 slug.
-export async function techStackSlugsLike(tx: Tx, base: string): Promise<Set<string>> {
+export async function techStackSlugsLike(
+  tx: Tx,
+  scope: TechStackScope,
+  base: string,
+): Promise<Set<string>> {
   const rows = await tx.techStack.findMany({
-    where: { OR: [{ slug: base }, { slug: { startsWith: `${base}-` } }] },
+    where: { scope, OR: [{ slug: base }, { slug: { startsWith: `${base}-` } }] },
     select: { slug: true },
   });
   return new Set(rows.map((row) => row.slug));
@@ -102,9 +110,9 @@ export async function allocateTechStackId(tx: Tx): Promise<number> {
   return Number(rows[0]!.id);
 }
 
-// 새 항목은 맨 뒤(최댓값 + 1). 없으면 0부터 시작한다.
-export async function nextTechStackSortOrder(tx: Tx): Promise<number> {
-  const { _max } = await tx.techStack.aggregate({ _max: { sortOrder: true } });
+// 새 항목은 자기 목록의 맨 뒤(최댓값 + 1). 없으면 0부터 시작한다.
+export async function nextTechStackSortOrder(tx: Tx, scope: TechStackScope): Promise<number> {
+  const { _max } = await tx.techStack.aggregate({ where: { scope }, _max: { sortOrder: true } });
   return _max.sortOrder === null ? 0 : _max.sortOrder + 1;
 }
 

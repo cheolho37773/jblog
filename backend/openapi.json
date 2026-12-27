@@ -539,6 +539,13 @@
             "description": "연결된 프로젝트 수(공개 여부와 무관)",
             "type": "integer"
           },
+          "scope": {
+            "enum": [
+              "ABOUT",
+              "PROJECT"
+            ],
+            "type": "string"
+          },
           "showOnHome": {
             "description": "홈의 \"EXPERIENCE WITH\"에 보일지",
             "type": "boolean"
@@ -558,6 +565,7 @@
           "iconKey",
           "category",
           "id",
+          "scope",
           "showOnHome",
           "sortOrder",
           "projectCount"
@@ -958,8 +966,15 @@
             "minLength": 1,
             "type": "string"
           },
+          "scope": {
+            "enum": [
+              "ABOUT",
+              "PROJECT"
+            ],
+            "type": "string"
+          },
           "showOnHome": {
-            "default": true,
+            "description": "없으면 ABOUT은 true, PROJECT는 false. PROJECT에 true를 보내면 400 VALIDATION_FAILED",
             "type": "boolean"
           },
           "slug": {
@@ -2701,6 +2716,28 @@
         ],
         "type": "object"
       },
+      "TechStackOrderDto": {
+        "properties": {
+          "ids": {
+            "description": "모든 id를 원하는 순서로 한 번씩. 서버의 집합과 다르면 409 *_ORDER_OUTDATED",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "scope": {
+            "enum": [
+              "ABOUT",
+              "PROJECT"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "type": "object"
+      },
       "TechStackOrderOutdatedErrorDto": {
         "properties": {
           "code": {
@@ -3086,6 +3123,7 @@
             "type": "string"
           },
           "showOnHome": {
+            "description": "PROJECT 기술에 true를 보내면 400 VALIDATION_FAILED",
             "type": "boolean"
           },
           "slug": {
@@ -6972,7 +7010,20 @@
     "/api/admin/tech-stacks": {
       "get": {
         "operationId": "AdminTechStacksController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ABOUT",
+                "PROJECT"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -7013,7 +7064,7 @@
             "jb_at": []
           }
         ],
-        "summary": "기술스택 목록 (sortOrder·id 순, 연결된 프로젝트 수 포함)",
+        "summary": "기술스택 목록 (?scope 목록만, 생략하면 ABOUT. sortOrder·id 순, 연결된 프로젝트 수 포함)",
         "tags": [
           "admin-portfolio"
         ]
@@ -7132,7 +7183,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReorderIdsDto"
+                "$ref": "#/components/schemas/TechStackOrderDto"
               }
             }
           },
@@ -7202,7 +7253,7 @@
             "jb_at": []
           }
         ],
-        "summary": "기술스택 순서 변경 (모든 id를 원하는 순서로)",
+        "summary": "기술스택 순서 변경 (그 목록의 모든 id를 원하는 순서로)",
         "tags": [
           "admin-portfolio"
         ]
@@ -8089,6 +8140,15 @@
             "description": "\"true\"면 홈의 EXPERIENCE WITH에 노출하는 기술만. 그 밖의 값은 필터 없음",
             "in": "query",
             "name": "home",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "\"PROJECT\"면 프로젝트용 기술 목록. 그 밖의 값·생략은 About 목록(400을 내지 않는다)",
+            "in": "query",
+            "name": "scope",
             "required": false,
             "schema": {
               "type": "string"

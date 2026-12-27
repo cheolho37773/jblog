@@ -520,7 +520,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 기술스택 목록 (sortOrder·id 순, 연결된 프로젝트 수 포함) */
+        /** 기술스택 목록 (?scope 목록만, 생략하면 ABOUT. sortOrder·id 순, 연결된 프로젝트 수 포함) */
         get: operations["AdminTechStacksController_list"];
         put?: never;
         /** 기술스택 생성 (맨 뒤에 추가) */
@@ -544,7 +544,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** 기술스택 순서 변경 (모든 id를 원하는 순서로) */
+        /** 기술스택 순서 변경 (그 목록의 모든 id를 원하는 순서로) */
         patch: operations["AdminTechStacksController_reorder"];
         trace?: never;
     };
@@ -1101,6 +1101,8 @@ export interface components {
             name: string;
             /** @description 연결된 프로젝트 수(공개 여부와 무관) */
             projectCount: number;
+            /** @enum {string} */
+            scope: "ABOUT" | "PROJECT";
             /** @description 홈의 "EXPERIENCE WITH"에 보일지 */
             showOnHome: boolean;
             /** @example typescript */
@@ -1249,8 +1251,10 @@ export interface components {
             iconKey: string;
             /** @description 겹치면 409 TECH_STACK_NAME_TAKEN */
             name: string;
-            /** @default true */
-            showOnHome: boolean;
+            /** @enum {string} */
+            scope?: "ABOUT" | "PROJECT";
+            /** @description 없으면 ABOUT은 true, PROJECT는 false. PROJECT에 true를 보내면 400 VALIDATION_FAILED */
+            showOnHome?: boolean;
             /** @description 없으면 이름으로 만들고(남는 글자가 없으면 tech-<id>), 겹치면 -2, -3을 붙인다. 직접 적은 slug가 겹치면 409 TECH_STACK_SLUG_TAKEN */
             slug?: string;
         };
@@ -1842,6 +1846,12 @@ export interface components {
             /** @example typescript */
             slug: string;
         };
+        TechStackOrderDto: {
+            /** @description 모든 id를 원하는 순서로 한 번씩. 서버의 집합과 다르면 409 *_ORDER_OUTDATED */
+            ids: number[];
+            /** @enum {string} */
+            scope?: "ABOUT" | "PROJECT";
+        };
         TechStackOrderOutdatedErrorDto: {
             /** @example SERVICE_UNAVAILABLE */
             code: string;
@@ -1964,6 +1974,7 @@ export interface components {
             category?: string | null;
             iconKey?: string;
             name?: string;
+            /** @description PROJECT 기술에 true를 보내면 400 VALIDATION_FAILED */
             showOnHome?: boolean;
             slug?: string;
         };
@@ -4514,7 +4525,9 @@ export interface operations {
     };
     AdminTechStacksController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                scope?: "ABOUT" | "PROJECT";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4623,7 +4636,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ReorderIdsDto"];
+                "application/json": components["schemas"]["TechStackOrderDto"];
             };
         };
         responses: {
@@ -5299,6 +5312,8 @@ export interface operations {
             query?: {
                 /** @description "true"면 홈의 EXPERIENCE WITH에 노출하는 기술만. 그 밖의 값은 필터 없음 */
                 home?: string;
+                /** @description "PROJECT"면 프로젝트용 기술 목록. 그 밖의 값·생략은 About 목록(400을 내지 않는다) */
+                scope?: string;
             };
             header?: never;
             path?: never;
