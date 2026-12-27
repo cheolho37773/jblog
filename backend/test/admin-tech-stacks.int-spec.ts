@@ -1012,6 +1012,25 @@ describe('관리자 기술스택 (실제 PostgreSQL)', () => {
         expect(await eventsOf(h.prisma)).toEqual([PROJECT_TECH_STACK_CHANGED_EVENT]);
       });
 
+      // M4-03 결정: 순서 변경은 카테고리·경력·프로젝트와 같게, 지금과 같은 순서여도 이벤트를 남긴다.
+      it.each([
+        ['ABOUT', TECH_STACK_CHANGED_EVENT],
+        ['PROJECT', PROJECT_TECH_STACK_CHANGED_EVENT],
+      ] as const)(
+        'scope=%s 에 지금과 같은 순서를 보내도 200 이고 순서는 그대로, 이벤트는 1건이다',
+        async (scope, event) => {
+          const before = await listIn(scope);
+          const ids = idsOf(before);
+
+          const response = await reorderIn(scope, ids);
+
+          expect(response.status).toBe(OK);
+          expect(response.body).toEqual(before);
+          expect(await listIn(scope)).toEqual(before);
+          expect(await eventsOf(h.prisma)).toEqual([event]);
+        },
+      );
+
       it('scope 를 생략한 순서 변경은 About 목록이고 프로젝트 목록은 그대로다(이벤트 tech-stacks)', async () => {
         const projectBefore = await listIn('PROJECT');
 
