@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
+import { clickMenu, menuLink } from './helpers/admin-nav';
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import {
   ACCESS_COOKIE,
@@ -119,22 +120,19 @@ async function gateMediaUpload(page: Page) {
 }
 
 test.describe('메뉴·불러오기', () => {
-  test('관리자 메뉴 9개 중 "프로필"로 /admin/profile에 가고 현재 위치가 표시된다', async ({
+  test('관리자 메뉴 10개 중 About 그룹의 "프로필"로 /admin/profile에 가고 현재 위치가 표시된다', async ({
     page,
   }) => {
     await mockProfileApi(page, base());
     await page.goto('/admin/posts');
     const menu = page.getByRole('navigation', { name: '관리자 메뉴' });
 
-    await menu.getByRole('link', { name: '프로필', exact: true }).click();
+    await clickMenu(page, 'About', '프로필');
 
     await page.waitForURL((url) => url.pathname === UI_PATH);
     await expect(page.getByRole('heading', { level: 1, name: '프로필' })).toBeVisible();
-    await expect(menu.getByRole('link', { name: '프로필', exact: true })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    await expect(menu.getByRole('link')).toHaveCount(9);
+    await expect(menuLink(page, 'About', '프로필')).toHaveAttribute('aria-current', 'page');
+    await expect(menu.getByRole('link', { includeHidden: true })).toHaveCount(10);
   });
 
   test('불러온 값이 폼에 채워지고 "준비 중입니다."는 없다', async ({ page }) => {
@@ -492,10 +490,8 @@ test.describe('이탈 경고', () => {
       void dialog.dismiss();
     });
 
-    await page
-      .getByRole('navigation', { name: '관리자 메뉴' })
-      .getByRole('link', { name: '미디어', exact: true })
-      .click();
+    // M4-09c: 미디어는 접혀 있는 "공통" 그룹에 있으므로 펼쳐서 누른다.
+    await clickMenu(page, '공통', '미디어');
 
     await page.waitForURL((url) => url.pathname === '/admin/media');
     expect(dialogs).toEqual([]);

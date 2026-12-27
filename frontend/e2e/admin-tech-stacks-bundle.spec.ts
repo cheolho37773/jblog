@@ -1,7 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import * as simpleIcons from 'simple-icons';
 import { signIn } from './helpers/admin';
-import { FIXED_TECH_STACKS, mockTechStackApi } from './helpers/tech-stacks-mock';
+import {
+  FIXED_PROJECT_TECH_STACKS,
+  FIXED_TECH_STACKS,
+  mockTechStackApi,
+} from './helpers/tech-stacks-mock';
 
 // M4-08a ① 선작성: simple-icons 전체(약 3,400개)가 브라우저로 가지 않는다 (지시서 규약 14, 하지 말 것). admin-public-bundle.spec.ts와 같은 방식이다.
 // 로고 검색·조회는 서버 액션이라 아이콘 경로는 응답(fetch)으로만 오고 스크립트에는 없어야 한다.
@@ -15,6 +19,8 @@ const EXPECTED_SLUGS = new Set([
   'react',
   'nodedotjs',
   'docker',
+  'springboot',
+  'postgresql',
   'github',
   'instagram',
   'x',
@@ -52,31 +58,40 @@ test('시험 전제: 라이브러리에 아이콘이 충분하고 표본이 있�
   expect(sampled.length).toBeGreaterThan(50);
 });
 
-test('관리자 기술스택 화면(창·검색 사용 후)이 받은 스크립트에 simple-icons 경로가 없다', async ({
-  page,
-  context,
-  baseURL,
-}) => {
-  await signIn(context, baseURL!);
-  await mockTechStackApi(page, [...FIXED_TECH_STACKS]);
-  const scripts = collectScripts(page);
+// M4-09c: 두 화면(About·프로젝트) 모두 같은 로고 검색 화면 부품을 쓴다. 둘 다 같은 방식으로 본다.
+for (const [path, heading] of [
+  ['/admin/tech-stacks/about', 'About 기술스택'],
+  ['/admin/tech-stacks/project', '프로젝트 기술스택'],
+] as const) {
+  test(`관리자 ${heading} 화면(${path}, 창·검색 사용 후)이 받은 스크립트에 simple-icons 경로가 없다`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await signIn(context, baseURL!);
+    await mockTechStackApi(page, {
+      ABOUT: [...FIXED_TECH_STACKS],
+      PROJECT: [...FIXED_PROJECT_TECH_STACKS],
+    });
+    const scripts = collectScripts(page);
 
-  await page.goto('/admin/tech-stacks');
-  await expect(page.getByRole('heading', { level: 1, name: '기술스택' })).toBeVisible();
-  await page.getByRole('button', { name: '새 기술' }).click();
-  const dialog = page.getByRole('dialog', { name: '새 기술' });
-  await dialog.getByLabel('아이콘 키').fill('react');
-  const result = dialog
-    .getByRole('group', { name: '로고 검색 결과' })
-    .getByRole('button', { name: 'React 로고 선택', exact: true });
-  await expect(result).toBeVisible();
-  await expect(result.locator('svg path')).toHaveAttribute('d', /.+/);
-  await page.waitForLoadState('networkidle');
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+    await page.getByRole('button', { name: '새 기술' }).click();
+    const dialog = page.getByRole('dialog', { name: '새 기술' });
+    await dialog.getByLabel('아이콘 키').fill('react');
+    const result = dialog
+      .getByRole('group', { name: '로고 검색 결과' })
+      .getByRole('button', { name: 'React 로고 선택', exact: true });
+    await expect(result).toBeVisible();
+    await expect(result.locator('svg path')).toHaveAttribute('d', /.+/);
+    await page.waitForLoadState('networkidle');
 
-  const loaded = await scripts();
-  expect(loaded.length, '받은 스크립트 수').toBeGreaterThan(0);
-  expect(await leakedSlugs(loaded)).toEqual([]);
-});
+    const loaded = await scripts();
+    expect(loaded.length, '받은 스크립트 수').toBeGreaterThan(0);
+    expect(await leakedSlugs(loaded)).toEqual([]);
+  });
+}
 
 for (const path of PUBLIC_PATHS) {
   test(`공개 화면 ${path} 이 받은 스크립트에 simple-icons 경로가 없다`, async ({ page }) => {

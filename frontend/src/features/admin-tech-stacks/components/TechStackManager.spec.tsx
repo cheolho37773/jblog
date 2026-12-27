@@ -20,7 +20,9 @@ import { politeText } from '../../../../test/admin/post-editor-harness';
 
 /**
  * M4-08a ① 선작성: 관리자 기술스택 화면 TechStackManager (지시서 동작 규약 4~17, 필수 검증 성공·거부).
- * - 표(순서·로고·이름·slug·프로젝트 수·Home 노출·작업), 순서 위·아래, Home 노출 스위치, 생성·편집 창(로고 검색), 삭제 확인창.
+ * M4-09c: 이 파일은 About 화면(scope="ABOUT")의 규약이다(규약 9·11). 프로젝트 화면(규약 10)은 TechStackManager.project.spec.tsx,
+ * 두 화면의 독립(규약 8)은 TechStackManager.scopes.spec.tsx에서 본다. About에는 "프로젝트 수" 열과 삭제 확인의 프로젝트 문구가 없다.
+ * - 표(순서·로고·이름·slug·Home 노출·작업), 순서 위·아래, Home 노출 스위치, 생성·편집 창(로고 검색), 삭제 확인창.
  * - 요청: GET·POST /api/admin/tech-stacks, PATCH /api/admin/tech-stacks/{id}·/order, DELETE /api/admin/tech-stacks/{id}.
  * - 로고 검색·조회는 서버 액션이라 모듈 전체를 모의한다(searchTechIconsAction·lookupTechIconsAction). 화면은 결과만 그린다.
  * - 순서 409 본문은 categories가 아니라 items다.
@@ -43,7 +45,7 @@ const nav = vi.hoisted(() => ({
 
 vi.mock('next/navigation', () => ({
   useRouter: () => nav.router,
-  usePathname: () => '/admin/tech-stacks',
+  usePathname: () => '/admin/tech-stacks/about',
   useSearchParams: () => new URLSearchParams(),
   redirect: vi.fn(),
 }));
@@ -278,9 +280,11 @@ let fake: FakeTechStacks;
 let client: QueryClient;
 let location: LocationMock;
 
-async function loadManager(): Promise<ComponentType> {
+async function loadManager(): Promise<ComponentType<{ scope: 'ABOUT' | 'PROJECT' }>> {
   const path = './TechStackManager';
-  const loaded = (await import(/* @vite-ignore */ path)) as { TechStackManager: ComponentType };
+  const loaded = (await import(/* @vite-ignore */ path)) as {
+    TechStackManager: ComponentType<{ scope: 'ABOUT' | 'PROJECT' }>;
+  };
   return loaded.TechStackManager;
 }
 
@@ -289,7 +293,7 @@ async function renderManager() {
   await act(async () => {
     render(
       <QueryClientProvider client={client}>
-        <TechStackManager />
+        <TechStackManager scope="ABOUT" />
       </QueryClientProvider>,
     );
   });
@@ -371,7 +375,7 @@ beforeEach(() => {
   installFakeBroadcastChannel();
   Reflect.deleteProperty(navigator, 'locks');
   polyfillDialog();
-  location = mockLocation('/admin/tech-stacks');
+  location = mockLocation('/admin/tech-stacks/about');
   fake = new FakeTechStacks(seed());
   http.respondWith((call) => fake.handle(call));
   actions.search.mockReset().mockImplementation(defaultSearch);
@@ -396,21 +400,21 @@ describe('제목·표 구조 (규약 4)', () => {
     expect(button('새 기술')).toBeInTheDocument();
   });
 
-  it('GET /api/admin/tech-stacks를 쿠키와 함께 한 번 부르고 쿼리(페이지)를 붙이지 않는다', async () => {
+  it('GET /api/admin/tech-stacks?scope=ABOUT을 쿠키와 함께 한 번 부르고 scope 말고는 쿼리를 붙이지 않는다 (M4-09c 규약 8)', async () => {
     await openManager();
 
     expect(listCalls()).toHaveLength(1);
-    expect(listCalls()[0]!.path).toBe(LIST_PATH);
+    expect(listCalls()[0]!.path).toBe(`${LIST_PATH}?scope=ABOUT`);
     expect(listCalls()[0]!.credentials).toBe('include');
   });
 
-  it('열 머리는 순서·로고·이름·slug·프로젝트 수·Home 노출·작업이다', async () => {
+  it('열 머리는 순서·로고·이름·slug·Home 노출·작업이다("프로젝트 수" 열이 없다) (M4-09c 규약 9)', async () => {
     await openManager();
 
     const heads = within(table())
       .getAllByRole('columnheader')
       .map((head) => head.textContent?.trim());
-    expect(heads).toEqual(['순서', '로고', '이름', 'slug', '프로젝트 수', 'Home 노출', '작업']);
+    expect(heads).toEqual(['순서', '로고', '이름', 'slug', 'Home 노출', '작업']);
   });
 
   it('서버 순서 그대로 전체를 한 번에 보인다', async () => {
@@ -419,13 +423,13 @@ describe('제목·표 구조 (규약 4)', () => {
     expect(rowNames()).toEqual(['TypeScript', 'React', 'Java', 'Node.js', 'Docker']);
   });
 
-  it('행에 slug와 프로젝트 수(projectCount)가 보인다', async () => {
+  it('행에 slug가 보이고 프로젝트 수는 보이지 않는다 (M4-09c 규약 9)', async () => {
     await openManager();
 
     const typescript = cellsOf('TypeScript');
+    expect(typescript).toHaveLength(6);
     expect(typescript[3]).toHaveTextContent('typescript');
-    expect(typescript[4]).toHaveTextContent('3');
-    expect(cellsOf('React')[4]).toHaveTextContent('0');
+    expect(within(table()).queryByRole('columnheader', { name: '프로젝트 수' })).toBeNull();
   });
 
   it('버튼 이름에 기술 이름을 넣는다(위로·아래로·편집·삭제·Home 노출 스위치)', async () => {
@@ -583,7 +587,7 @@ describe('순서 바꾸기 (규약 7)', () => {
     fireEvent.click(button('Java 위로 이동'));
 
     await waitFor(() => expect(orderCalls()).toHaveLength(1));
-    expect(JSON.parse(orderCalls()[0]!.body!)).toEqual({ ids: [1, 3, 2, 4, 5] });
+    expect(JSON.parse(orderCalls()[0]!.body!)).toEqual({ ids: [1, 3, 2, 4, 5], scope: 'ABOUT' });
     expect(hasCsrfHeader(orderCalls()[0]!)).toBe(true);
   });
 
@@ -593,7 +597,7 @@ describe('순서 바꾸기 (규약 7)', () => {
     fireEvent.click(button('React 아래로 이동'));
 
     await waitFor(() => expect(orderCalls()).toHaveLength(1));
-    expect(JSON.parse(orderCalls()[0]!.body!)).toEqual({ ids: [1, 3, 2, 4, 5] });
+    expect(JSON.parse(orderCalls()[0]!.body!)).toEqual({ ids: [1, 3, 2, 4, 5], scope: 'ABOUT' });
   });
 
   it('200이면 응답 목록 순서로 표를 바꾼다', async () => {
@@ -1211,6 +1215,7 @@ describe('생성 보내기 (규약 9·15)', () => {
       name: 'Rust',
       iconKey: 'rust',
       showOnHome: true,
+      scope: 'ABOUT',
     });
     expect(hasCsrfHeader(createCalls()[0]!)).toBe(true);
   });
@@ -1229,6 +1234,7 @@ describe('생성 보내기 (규약 9·15)', () => {
       iconKey: 'rust',
       slug: 'rust-lang',
       showOnHome: true,
+      scope: 'ABOUT',
     });
   });
 
@@ -1982,14 +1988,14 @@ describe('삭제 (규약 16)', () => {
     expect(deleteCalls()).toHaveLength(0);
   });
 
-  it('프로젝트가 있으면 설명 앞에 "프로젝트 <n>개에서 이 기술 표시가 빠집니다."와 공백 하나를 붙인다', async () => {
+  it('About 화면은 프로젝트 수가 있어도 "프로젝트 <n>개에서…" 문구를 붙이지 않는다 (M4-09c 규약 9·10)', async () => {
     await openManager();
 
     fireEvent.click(button('TypeScript 삭제'));
 
     const dialog = await screen.findByRole('dialog', { name: TEXT.deleteTitle });
     expect(dialog).toHaveAccessibleDescription(
-      '프로젝트 3개에서 이 기술 표시가 빠집니다. "TypeScript" 기술을 삭제합니다. 되돌릴 수 없습니다.',
+      '"TypeScript" 기술을 삭제합니다. 되돌릴 수 없습니다.',
     );
   });
 

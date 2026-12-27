@@ -1,90 +1,40 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
-import type { ComponentType } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  installFakeBroadcastChannel,
-  installHttpMock,
-  jsonResponse,
-  polyfillDialog,
-} from '../../../../../test/admin/browser-mocks';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * M4-08a ① 선작성: 기술스택 페이지 /admin/tech-stacks (지시서 "테스트 대상 인터페이스" page.tsx).
- * 기본 내보내기가 TechStackManager를 그린다(카테고리 페이지와 같은 방식). 로고 서버 액션은 모의한다.
+ * M4-09c ① 선작성: 이전 주소 /admin/tech-stacks (지시서 동작 규약 7). 새 주소 /admin/tech-stacks/about으로 보낸다.
+ * 서버 컴포넌트의 redirect()는 예외를 던져 렌더를 끊는다. 모의도 같은 방식으로 던져 "이동 뒤 아무것도 그리지 않음"을 확인한다.
  */
 
-const http = installHttpMock();
+const redirectTo = vi.hoisted(() => vi.fn());
 
-vi.mock('server-only', () => ({}));
-vi.mock('@/features/admin-tech-stacks/actions/tech-icon-actions', () => ({
-  searchTechIconsAction: () => Promise.resolve({ ok: true, icons: [] }),
-  lookupTechIconsAction: () => Promise.resolve({ ok: true, icons: [] }),
-}));
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
-  usePathname: () => '/admin/tech-stacks',
-  useSearchParams: () => new URLSearchParams(),
-  redirect: vi.fn(),
+  redirect: (target: string) => {
+    redirectTo(target);
+    throw new Error('NEXT_REDIRECT');
+  },
 }));
 
-async function loadPage(): Promise<ComponentType> {
+type PageComponent = () => unknown;
+
+async function loadPage(): Promise<PageComponent> {
   const path = './page';
-  const loaded = (await import(/* @vite-ignore */ path)) as { default?: ComponentType };
-  if (!loaded.default) throw new Error('기술스택 페이지(default export)가 없다');
+  const loaded = (await import(/* @vite-ignore */ path)) as { default?: PageComponent };
+  if (!loaded.default) throw new Error('이전 주소 페이지(default export)가 없다');
   return loaded.default;
 }
 
-let client: QueryClient;
-
 beforeEach(() => {
   vi.resetModules();
-  http.reset();
-  installFakeBroadcastChannel();
-  Reflect.deleteProperty(navigator, 'locks');
-  polyfillDialog();
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  http.respondWith(() =>
-    jsonResponse(200, [
-      {
-        id: 1,
-        name: '페이지 기술',
-        slug: 'page-tech',
-        iconKey: 'react',
-        category: null,
-        showOnHome: true,
-        sortOrder: 0,
-        projectCount: 0,
-      },
-    ]),
-  );
+  redirectTo.mockReset();
 });
 
-afterEach(() => client.clear());
+describe('이전 주소 /admin/tech-stacks', () => {
+  it('/admin/tech-stacks/about으로 redirect한다', async () => {
+    const Page = await loadPage();
 
-async function renderPage() {
-  const Page = await loadPage();
-  await act(async () => {
-    render(
-      <QueryClientProvider client={client}>
-        <Page />
-      </QueryClientProvider>,
-    );
-  });
-}
+    expect(() => Page()).toThrow('NEXT_REDIRECT');
 
-describe('기술스택 페이지', () => {
-  it('h1 "기술스택"과 목록을 그린다(TechStackManager)', async () => {
-    await renderPage();
-
-    expect(await screen.findByRole('heading', { level: 1, name: '기술스택' })).toBeInTheDocument();
-    expect(await screen.findByText('페이지 기술')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '새 기술' })).toBeInTheDocument();
-  });
-
-  it('GET /api/admin/tech-stacks를 한 번 부른다', async () => {
-    await renderPage();
-
-    await waitFor(() => expect(http.callsTo('/api/admin/tech-stacks', 'GET')).toHaveLength(1));
+    expect(redirectTo).toHaveBeenCalledTimes(1);
+    expect(redirectTo).toHaveBeenCalledWith('/admin/tech-stacks/about');
   });
 });

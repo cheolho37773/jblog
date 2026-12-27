@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
+import { ADMIN_MENU_LINK_LABELS } from './helpers/admin-nav';
 import { expect, test, type Page } from '@playwright/test';
 import { signIn } from './helpers/admin';
 import { FIXED_SITE_MENUS, mockSiteMenuApi } from './helpers/site-menus-mock';
@@ -92,24 +93,16 @@ test.describe('화면 구성 (규약 8)', () => {
     });
   }
 
-  test('AdminShell 메뉴 이름은 그대로다(글·카테고리·프로젝트·경력·기술스택·프로필·미디어·메뉴 설정·보안 설정)', async ({
+  test('AdminShell 메뉴 이름은 그대로다(그룹 5개·링크 10개: 글·카테고리·프로젝트·기술스택·프로필·경력·기술스택·미디어·메뉴 설정·보안 설정)', async ({
     page,
   }) => {
     await openThemeSettings(page);
 
     await expect(
-      page.getByRole('navigation', { name: '관리자 메뉴' }).getByRole('link'),
-    ).toHaveText([
-      '글',
-      '카테고리',
-      '프로젝트',
-      '경력',
-      '기술스택',
-      '프로필',
-      '미디어',
-      '메뉴 설정',
-      '보안 설정',
-    ]);
+      page
+        .getByRole('navigation', { name: '관리자 메뉴' })
+        .getByRole('link', { includeHidden: true }),
+    ).toHaveText([...ADMIN_MENU_LINK_LABELS]);
   });
 });
 
