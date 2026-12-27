@@ -64,7 +64,7 @@ test('375px: 사이드바에서 접어 둔 그룹도 모든 링크가 보이고 
   await page.setViewportSize(NARROW);
 
   const links = adminNav(page).getByRole('link');
-  expect(await links.count()).toBe(10);
+  await expect(links).toHaveCount(10);
   for (const link of await links.all()) await expect(link).toBeVisible();
   await menuLink(page, '블로그', '글').focus();
   await expect(menuLink(page, '블로그', '글')).toBeFocused();
@@ -80,8 +80,9 @@ for (const [path, group, heading] of [
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
     const rows = table(page).locator('tbody tr');
+    // 제목은 목록 응답보다 먼저 보인다. 행이 그려진 뒤에 센다.
+    await expect(rows.first()).toBeVisible();
     const count = await rows.count();
-    expect(count).toBeGreaterThan(0);
     for (let index = 0; index < count; index += 1) {
       const row = rows.nth(index);
       const edit = (await row.getByRole('button', { name: /편집$/ }).boundingBox())!;
