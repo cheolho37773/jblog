@@ -8,13 +8,13 @@ import type { AdminProfile } from '../lib/profile-api';
 import { isFormDirty, planProfileSave } from '../lib/profile-form';
 import { MESSAGES } from '../lib/profile-messages';
 import { useMountedRef } from '../lib/use-mounted-ref';
-import { useNotice } from '../lib/use-notice';
+import { useNotice } from '@/components/admin/use-notice';
 import { useProfileForm } from '../lib/use-profile-form';
 import { useProfileSave } from '../lib/use-profile-save';
 import { useResumeUpload } from '../lib/use-resume-upload';
 import { useUnloadWarning } from '../lib/use-unload-warning';
 import { AvatarField } from './AvatarField';
-import { ProfileField } from './ProfileField';
+import { FormField } from '@/components/admin/FormField';
 import { ResumeField } from './ResumeField';
 import { SocialLinksField } from './SocialLinksField';
 
@@ -81,14 +81,14 @@ export function ProfileEditor({ initial }: ProfileEditorProps) {
     <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-6">
       {saved === null && <p className="text-b4 text-muted">{MESSAGES.notEntered}</p>}
       <div className="tablet:grid-cols-2 grid gap-4">
-        <ProfileField
+        <FormField
           id={id('name')}
           label="이름"
           value={form.name}
           error={errors.name}
           onChange={(value) => setField('name', value)}
         />
-        <ProfileField
+        <FormField
           id={id('title')}
           label="직함"
           value={form.title}
@@ -96,7 +96,7 @@ export function ProfileEditor({ initial }: ProfileEditorProps) {
           onChange={(value) => setField('title', value)}
         />
       </div>
-      <ProfileField
+      <FormField
         id={id('headline')}
         label="Hero 헤드라인"
         rows={SHORT_TEXTAREA_ROWS}
@@ -105,7 +105,7 @@ export function ProfileEditor({ initial }: ProfileEditorProps) {
         help={MESSAGES.headlineHelp}
         onChange={(value) => setField('headline', value)}
       />
-      <ProfileField
+      <FormField
         id={id('intro')}
         label="소개문"
         rows={SHORT_TEXTAREA_ROWS}
@@ -114,7 +114,7 @@ export function ProfileEditor({ initial }: ProfileEditorProps) {
         help={MESSAGES.introHelp}
         onChange={(value) => setField('intro', value)}
       />
-      <ProfileField
+      <FormField
         id={id('bio')}
         label="Bio"
         rows={BIO_TEXTAREA_ROWS}
@@ -123,7 +123,7 @@ export function ProfileEditor({ initial }: ProfileEditorProps) {
         help={MESSAGES.bioHelp}
         onChange={(value) => setField('bio', value)}
       />
-      <ProfileField
+      <FormField
         id={id('email')}
         label="이메일"
         inputMode="email"
