@@ -6,8 +6,11 @@ import { AuthorInfoBox } from '@/features/profile/components/AuthorInfoBox';
 import { ContactSection } from '@/features/profile/components/ContactSection';
 import { ExperienceSection } from '@/features/profile/components/ExperienceSection';
 import { TechLogoRow } from '@/features/profile/components/TechLogoRow';
-import { loadExperiences, loadProfile } from '@/features/profile/lib/profile-api';
-import { loadTechStacks } from '@/features/projects/lib/project-list-api';
+import {
+  loadAboutTechStacks,
+  loadExperiences,
+  loadProfile,
+} from '@/features/profile/lib/profile-api';
 import { env } from '@/lib/env';
 
 const TITLE = 'About';
@@ -46,7 +49,7 @@ export default async function AboutPage() {
   // 서로 기다리지 않게 함께 시작한다. 하나라도 실패하면 오류 화면이다(빈 섹션으로 숨기지 않는다).
   const [profile, techStacks, experiences] = await Promise.all([
     requireProfile(),
-    loadTechStacks(),
+    loadAboutTechStacks(),
     loadExperiences(),
   ]);
 

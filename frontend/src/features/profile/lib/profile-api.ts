@@ -5,9 +5,11 @@ import { createServerApi } from '@/lib/api/server';
 
 type ProfileDto = components['schemas']['ProfileDto'];
 type ExperienceDto = components['schemas']['ExperienceDto'];
+type TechStackDto = components['schemas']['TechStackDto'];
 
 const PROFILE_TAGS = ['profile'];
 const EXPERIENCE_TAGS = ['experiences'];
+const TECH_STACK_TAGS = ['tech-stacks'];
 const PROFILE_NOT_FOUND_STATUS = 404;
 const PROFILE_NOT_FOUND_CODE = 'PROFILE_NOT_FOUND';
 
@@ -46,5 +48,17 @@ export async function loadOptionalProfile(): Promise<ProfileDto | null> {
 export const loadExperiences = cache(async (): Promise<ExperienceDto[]> => {
   const result = await createServerApi(EXPERIENCE_TAGS).GET('/api/experiences');
   if (result.data === undefined) throw new Error('경력 조회 실패');
+  return result.data;
+});
+
+/**
+ * About용 기술 조회. 프로젝트용 목록(project-list-api)과 이름·순서가 다를 수 있어 따로 읽는다(백엔드 §5.1-e).
+ * 조회 실패를 빈 목록으로 바꾸지 않고 예외로 올린다.
+ */
+export const loadAboutTechStacks = cache(async (): Promise<TechStackDto[]> => {
+  const result = await createServerApi(TECH_STACK_TAGS).GET('/api/tech-stacks', {
+    params: { query: { scope: 'ABOUT' } },
+  });
+  if (result.data === undefined) throw new Error('기술스택 조회 실패');
   return result.data;
 });
