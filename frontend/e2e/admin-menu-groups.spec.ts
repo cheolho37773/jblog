@@ -344,6 +344,8 @@ test.describe('옮길 때 자동 펼침과 접힌 현재 그룹 (규약 3·4)', 
   test('지금 화면의 그룹도 접을 수 있고, 접혀 있는 동안 그 상위 메뉴에 현재 위치 배경(bg-primary-soft)을 준다', async ({
     page,
   }) => {
+    // 색 전환(200ms) 중에는 배경 computed 값이 투명이라 전환을 끄고 잰다.
+    await freezeColorTransitions(page);
     await openAtDesktop(page, '/admin/projects');
     const current = groupButton(page, '프로젝트');
     await expect(current).not.toHaveClass(/(^|\s)bg-primary-soft(\s|$)/);

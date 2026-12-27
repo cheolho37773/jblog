@@ -272,13 +272,13 @@ describe('생성·편집 (규약 8·10)', () => {
     await openProject();
     const dialog = await openEdit('Project Spring');
     typeInto(slugField(dialog), 'spring-x');
-    typeInto(iconField(dialog), 'spring');
+    typeInto(iconField(dialog), 'springboot');
 
     save(dialog);
 
     await waitFor(() => expect(updateCalls()).toHaveLength(1));
     const body = JSON.parse(updateCalls()[0]!.body!) as Record<string, unknown>;
-    expect(body).toEqual({ slug: 'spring-x', iconKey: 'spring' });
+    expect(body).toEqual({ slug: 'spring-x', iconKey: 'springboot' });
     expect(body).not.toHaveProperty('showOnHome');
   });
 });

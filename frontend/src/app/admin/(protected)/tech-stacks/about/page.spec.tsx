@@ -88,9 +88,10 @@ describe('About 기술스택 페이지', () => {
   it('GET /api/admin/tech-stacks?scope=ABOUT를 한 번 부르고 다른 scope는 부르지 않는다', async () => {
     await renderPage();
 
-    await waitFor(() =>
-      expect(http.callsTo('/api/admin/tech-stacks?scope=ABOUT', 'GET')).toHaveLength(1),
-    );
-    expect(http.calls.filter((call) => call.method === 'GET')).toHaveLength(1);
+    await waitFor(() => expect(http.callsTo('/api/admin/tech-stacks', 'GET')).toHaveLength(1));
+    // callsTo는 쿼리를 뺀 경로만 비교하므로 scope 값은 전체 경로로 따로 본다.
+    expect(http.calls.filter((call) => call.method === 'GET').map((call) => call.path)).toEqual([
+      '/api/admin/tech-stacks?scope=ABOUT',
+    ]);
   });
 });

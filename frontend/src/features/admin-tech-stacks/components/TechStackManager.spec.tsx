@@ -393,10 +393,10 @@ afterEach(() => {
 // ───────────────────────── 구조·표 (규약 4·5) ─────────────────────────
 
 describe('제목·표 구조 (규약 4)', () => {
-  it('h1 "기술스택"과 버튼 "새 기술"이 있다', async () => {
+  it('h1 "About 기술스택"과 버튼 "새 기술"이 있다', async () => {
     await openManager();
 
-    expect(screen.getByRole('heading', { level: 1, name: '기술스택' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'About 기술스택' })).toBeInTheDocument();
     expect(button('새 기술')).toBeInTheDocument();
   });
 

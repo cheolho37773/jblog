@@ -3,7 +3,6 @@ import {
   act,
   fireEvent,
   render,
-  screen,
   waitFor,
   within,
   type BoundFunctions,
@@ -93,7 +92,8 @@ const typeInto = (element: HTMLElement, value: string) =>
 
 async function createIn(view: View, name: string, iconKey: string) {
   fireEvent.click(view.getByRole('button', { name: '새 기술' }));
-  const dialog = await screen.findByRole('dialog', { name: '새 기술' });
+  // 두 화면이 함께 그려지므로 창은 누른 화면 안에서 찾는다(화면별로 구분).
+  const dialog = await view.findByRole('dialog', { name: '새 기술' });
   typeInto(within(dialog).getByRole('textbox', { name: '이름' }), name);
   typeInto(within(dialog).getByLabelText('아이콘 키'), iconKey);
   fireEvent.click(within(dialog).getByRole('button', { name: '저장' }));

@@ -113,7 +113,8 @@ test.describe('메뉴·표 (규약 7·10)', () => {
     await expect(rowOf(page, 'Docker').getByRole('cell').nth(4)).toHaveText('0');
     await expect(page.getByText(GUIDE)).toBeVisible();
     await expect(page.getByText(MENU_NOTICE)).toHaveCount(0);
-    await expect(page.getByRole('switch')).toHaveCount(0);
+    // 머리글의 테마 토글도 switch 역할이라 표 안으로 한정한다.
+    await expect(table(page).getByRole('switch')).toHaveCount(0);
     await expect(page.getByText('Home 노출')).toHaveCount(0);
   });
 
