@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { accessClaims, signAccessJwt } from '../../../../e2e/fixtures/admin-auth';
+import { accessClaims, signAccessJwt } from '../../../e2e/fixtures/admin-auth';
 
 /**
  * M3-11 ① 선작성: 미리보기 서버 액션 renderPreview (지시서 동작 규약 12, 프론트 §5.3).

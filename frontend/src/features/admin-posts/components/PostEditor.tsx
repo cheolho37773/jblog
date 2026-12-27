@@ -4,26 +4,21 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Button } from '@/components/ui/Button';
-import { cn } from '@/lib/cn';
 import { formatClockTime } from '@/lib/format-date-time';
 import { ImagePickerDialog } from '@/components/admin/ImagePickerDialog';
+import { MarkdownBodyEditor } from '@/components/markdown-editor/MarkdownBodyEditor';
+import type { MarkdownSourceHandle } from '@/components/markdown-editor/MarkdownSourceInput';
+import {
+  useImageInsertion,
+  type ImageInsertion,
+} from '@/components/markdown-editor/use-image-insertion';
 import { FORCE_PUBLISH_CODE } from '../hooks/use-conflict-resolution';
-import { useImageInsertion, type ImageInsertion } from '../hooks/use-image-insertion';
 import { useManualSaveToast } from '../hooks/use-manual-save-toast';
 import { usePostEditor, type PostEditorState } from '../hooks/use-post-editor';
 import { MAX_TITLE_LENGTH } from '../lib/editor-fields';
-import {
-  applyImageLayout,
-  applyMarkdownCommand,
-  type ImageLayout,
-  type MarkdownCommand,
-} from '../lib/markdown-commands';
 import { CATEGORY_QUERY_KEY, fetchAdminCategories } from '@/lib/categories/category-api';
 import { ConflictDialog } from './ConflictDialog';
-import { EditorToolbar } from './EditorToolbar';
 import { ForcePublishDialog } from './ForcePublishDialog';
-import { MarkdownPreview } from './MarkdownPreview';
-import { MarkdownSourceInput, type MarkdownSourceHandle } from './MarkdownSourceInput';
 import { PublishDialog } from './PublishDialog';
 import { PublishPanel, REFLECT_ON_PUBLISH, type InstantControls } from './PublishPanel';
 import { RevisionDialogs, type RevisionDialog } from './RevisionDialogs';
@@ -45,34 +40,10 @@ const NO_DRAFT_BAR = '공개본을 편집합니다. 저장하면 작업본이 �
 const draftBar = (savedAt: string) =>
   `공개본과 다른 작업본을 편집 중입니다 · 마지막 저장 ${formatClockTime(savedAt)}`;
 
-type PaneMode = 'edit' | 'split' | 'preview';
 type PublishFlowDialog = 'publish' | 'publishRevision' | 'discardRevision';
 type OpenDialog = PublishFlowDialog | RevisionDialog | null;
 
-const VIEW_TABS: ReadonlyArray<{ view: PaneMode; label: string }> = [
-  { view: 'edit', label: 'Edit' },
-  { view: 'split', label: 'Split' },
-  { view: 'preview', label: 'Preview' },
-];
-
-// 태블릿 폭(--breakpoint-tablet) 미만은 두 칸을 나란히 둘 자리가 없어 Edit·Preview만 둔다(규약 11).
-const TABLET_QUERY = '(min-width: 768px)';
-
 const CATEGORY_STALE_MS = 5 * 60_000;
-
-function useTabletUp(): boolean {
-  const [matches, setMatches] = useState(
-    () => typeof window.matchMedia !== 'function' || window.matchMedia(TABLET_QUERY).matches,
-  );
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return;
-    const media = window.matchMedia(TABLET_QUERY);
-    const update = () => setMatches(media.matches);
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, []);
-  return matches;
-}
 
 function saveStatusText(editor: PostEditorState): string {
   const { lockingPhase, saving, saveFailed, dirty, snapshot, fields, lastSavedAt } = editor;
@@ -179,37 +150,6 @@ function useFocusEditorAfterConflict(
     const focusLost = document.activeElement === null || document.activeElement === document.body;
     if (focusLost) sourceRef.current?.focus();
   }, [open, sourceRef]);
-}
-
-function ViewTabs({
-  view,
-  tabletUp,
-  onSelect,
-}: {
-  view: PaneMode;
-  tabletUp: boolean;
-  onSelect: (view: PaneMode) => void;
-}) {
-  const tabs = tabletUp ? VIEW_TABS : VIEW_TABS.filter((tab) => tab.view !== 'split');
-  return (
-    <div role="tablist" aria-label="편집 화면" className="bg-bg-subtle flex rounded-md p-1">
-      {tabs.map((tab) => (
-        <button
-          key={tab.view}
-          type="button"
-          role="tab"
-          aria-selected={view === tab.view}
-          onClick={() => onSelect(tab.view)}
-          className={cn(
-            'text-b5-medium min-h-9 rounded-sm px-3',
-            view === tab.view ? 'bg-surface text-strong' : 'text-muted hover:text-strong',
-          )}
-        >
-          {tab.label}
-        </button>
-      ))}
-    </div>
-  );
 }
 
 const UPLOAD_PENDING_NOTICE = '이미지 업로드가 끝나면 발행할 수 있습니다.';
@@ -426,35 +366,9 @@ function EditorBody({
   images: ImageInsertion;
 }) {
   const titleId = useId();
-  const tabletUp = useTabletUp();
-  const [view, setView] = useState<PaneMode>('edit');
-  const shownView: PaneMode = view === 'split' && !tabletUp ? 'edit' : view;
   const { fields, editFields, snapshot } = editor;
   // 발행·폐기 요청 중에는 응답으로 편집을 다시 시작하므로 입력을 잠근다(판정 8).
   const locked = editor.lockingPhase !== null;
-
-  function runCommand(command: MarkdownCommand) {
-    const input = sourceRef.current;
-    if (!input || locked) return;
-    // [이미지]는 빈 틀 대신 이미지 선택 창을 연다(M3-12a 규약 8).
-    if (command === 'image') {
-      images.openBodyPicker();
-      return;
-    }
-    const { from, to } = input.getSelection();
-    const result = applyMarkdownCommand(command, { text: fields.contentMd, from, to });
-    input.replace(result.text, result.from, result.to);
-    input.focus();
-  }
-
-  function runImageLayout(layout: ImageLayout) {
-    const input = sourceRef.current;
-    if (!input || locked) return;
-    const { from, to } = input.getSelection();
-    const result = applyImageLayout({ text: fields.contentMd, from, to }, layout);
-    input.replace(result.text, result.from, result.to);
-    input.focus();
-  }
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -476,41 +390,14 @@ function EditorBody({
           <p className="text-b5 text-muted">본문과 함께 {REFLECT_ON_PUBLISH}</p>
         )}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <EditorToolbar
-          onCommand={runCommand}
-          onApplyImageLayout={runImageLayout}
-          disabled={locked || shownView === 'preview'}
-        />
-        <ViewTabs view={shownView} tabletUp={tabletUp} onSelect={setView} />
-      </div>
-      <div className={cn('grid gap-4', shownView === 'split' && 'tablet:grid-cols-2')}>
-        {/* 미리보기만 볼 때도 입력은 남겨 두어 실행 취소 기록·선택을 잃지 않는다. */}
-        <div className={cn('min-w-0', shownView === 'preview' && 'hidden')}>
-          <MarkdownSourceInput
-            label="본문"
-            value={fields.contentMd}
-            readOnly={locked}
-            onChange={(contentMd) => {
-              images.noteText(contentMd);
-              editFields({ contentMd });
-            }}
-            inputRef={sourceRef}
-            onFiles={images.insertFiles}
-          />
-        </div>
-        {shownView !== 'edit' && (
-          <div className="border-border min-w-0 rounded-md border p-4">
-            <MarkdownPreview markdown={fields.contentMd} />
-          </div>
-        )}
-      </div>
-      {/* 입력 영역은 Preview에서 숨겨지므로, 업로드 실패 안내는 보기 모드와 관계없이 보이는 이 자리에 둔다. */}
-      {images.uploadMessage && (
-        <p role="alert" className="text-b5 text-danger">
-          {images.uploadMessage}
-        </p>
-      )}
+      <MarkdownBodyEditor
+        label="본문"
+        value={fields.contentMd}
+        onChange={(contentMd) => editFields({ contentMd })}
+        locked={locked}
+        sourceRef={sourceRef}
+        images={images}
+      />
     </div>
   );
 }

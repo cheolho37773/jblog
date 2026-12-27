@@ -47,7 +47,7 @@ vi.mock('next/navigation', async () =>
   (await import('../../../../test/admin/editor-env')).nextNavigationMock(),
 );
 
-vi.mock('./MarkdownSourceInput', async () => {
+vi.mock('@/components/markdown-editor/MarkdownSourceInput', async () => {
   const harness = await import('../../../../test/admin/post-editor-harness');
   return {
     MarkdownSourceInput: harness.MockMarkdownSourceInput,
@@ -59,7 +59,7 @@ vi.mock('next/font/google', async () =>
   (await import('../../../../test/admin/post-editor-harness')).nextFontGoogleMock(),
 );
 
-vi.mock('../actions/render-preview', () => ({
+vi.mock('@/lib/markdown-editor/render-preview', () => ({
   renderPreview: async () => ({ ok: true, node: null }),
   MAX_PREVIEW_CHARS: 200_000,
 }));
