@@ -5,8 +5,12 @@ import { useImageUploader } from '@/lib/media/use-image-uploader';
 import { checkImageFile } from '@/lib/media/media-api';
 import { MEDIA_MESSAGES, precheckMessage, uploadErrorMessage } from '@/lib/media/media-messages';
 import type { PickedImage } from '@/components/admin/ImagePickerDialog';
-import { imageMarkdown, shiftRange, uploadPlaceholder } from '../lib/markdown-commands';
-import type { MarkdownSourceHandle } from '../components/MarkdownSourceInput';
+import {
+  imageMarkdown,
+  shiftRange,
+  uploadPlaceholder,
+} from '@/lib/markdown-editor/markdown-commands';
+import type { MarkdownSourceHandle } from './MarkdownSourceInput';
 
 // 에디터의 이미지 넣기 (지시서 M3-12a 규약 7·8·10): 선택 창의 고른 이미지를 커버·본문에 넣고,
 // 붙여넣기·끌어 놓기로 들어온 파일은 자리 표시 글자를 넣은 뒤 업로드가 끝나면 이미지 글자로 바꾼다.

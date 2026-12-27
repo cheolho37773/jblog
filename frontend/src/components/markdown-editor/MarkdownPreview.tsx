@@ -2,7 +2,11 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Prose } from '@/lib/markdown/Prose';
-import { MAX_PREVIEW_CHARS, renderPreview, type PreviewFailure } from '../actions/render-preview';
+import {
+  MAX_PREVIEW_CHARS,
+  renderPreview,
+  type PreviewFailure,
+} from '@/lib/markdown-preview/render-preview';
 
 // 에디터 미리보기 (지시서 M3-11 규약 12, M3 결정 2). 렌더는 서버 액션(공개 상세와 같은 renderMarkdown)이 하고,
 // 여기서는 입력이 멈춘 뒤 500ms에 요청해 마지막 요청의 결과만 보인다(늦게 온 이전 응답은 버린다).

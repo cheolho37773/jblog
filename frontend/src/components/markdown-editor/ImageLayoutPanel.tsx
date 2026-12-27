@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
-import type { ImageAlign, ImageLayout, ImageWidth } from '../lib/markdown-commands';
+import type { ImageAlign, ImageLayout, ImageWidth } from '@/lib/markdown-editor/markdown-commands';
 
 // [이미지 배치] 패널 (지시서 M3-11b 규약 11): 폭·정렬을 고르고 [적용]·[취소]. 열 때마다 기본값으로 시작한다.
 // 닫기·포커스 복귀는 버튼을 가진 EditorToolbar가 맡고, 이 컴포넌트는 값 선택과 키보드 닫기(Esc)만 다룬다.

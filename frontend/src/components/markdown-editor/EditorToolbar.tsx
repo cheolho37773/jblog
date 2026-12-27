@@ -13,7 +13,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useCallback, useId, useRef, useState } from 'react';
-import type { ImageLayout, MarkdownCommand } from '../lib/markdown-commands';
+import type { ImageLayout, MarkdownCommand } from '@/lib/markdown-editor/markdown-commands';
 import { ImageLayoutPanel } from './ImageLayoutPanel';
 
 // 툴바 (지시서 M3-11 규약 11): H2·H3·굵게·기울임·링크·코드·인용·이미지·표. 텍스트 변환은 applyMarkdownCommand가 한다.

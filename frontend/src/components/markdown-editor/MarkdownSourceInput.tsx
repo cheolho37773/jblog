@@ -9,7 +9,7 @@ import {
   applyMarkdownCommand,
   type EditState,
   type MarkdownCommand,
-} from '../lib/markdown-commands';
+} from '@/lib/markdown-editor/markdown-commands';
 
 // Markdown 원문 입력 (지시서 M3-11 규약 11). CodeMirror 6을 감싸는 유일한 지점이다.
 // 화면은 value·onChange와 아래 핸들만 쓰고 CodeMirror API를 직접 다루지 않는다(컴포넌트 테스트는 이 모듈을 textarea로 바꾼다).
