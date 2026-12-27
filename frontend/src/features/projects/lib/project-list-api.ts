@@ -19,7 +19,10 @@ export const loadProjects = cache(async (tech?: string) => {
   return requireData(result, '프로젝트 목록');
 });
 
+// 필터 칩은 프로젝트용 기술 목록으로 만든다. About용 목록과 이름·순서가 다를 수 있다(백엔드 §5.1-e).
 export const loadTechStacks = cache(async () => {
-  const result = await createServerApi(TECH_STACK_TAGS).GET('/api/tech-stacks');
+  const result = await createServerApi(TECH_STACK_TAGS).GET('/api/tech-stacks', {
+    params: { query: { scope: 'PROJECT' } },
+  });
   return requireData(result, '기술 스택');
 });

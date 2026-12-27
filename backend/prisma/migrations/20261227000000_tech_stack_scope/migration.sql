@@ -14,11 +14,13 @@ CREATE UNIQUE INDEX "tech_stacks_scope_name_key" ON "tech_stacks"("scope", "name
 CREATE UNIQUE INDEX "tech_stacks_scope_slug_key" ON "tech_stacks"("scope", "slug");
 
 -- 3단계: 기존 기술마다 PROJECT 복사본을 만든다(id는 시퀀스가 새로 준다). Home 로고 줄은 ABOUT 전용이라
--- show_on_home는 false다. 연결을 옮기기 전에 복사본이 있어야 한다.
+-- show_on_home는 false다. 연결을 옮기기 전에 복사본이 있어야 한다. 목록은 sort_order·id 순이라, sort_order가 같은
+-- 기술의 순서도 그대로이도록 원본 id 순으로 넣는다.
 INSERT INTO "tech_stacks" ("scope", "name", "slug", "icon_key", "category", "show_on_home", "sort_order")
 SELECT 'PROJECT', "name", "slug", "icon_key", "category", false, "sort_order"
   FROM "tech_stacks"
- WHERE "scope" = 'ABOUT';
+ WHERE "scope" = 'ABOUT'
+ ORDER BY "id";
 
 -- 4단계: 프로젝트 연결을 복사본으로 옮긴다. 이 시점의 연결은 모두 ABOUT 원본을 가리키며, 원본과 복사본은
 -- 같은 slug라 slug로 짝을 짓는다. 연결 행(sort_order 포함)은 새로 만들지 않고 가리키는 id만 바꿔 프로젝트 안 순서를 지킨다.

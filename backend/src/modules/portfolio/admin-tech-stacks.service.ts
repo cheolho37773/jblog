@@ -88,7 +88,7 @@ export class AdminTechStacksService {
     }
     for (let attempt = 1; ; attempt += 1) {
       try {
-        return await this.transact((scope) => this.createInTransaction(scope, dto));
+        return await this.transact((transaction) => this.createInTransaction(transaction, dto));
       } catch (error) {
         if (!isUniqueViolation(error)) throw error;
         await this.throwIfTakenIn(this.prisma, { ...dto, scope });
@@ -104,8 +104,9 @@ export class AdminTechStacksService {
       if (!isUniqueViolation(error)) throw error;
       // 미리 확인한 뒤 같은 이름·slug가 동시에 커밋됐다. 500이 아니라 같은 409로 돌려준다.
       const current = await findAdminTechStack(this.prisma, id);
-      if (current !== null)
+      if (current !== null) {
         await this.throwIfTakenIn(this.prisma, { ...dto, scope: current.scope }, id);
+      }
       throw error;
     }
   }

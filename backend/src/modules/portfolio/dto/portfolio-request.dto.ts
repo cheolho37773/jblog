@@ -8,7 +8,6 @@ import {
   IsEmail,
   IsEnum,
   IsInt,
-  IsOptional,
   MaxLength,
   ValidateIf,
   ValidateNested,
@@ -202,10 +201,9 @@ export class UpdateExperienceDto {
 
 // scope: ABOUT(About 화면·Home 로고 줄) 또는 PROJECT(프로젝트의 기술), 없으면 ABOUT.
 // OpenAPI에서 인라인 열거형으로 나가게 enumName을 쓰지 않는다(allOf 래핑 방지).
-
 export class CreateTechStackDto {
   @ApiPropertyOptional({ enum: TechStackScope })
-  @IsOptional()
+  @ValidateIf(isSent)
   @IsEnum(TechStackScope)
   scope?: TechStackScope;
 
@@ -317,7 +315,7 @@ export class ReorderIdsDto {
 // 기술스택의 순서 변경은 목록(scope) 안에서만 한다. ids는 그 목록의 모든 기술이어야 한다.
 export class TechStackOrderDto extends ReorderIdsDto {
   @ApiPropertyOptional({ enum: TechStackScope })
-  @IsOptional()
+  @ValidateIf(isSent)
   @IsEnum(TechStackScope)
   scope?: TechStackScope;
 }
