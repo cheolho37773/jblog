@@ -5,6 +5,7 @@ import {
   expectApiError,
   insertExperience,
   insertProfile,
+  insertProjectTechStack,
   insertProjectWith,
   insertTechStack,
   PROFILE_KEYS,
@@ -12,6 +13,7 @@ import {
   PUBLIC_EXPERIENCE_KEYS,
   PUBLIC_TECH_STACK_KEYS,
   profileBody,
+  publicTechStacksIn,
   TECH_STACKS_PATH,
 } from './fixtures/portfolio';
 
@@ -182,12 +184,94 @@ describe('공개 프로필·기술스택·경력 조회 (실제 PostgreSQL)', ()
     });
 
     it('프로젝트에 연결된 기술도 공개 목록에 그대로 나온다(공개 여부와 무관)', async () => {
-      const stack = await insertTechStack(h.prisma, { name: 'Linked' });
+      const stack = await insertProjectTechStack(h.prisma, { name: 'Linked' });
       await insertProjectWith(h.prisma, [stack.id], { isPublished: false });
 
-      const response = await get(TECH_STACKS_PATH);
+      const response = await get(publicTechStacksIn('PROJECT'));
 
       expect(response.body).toHaveLength(1);
+    });
+
+    // M4-09b 규약 1·9: 두 목록은 독립이고, PROJECT 가 아니면 모두 About 목록이다(형식 오류 400 없음).
+    describe('?scope 로 두 목록을 고른다 (M4-09b)', () => {
+      const names = (body: { name: string }[]) => body.map((item) => item.name);
+
+      beforeEach(async () => {
+        await insertTechStack(h.prisma, { name: 'About2', slug: 'about-2', sortOrder: 1 });
+        await insertTechStack(h.prisma, { name: 'About1', slug: 'about-1', sortOrder: 0 });
+        await insertTechStack(h.prisma, {
+          name: 'AboutHidden',
+          slug: 'about-hidden',
+          sortOrder: 2,
+          showOnHome: false,
+        });
+        await insertProjectTechStack(h.prisma, { name: 'Proj2', slug: 'proj-2', sortOrder: 1 });
+        await insertProjectTechStack(h.prisma, { name: 'Proj1', slug: 'proj-1', sortOrder: 0 });
+      });
+
+      it('scope=PROJECT 는 프로젝트 목록만 sortOrder 순으로 준다(공개 필드 그대로)', async () => {
+        const response = await get(publicTechStacksIn('PROJECT'));
+
+        expect(response.status).toBe(OK);
+        expect(names(response.body)).toEqual(['Proj1', 'Proj2']);
+        for (const item of response.body) {
+          expect(Object.keys(item).sort()).toEqual(PUBLIC_TECH_STACK_KEYS);
+        }
+        expect(response.headers['cache-control']).toBe(CACHE_CONTROL_PUBLIC);
+      });
+
+      it('scope=ABOUT·생략은 About 목록만 준다', async () => {
+        const explicit = await get(publicTechStacksIn('ABOUT'));
+        const omitted = await get(TECH_STACKS_PATH);
+
+        expect(names(explicit.body)).toEqual(['About1', 'About2', 'AboutHidden']);
+        expect(names(omitted.body)).toEqual(['About1', 'About2', 'AboutHidden']);
+      });
+
+      it.each(['about', 'PROJECTS', '', 'all', '1', 'scope=PROJECT&scope=ABOUT'])(
+        '알 수 없거나 반복된 scope(%j)는 400 이 아니라 About 목록이다',
+        async (value) => {
+          const url = value.includes('=')
+            ? `${TECH_STACKS_PATH}?${value}`
+            : publicTechStacksIn(value);
+
+          const response = await get(url);
+
+          expect({ value, status: response.status }).toEqual({ value, status: OK });
+          expect(names(response.body)).toEqual(['About1', 'About2', 'AboutHidden']);
+        },
+      );
+
+      it('scope=PROJECT&scope=PROJECT 처럼 같은 키를 반복하면 About 목록이다', async () => {
+        const response = await get(`${TECH_STACKS_PATH}?scope=PROJECT&scope=PROJECT`);
+
+        expect(names(response.body)).toEqual(['About1', 'About2', 'AboutHidden']);
+      });
+
+      it('home=true 는 선택한 목록 안에서 거른다(프로젝트 기술은 showOnHome 이 항상 false 라 비어 있다)', async () => {
+        const about = await get(`${TECH_STACKS_PATH}?home=true`);
+        const aboutExplicit = await get(`${TECH_STACKS_PATH}?scope=ABOUT&home=true`);
+        const project = await get(`${TECH_STACKS_PATH}?scope=PROJECT&home=true`);
+
+        expect(names(about.body)).toEqual(['About1', 'About2']);
+        expect(names(aboutExplicit.body)).toEqual(['About1', 'About2']);
+        expect(project.body).toEqual([]);
+      });
+
+      it('같은 이름·slug 가 두 목록에 있어도 각자 자기 목록에만 나온다', async () => {
+        await insertTechStack(h.prisma, { name: 'Go', slug: 'go', iconKey: 'go-about' });
+        await insertProjectTechStack(h.prisma, { name: 'Go', slug: 'go', iconKey: 'go-project' });
+
+        const about = await get(TECH_STACKS_PATH);
+        const project = await get(publicTechStacksIn('PROJECT'));
+
+        expect(about.body.filter((item: { slug: string }) => item.slug === 'go')).toEqual([
+          { name: 'Go', slug: 'go', iconKey: 'go-about', category: null },
+        ]);
+        expect(project.body.filter((item: { slug: string }) => item.slug === 'go')).toEqual([
+          { name: 'Go', slug: 'go', iconKey: 'go-project', category: null },
+        ]);
+      });
     });
   });
 

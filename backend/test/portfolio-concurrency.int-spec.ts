@@ -19,10 +19,13 @@ import {
   experienceDates,
   experiencePath,
   insertExperience,
+  insertProjectTechStack,
   insertTechStack,
+  storedScopes,
   outcomeOf,
   PROFILE_ROW_ID,
   profileBody,
+  sortOrdersOf,
   storedExperiences,
   storedTechStacks,
   TECH_STACK_ORDER_PATH,
@@ -212,6 +215,154 @@ describe('프로필·기술스택·경력 동시 실행 (실제 PostgreSQL)', ()
         { status: 404, code: 'TECH_STACK_NOT_FOUND' },
       ]);
     });
+  });
+
+  // M4-09b 규약 8: 유일 제약은 목록(scope)마다다. 같은 목록의 중복만 409 이고 500 은 없다.
+  describe('기술스택 두 목록 동시 실행 (M4-09b)', () => {
+    const scopesOf = async () => (await storedScopes(h.prisma)).map(([, scope]) => scope).sort();
+
+    it.each(rounds)(
+      '다른 목록에 같은 이름·slug 동시 생성(라운드 %i) → 둘 다 201 이고 목록마다 한 행씩이다',
+      async () => {
+        const responses = await Promise.all([
+          h.post(ADMIN_TECH_STACKS_PATH, { name: 'Go', iconKey: 'go', slug: 'go', scope: 'ABOUT' }),
+          h.post(ADMIN_TECH_STACKS_PATH, {
+            name: 'Go',
+            iconKey: 'go',
+            slug: 'go',
+            scope: 'PROJECT',
+          }),
+        ]);
+
+        expect(responses.map((response) => response.status)).toEqual([CREATED, CREATED]);
+        expect(await scopesOf()).toEqual(['ABOUT', 'PROJECT']);
+      },
+    );
+
+    it.each(rounds)(
+      '같은 목록에 같은 이름 동시 생성(라운드 %i, 프로젝트 목록) → 1개 201, 1개 409 TECH_STACK_NAME_TAKEN, 500 없음',
+      async () => {
+        const responses = await Promise.all(
+          [1, 2, 3].map(() =>
+            h.post(ADMIN_TECH_STACKS_PATH, { name: 'Go', iconKey: 'go', scope: 'PROJECT' }),
+          ),
+        );
+
+        expect(responses.map(outcomeOf).sort((a, b) => a.status - b.status)).toEqual([
+          { status: CREATED, code: undefined },
+          { status: CONFLICT, code: 'TECH_STACK_NAME_TAKEN' },
+          { status: CONFLICT, code: 'TECH_STACK_NAME_TAKEN' },
+        ]);
+        expect(await scopesOf()).toEqual(['PROJECT']);
+        expect(await eventsOf(h.prisma)).toHaveLength(1);
+      },
+    );
+
+    it.each(rounds)(
+      '두 목록에 자동 slug 가 겹치는 이름을 섞어 동시 생성(라운드 %i) → 모두 201, 목록 안에서만 -2·-3 이 붙는다',
+      async () => {
+        const names = ['JavaScript', 'JAVASCRIPT', 'Javascript'];
+        const calls = (['ABOUT', 'PROJECT'] as const).flatMap((scope) =>
+          names.map((name) => h.post(ADMIN_TECH_STACKS_PATH, { name, iconKey: 'js', scope })),
+        );
+
+        const responses = await Promise.all(calls);
+
+        expect(responses.map((response) => response.status)).toEqual(calls.map(() => CREATED));
+        const bodies = responses.map((response) => response.body as AdminTechStackBody);
+        for (const scope of ['ABOUT', 'PROJECT']) {
+          const slugs = bodies.filter((body) => body.scope === scope).map((body) => body.slug);
+          expect(slugs.sort()).toEqual(['javascript', 'javascript-2', 'javascript-3']);
+        }
+        expect(await duplicateSortOrders(h.prisma, 'tech_stacks', 'ABOUT')).toEqual([]);
+        expect(await duplicateSortOrders(h.prisma, 'tech_stacks', 'PROJECT')).toEqual([]);
+      },
+    );
+
+    it.each(rounds)(
+      '같은 목록의 두 기술을 같은 이름으로 동시 수정(라운드 %i) → 1개 200, 1개 409 TECH_STACK_NAME_TAKEN',
+      async () => {
+        const [a, b] = [
+          await insertProjectTechStack(h.prisma, { name: 'A', slug: 'a' }),
+          await insertProjectTechStack(h.prisma, { name: 'B', slug: 'b' }),
+        ];
+
+        const responses = await Promise.all([
+          h.patch(techStackPath(a.id), { name: 'Same' }),
+          h.patch(techStackPath(b.id), { name: 'Same' }),
+        ]);
+
+        expect(responses.map(outcomeOf).sort((x, y) => x.status - y.status)).toEqual([
+          { status: OK, code: undefined },
+          { status: CONFLICT, code: 'TECH_STACK_NAME_TAKEN' },
+        ]);
+      },
+    );
+
+    it.each(rounds)(
+      '다른 목록의 두 기술을 같은 이름으로 동시 수정(라운드 %i) → 둘 다 200',
+      async () => {
+        const about = await insertTechStack(h.prisma, { name: 'A', slug: 'a' });
+        const project = await insertProjectTechStack(h.prisma, { name: 'B', slug: 'b' });
+
+        const responses = await Promise.all([
+          h.patch(techStackPath(about.id), { name: 'Same', slug: 'same' }),
+          h.patch(techStackPath(project.id), { name: 'Same', slug: 'same' }),
+        ]);
+
+        expect(responses.map((response) => response.status)).toEqual([OK, OK]);
+      },
+    );
+
+    it.each(rounds)(
+      '두 목록의 순서 변경·생성·삭제 동시(라운드 %i) → 500 없음, 목록마다 sortOrder 중복 없음, 다른 목록은 영향 없음',
+      async () => {
+        const about = [
+          await insertTechStack(h.prisma, { name: 'A1', sortOrder: 0 }),
+          await insertTechStack(h.prisma, { name: 'A2', sortOrder: 1 }),
+        ];
+        const project = [
+          await insertProjectTechStack(h.prisma, { name: 'P1', sortOrder: 0 }),
+          await insertProjectTechStack(h.prisma, { name: 'P2', sortOrder: 1 }),
+          await insertProjectTechStack(h.prisma, { name: 'P3', sortOrder: 2 }),
+        ];
+
+        const responses = await Promise.all([
+          h.patch(TECH_STACK_ORDER_PATH, { ids: about.map((row) => row.id).reverse() }),
+          h.patch(TECH_STACK_ORDER_PATH, {
+            scope: 'PROJECT',
+            ids: project.map((row) => row.id).reverse(),
+          }),
+          h.post(ADMIN_TECH_STACKS_PATH, { name: 'P4', iconKey: 'p', scope: 'PROJECT' }),
+          h.del(techStackPath(about[0]!.id)),
+        ]);
+
+        for (const response of responses) expect(response.status).toBeLessThan(SERVER_ERROR);
+        expect(await duplicateSortOrders(h.prisma, 'tech_stacks', 'ABOUT')).toEqual([]);
+        expect(await duplicateSortOrders(h.prisma, 'tech_stacks', 'PROJECT')).toEqual([]);
+        expect((await scopesOf()).filter((scope) => scope === 'PROJECT')).toHaveLength(4);
+      },
+    );
+
+    it.each(rounds)(
+      '같은 목록의 서로 다른 순서 변경 둘 동시(라운드 %i, 프로젝트 목록) → 둘 다 200 이고 sortOrder 는 0..n-1 한 벌이다',
+      async () => {
+        const project = [
+          await insertProjectTechStack(h.prisma, { name: 'P1', sortOrder: 0 }),
+          await insertProjectTechStack(h.prisma, { name: 'P2', sortOrder: 1 }),
+          await insertProjectTechStack(h.prisma, { name: 'P3', sortOrder: 2 }),
+        ];
+        const ids = project.map((row) => row.id);
+
+        const responses = await Promise.all([
+          h.patch(TECH_STACK_ORDER_PATH, { scope: 'PROJECT', ids: [...ids].reverse() }),
+          h.patch(TECH_STACK_ORDER_PATH, { scope: 'PROJECT', ids: [ids[1], ids[0], ids[2]] }),
+        ]);
+
+        expect(responses.map((response) => response.status)).toEqual([OK, OK]);
+        expect(await sortOrdersOf(h.prisma, 'tech_stacks', 'PROJECT')).toEqual([0, 1, 2]);
+      },
+    );
   });
 
   describe('경력 startedOn·endedOn 동시 수정', () => {

@@ -1,3 +1,4 @@
+import { SAMPLE_PROJECTS } from '../prisma/seed-content';
 import {
   closeIntegrationDatabase,
   type IntegrationDatabase,
@@ -230,13 +231,29 @@ describe('seed (실제 PostgreSQL)', () => {
     const ICON_KEY_PATTERN = /^[a-z0-9]+$/;
     const SLUG_PATTERN = /^[a-z0-9-]+$/;
 
-    const techSnapshot = () => db.prisma.techStack.findMany({ orderBy: { id: 'asc' } });
+    // scope 열은 아직 Prisma 타입에 없을 수 있어(구현 전) 원시 SQL 로 읽는다. 값은 Prisma 모델과 같은 이름으로 준다.
+    interface TechRow {
+      id: number;
+      name: string;
+      slug: string;
+      iconKey: string;
+      category: string | null;
+      showOnHome: boolean;
+      sortOrder: number;
+      scope: 'ABOUT' | 'PROJECT';
+    }
+    const techSnapshot = () =>
+      db.prisma.$queryRaw<TechRow[]>`
+        SELECT id, name, slug, icon_key AS "iconKey", category, show_on_home AS "showOnHome",
+               sort_order AS "sortOrder", scope::text AS scope FROM tech_stacks ORDER BY id`;
+    const techOf = async (scope: TechRow['scope']) =>
+      (await techSnapshot()).filter((stack) => stack.scope === scope);
     const experienceSnapshot = () => db.prisma.experience.findMany({ orderBy: { id: 'asc' } });
 
-    it(`기술스택 ${MIN_TECH_STACKS}개 이상이고 showOnHome=false 가 1개 이상, 이름·slug 는 유일하고 형식에 맞는다`, async () => {
+    it(`About 기술스택 ${MIN_TECH_STACKS}개 이상이고 showOnHome=false 가 1개 이상, 이름·slug 는 목록 안에서 유일하고 형식에 맞는다`, async () => {
       await runSeed(db.databaseUrl);
 
-      const stacks = await techSnapshot();
+      const stacks = await techOf('ABOUT');
       expect(stacks.length).toBeGreaterThanOrEqual(MIN_TECH_STACKS);
       expect(stacks.some((stack) => !stack.showOnHome)).toBe(true);
       expect(stacks.some((stack) => stack.showOnHome)).toBe(true);
@@ -249,11 +266,29 @@ describe('seed (실제 PostgreSQL)', () => {
       }
     });
 
-    it('기술스택 sortOrder 는 서로 달라 순서가 정해져 있다', async () => {
+    // M4-09b 규약 10: 시드는 두 목록을 모두 채운다.
+    it(`프로젝트 목록(PROJECT)도 ${MIN_TECH_STACKS}개 이상이고 showOnHome 은 모두 false 이며 이름·slug 가 목록 안에서 유일하다`, async () => {
       await runSeed(db.databaseUrl);
 
-      const orders = (await techSnapshot()).map((stack) => stack.sortOrder);
-      expect(new Set(orders).size).toBe(orders.length);
+      const stacks = await techOf('PROJECT');
+      expect(stacks.length).toBeGreaterThanOrEqual(MIN_TECH_STACKS);
+      expect(stacks.every((stack) => !stack.showOnHome)).toBe(true);
+      expect(new Set(stacks.map((stack) => stack.name)).size).toBe(stacks.length);
+      expect(new Set(stacks.map((stack) => stack.slug)).size).toBe(stacks.length);
+      for (const stack of stacks) {
+        expect(stack.slug).toMatch(SLUG_PATTERN);
+        expect(stack.iconKey).toMatch(ICON_KEY_PATTERN);
+      }
+    });
+
+    it('두 목록의 sortOrder 는 각각 서로 달라 순서가 정해져 있다', async () => {
+      await runSeed(db.databaseUrl);
+
+      for (const scope of ['ABOUT', 'PROJECT'] as const) {
+        const orders = (await techOf(scope)).map((stack) => stack.sortOrder);
+        expect(orders.length).toBeGreaterThan(0);
+        expect(new Set(orders).size).toBe(orders.length);
+      }
     });
 
     it(`경력 ${EXPERIENCE_COUNT}개, 진행 중(endedOn 없음) 정확히 1개, 로고는 모두 null, 끝난 경력은 시작일 이후에 끝난다`, async () => {
@@ -284,7 +319,7 @@ describe('seed (실제 PostgreSQL)', () => {
 
     it('이미 있는 기술스택 값은 덮어쓰지 않는다(이름이 같은 행의 분류·아이콘·홈 노출·순서 유지)', async () => {
       await runSeed(db.databaseUrl);
-      const target = (await techSnapshot())[0]!;
+      const target = (await techOf('ABOUT'))[0]!;
       await db.prisma.techStack.update({
         where: { id: target.id },
         data: {
@@ -303,7 +338,7 @@ describe('seed (실제 PostgreSQL)', () => {
 
     it('관리자가 추가한 기술스택은 그대로 두고 빠진 시드 기술만 채운다(중복 없음)', async () => {
       await runSeed(db.databaseUrl);
-      const stacks = await techSnapshot();
+      const stacks = await techOf('ABOUT');
       const removed = stacks[0]!;
       await db.prisma.techStack.delete({ where: { id: removed.id } });
       await db.prisma.techStack.create({
@@ -312,10 +347,26 @@ describe('seed (실제 PostgreSQL)', () => {
 
       await runSeed(db.databaseUrl);
 
-      const after = await techSnapshot();
+      const after = await techOf('ABOUT');
       expect(after.filter((stack) => stack.name === removed.name)).toHaveLength(1);
       expect(after.some((stack) => stack.slug === 'admin-added')).toBe(true);
       expect(new Set(after.map((stack) => stack.slug)).size).toBe(after.length);
+    });
+
+    it('한 목록의 시드 기술을 지워도 다시 실행하면 그 목록만 채우고 다른 목록은 그대로다(중복 없음)', async () => {
+      await runSeed(db.databaseUrl);
+      const projectBefore = await techOf('PROJECT');
+      const aboutBefore = await techOf('ABOUT');
+      const removed = projectBefore[0]!;
+      await db.prisma.techStack.delete({ where: { id: removed.id } });
+
+      await runSeed(db.databaseUrl);
+
+      const projectAfter = await techOf('PROJECT');
+      expect(projectAfter.map((stack) => stack.name).sort()).toEqual(
+        projectBefore.map((stack) => stack.name).sort(),
+      );
+      expect(await techOf('ABOUT')).toEqual(aboutBefore);
     });
 
     it('경력은 표가 비었을 때만 넣는다: 일부를 지운 뒤 다시 실행해도 채우지 않는다', async () => {
@@ -431,6 +482,20 @@ describe('seed (실제 PostgreSQL)', () => {
           project.techStacks.map((_link, index) => index),
         );
       }
+    });
+
+    it('샘플 프로젝트의 기술 연결은 모두 프로젝트 목록(PROJECT)의 기술이고 시드 기술 slug 와 같다(M4-09b 규약 10)', async () => {
+      await runSeed(db.databaseUrl);
+
+      const links = await db.prisma.$queryRaw<{ project: string; slug: string; scope: string }[]>`
+        SELECT p.slug AS project, t.slug, t.scope::text AS scope FROM project_tech_stacks l
+          JOIN projects p ON p.id = l.project_id JOIN tech_stacks t ON t.id = l.tech_stack_id`;
+      const expected = SAMPLE_PROJECTS.flatMap((project) =>
+        project.techStackSlugs.map((slug) => `${project.slug}/${slug}`),
+      );
+      expect(links.length).toBeGreaterThan(0);
+      expect(links.every((link) => link.scope === 'PROJECT')).toBe(true);
+      expect(links.map((link) => `${link.project}/${link.slug}`).sort()).toEqual(expected.sort());
     });
 
     it('두 번 실행해도 프로젝트·연결이 같은 상태다(updatedAt 포함)', async () => {

@@ -97,7 +97,13 @@ async function seedPortfolio(api: APIRequestContext) {
     ...UNKNOWN_TECH,
     showOnHome: true,
   });
-  created.techIds.push(known.id, unknown.id);
+  // M4-09b: 프로젝트에 연결하는 기술은 프로젝트 목록(PROJECT)의 것이다. Home 로고 줄은 About 목록(위 둘)을 쓴다.
+  const linked = await createJson(api, API_ADMIN_TECH_STACKS, {
+    ...KNOWN_TECH,
+    scope: 'PROJECT',
+    showOnHome: false,
+  });
+  created.techIds.push(known.id, unknown.id, linked.id);
   const project = await createJson(api, API_ADMIN_PROJECTS, {
     title: PROJECT_TITLE,
     slug: PROJECT_SLUG,
@@ -107,7 +113,7 @@ async function seedPortfolio(api: APIRequestContext) {
     thumbnailUrl: '/uploads/dummy-thumbnail.png',
     isPublished: true,
     isFeatured: true,
-    techStackIds: [known.id],
+    techStackIds: [linked.id],
   });
   created.projectId = project.id;
 }

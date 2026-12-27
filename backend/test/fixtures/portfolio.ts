@@ -17,11 +17,26 @@ export const EXPERIENCE_ORDER_PATH = `${ADMIN_EXPERIENCES_PATH}/order`;
 
 export const PROFILE_ROW_ID = 1;
 
+// M4-09b 규약 7: About 목록의 변경은 tech-stacks 만, 프로젝트 목록의 변경은 projects 도 함께 무효화한다.
 export const TECH_STACK_CHANGED_EVENT = {
+  tags: ['tech-stacks'],
+  reason: 'tech_stack_changed',
+  status: 'PENDING',
+};
+export const PROJECT_TECH_STACK_CHANGED_EVENT = {
   tags: ['projects', 'tech-stacks'],
   reason: 'tech_stack_changed',
   status: 'PENDING',
 };
+
+export type TechStackScope = 'ABOUT' | 'PROJECT';
+export const TECH_STACK_SCOPES: TechStackScope[] = ['ABOUT', 'PROJECT'];
+/** 관리자 기술스택 목록 주소. scope 를 생략하면 서버 기본(ABOUT)이다. */
+export const adminTechStacksIn = (scope?: string): string =>
+  scope === undefined ? ADMIN_TECH_STACKS_PATH : `${ADMIN_TECH_STACKS_PATH}?scope=${scope}`;
+/** 공개 기술스택 목록 주소. */
+export const publicTechStacksIn = (scope?: string): string =>
+  scope === undefined ? TECH_STACKS_PATH : `${TECH_STACKS_PATH}?scope=${scope}`;
 export const EXPERIENCE_CHANGED_EVENT = {
   tags: ['experiences'],
   reason: 'experience_changed',
@@ -54,6 +69,7 @@ export const ADMIN_TECH_STACK_KEYS = [
   'id',
   'name',
   'projectCount',
+  'scope',
   'showOnHome',
   'slug',
   'sortOrder',
@@ -93,6 +109,7 @@ export interface AdminTechStackBody {
   showOnHome: boolean;
   sortOrder: number;
   projectCount: number;
+  scope: TechStackScope;
 }
 export interface AdminExperienceBody {
   id: number;
@@ -132,10 +149,13 @@ export interface TechStackSeed {
   category?: string | null;
   showOnHome?: boolean;
   sortOrder?: number;
+  /** 생략하면 ABOUT 이다(M4-09b). */
+  scope?: TechStackScope;
 }
 
 export async function insertTechStack(prisma: PrismaClient, seed: TechStackSeed = {}) {
   seedCounter += 1;
+  if (seed.scope === 'PROJECT') return insertProjectScopeStack(prisma, seed, seedCounter);
   return prisma.techStack.create({
     data: {
       name: seed.name ?? `Stack ${seedCounter}`,
@@ -157,6 +177,29 @@ export interface ExperienceSeed {
   description?: string;
   sortOrder?: number;
 }
+
+// scope 열은 아직 Prisma 타입에 없을 수 있어(구현 전) PROJECT 목록의 행은 원시 SQL 로 넣는다.
+async function insertProjectScopeStack(prisma: PrismaClient, seed: TechStackSeed, counter: number) {
+  const row = {
+    name: seed.name ?? `Stack ${counter}`,
+    slug: seed.slug ?? `stack-${counter}`,
+    iconKey: seed.iconKey ?? `icon${counter}`,
+    category: seed.category ?? null,
+    showOnHome: seed.showOnHome ?? false,
+    sortOrder: seed.sortOrder ?? 0,
+    scope: 'PROJECT' as const,
+  };
+  const [inserted] = await prisma.$queryRaw<{ id: number }[]>`
+    INSERT INTO tech_stacks (name, slug, icon_key, category, show_on_home, sort_order, scope)
+    VALUES (${row.name}, ${row.slug}, ${row.iconKey}, ${row.category}, ${row.showOnHome},
+            ${row.sortOrder}, 'PROJECT'::tech_stack_scope)
+    RETURNING id`;
+  return { id: inserted!.id, ...row };
+}
+
+/** 프로젝트에 연결할 수 있는 PROJECT 목록의 기술. */
+export const insertProjectTechStack = (prisma: PrismaClient, seed: TechStackSeed = {}) =>
+  insertTechStack(prisma, { ...seed, scope: 'PROJECT' });
 
 /** 날짜 문자열(YYYY-MM-DD)은 UTC 자정으로 넣는다. */
 export const dateOf = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
@@ -223,13 +266,22 @@ export const experienceDates = (row: { startedOn: Date; endedOn: Date | null }) 
   endedOn: row.endedOn === null ? null : row.endedOn.toISOString().slice(0, 10),
 });
 
+/** 표의 scope 열을 원시 SQL 로 읽는다(Prisma 타입에 기대지 않는다). id 순. */
+export async function storedScopes(prisma: PrismaClient): Promise<[number, TechStackScope][]> {
+  const rows = await prisma.$queryRaw<{ id: number; scope: TechStackScope }[]>`
+    SELECT id, scope::text AS scope FROM tech_stacks ORDER BY id`;
+  return rows.map((row) => [row.id, row.scope]);
+}
+
 /** 같은 sortOrder 가 둘 이상이면 그 값들(비어 있어야 한다). */
 export async function duplicateSortOrders(
   prisma: PrismaClient,
   table: 'tech_stacks' | 'experiences',
+  scope?: TechStackScope,
 ): Promise<number[]> {
+  const where = scope === undefined ? '' : `WHERE scope = '${scope}'::tech_stack_scope`;
   const rows = await prisma.$queryRawUnsafe<{ sort_order: number }[]>(
-    `SELECT sort_order FROM "${table}" GROUP BY sort_order HAVING count(*) > 1`,
+    `SELECT sort_order FROM "${table}" ${where} GROUP BY sort_order HAVING count(*) > 1`,
   );
   return rows.map((row) => row.sort_order);
 }
@@ -237,9 +289,11 @@ export async function duplicateSortOrders(
 export async function sortOrdersOf(
   prisma: PrismaClient,
   table: 'tech_stacks' | 'experiences',
+  scope?: TechStackScope,
 ): Promise<number[]> {
+  const where = scope === undefined ? '' : `WHERE scope = '${scope}'::tech_stack_scope`;
   const rows = await prisma.$queryRawUnsafe<{ sort_order: number }[]>(
-    `SELECT sort_order FROM "${table}" ORDER BY sort_order, id`,
+    `SELECT sort_order FROM "${table}" ${where} ORDER BY sort_order, id`,
   );
   return rows.map((row) => row.sort_order);
 }

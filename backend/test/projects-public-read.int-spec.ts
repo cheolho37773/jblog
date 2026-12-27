@@ -1,7 +1,7 @@
 import { CACHE_CONTROL_NO_STORE, CACHE_CONTROL_PUBLIC } from '../src/common/http/cache-control';
 import { createHarness, type Harness } from './fixtures/admin-posts-app';
 import { INTERNAL_KEY_HEADER_NAME, TEST_INTERNAL_KEY } from './fixtures/internal-key';
-import { expectApiError, insertTechStack } from './fixtures/portfolio';
+import { expectApiError, insertProjectTechStack, insertTechStack } from './fixtures/portfolio';
 import {
   adminProjectPath,
   EXTERNAL_THUMBNAIL,
@@ -47,7 +47,7 @@ describe('공개·내부 프로젝트 조회 (실제 PostgreSQL)', () => {
     const ids: number[] = [];
     for (const name of names) {
       const slug = name.toLowerCase();
-      ids.push((await insertTechStack(h.prisma, { name, slug, iconKey: slug })).id);
+      ids.push((await insertProjectTechStack(h.prisma, { name, slug, iconKey: slug })).id);
     }
     return ids;
   }
@@ -415,5 +415,48 @@ describe('공개·내부 프로젝트 조회 (실제 PostgreSQL)', () => {
         }
       },
     );
+  });
+
+  // M4-09b 규약 6: 프로젝트의 기술 표시와 ?tech= 는 프로젝트 목록(PROJECT)의 기술만 본다.
+  // 관리자 API 는 ABOUT 기술의 연결을 막지만, 어떤 경로로든 남은 연결이 공개 응답에 새지 않는지 DB 로 직접 넣어 본다.
+  describe('프로젝트 목록(PROJECT)의 기술만 보인다 (M4-09b)', () => {
+    it('ABOUT 기술의 연결은 목록·상세·내부 API 의 techStacks 에 나오지 않고 ?tech= 에도 걸리지 않는다', async () => {
+      const [go] = await insertStacks('Go');
+      const aboutRust = await insertTechStack(h.prisma, { name: 'Rust', slug: 'rust' });
+      const project = await insertProject(h.prisma, { slug: 'mixed', isPublished: true });
+      await h.prisma.projectTechStack.createMany({
+        data: [
+          { projectId: project.id, techStackId: aboutRust.id, sortOrder: 0 },
+          { projectId: project.id, techStackId: go!, sortOrder: 1 },
+        ],
+      });
+
+      const list = await get(PROJECTS_PATH);
+      const detail = await get(publicProjectPath('mixed'));
+      const internal = await getInternal('mixed');
+      const byAbout = await get(`${PROJECTS_PATH}?tech=rust`);
+      const byProject = await get(`${PROJECTS_PATH}?tech=go`);
+
+      expect(slugsOf(list.body[0].techStacks)).toEqual(['go']);
+      expect(slugsOf(detail.body.techStacks)).toEqual(['go']);
+      expect(slugsOf(internal.body.techStacks)).toEqual(['go']);
+      expect(byAbout.body).toEqual([]);
+      expect(slugsOf(byProject.body)).toEqual(['mixed']);
+    });
+
+    it('같은 slug 가 두 목록에 있어도 ?tech= 는 연결된 프로젝트 기술로 판단한다', async () => {
+      await insertTechStack(h.prisma, { name: 'Go', slug: 'go' });
+      const [projectGo] = await insertStacks('Go');
+      await insertProject(h.prisma, {
+        slug: 'linked',
+        isPublished: true,
+        techStackIds: [projectGo!],
+      });
+      await insertProject(h.prisma, { slug: 'unlinked', isPublished: true });
+
+      const response = await get(`${PROJECTS_PATH}?tech=go`);
+
+      expect(slugsOf(response.body)).toEqual(['linked']);
+    });
   });
 });

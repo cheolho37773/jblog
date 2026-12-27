@@ -67,7 +67,11 @@ async function createJson(
 const slugOfName = (name: string) => name.toLowerCase().replace(/\s+/g, '-');
 
 async function createTech(api: APIRequestContext, spec: { name: string; iconKey: string }) {
-  const result = await createJson(api, API_ADMIN_TECH_STACKS, { ...spec, showOnHome: false });
+  const result = await createJson(api, API_ADMIN_TECH_STACKS, {
+    ...spec,
+    scope: 'PROJECT',
+    showOnHome: false,
+  });
   created.techIds.push(result.id);
   return { id: result.id, slug: result.slug ?? slugOfName(spec.name) };
 }

@@ -5,7 +5,7 @@ import {
   NOT_EXISTING_ID,
   withFailingInserts,
 } from './fixtures/admin-posts-app';
-import { expectApiError, insertTechStack } from './fixtures/portfolio';
+import { expectApiError, insertProjectTechStack } from './fixtures/portfolio';
 import {
   ADMIN_PROJECT_ITEM_KEYS,
   ADMIN_PROJECTS_PATH,
@@ -56,7 +56,7 @@ describe('관리자 프로젝트 순서와 캐시 이벤트 (실제 PostgreSQL)'
     });
 
     it('공개로 생성하면 projects·project:<slug> 1건이다(기술 연결을 함께 만들어도)', async () => {
-      const stack = await insertTechStack(h.prisma);
+      const stack = await insertProjectTechStack(h.prisma);
 
       const response = await h.post(ADMIN_PROJECTS_PATH, {
         ...BASE,
@@ -97,9 +97,9 @@ describe('관리자 프로젝트 순서와 캐시 이벤트 (실제 PostgreSQL)'
       ['순서만 교체', (a: number, b: number) => [b, a]],
       ['모두 해제', () => []],
     ])('기술 연결만 바꿔도(%s) 1건이다', async (_label, idsWith) => {
-      const a = (await insertTechStack(h.prisma)).id;
-      const b = (await insertTechStack(h.prisma)).id;
-      const c = (await insertTechStack(h.prisma)).id;
+      const a = (await insertProjectTechStack(h.prisma)).id;
+      const b = (await insertProjectTechStack(h.prisma)).id;
+      const c = (await insertProjectTechStack(h.prisma)).id;
       const project = await insertProject(h.prisma, { slug: SLUG, techStackIds: [a, b] });
 
       const response = await h.patch(adminProjectPath(project.id), {
@@ -158,8 +158,8 @@ describe('관리자 프로젝트 순서와 캐시 이벤트 (실제 PostgreSQL)'
 
     it('이벤트 기록이 실패하면 생성·수정·순서·삭제 모두 저장되지 않는다(같은 트랜잭션)', async () => {
       const [oldStack, newStack] = [
-        await insertTechStack(h.prisma),
-        await insertTechStack(h.prisma),
+        await insertProjectTechStack(h.prisma),
+        await insertProjectTechStack(h.prisma),
       ];
       const a = await insertProject(h.prisma, {
         sortOrder: 0,

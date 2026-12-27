@@ -1,6 +1,11 @@
 import { createHarness, eventsOf, type Harness, NOT_EXISTING_ID } from './fixtures/admin-posts-app';
 import { CSRF_HEADER } from './fixtures/auth-http';
-import { expectApiError, insertTechStack, techStackPath } from './fixtures/portfolio';
+import {
+  expectApiError,
+  insertProjectTechStack,
+  insertTechStack,
+  techStackPath,
+} from './fixtures/portfolio';
 import {
   ADMIN_PROJECT_ITEM_KEYS,
   ADMIN_PROJECT_KEYS,
@@ -67,7 +72,8 @@ describe('관리자 프로젝트 조회·생성·수정·삭제 (실제 PostgreS
 
   async function insertStackIds(count: number): Promise<number[]> {
     const ids: number[] = [];
-    for (let index = 0; index < count; index += 1) ids.push((await insertTechStack(h.prisma)).id);
+    for (let index = 0; index < count; index += 1)
+      ids.push((await insertProjectTechStack(h.prisma)).id);
     return ids;
   }
 
@@ -345,7 +351,7 @@ describe('관리자 프로젝트 조회·생성·수정·삭제 (실제 PostgreS
     it('techStackIds 는 연결 전체를 그 배열 순서로 바꾸고, [] 는 모두 해제한다(A7)', async () => {
       const { project, techStackIds } = await insertFull();
       const [a, , c] = techStackIds;
-      const added = (await insertTechStack(h.prisma)).id;
+      const added = (await insertProjectTechStack(h.prisma)).id;
 
       const replaced = await updateOk(project.id, { techStackIds: [added, c, a] });
       const linksAfterReplace = await storedLinks(h.prisma, project.id);
@@ -568,6 +574,36 @@ describe('관리자 프로젝트 조회·생성·수정·삭제 (실제 PostgreS
         expect(await state()).toEqual(before);
       },
     );
+
+    it('About 목록의 기술스택 id 가 섞이면 없는 기술과 같은 400 VALIDATION_FAILED 이고 프로젝트·연결·이벤트는 그대로다(M4-09b 규약 5)', async () => {
+      const [mine] = await insertStackIds(1);
+      const aboutOnly = (await insertTechStack(h.prisma, { name: 'About only' })).id;
+      const target = await insertProject(h.prisma, { techStackIds: [mine!] });
+      const before = await state();
+
+      const created = await create({ ...BASE, techStackIds: [mine, aboutOnly] });
+      const updated = await update(target.id, { title: '바뀜', techStackIds: [aboutOnly] });
+      const onlyAbout = await create({ ...BASE, techStackIds: [aboutOnly] });
+
+      const expected = { status: BAD_REQUEST, code: 'VALIDATION_FAILED' };
+      expectApiError(created, { ...expected, path: ADMIN_PROJECTS_PATH });
+      expectApiError(updated, { ...expected, path: adminProjectPath(target.id) });
+      expectApiError(onlyAbout, { ...expected, path: ADMIN_PROJECTS_PATH });
+      expect(updated.body.message).toBe(created.body.message);
+      expect(await state()).toEqual(before);
+      expect(await eventsOf(h.prisma)).toEqual([]);
+    });
+
+    it('프로젝트 목록의 기술스택만 연결하면 생성·수정이 성공한다(M4-09b 규약 5)', async () => {
+      const ids = await insertStackIds(2);
+      await insertTechStack(h.prisma, { name: 'About only' });
+
+      const created = await createOk({ ...BASE, techStackIds: ids });
+      const updated = await updateOk(created.id, { techStackIds: [...ids].reverse() });
+
+      expect(stackIdsOf(created)).toEqual(ids);
+      expect(stackIdsOf(updated)).toEqual([...ids].reverse());
+    });
 
     it.each([String(NOT_EXISTING_ID), ...OUT_OF_RANGE_IDS])(
       '없는 id(%s)는 상세·수정·삭제 모두 404 PROJECT_NOT_FOUND',

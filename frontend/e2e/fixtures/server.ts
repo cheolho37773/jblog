@@ -1257,9 +1257,15 @@ function findProjectDetail(slug: string): Schemas['InternalProjectDetailDto'] | 
   return slug.startsWith(PROJECT_CALL_PROBE_PREFIX) && template ? { ...template, slug } : undefined;
 }
 
+// M4-09b: 기술스택은 About용(기본)·프로젝트용 두 목록이다. 픽스처는 두 목록에 같은 기술을 담아 기존 화면을 그대로 둔다.
+// 다른 점은 백엔드 계약대로 하나뿐이다: scope=PROJECT 기술은 showOnHome이 항상 false라 home=true로 거르면 빈 배열이다.
+// PROJECT가 아닌 값·생략·반복 키는 About 목록이다.
 function listTechStacks(query: URLSearchParams): Schemas['TechStackDto'][] {
   const homeOnly = query.get('home') === 'true';
-  return FIXTURE_TECH_ROWS.filter((tech) => !homeOnly || tech.showOnHome).map(toPublicTech);
+  const projectScope = query.getAll('scope').length === 1 && query.get('scope') === 'PROJECT';
+  return FIXTURE_TECH_ROWS.filter((tech) => !homeOnly || (!projectScope && tech.showOnHome)).map(
+    toPublicTech,
+  );
 }
 
 // M4-07a: 공개 프로필·경력 조회(GET /api/profile, /api/experiences). 값은 모두 가짜다.
