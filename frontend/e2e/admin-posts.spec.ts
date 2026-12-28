@@ -170,7 +170,7 @@ test.describe('글 목록 /admin/posts', () => {
     await expect.poll(() => listCalls(calls).at(-1)?.query.get('q')).toBe(ADMIN_LIST_SEARCH_QUERY);
     await page.waitForURL((url) => url.searchParams.get('q') === ADMIN_LIST_SEARCH_QUERY);
     const searchable = row(ADMIN_LIST_IDS.searchable);
-    await expect(page.getByRole('link', { name: searchable.title })).toBeVisible();
+    await expect(page.getByRole('link', { name: searchable.title, exact: true })).toBeVisible();
     await expect(editLinks(page)).toHaveCount(1);
 
     await editLinks(page).click();

@@ -39,6 +39,7 @@ const NARROWEST_WIDTH = 320;
 const TAB_NAMES = ['전체', '발행', '초안', '예약', '편집 중'];
 const TABLE_MIN_WIDTH = 720;
 const CONTROL_SIZE = 44;
+const PINNED_FROM_WIDTH = 768;
 const SEARCH_HEIGHT = 46;
 const TAG_HEIGHT = 26;
 const DOT_SIZE = 7;
@@ -636,6 +637,41 @@ for (const theme of THEMES) {
     });
   }
 }
+
+// 규약 7 (2026-12-29 G2): 표가 넘칠 때 작업 칸은 768 이상에서만 오른쪽에 고정한다.
+test.describe('관리자 글 목록 작업 칸 고정', () => {
+  for (const size of SIZES.filter(({ width }) => width < 1440)) {
+    const pinned = size.width >= PINNED_FROM_WIDTH;
+    test(`${sizeLabel(size)}: 표를 밀지 않아도 편집·⋯ 버튼이 ${pinned ? '보인다' : '고정되지 않아 상태를 가리지 않는다'}`, async ({
+      page,
+      context,
+      request,
+      baseURL,
+    }) => {
+      await openList(page, { context, request, baseURL: baseURL! }, { size, theme: 'light' });
+      const title = EDITING.title;
+      const wrapper = page.locator('div:has(> table)');
+      const wrapperRect = await rectOf(wrapper);
+      const overflows = await wrapper.evaluate((node) => node.scrollWidth > node.clientWidth);
+      expect(overflows, '시험 전제: 표가 래퍼보다 넓다').toBe(true);
+
+      const edit = await rectOf(rowEditLink(page, title));
+      const menuButton = await rectOf(rowMenuButton(page, title));
+
+      if (pinned) {
+        expect(edit.x).toBeGreaterThanOrEqual(wrapperRect.x);
+        expect(right(menuButton)).toBeLessThanOrEqual(right(wrapperRect) + PX);
+        // 끝까지 밀면 고정된 칸이 아무 칸도 가리지 않는다: 수정일이 편집 버튼 왼쪽에서 끝난다.
+        await wrapper.evaluate((node) => node.scrollTo({ left: node.scrollWidth }));
+        const updatedAt = await rectOf(postRow(page, title).getByRole('cell').nth(3));
+        const editAtEnd = await rectOf(rowEditLink(page, title));
+        expect(right(updatedAt)).toBeLessThanOrEqual(editAtEnd.x + PX);
+        return;
+      }
+      expect(edit.x, '작업 칸은 표의 오른쪽 끝에 그대로 있다').toBeGreaterThan(right(wrapperRect));
+    });
+  }
+});
 
 test.describe('관리자 글 목록 ⋯ 메뉴', () => {
   const open = (

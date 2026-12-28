@@ -47,9 +47,9 @@ const CELL = 'text-b5 text-body border-admin-line border-b px-4 py-3 align-middl
 const DATE_CELL = `${CELL} whitespace-nowrap`;
 // 상태 두 표시(발행 + 편집 중)가 좁은 표에서도 한 줄에 놓이는 최소 폭
 const STATUS_CELL = `${CELL} min-w-44`;
-// 좁은 폭에서 표가 가로로 스크롤돼도 편집·⋯ 버튼이 오른쪽에 고정되어 늘 보이고 닿는다.
-// 스크롤이 시작되면 열린 메뉴가 닫히므로, 버튼을 누르려고 표를 스크롤할 필요가 없게 한다.
-const PINNED = 'bg-surface sticky right-0';
+// 표가 가로로 넘쳐도 편집·⋯ 버튼은 오른쪽에 고정되어 늘 보인다(UI §5.10). 뒤 칸이 비치지 않게 배경을 준다.
+// 768 미만은 고정한 칸이 상태를 가려서 고정하지 않는다.
+const PINNED = 'bg-surface tablet:sticky tablet:right-0';
 
 /** 글 목록 표 (지시서 M3-11 규약 2, M4-U4 규약 3). 순서는 API가 정한 그대로(최근 수정순) 그린다. */
 export function PostListTable({

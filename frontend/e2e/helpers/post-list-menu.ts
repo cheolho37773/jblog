@@ -28,8 +28,16 @@ export const rowMenu = (page: Page, title: string): Locator =>
 export const menuItem = (menu: Locator, name: string): Locator =>
   menu.getByRole('menuitem', { name, exact: true });
 
-/** 행의 ⋯ 버튼을 눌러 메뉴를 열고 메뉴를 돌려준다. */
+/**
+ * 행의 ⋯ 버튼을 눌러 메뉴를 열고 메뉴를 돌려준다.
+ * 768 미만은 작업 칸이 고정되지 않아 버튼이 표 밖에 있을 수 있다. 사람처럼 먼저 표를 밀고 스크롤이 끝난 뒤 누른다
+ * (click의 자동 스크롤에 맡기면 늦게 온 scroll 이벤트가 방금 연 메뉴를 닫는다).
+ */
 export async function openRowMenu(page: Page, title: string): Promise<Locator> {
+  await rowMenuButton(page, title).scrollIntoViewIfNeeded();
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
   await rowMenuButton(page, title).click();
   const menu = rowMenu(page, title);
   await expect(menu).toBeVisible();
