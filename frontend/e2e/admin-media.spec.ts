@@ -232,12 +232,13 @@ test.describe('문서 탭·미사용만·쪽 이동은 URL에 담긴다', () => 
     await page.getByRole('button', { name: '다음' }).click();
     await urlHas(page, { pathname: MEDIA_UI_PATH, search: '?kind=document&page=2' });
     // 다른 시험이 같은 서버 메모리에 문서를 더할 수 있어 2쪽의 구체적인 파일 이름은 고정하지 않고, 화면에 나온 첫 행을 기준으로 삼는다.
+    // 주소가 먼저 바뀌고 표에는 잠깐 1쪽이 남으므로, 1쪽 맨 위 문서가 사라진 뒤에 읽는다.
+    await expect(rowOf(page, usedName)).toHaveCount(0);
     const secondPageFirstRow = page.getByRole('row').nth(1);
     await expect(secondPageFirstRow).toBeVisible();
     const secondPageFirstName = (
       await secondPageFirstRow.getByRole('cell').nth(1).innerText()
     ).trim();
-    await expect(rowOf(page, usedName)).toHaveCount(0);
 
     await page.reload();
     await expect(documentTab(page)).toHaveAttribute('aria-selected', 'true');
