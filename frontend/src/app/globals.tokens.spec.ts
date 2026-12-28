@@ -1230,6 +1230,14 @@ describe('M4-U1 관리자 대비', () => {
         expect(ratio).toBeGreaterThanOrEqual(AA_TEXT_CONTRAST);
       });
 
+      // 메뉴 항목이 포커스·hover일 때 배경이 admin-active다. 위험 항목 글자(status-danger-text)와 본문 글자가 여기서 미달했었다.
+      for (const text of ['status-danger-text', 'text-body']) {
+        it(`--${text} on --admin-active ${AA_TEXT_CONTRAST}:1 이상`, () => {
+          const ratio = contrastRatio(resolvedHex(theme, text), resolvedHex(theme, 'admin-active'));
+          expect(ratio).toBeGreaterThanOrEqual(AA_TEXT_CONTRAST);
+        });
+      }
+
       it(`--on-primary on --color-login-panel ${AA_TEXT_CONTRAST}:1 이상`, () => {
         const panel = resolveColor(themeVars.get('--color-login-panel'), theme) as string;
         expect(contrastRatio(resolvedHex(theme, 'on-primary'), panel)).toBeGreaterThanOrEqual(

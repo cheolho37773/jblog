@@ -318,6 +318,20 @@ describe('ActionMenu 항목 선택 (동작 5)', () => {
 });
 
 describe('ActionMenu 비활성 항목 (동작 6)', () => {
+  it('href가 있는 비활성 항목은 href 속성이 없고 aria-disabled="true"이다 (가운데 클릭·새 탭 열기 차단)', async () => {
+    render(
+      <ActionMenu
+        label={MENU_LABEL}
+        items={[{ label: '미리보기', href: '/posts/first', newTab: true, disabled: true }]}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: MENU_LABEL }));
+
+    const item = screen.getByRole('menuitem', { name: '미리보기' });
+    expect(item).not.toHaveAttribute('href');
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+  });
+
   it('비활성 항목은 aria-disabled이다', async () => {
     const { trigger } = renderMenu();
     await userEvent.click(trigger);
@@ -389,6 +403,18 @@ describe('ActionMenu 스크롤·리사이즈 (동작 7 중 브라우저 배치�
     expect(trigger).toHaveFocus();
   });
 
+  it('스크롤로 닫힐 때 ⋯ 버튼 포커스 복귀가 화면을 다시 스크롤하지 않는다 (preventScroll)', async () => {
+    const { trigger } = renderMenu();
+    await userEvent.click(trigger);
+    await waitFor(() => expect(menuItems()[0]).toHaveFocus());
+    const focusSpy = vi.spyOn(trigger, 'focus');
+
+    fireEvent.scroll(window);
+
+    await waitFor(() => expect(queryMenu()).toBeNull());
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
   it('가로 스크롤 표 같은 조상 요소가 스크롤돼도 닫힌다', async () => {
     render(
       <div data-testid="table-scroller" style={{ overflowX: 'auto' }}>
@@ -427,12 +453,17 @@ describe('ActionMenu 스크롤·리사이즈 (동작 7 중 브라우저 배치�
 });
 
 describe('ActionMenu 항목 모양 (동작 8)', () => {
-  it('위험 항목만 text-danger를 쓴다', async () => {
+  // text-danger는 포커스 배경(admin-active) 위에서 Light 4.48:1로 미달이라 status-danger-text를 쓴다.
+  it('위험 항목만 text-status-danger-text를 쓰고 text-danger는 쓰지 않는다', async () => {
     const { trigger } = renderMenu();
     await userEvent.click(trigger);
 
-    expect(screen.getByRole('menuitem', { name: '삭제' }).className).toMatch(/\btext-danger\b/);
-    expect(screen.getByRole('menuitem', { name: '실행' }).className).not.toMatch(/\btext-danger\b/);
+    const danger = screen.getByRole('menuitem', { name: '삭제' }).className;
+    expect(danger).toMatch(/\btext-status-danger-text\b/);
+    expect(danger).not.toMatch(/(?<![\w-])text-danger\b/);
+    expect(screen.getByRole('menuitem', { name: '실행' }).className).not.toMatch(
+      /\btext-status-danger-text\b/,
+    );
   });
 });
 

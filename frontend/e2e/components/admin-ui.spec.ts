@@ -58,7 +58,34 @@ async function blockingViolations(page: Page) {
     }));
 }
 
+const STATUS_DOT_SIZE = 7;
+
 test.describe('/dev/admin-ui 크기·넘침', () => {
+  test('StatusTag 점은 7px이고 글자색과 같은 색이다', async ({ page }) => {
+    await openPreview(page);
+    const tags = page.getByTestId(PREVIEW).locator('span:has(> span[aria-hidden="true"])', {
+      hasText: /^(success|warning|neutral|draft|info|danger)$/,
+    });
+    expect(await tags.count(), '점이 있는 상태 표시').toBe(6);
+
+    for (let index = 0; index < 6; index += 1) {
+      const tag = tags.nth(index);
+      const measured = await tag.evaluate((element) => {
+        const dot = element.querySelector('[aria-hidden="true"]') as HTMLElement;
+        const rect = dot.getBoundingClientRect();
+        return {
+          width: rect.width,
+          height: rect.height,
+          dotColor: getComputedStyle(dot).backgroundColor,
+          textColor: getComputedStyle(element).color,
+        };
+      });
+      expect(measured.width).toBeCloseTo(STATUS_DOT_SIZE, 1);
+      expect(measured.height).toBeCloseTo(STATUS_DOT_SIZE, 1);
+      expect(measured.dotColor).toBe(measured.textColor);
+    }
+  });
+
   test('버튼·탭·아이콘 링크는 모두 높이 44px 이상이다', async ({ page }) => {
     await openPreview(page);
     const targets = page
@@ -118,6 +145,21 @@ for (const theme of THEMES) {
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
       expect(await blockingViolations(page)).toEqual([]);
+    });
+
+    // 포커스 배경(admin-active) 위 위험 항목 글자 대비가 미달했던 회귀(M4-U1 ②-a)
+    test('삭제 항목에 포커스를 둔 메뉴(End)의 serious·critical 위반 0 (color-contrast 포함)', async ({
+      page,
+    }) => {
+      await openPreview(page);
+      const menu = await openMenu(page, MENU_LABELS.normal);
+      await page.keyboard.press('End');
+      await expect(menu.getByRole('menuitem', { name: /삭제/ })).toBeFocused();
+
+      const violations = await blockingViolations(page);
+
+      expect(violations.filter((violation) => violation.rule === 'color-contrast')).toEqual([]);
+      expect(violations).toEqual([]);
     });
 
     test('메뉴가 열려 있을 때 serious·critical 위반 0', async ({ page }) => {
@@ -255,6 +297,41 @@ test.describe('ActionMenu 키보드·포커스 (브라우저)', () => {
 
     await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(triggerOf(page, MENU_LABELS.normal)).not.toBeFocused();
+  });
+
+  test('포커스된 메뉴 항목의 테두리는 항목 안쪽에 그려져 메뉴에 잘리지 않는다', async ({
+    page,
+  }) => {
+    await openPreview(page);
+    const menu = await openMenu(page, MENU_LABELS.normal);
+    await page.keyboard.press('ArrowDown'); // 키보드 포커스라야 :focus-visible 테두리가 생긴다
+    const focused = menu.getByRole('menuitem').and(page.locator(':focus'));
+    await expect(focused).toHaveCount(1);
+
+    const style = await focused.evaluate((element) => {
+      const computed = getComputedStyle(element);
+      return {
+        style: computed.outlineStyle,
+        width: parseFloat(computed.outlineWidth),
+        offset: parseFloat(computed.outlineOffset),
+      };
+    });
+
+    expect(style.style, '포커스 테두리가 있어야 한다').not.toBe('none');
+    expect(style.width + style.offset, '바깥으로 나가는 폭(0 이하여야 안쪽)').toBeLessThanOrEqual(
+      0,
+    );
+  });
+
+  test('비활성 링크 항목은 href가 없고 aria-disabled이다', async ({ page }) => {
+    await openPreview(page);
+    const menu = await openMenu(page, MENU_LABELS.normal);
+
+    const disabledItems = menu.locator('[role="menuitem"][aria-disabled="true"]');
+    expect(await disabledItems.count()).toBeGreaterThan(0);
+    for (const item of await disabledItems.all()) {
+      await expect(item).not.toHaveAttribute('href', /.*/);
+    }
   });
 
   test('열린 메뉴는 여는 동작 직후 스스로 닫히지 않는다', async ({ page }) => {
