@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { signIn } from './helpers/admin';
-import { clickMenu, groupButton, menuLink } from './helpers/admin-nav';
+import { clickMenu, menuLink } from './helpers/admin-nav';
 import {
   FIXED_PROJECT_TECH_STACKS,
   FIXED_TECH_STACKS,
@@ -71,18 +71,16 @@ async function openCreate(page: Page) {
 }
 
 test.describe('메뉴·표 (규약 7·10)', () => {
-  test('프로젝트 그룹의 "기술스택"으로 /admin/tech-stacks/project에 가고, 그 그룹이 펼쳐지며 현재 위치가 표시된다', async ({
+  test('프로젝트 그룹의 "기술스택"으로 /admin/tech-stacks/project에 가고, 현재 위치가 표시된다', async ({
     page,
   }) => {
     await mockTechStackApi(page, { ABOUT: about(), PROJECT: project() });
     await page.goto('/admin/posts');
-    await expect(groupButton(page, '프로젝트')).toHaveAttribute('aria-expanded', 'false');
 
     await clickMenu(page, '프로젝트', '기술스택');
 
     await page.waitForURL((url) => url.pathname === UI_PATH);
     await expect(page.getByRole('heading', { level: 1, name: '프로젝트 기술스택' })).toBeVisible();
-    await expect(groupButton(page, '프로젝트')).toHaveAttribute('aria-expanded', 'true');
     await expect(menuLink(page, '프로젝트', '기술스택')).toHaveAttribute('aria-current', 'page');
     await expect(menuLink(page, 'About', '기술스택')).not.toHaveAttribute('aria-current', 'page');
   });

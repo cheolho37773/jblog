@@ -1,17 +1,15 @@
 import { render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import type { ComponentType } from 'react';
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * M4-09c ① 선작성: 관리자 메뉴 AdminNav (지시서 동작 규약 1~4·6).
- * - 구성: nav "관리자 메뉴" 안에 그룹 5개·링크 10개. 하위 목록은 그룹 이름을 접근성 이름으로 가진 list다.
- * - 768 이상 동작: 상위 메뉴 button(aria-expanded·aria-controls), 마우스·Enter·Space로 접고 펼침, 여러 그룹 함께 펼침,
- *   처음엔 지금 그룹만 펼침(첫 렌더부터), 다른 그룹으로 옮기면 그 그룹을 펼치고 나머지는 그대로, 접힌 현재 그룹은 bg-primary-soft.
- * jsdom은 Tailwind·미디어 쿼리를 모른다. "보이지 않음"·Tab 이동·폭별 모양은 E2E(admin-menu-groups.spec.ts)에서 본다.
- * 그래서 링크는 { hidden: true }로 찾아 구현이 접힘을 hidden으로 하든 CSS로 하든 구조 검사가 같게 한다.
- * 새 파일이라 동적으로 불러온다(없는 동안 다른 테스트의 컴파일을 깨지 않는다).
+ * 관리자 메뉴 AdminNav.
+ * M4-09c: 구성(그룹 5개·링크 10개, 하위 목록은 그룹 이름을 접근성 이름으로 가진 list)·현재 위치·이전 주소.
+ * M4-U3 (지시서 규약 2·4): 그룹별 접기는 2026-12-28 개발자 결정으로 없어졌다. 그룹은 항상 모두 펼쳐져 있고 그룹 이름은 버튼이 아닌 글자다.
+ *   collapsed(기본 false)이면 아이콘만 보이고 링크 이름·title이 "그룹 메뉴"다(예: "About 기술스택").
+ * jsdom은 Tailwind·미디어 쿼리를 모른다. 폭·색·구분선·768 미만 모양은 E2E(admin-shell.spec.ts, admin-menu-groups.spec.ts)가 본다.
+ * 새 props가 아직 없는 동안에도 다른 테스트의 컴파일을 깨지 않도록 동적으로 불러온다.
  */
 
 const nav = vi.hoisted(() => ({ pathname: '/admin/posts' }));
@@ -22,7 +20,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-type NavComponent = ComponentType<{ className?: string }>;
+type NavComponent = ComponentType<{ collapsed?: boolean; className?: string }>;
 
 async function loadNav(): Promise<NavComponent> {
   const path = './AdminNav';
@@ -52,50 +50,45 @@ const LINKS_BY_GROUP: Record<string, { name: string; href: string }[]> = {
     { name: '보안 설정', href: '/admin/settings/security' },
   ],
 };
+const ALL_LINKS = GROUPS.flatMap((group) =>
+  LINKS_BY_GROUP[group]!.map((link) => ({ group, ...link })),
+);
 
-async function renderNav(pathname: string) {
+async function renderNav(pathname: string, props: { collapsed?: boolean } = {}) {
   nav.pathname = pathname;
   const AdminNav = await loadNav();
-  const view = render(<AdminNav />);
+  const view = render(<AdminNav {...props} />);
   return {
     ...view,
-    // 경로만 바꿔 다시 그린다(같은 컴포넌트 인스턴스라 상태가 이어진다 = 화면을 옮긴 것과 같다).
     moveTo(next: string) {
       nav.pathname = next;
-      view.rerender(<AdminNav />);
+      view.rerender(<AdminNav {...props} />);
     },
   };
 }
 
-const groupButton = (name: string) => screen.getByRole('button', { name, hidden: true });
+const links = () =>
+  within(screen.getByRole('navigation', { name: '관리자 메뉴' })).getAllByRole('link', {
+    hidden: true,
+  });
 const groupList = (name: string) => screen.getByRole('list', { name, hidden: true });
-const expanded = (name: string) => groupButton(name).getAttribute('aria-expanded');
-const expandedStates = () => GROUPS.map((group) => expanded(group));
+/** 그룹 이름 글자: 링크 안의 글자(같은 이름의 메뉴 "프로젝트")는 뺀다. */
+const groupLabelTexts = (group: string) =>
+  screen.queryAllByText(group, { exact: true }).filter((element) => element.closest('a') === null);
 
 beforeEach(() => {
   nav.pathname = '/admin/posts';
 });
 
-describe('구성 (규약 1)', () => {
+describe('구성 (그대로)', () => {
   it('nav "관리자 메뉴" 안에 링크 10개가 지시서 순서로 한 벌만 있다', async () => {
     await renderNav('/admin/posts');
 
-    const menu = screen.getByRole('navigation', { name: '관리자 메뉴' });
-    const links = within(menu).getAllByRole('link', { hidden: true });
-    expect(links.map((link) => link.textContent?.trim())).toEqual([
-      '글',
-      '카테고리',
-      '프로젝트',
-      '기술스택',
-      '프로필',
-      '경력',
-      '기술스택',
-      '미디어',
-      '메뉴 설정',
-      '보안 설정',
-    ]);
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(
-      GROUPS.flatMap((group) => LINKS_BY_GROUP[group]!.map((link) => link.href)),
+    expect(links().map((link) => link.textContent?.trim())).toEqual(
+      ALL_LINKS.map((link) => link.name),
+    );
+    expect(links().map((link) => link.getAttribute('href'))).toEqual(
+      ALL_LINKS.map((link) => link.href),
     );
   });
 
@@ -104,8 +97,8 @@ describe('구성 (규약 1)', () => {
     async (group) => {
       await renderNav('/admin/posts');
 
-      const links = within(groupList(group)).getAllByRole('link', { hidden: true });
-      expect(links.map((link) => link.textContent?.trim())).toEqual(
+      const inList = within(groupList(group)).getAllByRole('link', { hidden: true });
+      expect(inList.map((link) => link.textContent?.trim())).toEqual(
         LINKS_BY_GROUP[group]!.map((link) => link.name),
       );
     },
@@ -122,86 +115,41 @@ describe('구성 (규약 1)', () => {
     ).toHaveAttribute('href', '/admin/tech-stacks/about');
   });
 
-  it('className을 nav에 적용한다(AdminShell이 격자 위치를 정하는 데 쓴다)', async () => {
+  it('className을 nav에 적용한다(AdminShell이 위치를 정하는 데 쓴다)', async () => {
     const AdminNav = await loadNav();
     nav.pathname = '/admin/posts';
     render(<AdminNav className="grid-place-test" />);
 
     expect(screen.getByRole('navigation', { name: '관리자 메뉴' })).toHaveClass('grid-place-test');
   });
-});
 
-describe('상위 메뉴 button (규약 2)', () => {
-  it('그룹 이름을 이름으로, 하위 목록을 aria-controls로 가리키는 button이 그룹 5개다', async () => {
+  it('링크 높이는 터치 기준(min-h-11)을 지킨다', async () => {
     await renderNav('/admin/posts');
 
-    const buttons = screen.getAllByRole('button', { hidden: true });
-    expect(buttons.map((button) => button.textContent?.trim())).toEqual(GROUPS);
-    for (const group of GROUPS) {
-      const controls = groupButton(group).getAttribute('aria-controls');
-      expect(controls, `${group} aria-controls`).toBeTruthy();
-      expect(document.getElementById(controls!), `${group} 대상`).toBe(groupList(group));
-    }
-  });
-
-  it('누르면 접고 다시 누르면 펼친다(마우스)', async () => {
-    await renderNav('/admin/posts');
-    expect(expanded('블로그')).toBe('true');
-
-    await userEvent.click(groupButton('블로그'));
-    expect(expanded('블로그')).toBe('false');
-
-    await userEvent.click(groupButton('블로그'));
-    expect(expanded('블로그')).toBe('true');
-  });
-
-  it.each([
-    ['Enter', '{Enter}'],
-    ['Space', ' '],
-  ])('키보드 %s로도 접고 펼친다', async (_name, key) => {
-    await renderNav('/admin/posts');
-    groupButton('공통').focus();
-
-    await userEvent.keyboard(key);
-    expect(expanded('공통')).toBe('true');
-
-    await userEvent.keyboard(key);
-    expect(expanded('공통')).toBe('false');
-  });
-
-  it('여러 그룹을 함께 펼칠 수 있다(다른 그룹을 펼쳐도 앞서 펼친 그룹이 접히지 않는다)', async () => {
-    await renderNav('/admin/posts');
-
-    await userEvent.click(groupButton('About'));
-    await userEvent.click(groupButton('설정'));
-
-    expect(expandedStates()).toEqual(['true', 'false', 'true', 'false', 'true']);
-  });
-
-  it('button은 type="button"이다(링크처럼 이동하지 않는다)', async () => {
-    await renderNav('/admin/posts');
-
-    for (const group of GROUPS) expect(groupButton(group)).toHaveAttribute('type', 'button');
+    for (const link of links()) expect(link, link.textContent ?? '').toHaveClass('min-h-11');
   });
 });
 
-describe('처음 펼침 (규약 3)', () => {
-  it.each([
-    ['/admin/posts', ['true', 'false', 'false', 'false', 'false']],
-    ['/admin/posts/12', ['true', 'false', 'false', 'false', 'false']],
-    ['/admin/projects', ['false', 'true', 'false', 'false', 'false']],
-    ['/admin/tech-stacks/project', ['false', 'true', 'false', 'false', 'false']],
-    ['/admin/tech-stacks/about', ['false', 'false', 'true', 'false', 'false']],
-    ['/admin/experiences', ['false', 'false', 'true', 'false', 'false']],
-    ['/admin/media', ['false', 'false', 'false', 'true', 'false']],
-    ['/admin/settings/security', ['false', 'false', 'false', 'false', 'true']],
-  ])('%s 를 열면 지금 화면의 그룹만 펼쳐져 있다', async (pathname, expectedStates) => {
-    await renderNav(pathname);
+describe('그룹은 항상 모두 펼쳐져 있다 (규약 2)', () => {
+  it('그룹 버튼이 없다(접고 펼치는 button·aria-expanded·aria-controls가 없다)', async () => {
+    const { container } = await renderNav('/admin/posts');
 
-    expect(expandedStates()).toEqual(expectedStates);
+    expect(screen.queryAllByRole('button', { hidden: true })).toHaveLength(0);
+    expect(container.querySelector('[aria-expanded]')).toBeNull();
+    expect(container.querySelector('[aria-controls]')).toBeNull();
   });
 
-  it('첫 렌더(서버에서 그린 HTML)부터 지금 그룹이 펼쳐져 있다 — 효과로 나중에 펼치지 않는다', async () => {
+  it.each(['/admin/posts', '/admin/projects', '/admin/media', '/admin/settings/security'])(
+    '%s 에서도 링크 10개가 모두 숨겨지지 않고 보인다',
+    async (pathname) => {
+      await renderNav(pathname);
+
+      for (const link of screen.getAllByRole('link')) expect(link).toBeVisible();
+      expect(screen.getAllByRole('link')).toHaveLength(10);
+    },
+  );
+
+  it('첫 렌더(서버에서 그린 HTML)부터 모든 그룹의 링크가 있다', async () => {
     nav.pathname = '/admin/experiences';
     const AdminNav = await loadNav();
 
@@ -209,97 +157,97 @@ describe('처음 펼침 (규약 3)', () => {
 
     const container = document.createElement('div');
     container.innerHTML = html;
-    const states = [...container.querySelectorAll('button[aria-expanded]')].map((button) => [
-      button.textContent?.trim(),
-      button.getAttribute('aria-expanded'),
-    ]);
-    expect(states).toEqual([
-      ['블로그', 'false'],
-      ['프로젝트', 'false'],
-      ['About', 'true'],
-      ['공통', 'false'],
-      ['설정', 'false'],
-    ]);
+    expect(container.querySelectorAll('a')).toHaveLength(10);
+    expect(container.querySelector('button')).toBeNull();
   });
 
-  it('펼침 상태를 저장하지 않는다: 직접 펼친 그룹도 다시 열면 지금 그룹만 펼쳐져 있다', async () => {
-    const first = await renderNav('/admin/posts');
-    await userEvent.click(groupButton('설정'));
-    expect(expanded('설정')).toBe('true');
-    first.unmount();
-
+  it('그룹 이름은 버튼이 아닌 글자로 5개 모두 있다', async () => {
     await renderNav('/admin/posts');
 
-    expect(expandedStates()).toEqual(['true', 'false', 'false', 'false', 'false']);
+    for (const group of GROUPS) {
+      const labels = groupLabelTexts(group);
+      expect(labels, `${group} 그룹 이름 글자`).toHaveLength(1);
+      expect(labels[0]!.closest('button')).toBeNull();
+    }
+  });
+
+  it('펼친 상태의 링크 이름은 메뉴 이름 그대로이고 아이콘(장식)을 함께 그린다', async () => {
+    await renderNav('/admin/posts');
+
+    for (const link of links()) {
+      expect(link).toHaveAccessibleName(link.textContent!.trim());
+      expect(link).not.toHaveAttribute('title');
+      const icon = link.querySelector('svg');
+      expect(icon, `${link.textContent} 아이콘`).not.toBeNull();
+      expect(icon).toHaveAttribute('aria-hidden', 'true');
+      expect(icon).toHaveAttribute('width', '17');
+    }
   });
 });
 
-describe('화면을 옮길 때 (규약 3·4)', () => {
-  it('다른 그룹의 화면으로 옮기면 그 그룹을 펼치고, 이미 펼쳐 둔 그룹은 그대로다', async () => {
-    const view = await renderNav('/admin/posts');
-    await userEvent.click(groupButton('설정'));
+describe('닫은 메뉴 collapsed (규약 4)', () => {
+  it.each(ALL_LINKS)(
+    '"$group $name" 링크의 이름·title은 "$group $name"이다',
+    async ({ group, name, href }) => {
+      await renderNav('/admin/posts', { collapsed: true });
 
-    view.moveTo('/admin/profile');
+      const link = screen.getByRole('link', { name: `${group} ${name}` });
+      expect(link).toHaveAttribute('href', href);
+      expect(link).toHaveAttribute('aria-label', `${group} ${name}`);
+      expect(link).toHaveAttribute('title', `${group} ${name}`);
+    },
+  );
 
-    expect(expandedStates()).toEqual(['true', 'false', 'true', 'false', 'true']);
+  it('링크 10개 모두 아이콘(19, 장식)만 남기고 메뉴 이름 글자는 보이지 않는다', async () => {
+    await renderNav('/admin/posts', { collapsed: true });
+
+    expect(links()).toHaveLength(10);
+    for (const link of links()) {
+      expect(link.textContent?.trim(), link.getAttribute('aria-label') ?? '').toBe('');
+      const icon = link.querySelector('svg');
+      expect(icon).toHaveAttribute('aria-hidden', 'true');
+      expect(icon).toHaveAttribute('width', '19');
+    }
   });
 
-  it('직접 접어 둔 그룹은 다른 그룹으로 옮겨도 다시 펼치지 않는다', async () => {
-    const view = await renderNav('/admin/posts');
-    await userEvent.click(groupButton('블로그'));
-    expect(expanded('블로그')).toBe('false');
+  it('그룹 이름 글자가 없다', async () => {
+    await renderNav('/admin/posts', { collapsed: true });
 
-    view.moveTo('/admin/media');
-
-    expect(expandedStates()).toEqual(['false', 'false', 'false', 'true', 'false']);
+    for (const group of GROUPS) expect(groupLabelTexts(group), group).toHaveLength(0);
   });
 
-  it('같은 그룹 안에서 다른 화면으로 옮기면 접어 둔 현재 그룹을 다시 펼친다', async () => {
-    const view = await renderNav('/admin/posts');
-    await userEvent.click(groupButton('블로그'));
-    expect(expanded('블로그')).toBe('false');
+  it.each(GROUPS)(
+    '하위 목록 "%s"의 접근성 이름(그룹 이름)은 닫혀 있어도 유지한다',
+    async (group) => {
+      await renderNav('/admin/posts', { collapsed: true });
 
-    view.moveTo('/admin/categories');
+      expect(within(groupList(group)).getAllByRole('link', { hidden: true }), group).toHaveLength(
+        LINKS_BY_GROUP[group]!.length,
+      );
+    },
+  );
 
-    expect(expanded('블로그')).toBe('true');
+  it('닫아도 그룹 버튼이 생기지 않고 링크 높이 기준(min-h-11)을 지킨다', async () => {
+    await renderNav('/admin/posts', { collapsed: true });
+
+    expect(screen.queryAllByRole('button', { hidden: true })).toHaveLength(0);
+    for (const link of links()) expect(link).toHaveClass('min-h-11');
   });
 
-  it('같은 화면 안(하위 경로)에서도 경로가 바뀌면 접어 둔 현재 그룹을 다시 펼친다', async () => {
-    const view = await renderNav('/admin/posts');
-    await userEvent.click(groupButton('블로그'));
+  it('collapsed를 false로 되돌리면 이름·글자가 다시 보인다', async () => {
+    const AdminNav = await loadNav();
+    nav.pathname = '/admin/posts';
+    const view = render(<AdminNav collapsed />);
+    expect(screen.queryByRole('link', { name: '글' })).toBeNull();
 
-    view.moveTo('/admin/posts/12');
+    view.rerender(<AdminNav collapsed={false} />);
 
-    expect(expanded('블로그')).toBe('true');
-  });
-
-  it('경로가 그대로면 직접 접은 그룹은 접힌 채로다(다시 그려도 펼치지 않는다)', async () => {
-    const view = await renderNav('/admin/posts');
-    await userEvent.click(groupButton('블로그'));
-
-    view.moveTo('/admin/posts');
-
-    expect(expanded('블로그')).toBe('false');
+    expect(screen.getByRole('link', { name: '글' })).toBeInTheDocument();
+    expect(groupLabelTexts('블로그')).toHaveLength(1);
   });
 });
 
-describe('현재 위치 표시 (규약 4·6)', () => {
-  it('지금 그룹을 접어 두면 그 상위 메뉴에 현재 위치 배경(bg-primary-soft)을 준다', async () => {
-    await renderNav('/admin/profile');
-    expect(groupButton('About')).not.toHaveClass('bg-primary-soft');
-
-    await userEvent.click(groupButton('About'));
-
-    expect(groupButton('About')).toHaveClass('bg-primary-soft');
-  });
-
-  it('지금 그룹이 아닌 접힌 그룹에는 현재 위치 배경이 없다', async () => {
-    await renderNav('/admin/profile');
-
-    for (const group of ['블로그', '프로젝트', '공통', '설정'])
-      expect(groupButton(group), group).not.toHaveClass('bg-primary-soft');
-  });
-
+describe('현재 위치 표시', () => {
   it.each([
     ['/admin/posts', '글', '/admin/posts'],
     ['/admin/posts/new', '글', '/admin/posts'],
@@ -311,29 +259,33 @@ describe('현재 위치 표시 (규약 4·6)', () => {
     async (pathname, name, href) => {
       await renderNav(pathname);
 
-      const current = screen
-        .getAllByRole('link', { hidden: true })
-        .filter((link) => link.getAttribute('aria-current') === 'page');
+      const current = links().filter((link) => link.getAttribute('aria-current') === 'page');
       expect(current).toHaveLength(1);
       expect(current[0]).toHaveTextContent(name);
       expect(current[0]).toHaveAttribute('href', href);
     },
   );
 
+  it('닫은 메뉴에서도 현재 링크만 aria-current="page"다', async () => {
+    await renderNav('/admin/profile', { collapsed: true });
+
+    const current = links().filter((link) => link.getAttribute('aria-current') === 'page');
+    expect(current).toHaveLength(1);
+    expect(current[0]).toHaveAttribute('aria-label', 'About 프로필');
+  });
+
+  it('화면을 옮기면 현재 위치 표시가 따라 바뀐다', async () => {
+    const view = await renderNav('/admin/posts');
+
+    view.moveTo('/admin/media');
+
+    const current = links().filter((link) => link.getAttribute('aria-current') === 'page');
+    expect(current.map((link) => link.getAttribute('href'))).toEqual(['/admin/media']);
+  });
+
   it('이전 주소 /admin/tech-stacks에서는 aria-current인 링크가 없다(리다이렉트되는 주소다)', async () => {
     await renderNav('/admin/tech-stacks');
 
-    expect(
-      screen
-        .getAllByRole('link', { hidden: true })
-        .filter((link) => link.getAttribute('aria-current') === 'page'),
-    ).toHaveLength(0);
-  });
-
-  it('링크 높이는 터치 기준(min-h-11)을 지킨다', async () => {
-    await renderNav('/admin/posts');
-
-    for (const link of screen.getAllByRole('link', { hidden: true }))
-      expect(link, link.textContent ?? '').toHaveClass('min-h-11');
+    expect(links().filter((link) => link.getAttribute('aria-current') === 'page')).toHaveLength(0);
   });
 });

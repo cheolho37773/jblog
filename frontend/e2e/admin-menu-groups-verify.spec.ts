@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { signIn } from './helpers/admin';
-import { adminNav, clickMenu, groupButton, menuLink } from './helpers/admin-nav';
+import { adminNav, clickMenu, menuLink, presetSidebar } from './helpers/admin-nav';
 import { mockProjectApi } from './helpers/projects-mock';
 import {
   FIXED_PROJECT_TECH_STACKS,
@@ -10,7 +10,7 @@ import {
 } from './helpers/tech-stacks-mock';
 import { freezeColorTransitions, pinTheme, THEMES } from './helpers/theme';
 
-// M4-09c ③ 독립 검증: 선작성 뒤에 더한 검사. 뒤로 가기, 두 화면을 오가도 섞이지 않음, 표 버튼 한 줄, 375 가로 넘침, 현재 위치 배경 위 hover 대비.
+// M4-09c ③ 독립 검증: 선작성 뒤에 더한 검사(M4-U3: 그룹 접기가 없어져 새 틀에 맞춤). 뒤로 가기, 두 화면을 오가도 섞이지 않음, 표 버튼 한 줄, 375 가로 넘침, 현재 위치 배경 위 hover 대비.
 
 const DESKTOP = { width: 1280, height: 900 };
 const NARROW = { width: 375, height: 800 };
@@ -24,45 +24,26 @@ test.beforeEach(async ({ context, baseURL }) => {
 const lists = { ABOUT: FIXED_TECH_STACKS, PROJECT: FIXED_PROJECT_TECH_STACKS };
 const table = (page: Page) => page.getByRole('table');
 
-test('뒤로 가기: 설정으로 옮겼다 돌아오면 그 그룹도 펼쳐지고 이미 펼친 그룹은 그대로다', async ({
-  page,
-}) => {
+test('뒤로 가기: 설정으로 옮겼다 돌아오면 글 메뉴가 다시 현재 위치다', async ({ page }) => {
   await page.setViewportSize(DESKTOP);
   await page.goto('/admin/posts');
   await clickMenu(page, '설정', '보안 설정');
   await page.waitForURL((url) => url.pathname === '/admin/settings/security');
-  await expect(groupButton(page, '블로그')).toHaveAttribute('aria-expanded', 'true');
+  await expect(menuLink(page, '설정', '보안 설정')).toHaveAttribute('aria-current', 'page');
 
   await page.goBack();
 
   await page.waitForURL((url) => url.pathname === '/admin/posts');
-  await expect(groupButton(page, '블로그')).toHaveAttribute('aria-expanded', 'true');
-  await expect(groupButton(page, '설정')).toHaveAttribute('aria-expanded', 'true');
   await expect(menuLink(page, '블로그', '글')).toHaveAttribute('aria-current', 'page');
+  await expect(menuLink(page, '설정', '보안 설정')).not.toHaveAttribute('aria-current', 'page');
 });
 
-test('같은 그룹 안에서 링크로 옮기면 접어 둔 그룹이 아니라 현재 그룹이 다시 펼쳐져 있다(About 프로필 → 경력)', async ({
+test('375px: 사이드바를 닫아 둔(저장) 브라우저에서도 링크 10개가 메뉴 이름 그대로 보이고 Tab으로 간다', async ({
   page,
 }) => {
-  await mockTechStackApi(page, lists);
-  await page.setViewportSize(DESKTOP);
-  await page.goto('/admin/profile');
-  await menuLink(page, 'About', '경력').click();
-  await page.waitForURL((url) => url.pathname === '/admin/experiences');
-  await expect(groupButton(page, 'About')).toHaveAttribute('aria-expanded', 'true');
-  await groupButton(page, 'About').click();
-  await expect(menuLink(page, 'About', '프로필')).toBeHidden();
-  await page.goBack();
-  await page.waitForURL((url) => url.pathname === '/admin/profile');
-  await expect(groupButton(page, 'About')).toHaveAttribute('aria-expanded', 'true');
-  await expect(menuLink(page, 'About', '프로필')).toBeVisible();
-});
-
-test('375px: 사이드바에서 접어 둔 그룹도 모든 링크가 보이고 Tab으로 간다', async ({ page }) => {
-  await page.setViewportSize(DESKTOP);
-  await page.goto('/admin/posts');
-  await groupButton(page, '블로그').click();
+  await presetSidebar(page, 'collapsed');
   await page.setViewportSize(NARROW);
+  await page.goto('/admin/posts');
 
   const links = adminNav(page).getByRole('link');
   await expect(links).toHaveCount(10);
@@ -149,7 +130,7 @@ test('두 화면을 오가도 안내·열린 창·목록이 섞이지 않는다'
 });
 
 for (const theme of THEMES) {
-  test(`axe(${theme}): 현재 위치 배경 위 hover(현재 링크·접힌 현재 그룹 버튼)에서도 대비가 충분하다`, async ({
+  test(`axe(${theme}): 현재 위치 배경 위 hover(현재 링크)에서도 대비가 충분하다`, async ({
     page,
   }) => {
     await pinTheme(page, theme);
@@ -160,12 +141,8 @@ for (const theme of THEMES) {
     await expect(adminNav(page)).toBeVisible();
 
     await menuLink(page, '프로젝트', '프로젝트').hover();
-    const onLink = await new AxeBuilder({ page }).include('nav').analyze();
-    await groupButton(page, '프로젝트').click();
-    await groupButton(page, '프로젝트').hover();
-    const onGroup = await new AxeBuilder({ page }).include('nav').analyze();
+    const { violations } = await new AxeBuilder({ page }).include('nav').analyze();
 
-    for (const { violations } of [onLink, onGroup])
-      expect(violations.filter((v) => BLOCKING_IMPACTS.includes(v.impact ?? ''))).toEqual([]);
+    expect(violations.filter((v) => BLOCKING_IMPACTS.includes(v.impact ?? ''))).toEqual([]);
   });
 }

@@ -6,7 +6,7 @@ import {
   accessClaims,
   signAccessJwt,
 } from './fixtures/admin-auth';
-import { ADMIN_MENU_LINK_LABELS, clickMenu, groupButton, menuLink } from './helpers/admin-nav';
+import { ADMIN_MENU_LINK_LABELS, clickMenu, menuLink } from './helpers/admin-nav';
 import { freezeColorTransitions, pinTheme, THEMES } from './helpers/theme';
 import {
   FIXED_TECH_STACKS,
@@ -122,13 +122,11 @@ test.describe('메뉴·표', () => {
       ...ADMIN_MENU_LINK_LABELS,
     ]);
     await expect(menuLink(page, '블로그', '글')).toHaveAttribute('aria-current', 'page');
-    await expect(groupButton(page, 'About')).toHaveAttribute('aria-expanded', 'false');
 
     await clickMenu(page, 'About', '기술스택');
 
     await page.waitForURL((url) => url.pathname === UI_PATH);
     await expect(page.getByRole('heading', { level: 1, name: 'About 기술스택' })).toBeVisible();
-    await expect(groupButton(page, 'About')).toHaveAttribute('aria-expanded', 'true');
     await expect(menuLink(page, 'About', '기술스택')).toHaveAttribute('aria-current', 'page');
     await expect(menuLink(page, '프로젝트', '기술스택')).not.toHaveAttribute(
       'aria-current',
