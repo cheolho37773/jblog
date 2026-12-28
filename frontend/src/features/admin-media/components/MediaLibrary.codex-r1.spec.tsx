@@ -140,6 +140,15 @@ async function goTo(search: string) {
   await act(async () => rerenderLibrary());
 }
 
+/**
+ * 보정 replace가 나갔지만 주소에는 반영되지 않은 채 끝난 상태까지 기다린다.
+ * 호출만 확인하고 바로 이동하면 보정 transition이 아직 진행 중일 수 있고, 그때의 이동은 보정으로 판정돼 안내가 남는다(#280).
+ */
+async function waitForUnappliedCorrection() {
+  await vi.waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith('/admin/media'));
+  await act(async () => {});
+}
+
 function followRouter(href: unknown) {
   const url = new URL(String(href), ORIGIN);
   nav.pathname = url.pathname;
@@ -292,7 +301,7 @@ describe('보정 replace가 아닌 이동이 마지막 쪽으로 향해도 안�
     await screen.findByText('file-21.png');
     await confirmDelete('file-21.png');
     expect(await screen.findByText(TEXT.deleted)).toBeInTheDocument();
-    await vi.waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith('/admin/media'));
+    await waitForUnappliedCorrection();
 
     await goTo('');
 
@@ -308,7 +317,7 @@ describe('보정 replace가 아닌 이동이 마지막 쪽으로 향해도 안�
     await screen.findByText('file-21.png');
     await confirmDelete('file-21.png');
     expect(await screen.findByText(TEXT.deleteFailed)).toBeInTheDocument();
-    await vi.waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith('/admin/media'));
+    await waitForUnappliedCorrection();
 
     await goTo('');
 
