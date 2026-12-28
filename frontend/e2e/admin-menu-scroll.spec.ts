@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { signIn } from './helpers/admin';
-import { ADMIN_MENU_GROUP_NAMES, ADMIN_MENU_LINK_LABELS, groupButton } from './helpers/admin-nav';
+import { ADMIN_MENU_LINK_LABELS } from './helpers/admin-nav';
 import { FIXED_EXPERIENCES, mockExperienceApi } from './helpers/experiences-mock';
 import { mockProjectApi } from './helpers/projects-mock';
 import { FIXED_TECH_STACKS, mockTechStackApi } from './helpers/tech-stacks-mock';
@@ -349,18 +349,13 @@ test.describe('웹 글꼴이 늦게 와도 처음 스크롤 위치는 글꼴이 
   });
 });
 
-test('태블릿 이상(1024px)은 세로 사이드바이고 그룹을 모두 펼치면 메뉴 10개가 모두 보이며 가로 스크롤이 없다', async ({
+test('태블릿 이상(1024px)은 세로 사이드바이고 그룹이 항상 펼쳐 있어 메뉴 10개가 모두 보이며 가로 스크롤이 없다', async ({
   page,
 }) => {
   await pinTheme(page, 'light');
   await page.setViewportSize(TABLET);
 
   await page.goto('/admin/profile');
-  // M4-09c: 접힌 그룹의 링크는 보이지 않으므로 다른 그룹을 모두 펼쳐 놓고 센다(지금 그룹 About은 이미 펼쳐져 있다).
-  await expect(groupButton(page, 'About')).toHaveAttribute('aria-expanded', 'true');
-  for (const group of ADMIN_MENU_GROUP_NAMES.filter((name) => name !== 'About'))
-    await groupButton(page, group).click();
-
   const links = page.getByRole('navigation', { name: '관리자 메뉴' }).getByRole('link');
   await expect(links).toHaveText(MENU_LABELS);
   for (const link of await links.all()) await expect(link).toBeInViewport();
