@@ -16,6 +16,8 @@ type ProfileHeroProps = {
 };
 
 const AVATAR_SIZE = 184;
+/** Hero CTA는 원본 높이 64px를 쓴다. 다른 화면의 pill 버튼은 52px다 (UI §6.1). */
+const CTA_HEIGHT_CLASS = 'h-16';
 
 // 보조 링크는 글자 높이(24px)를 그대로 두고, 눌리는 영역만 위아래로 넓혀 터치 높이 44px를 맞춘다 (UI §4.2)
 const SUB_LINK_CLASS =
@@ -76,10 +78,10 @@ export function ProfileHero({ profile, projectsHref }: ProfileHeroProps) {
         {profile.intro}
       </p>
       <div className="mt-13.5 flex flex-wrap justify-center gap-4">
-        <Button asChild variant="pillSolid">
+        <Button asChild variant="pillSolid" className={CTA_HEIGHT_CLASS}>
           <Link href={projectsHref}>프로젝트 보기</Link>
         </Button>
-        <Button asChild variant="pillOutline">
+        <Button asChild variant="pillOutline" className={CTA_HEIGHT_CLASS}>
           <Link href="/blog">기술 글 읽기</Link>
         </Button>
       </div>
