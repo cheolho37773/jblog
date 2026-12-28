@@ -28,6 +28,7 @@ test.describe.configure({ mode: 'serial' });
 
 const MEDIA_UI_PATH = '/admin/media';
 const POSTS_UI_PATH = '/admin/posts';
+const ADMIN_TITLE = '관리자 | jblog';
 const PAGE_SIZE = 20;
 const MAX_SEED_COUNT = 200;
 const BLOCKING_IMPACTS = ['serious', 'critical'];
@@ -512,6 +513,8 @@ test.describe('접근성', () => {
     const imageResult = await new AxeBuilder({ page }).analyze();
     await documentTab(page).click();
     await expect(rowOf(page, nameOf(`${prefix}d`, 2, 'pdf'))).toBeVisible();
+    // 주소가 바뀌면 Next가 <title>을 지우고 스트리밍으로 온 제목을 다시 넣는다. 그 틈에 검사하면 document-title 위반으로 잡힌다
+    await expect(page).toHaveTitle(ADMIN_TITLE);
     const documentResult = await new AxeBuilder({ page }).analyze();
     await imageTab(page).click();
     await rowOf(page, name)
