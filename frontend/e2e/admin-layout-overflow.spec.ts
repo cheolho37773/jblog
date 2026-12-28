@@ -49,6 +49,7 @@ for (const screen of SCREENS) {
 
 // M3-13b 규약 10: 글 목록의 상태 배지("초안"·"발행"·"예약"·"편집 중")는 모든 폭에서 한 줄이다.
 // 열이 좁아져도 글자가 한 글자씩 세로로 끊기면 안 된다.
+// M4-U4: 상태 표시는 StatusTag이고 첫 자식이 장식 점(span, 글자 없음)이다. 글자는 그 뒤의 글자 노드라 점이 아니라 글자 노드를 잰다.
 // 판정: 배지 글자(Range)가 차지한 줄 수가 1이다. line-height가 `normal`이면 계산값에서 줄 높이를 알 수 없어
 // 높이 비교 대신 글자 조각들의 세로 위치(top)가 몇 갈래인지 센다.
 const BADGE_TEXT = /^(초안|발행|예약|편집 중)$/;
@@ -69,14 +70,20 @@ for (const width of VISUAL_WIDTHS) {
 
     const badges = page.locator('tbody span').filter({ hasText: BADGE_TEXT });
     expect(await badges.count(), '표 안의 상태 배지 수').toBeGreaterThan(0);
-    const measured = await badges.evaluateAll(
-      (elements, tolerance) =>
+    const measured = await badges.evaluateAll((elements, tolerance) => {
+      const ownText = (element: Element) =>
+        Array.from(element.childNodes).find(
+          (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() !== '',
+        );
+      return (
         elements
+          // 두 표시를 감싼 묶음(글자 노드가 없음)과 점은 빼고, 글자를 직접 가진 표시만 잰다.
           .filter((element) => /^(초안|발행|예약|편집 중)$/.test(element.textContent?.trim() ?? ''))
+          .filter((element) => ownText(element) !== undefined)
           .map((element) => {
             const range = document.createRange();
-            // 글자 조각만 센다(요소 자신의 상자는 제외하려고 글자 노드를 고른다).
-            range.selectNodeContents(element.firstChild ?? element);
+            // 글자 조각만 센다(요소 자신의 상자·앞의 점은 제외하려고 글자 노드를 고른다).
+            range.selectNodeContents(ownText(element)!);
             const tops: number[] = [];
             for (const rect of range.getClientRects()) {
               if (!tops.some((top) => Math.abs(top - rect.top) <= tolerance)) tops.push(rect.top);
@@ -86,9 +93,10 @@ for (const width of VISUAL_WIDTHS) {
               lines: tops.length,
               height: Math.round(element.getBoundingClientRect().height),
             };
-          }),
-      SAME_LINE_TOLERANCE_PX,
-    );
+          })
+      );
+    }, SAME_LINE_TOLERANCE_PX);
+    expect(measured.length, '글자를 가진 상태 표시 수').toBeGreaterThan(0);
 
     const broken = measured.filter((badge) => badge.lines !== 1);
     expect(

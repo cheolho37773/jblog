@@ -27,11 +27,17 @@ import {
   type AdminPostDetail,
   type AdminPostSummary,
 } from '../../../../test/admin/post-editor-harness';
+import {
+  menuItemNames,
+  openRowMenu,
+  rowMenuLabel,
+} from '../../../../test/admin/post-list-row-menu';
 import { createQueryWrapper } from '../../../../test/admin/render-admin';
 
 /**
  * M3-12b2 ① 선작성: 글 목록 비공개 전환 (지시서 동작 규약 9, 프론트 §7.2 "발행 토글").
- * - 작업본이 있는 발행·예약 글에도 [비공개]를 보인다(canUnpublish에서 hasDraft 조건 제거).
+ * M4-U4: 행 버튼이 ⋯ 메뉴("<제목> 작업 더 보기")의 "비공개로 전환" 항목으로 바뀌었다(규약 7·8). 메뉴는 body로 portal된다.
+ * - 작업본이 있는 발행·예약 글에도 "비공개로 전환" 항목을 보인다(canUnpublish에서 hasDraft 조건 제거).
  * - 작업본이 있으면 누를 때 GET /api/admin/posts/{id}로 작업본 id·version을 받아 UnpublishDialog(라디오, 기본 선택 없음)를 연다.
  *   합침·버림 모두 저장 없이 { expectedVersion, mergeDraft, draftId, expectedDraftVersion }을 보낸다. 상세 조회 실패는 기존 목록 오류 안내.
  * - 409는 모두 기존처럼 문구 안내 + 목록 다시 불러오기(자동 재시도·확인창 없음). DRAFT_BASE_OUTDATED는 "편집 화면에서 공개본 변경을 확인한 뒤 비공개로 바꿔 주세요.".
@@ -132,19 +138,18 @@ async function renderList() {
   return view;
 }
 
-async function rowOf(title: string) {
-  const link = await screen.findByRole('link', { name: title });
-  return link.closest('tr') as HTMLElement;
+/** 행 ⋯ 메뉴의 "비공개로 전환" 항목을 누른다. 메뉴가 열렸다 닫힌 ⋯ 버튼을 돌려준다. */
+const UNPUBLISH_ITEM = '비공개로 전환';
+
+async function clickUnpublishItem(title: string) {
+  const { menu, trigger } = await openRowMenu(title);
+  await userEvent.click(within(menu).getByRole('menuitem', { name: UNPUBLISH_ITEM }));
+  return trigger;
 }
 
-async function clickRowButton(title: string, name: string) {
-  const row = await rowOf(title);
-  await userEvent.click(within(row).getByRole('button', { name }));
-}
-
-/** 작업본이 있는 행에서 [비공개] → 선택 확인창에서 고르고 [비공개로 전환]. */
+/** 작업본이 있는 행에서 메뉴의 "비공개로 전환" → 선택 확인창에서 고르고 [비공개로 전환]. */
 async function unpublishRow(title: string, choice: 'merge' | 'discard') {
-  await clickRowButton(title, '비공개');
+  await clickUnpublishItem(title);
   const dialog = await screen.findByRole('dialog', { name: TITLE });
   await userEvent.click(
     within(dialog).getByRole('radio', { name: choice === 'merge' ? MERGE : DISCARD }),
@@ -164,23 +169,23 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('[비공개] 버튼 표시 (규약 9)', () => {
-  it('작업본이 있는 발행·예약 글에도 [비공개]가 보인다', async () => {
+describe('"비공개로 전환" 메뉴 항목 표시 (규약 9)', () => {
+  it('작업본이 있는 발행·예약 글에도 "비공개로 전환" 항목이 있다', async () => {
     await renderList();
 
     for (const title of [EDITING.title, EDITING_SCHEDULED.title, PLAIN.title]) {
-      expect(
-        within(await rowOf(title)).getByRole('button', { name: '비공개' }),
-      ).toBeInTheDocument();
+      const { menu } = await openRowMenu(title);
+      expect(menuItemNames(menu)).toEqual(['미리보기', UNPUBLISH_ITEM, '삭제']);
+      await userEvent.keyboard('{Escape}');
     }
   });
 
-  it('초안에는 [비공개]가 없다(회귀)', async () => {
+  it('초안의 메뉴에는 "비공개로 전환"이 없고 "발행"이 있다(회귀)', async () => {
     await renderList();
 
-    expect(
-      within(await rowOf(DRAFT_ROW.title)).queryByRole('button', { name: '비공개' }),
-    ).toBeNull();
+    const { menu } = await openRowMenu(DRAFT_ROW.title);
+
+    expect(menuItemNames(menu)).toEqual(['미리보기', '발행', '삭제']);
   });
 });
 
@@ -188,7 +193,7 @@ describe('작업본이 있는 행 (규약 9)', () => {
   it('[비공개] → 상세 조회로 작업본 id·version을 받아 선택 확인창을 연다(기본 선택 없음, 아직 요청 없음)', async () => {
     await renderList();
 
-    await clickRowButton(EDITING.title, '비공개');
+    await clickUnpublishItem(EDITING.title);
 
     const dialog = await screen.findByRole('dialog', { name: TITLE });
     expect(callsTo('GET', detailPath(EDITING.id))).toHaveLength(1);
@@ -235,26 +240,32 @@ describe('작업본이 있는 행 (규약 9)', () => {
 
   it('선택 확인창에서 [취소]하면 비공개 요청을 보내지 않는다', async () => {
     await renderList();
-    await clickRowButton(EDITING.title, '비공개');
+    const trigger = await clickUnpublishItem(EDITING.title);
     const dialog = await screen.findByRole('dialog', { name: TITLE });
 
     await userEvent.click(within(dialog).getByRole('button', { name: '취소' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(http.calls.filter((call) => call.method !== 'GET')).toEqual([]);
+    // 규약 8: 상세 조회를 기다린 뒤 열린 확인창도 취소하면 그 행의 ⋯ 버튼으로 돌아온다.
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(trigger).toHaveAccessibleName(rowMenuLabel(EDITING.title));
   });
 
   it('상세 조회가 실패하면 기존 목록 오류 안내(role="alert")를 보이고 확인창·비공개 요청은 없다', async () => {
     onceFor('GET', detailPath(EDITING.id), () => errorResponse(500, 'INTERNAL_ERROR'));
     await renderList();
 
-    await clickRowButton(EDITING.title, '비공개');
+    const trigger = await clickUnpublishItem(EDITING.title);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       '서버 오류로 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.',
     );
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(callsTo('POST', unpublishPath(EDITING.id))).toHaveLength(0);
+    // 실패해도 메뉴는 닫혀 있고 포커스는 ⋯ 버튼에 남는다.
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(trigger).toHaveFocus();
   });
 
   it.each([
@@ -333,7 +344,7 @@ describe('작업본이 없는 행 (회귀)', () => {
   it('상세 조회 없이 지금 확인창 → POST .../unpublish { expectedVersion } 만 보낸다', async () => {
     await renderList();
 
-    await clickRowButton(PLAIN.title, '비공개');
+    await clickUnpublishItem(PLAIN.title);
     const dialog = await screen.findByRole('dialog', { name: TITLE });
     expect(within(dialog).queryByRole('radiogroup')).toBeNull();
     await userEvent.click(within(dialog).getByRole('button', { name: '확인' }));
@@ -350,7 +361,7 @@ describe('작업본이 없는 행 (회귀)', () => {
     await renderList();
     const listsBefore = listCalls().length;
 
-    await clickRowButton(PLAIN.title, '비공개');
+    await clickUnpublishItem(PLAIN.title);
     await userEvent.click(
       within(await screen.findByRole('dialog', { name: TITLE })).getByRole('button', {
         name: '확인',
