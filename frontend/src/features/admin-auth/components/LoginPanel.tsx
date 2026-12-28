@@ -69,10 +69,11 @@ export function LoginPanel({ errorCode, nextParam }: LoginPanelProps) {
   return (
     <main id="main" className="flex flex-1 flex-col tablet:flex-row">
       <LoginBrandPanel />
+      {/* 다크의 surface는 왼쪽 면과 같은 색이라 두 면이 구분되지 않아 admin-canvas를 쓴다 (UI §7.9). */}
       <section
         data-testid="login-form"
         aria-labelledby="admin-login-title"
-        className="bg-surface flex flex-1 items-center justify-center p-6 tablet:p-8"
+        className="bg-surface dark:bg-admin-canvas flex flex-1 items-center justify-center p-6 tablet:p-8"
       >
         <div className="flex w-full max-w-95 flex-col gap-6">
           <div className="flex flex-col gap-2">
