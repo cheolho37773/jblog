@@ -63,7 +63,7 @@ export function AdminNav({
   const rowRef = useRef<HTMLUListElement>(null);
   const isWide = useIsWideScreen();
 
-  useCurrentMenuInView(rowRef, pathname);
+  useCurrentMenuInView(rowRef, pathname, isWide);
 
   return (
     <nav

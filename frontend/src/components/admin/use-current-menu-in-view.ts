@@ -49,9 +49,13 @@ const USER_INPUT_EVENTS = ['wheel', 'touchmove', 'pointerdown', 'focusin'] as co
  * 메뉴 줄 안에서 현재 메뉴가 보이도록 줄의 가로 스크롤 위치를 맞춘다(규약 2).
  * - 처음 열 때: 바로 한 번 놓고, 웹 글꼴이 적용된 뒤 같은 규칙으로 다시 놓는다(대체 글꼴 폭으로 정한 위치는 글꼴이 늦으면 어긋난다).
  *   그사이 사용자가 메뉴 줄을 조작했으면 다시 놓지 않는다.
- * - 메뉴를 옮길 때: 안 보일 때만 최소한으로 민다.
+ * - 메뉴를 옮기거나 창을 좁혀 사이드바가 가로 메뉴로 바뀔 때(isWide): 안 보일 때만 최소한으로 민다.
  */
-export function useCurrentMenuInView(rowRef: RefObject<HTMLElement | null>, pathname: string) {
+export function useCurrentMenuInView(
+  rowRef: RefObject<HTMLElement | null>,
+  pathname: string,
+  isWide: boolean,
+) {
   const fontsSettled = useRef(false);
   const placedOnce = useRef(false);
 
@@ -88,5 +92,5 @@ export function useCurrentMenuInView(rowRef: RefObject<HTMLElement | null>, path
       cancelled = true;
       stopListening();
     };
-  }, [rowRef, pathname]);
+  }, [rowRef, pathname, isWide]);
 }

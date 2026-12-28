@@ -365,3 +365,28 @@ test('태블릿 이상(1024px)은 세로 사이드바이고 그룹이 항상 펼
   }));
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
 });
+
+// M4-U3 Codex r1: 사이드바에는 가로 스크롤이 없어, 폭을 줄여 가로 메뉴가 되면 줄이 처음 위치에서 시작한다.
+test.describe('사이드바로 연 뒤 창을 좁혀 가로 메뉴가 되면 현재 메뉴를 보이게 한다', () => {
+  const RESIZES = [
+    { from: 768, to: 767 },
+    { from: 1440, to: 320 },
+  ];
+  for (const { from, to } of RESIZES) {
+    test(`${from} → ${to}: 끝 메뉴("보안 설정")가 메뉴 줄 안에 완전히 보이고 페이지 세로 스크롤은 그대로다`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: from, height: 800 });
+      await page.goto('/admin/settings/security');
+      await expect(currentLink(page)).toBeVisible();
+      // 글꼴 적용 뒤의 다시 맞춤이 끝난 상태에서 좁혀야, 폭 변화 자체에 반응하는지 볼 수 있다.
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+      await page.setViewportSize({ width: to, height: 800 });
+
+      await expect(page.getByRole('button', { name: /^관리자 메뉴/ })).toHaveCount(0);
+      await expectFullyVisible(page);
+      expect(await pageScrollY(page)).toBe(0);
+    });
+  }
+});
