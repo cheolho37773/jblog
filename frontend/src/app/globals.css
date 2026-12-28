@@ -40,6 +40,22 @@
   --gradient-text-primary: linear-gradient(90deg, #ff4e17 0%, #b348d8 100%);
   --gradient-text-orange: linear-gradient(180deg, #f55927 0%, #cd481e 100%);
   --gradient-text-blue: linear-gradient(180deg, #288ff4 0%, #1f72c4 100%);
+  /* 관리자 바탕·활성·선, 상태 표시 (UI §3.3-a). 공개 화면은 쓰지 않는다 */
+  --admin-canvas: #f3f2f1;
+  --admin-active: #e5e3e1;
+  --admin-line: #ebeae8;
+  --status-success-bg: #e4f5ea;
+  --status-success-text: #17633a;
+  --status-warning-bg: #fdf0d5;
+  --status-warning-text: #7d4a00;
+  --status-neutral-bg: #eeedeb;
+  --status-neutral-text: #4a4b59;
+  --status-draft-bg: #efeafd;
+  --status-draft-text: #5636b8;
+  --status-info-bg: #e5ecff;
+  --status-info-text: #2c47c4;
+  --status-danger-bg: #fde8e8;
+  --status-danger-text: #a31616;
 }
 
 [data-theme='dark'] {
@@ -72,6 +88,21 @@
   --gradient-text-primary: var(--gradient-primary);
   --gradient-text-orange: var(--gradient-orange);
   --gradient-text-blue: var(--gradient-blue);
+  --admin-canvas: #12141f;
+  --admin-active: #242535;
+  --admin-line: #242535;
+  --status-success-bg: #17362a;
+  --status-success-text: #8fe0b0;
+  --status-warning-bg: #3b2e14;
+  --status-warning-text: #f7cf82;
+  --status-neutral-bg: #2d3043;
+  --status-neutral-text: #c5c7d3;
+  --status-draft-bg: #2f2850;
+  --status-draft-text: #c7b6ff;
+  --status-info-bg: #262f58;
+  --status-info-text: #adbcff;
+  --status-danger-bg: #40222a;
+  --status-danger-text: #ffaaaa;
 }
 
 @theme inline {
@@ -100,6 +131,21 @@
   --color-toggle-knob-icon: var(--toggle-knob-icon);
   --color-footer-card: var(--footer-card);
   --color-code-bg: var(--code-bg);
+  --color-admin-canvas: var(--admin-canvas);
+  --color-admin-active: var(--admin-active);
+  --color-admin-line: var(--admin-line);
+  --color-status-success-bg: var(--status-success-bg);
+  --color-status-success-text: var(--status-success-text);
+  --color-status-warning-bg: var(--status-warning-bg);
+  --color-status-warning-text: var(--status-warning-text);
+  --color-status-neutral-bg: var(--status-neutral-bg);
+  --color-status-neutral-text: var(--status-neutral-text);
+  --color-status-draft-bg: var(--status-draft-bg);
+  --color-status-draft-text: var(--status-draft-text);
+  --color-status-info-bg: var(--status-info-bg);
+  --color-status-info-text: var(--status-info-text);
+  --color-status-danger-bg: var(--status-danger-bg);
+  --color-status-danger-text: var(--status-danger-text);
 }
 
 /* 양 테마에서 값이 같은 색 */
@@ -108,12 +154,17 @@
   --color-primary: #4b6bfb;
   --color-primary-soft: rgba(75, 107, 251, 0.05);
   --color-overlay: rgba(20, 22, 36, 0.4);
+  /* 로그인 왼쪽 면 배경과 장식 j (M4-U2). 위 글자는 on-primary */
+  --color-login-panel: #181a2a;
+  --color-login-mark: #2a2d45;
 }
 
 @theme inline {
   --radius-sm: 5px;
   --radius-md: 6px;
   --radius-lg: 12px;
+  --radius-admin-control: 8px;
+  --radius-admin-panel: 14px;
   --radius-full: 100px;
 
   --shadow-md: 0 12px 24px -6px rgba(24, 26, 42, 0.12);
@@ -218,6 +269,22 @@
   --text-badge-sm: 12px;
   --text-badge-sm--line-height: 16px;
   --text-badge-sm--font-weight: 500;
+  /* 관리자·로그인. 모바일에서 줄이지 않는다 (UI §3.5) */
+  --text-admin-title: 26px;
+  --text-admin-title--line-height: 34px;
+  --text-admin-title--font-weight: 700;
+  --text-admin-group: 13px;
+  --text-admin-group--line-height: 18px;
+  --text-admin-group--font-weight: 500;
+  --text-login-title: 30px;
+  --text-login-title--line-height: 38px;
+  --text-login-title--font-weight: 700;
+  --text-login-brand: 32px;
+  --text-login-brand--line-height: 42px;
+  --text-login-brand--font-weight: 700;
+  --text-login-logo: 28px;
+  --text-login-logo--line-height: 34px;
+  --text-login-logo--font-weight: 700;
 }
 
 /* 모바일(<768px) 타이포 축소 (UI §4.2). 줄 높이 변수도 함께 바꾼다. */

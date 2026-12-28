@@ -29,12 +29,19 @@ const TYPOGRAPHY_UTILITIES = [
   'project-label',
   'project-title',
   'badge-sm',
+  'admin-title',
+  'admin-group',
+  'login-title',
+  'login-brand',
+  'login-logo',
 ];
 
 const twMerge = extendTailwindMerge({
   extend: {
     classGroups: {
       'font-size': [{ text: TYPOGRAPHY_UTILITIES }],
+      // 관리자 모서리도 rounded-md 같은 기본 모서리와 충돌하는 같은 묶음이다.
+      rounded: [{ rounded: ['admin-control', 'admin-panel'] }],
     },
   },
 });
