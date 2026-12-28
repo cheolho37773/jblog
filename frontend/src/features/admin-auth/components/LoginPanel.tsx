@@ -4,10 +4,12 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
+import { cn } from '@/lib/cn';
 import { safeNextPath } from '@/lib/auth/next-path';
 import { REFRESH_IN_PROGRESS_WAIT_MS } from '@/lib/auth/refresh-session';
 import { loginErrorMessage } from '../lib/login-messages';
 import { trySilentRefresh } from '../lib/silent-refresh';
+import { LoginBrandPanel } from './LoginBrandPanel';
 
 // 전체 페이지 이동으로 백엔드 OAuth 시작 주소로 간다(쿠키·리다이렉트를 브라우저가 처리).
 const GITHUB_LOGIN_HREF = '/api/auth/github';
@@ -65,39 +67,49 @@ export function LoginPanel({ errorCode, nextParam }: LoginPanelProps) {
   const errorMessage = errorCode === null ? undefined : loginErrorMessage(errorCode);
 
   return (
-    <main
-      id="main"
-      className="bg-bg-subtle flex flex-1 items-center justify-center px-4 py-16 tablet:px-8"
-    >
+    <main id="main" className="flex flex-1 flex-col tablet:flex-row">
+      <LoginBrandPanel />
       <section
+        data-testid="login-form"
         aria-labelledby="admin-login-title"
-        className="bg-surface border-border shadow-md flex w-full max-w-md flex-col gap-6 rounded-lg border p-8"
+        className="bg-surface flex flex-1 items-center justify-center p-6 tablet:p-8"
       >
-        <div className="flex flex-col gap-2">
-          <h1 id="admin-login-title" className="text-h3 text-strong">
-            관리자 로그인
-          </h1>
-          <p className="text-b5 text-muted">허용된 GitHub 계정으로만 로그인할 수 있습니다.</p>
-        </div>
+        <div className="flex w-full max-w-95 flex-col gap-6">
+          <div className="flex flex-col gap-2">
+            <h1 id="admin-login-title" className="text-login-title text-strong">
+              관리자 로그인
+            </h1>
+            <p className="text-b4 text-muted">허용된 GitHub 계정으로만 로그인할 수 있습니다.</p>
+          </div>
 
-        <div className="flex flex-col gap-3">
-          {errorMessage && (
-            <p role="alert" className="text-b5 text-danger">
-              {errorMessage}
+          <div className="flex flex-col gap-3">
+            {errorMessage && (
+              <p
+                role="alert"
+                className="bg-status-danger-bg text-status-danger-text text-b5 rounded-admin-control px-3 py-2"
+              >
+                {errorMessage}
+              </p>
+            )}
+            {/* 상태 문구가 바뀔 때 읽히도록 영역은 늘 두고, 비어 있을 때는 자리를 차지하지 않게 sr-only로 둔다. */}
+            <p
+              aria-live="polite"
+              className={cn(
+                'text-b4 text-body text-left',
+                state === 'signed-out' ? 'sr-only' : 'min-h-13.5',
+              )}
+            >
+              {STATUS_MESSAGES[state]}
             </p>
-          )}
-          {/* 상태 문구가 바뀔 때 읽히도록 영역은 늘 두고 내용만 바꾼다. */}
-          <p aria-live="polite" className="text-b5 text-body">
-            {STATUS_MESSAGES[state]}
-          </p>
-          {state === 'signed-out' && (
-            <Button asChild variant="primary">
-              <a href={GITHUB_LOGIN_HREF}>
-                <Icon name="github" size={20} />
-                GitHub로 로그인
-              </a>
-            </Button>
-          )}
+            {state === 'signed-out' && (
+              <Button asChild variant="pillSolid" className="h-13.5 w-full rounded-lg">
+                <a href={GITHUB_LOGIN_HREF}>
+                  <Icon name="github" size={21} />
+                  GitHub로 로그인
+                </a>
+              </Button>
+            )}
+          </div>
         </div>
       </section>
     </main>
