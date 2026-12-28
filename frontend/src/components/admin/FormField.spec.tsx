@@ -20,6 +20,7 @@ type Props = {
   rows?: number;
   hideLabel?: boolean;
   describedBy?: string;
+  prefix?: string;
 };
 
 async function loadField(): Promise<ComponentType<Props>> {
@@ -105,6 +106,37 @@ describe('text(기본)', () => {
     );
 
     expect(screen.getByRole('textbox', { name: '이름' })).toHaveAccessibleDescription('바깥 설명');
+  });
+});
+
+// M4-10b ③: 주소 입력 앞의 "/projects/"에 쓰려고 더한 선택 속성.
+describe('prefix', () => {
+  it('주지 않으면 묶음은 라벨·입력·오류·도움말뿐이다(감싸는 요소가 없다)', async () => {
+    await draw({ help: '도움말', error: '틀렸습니다' });
+
+    const group = screen.getByRole('textbox', { name: '이름' }).parentElement!;
+    expect([...group.children].map((child) => child.tagName)).toEqual(['LABEL', 'INPUT', 'P', 'P']);
+  });
+
+  it('주면 입력 앞에 보이되 값·이름·설명에는 들어가지 않는다', async () => {
+    const onChange = await draw({
+      prefix: '/projects/',
+      value: 'my',
+      help: '도움말',
+      error: '틀림',
+    });
+
+    const input = screen.getByRole('textbox', { name: '이름' });
+    const prefix = screen.getByText('/projects/');
+    expect(prefix.nextElementSibling).toBe(input);
+    expect(prefix).toHaveAttribute('aria-hidden', 'true');
+    expect(input).toHaveValue('my');
+    expect(input).toHaveAttribute('id', 'f');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input.getAttribute('aria-describedby')!.split(' ')).toHaveLength(2);
+    expect(input).not.toHaveAccessibleDescription(/projects/);
+    fireEvent.change(input, { target: { value: 'next' } });
+    expect(onChange).toHaveBeenCalledWith('next');
   });
 });
 

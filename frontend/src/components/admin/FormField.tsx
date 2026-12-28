@@ -24,6 +24,8 @@ type FormFieldProps = {
   /** 라벨을 화면에서 숨기고 보조기기에만 읽힌다(줄마다 이미 위치가 분명한 입력). */
   hideLabel?: boolean;
   inputMode?: 'email';
+  /** 입력 앞에 붙여 보이는 글자(예: 주소의 "/projects/"). 값에는 들어가지 않는다. */
+  prefix?: string;
   /** 이 묶음 밖의 요소(예: 미리보기 설명)를 aria-describedby에 더 잇는다. */
   describedBy?: string;
   className?: string;
@@ -42,6 +44,19 @@ function Control({ controlProps, type, rows, inputMode, onChange }: ControlProps
   return <textarea rows={rows} onChange={handleChange} {...controlProps} />;
 }
 
+/** prefix가 있으면 입력 앞에 붙인다. 없으면 감싸는 요소 없이 입력만 그린다. */
+function Prefixed({ prefix, children }: { prefix?: string; children: ReactNode }) {
+  if (prefix === undefined) return children;
+  return (
+    <div className="flex items-center gap-1">
+      <span aria-hidden="true" className="text-b5 text-muted">
+        {prefix}
+      </span>
+      {children}
+    </div>
+  );
+}
+
 export function FormField({
   id,
   label,
@@ -54,6 +69,7 @@ export function FormField({
   rows,
   hideLabel,
   inputMode,
+  prefix,
   describedBy,
   className,
 }: FormFieldProps) {
@@ -74,13 +90,15 @@ export function FormField({
       <label htmlFor={id} className={hideLabel ? 'sr-only' : 'text-b5-medium text-strong'}>
         {label}
       </label>
-      <Control
-        controlProps={controlProps}
-        type={type}
-        rows={rows}
-        inputMode={inputMode}
-        onChange={onChange}
-      />
+      <Prefixed prefix={prefix}>
+        <Control
+          controlProps={controlProps}
+          type={type}
+          rows={rows}
+          inputMode={inputMode}
+          onChange={onChange}
+        />
+      </Prefixed>
       {error && (
         <p id={errorId} className="text-b5 text-danger">
           {error}

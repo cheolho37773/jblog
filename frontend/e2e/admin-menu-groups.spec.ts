@@ -15,6 +15,7 @@ import {
 import { signIn } from './helpers/admin';
 import { FIXED_CATEGORIES, mockCategoryApi } from './helpers/categories-mock';
 import { FIXED_EXPERIENCES, mockExperienceApi } from './helpers/experiences-mock';
+import { mockProjectApi } from './helpers/projects-mock';
 import { FIXED_TECH_STACKS, mockTechStackApi } from './helpers/tech-stacks-mock';
 import { freezeColorTransitions, pinTheme, THEMES } from './helpers/theme';
 
@@ -286,6 +287,8 @@ test.describe('첫 HTML부터 지금 그룹이 펼쳐져 있다 (규약 3)', () 
     test(`${path} 를 처음 열거나 새로고침하면 메뉴가 붙는 순간부터 지금 그룹만 펼쳐져 있고 나중에 바뀌지 않는다`, async ({
       page,
     }) => {
+      // M4-10b: 프로젝트는 목록 API를 부르는 실제 화면이다. 픽스처 서버에 없으므로 흉내 낸다.
+      if (path === '/admin/projects') await mockProjectApi(page);
       await page.setViewportSize(DESKTOP);
       await recordNavStates(page);
 
@@ -330,6 +333,7 @@ test.describe('옮길 때 자동 펼침과 접힌 현재 그룹 (규약 3·4)', 
   test('다른 그룹의 화면으로 옮기면 그 그룹이 펼쳐지고, 이미 펼쳐 둔 그룹은 그대로다', async ({
     page,
   }) => {
+    await mockProjectApi(page);
     await openAtDesktop(page, '/admin/projects');
     await groupButton(page, '설정').click();
     expect(await expandedStates(page)).toEqual(['false', 'true', 'false', 'false', 'true']);
@@ -346,6 +350,7 @@ test.describe('옮길 때 자동 펼침과 접힌 현재 그룹 (규약 3·4)', 
   }) => {
     // 색 전환(200ms) 중에는 배경 computed 값이 투명이라 전환을 끄고 잰다.
     await freezeColorTransitions(page);
+    await mockProjectApi(page);
     await openAtDesktop(page, '/admin/projects');
     const current = groupButton(page, '프로젝트');
     await expect(current).not.toHaveClass(/(^|\s)bg-primary-soft(\s|$)/);
@@ -380,6 +385,7 @@ test.describe('옮길 때 자동 펼침과 접힌 현재 그룹 (규약 3·4)', 
   });
 
   test('접은 현재 그룹의 현재 링크 표시(aria-current)는 펼치면 그대로 있다', async ({ page }) => {
+    await mockProjectApi(page);
     await openAtDesktop(page, '/admin/projects');
     await groupButton(page, '프로젝트').click();
     await groupButton(page, '프로젝트').click();
@@ -564,6 +570,7 @@ test.describe('이전 주소와 새 주소 (규약 7)', () => {
 
   test('메뉴의 두 "기술스택" 링크로 각 화면(h1)에 간다', async ({ page }) => {
     await mockTechStackApi(page, FIXED_TECH_STACKS);
+    await mockProjectApi(page);
     await openAtDesktop(page, '/admin/projects');
 
     await clickMenu(page, '프로젝트', '기술스택');

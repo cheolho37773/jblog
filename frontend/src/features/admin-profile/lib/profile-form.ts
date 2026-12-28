@@ -6,6 +6,7 @@ import {
   isMediaUrl,
 } from '@/lib/media/media-url';
 import type { SocialType } from '@/lib/social-link';
+import { lengthOf } from '@/lib/text-length';
 import type { AdminProfile, ProfileInput } from './profile-api';
 
 // 프로필 입력 검사 (지시서 M4-08b 규약 7·8). 서버 규칙(DTO 데코레이터)과 같은 값을 받고 거른다.
@@ -55,9 +56,6 @@ export const LINK_URL_ERROR = 'http(s) 주소를 입력해 주세요.';
 
 // 글자@도메인.최상위 모양만 본다(공백·@ 없음, 도메인에 점이 하나 이상).
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
-
-/** 서로게이트 쌍(이모지)을 1자로 센다(서버 class-validator Length와 같다). */
-const lengthOf = (value: string): number => [...value].length;
 
 const isLinkUrl = (value: string): boolean => isHttpUrl(value);
 

@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { signIn } from './helpers/admin';
 import { ADMIN_MENU_GROUP_NAMES, ADMIN_MENU_LINK_LABELS, groupButton } from './helpers/admin-nav';
 import { FIXED_EXPERIENCES, mockExperienceApi } from './helpers/experiences-mock';
+import { mockProjectApi } from './helpers/projects-mock';
 import { FIXED_TECH_STACKS, mockTechStackApi } from './helpers/tech-stacks-mock';
 import { pinTheme } from './helpers/theme';
 
@@ -86,6 +87,8 @@ test.describe('좁은 화면(375px)에서 현재 메뉴가 보이도록 메뉴 �
     }) => {
       // M4-09: 경력은 실제 화면이라 목록 API를 부른다. 픽스처 서버에 없으므로 이 화면만 흉내 낸다.
       if (path === '/admin/experiences') await mockExperienceApi(page, FIXED_EXPERIENCES);
+      // M4-10b: 프로젝트도 목록 API를 부르는 실제 화면이다.
+      if (path === '/admin/projects') await mockProjectApi(page);
       // M4-09c: 기술스택 두 화면도 목록 API를 부른다. 이 화면만 흉내 낸다.
       if (path.startsWith('/admin/tech-stacks/')) await mockTechStackApi(page, FIXED_TECH_STACKS);
       await page.goto(path);
@@ -113,7 +116,7 @@ test.describe('좁은 화면(375px)에서 현재 메뉴가 보이도록 메뉴 �
   test('페이지가 세로로 긴 상태(본문 아래에 빈 영역을 더함)에서도 화면을 열면 페이지 세로 스크롤은 0 그대로다(scrollIntoView를 쓰지 않는다)', async ({
     page,
   }) => {
-    // 준비 중 화면은 짧아 세로 스크롤이 생기지 않으므로, 하이드레이션 전에 화면 맨 아래에 높은 빈 영역을 CSS로만 더한다(React DOM은 그대로).
+    // 화면 길이는 내용에 따라 달라지므로, 하이드레이션 전에 화면 맨 아래에 높은 빈 영역을 CSS로만 더한다(React DOM은 그대로).
     await page.addInitScript(() => {
       document.addEventListener('DOMContentLoaded', () => {
         const style = document.createElement('style');

@@ -13,6 +13,7 @@ import {
 } from '../fixtures/server';
 import { FIXED_CATEGORIES, mockCategoryApi } from './categories-mock';
 import { FIXED_EXPERIENCES, mockExperienceApi } from './experiences-mock';
+import { FIXED_PROJECTS, FIXED_PROJECT_DETAIL, mockProjectApi } from './projects-mock';
 import { FIXED_PROFILE, mockProfileApi } from './profile-mock';
 import { FIXED_PROJECT_TECH_STACKS, FIXED_TECH_STACKS, mockTechStackApi } from './tech-stacks-mock';
 import { mockSiteSettingsApi } from './site-settings-mock';
@@ -21,7 +22,7 @@ import { FIXTURE_API_ORIGIN } from './post';
 import { waitForFonts, waitForTransitions } from './theme';
 
 // M3-13b: 관리자 화면 검수(B 규칙·axe·시각 회귀)가 같이 쓰는 화면 목록과 준비 도구.
-// 화면 11개: 로그인·글 목록·에디터·카테고리(M3-18)·경력(M4-09)·기술스택(M4-08a, M4-09c부터 About용)·프로젝트 기술스택(M4-09c)·프로필(M4-08b)·미디어·메뉴 설정(M3-20)·보안 설정. 로그인 이외는 admin-posts.spec.ts의 signIn과 같은 방식으로 jb_at 쿠키를 넣는다.
+// 화면 13개: 로그인·글 목록·에디터·카테고리(M3-18)·프로젝트 목록·프로젝트 편집(M4-10b)·경력(M4-09)·기술스택(M4-08a, M4-09c부터 About용)·프로젝트 기술스택(M4-09c)·프로필(M4-08b)·미디어·메뉴 설정(M3-20)·보안 설정. 로그인 이외는 admin-posts.spec.ts의 signIn과 같은 방식으로 jb_at 쿠키를 넣는다.
 
 export type AdminScreenKey =
   | 'login'
@@ -29,6 +30,8 @@ export type AdminScreenKey =
   | 'editor'
   | 'editor-preview'
   | 'categories'
+  | 'projects'
+  | 'project-editor'
   | 'experiences'
   | 'tech-stacks'
   | 'project-tech-stacks'
@@ -87,6 +90,21 @@ async function seedPublishedPost(request: APIRequestContext, contentMd: string):
   });
   expect(response.status(), '시험 글 만들기').toBe(201);
   return ((await response.json()) as { post: { id: number } }).post.id;
+}
+
+/** 그 이미지들이 모두 받아져 그려졌는지 기다린다(그림이 비기 전에 찍지 않는다). */
+async function expectImagesLoaded(images: ReturnType<Page['locator']>): Promise<void> {
+  await expect
+    .poll(() =>
+      images.evaluateAll((elements) =>
+        elements.every(
+          (element) =>
+            (element as HTMLImageElement).complete &&
+            (element as HTMLImageElement).naturalWidth > 0,
+        ),
+      ),
+    )
+    .toBe(true);
 }
 
 async function settle(page: Page): Promise<void> {
@@ -231,6 +249,53 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
         await expect(page.getByRole('heading', { level: 1, name: '카테고리' })).toBeVisible();
         await expect(page.getByRole('table')).toBeVisible();
         await expect(page.getByText(FIXED_CATEGORIES[0]!.name, { exact: true })).toBeVisible();
+        await settle(page);
+      },
+    },
+    {
+      key: 'projects',
+      name: '프로젝트',
+      // M4-10b: 이 화면만 page.route로 고정 목록(공개·비공개·Featured, 썸네일 있음 2개·없음 2개, 긴 제목)을 준다.
+      open: async ({ page, context, baseURL }) => {
+        await signIn(context, baseURL);
+        await mockProjectApi(page, FIXED_PROJECTS);
+        await page.goto('/admin/projects');
+        await expect(page.getByRole('heading', { level: 1, name: '프로젝트' })).toBeVisible();
+        const table = page.getByRole('table');
+        await expect(
+          table.getByRole('link', { name: FIXED_PROJECT_DETAIL.title, exact: true }),
+        ).toBeVisible();
+        const thumbnails = table.locator('tbody td:nth-child(2) img');
+        await expect(thumbnails).toHaveCount(2);
+        await expect(table.getByText('썸네일 없음')).toHaveCount(2);
+        await expectImagesLoaded(thumbnails);
+        await settle(page);
+      },
+    },
+    {
+      key: 'project-editor',
+      name: '프로젝트 편집',
+      // M4-10b: 고정 상세(모든 필드 채움, 고른 기술 4개)와 고정 기술스택 목록을 준다. 썸네일 미리보기까지 그려진 뒤에 찍는다.
+      open: async ({ page, context, baseURL }) => {
+        await signIn(context, baseURL);
+        await mockProjectApi(page, FIXED_PROJECTS);
+        await mockTechStackApi(page, { PROJECT: FIXED_PROJECT_TECH_STACKS });
+        await page.goto(`/admin/projects/${FIXED_PROJECT_DETAIL.id}`);
+        await expect(page.getByRole('heading', { level: 1, name: '프로젝트 편집' })).toBeVisible();
+        await expect(page.locator('.cm-content')).toContainText('첫 문단입니다');
+        await expect(page.getByRole('textbox', { name: '제목', exact: true })).toHaveValue(
+          FIXED_PROJECT_DETAIL.title,
+        );
+        const techStacks = page.getByRole('group', { name: '기술스택' });
+        await expect(techStacks.getByRole('checkbox')).toHaveCount(
+          FIXED_PROJECT_TECH_STACKS.length,
+        );
+        await expect(
+          techStacks.getByRole('list', { name: '고른 기술' }).getByRole('listitem'),
+        ).toHaveCount(FIXED_PROJECT_DETAIL.techStacks.length);
+        const preview = page.getByRole('img', { name: '썸네일 미리보기' });
+        await expect(preview).toBeVisible();
+        await expectImagesLoaded(preview);
         await settle(page);
       },
     },
