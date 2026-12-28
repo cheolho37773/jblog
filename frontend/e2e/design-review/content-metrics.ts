@@ -62,7 +62,10 @@ const gridMetrics = (tag: string, area: string): Metric[] => [
   n(`${tag}.title.offsetX`, area, '제목 왼쪽 위치(카드 기준)'),
   n(`${tag}.title.gapFromBadge`, area, '배지 아래 → 제목 첫 줄 위 간격'),
   n(`${tag}.meta.offsetX`, area, '메타 줄 왼쪽 위치(카드 기준)'),
-  n(`${tag}.meta.centerFromBottom`, area, '메타 줄 가운데 → 카드 아래 끝'),
+  withExtra(n(`${tag}.meta.centerFromBottom`, area, '메타 줄 가운데 → 카드 아래 끝'), {
+    override: '의도된 차이',
+    note: `${AVATAR_NOTE}. 원본은 36px 아바타 줄(가운데가 위쪽으로 6px 더 올라감)이라 구현보다 약 6px 크다(축소 ±1 흔들림 포함). 구현의 실제 값 37px(border 1 + padding 16 + 내용 padding 8 + 줄 높이 24의 절반 12, UI §5.4)은 content.spec.ts "구현 DOM 간격"이 단언한다`,
+  }),
   c(`${tag}.cardBg`, area, '카드 배경색'),
   withExtra(c(`${tag}.cardBorder`, area, '카드 테두리색'), {
     override: '원본 확인 불가',

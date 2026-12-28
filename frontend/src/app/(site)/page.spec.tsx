@@ -258,3 +258,33 @@ describe('Home: 병렬·실패 (규약 2·3)', () => {
     await expect(mod.default()).rejects.toThrow();
   });
 });
+
+// M4-11 규약 6(대응표 "데이터 없음" 빈 칸): 글이 하나도 없는 Home. 포트폴리오 섹션 유무와 관계없이 같은 안내다.
+describe('Home: 글이 하나도 없다', () => {
+  beforeEach(() => {
+    mocks.loadHomePosts.mockResolvedValue({ featured: null, latest: [] });
+  });
+
+  it('Latest Post 제목 아래에 "아직 글이 없습니다"만 나오고 글 그리드·View All Post는 없다', async () => {
+    await renderHome();
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Latest Post' })).toBeVisible();
+    expect(screen.getByText('아직 글이 없습니다')).toBeVisible();
+    expect(screen.queryByRole('list', { name: '최신 글' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'View All Post' })).not.toBeInTheDocument();
+  });
+
+  it('포트폴리오 섹션을 켠 상태에서도 같은 안내이고 h1은 헤드라인 하나다', async () => {
+    mocks.loadHomeSections.mockResolvedValue({ profile: true, techStacks: true, projects: true });
+    mocks.loadHomePortfolio.mockResolvedValue({
+      profile: PROFILE,
+      techStacks: TECH,
+      projects: PROJECTS,
+    });
+    await renderHome();
+
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByText('아직 글이 없습니다')).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'View All Post' })).not.toBeInTheDocument();
+  });
+});

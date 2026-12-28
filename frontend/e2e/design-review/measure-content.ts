@@ -320,10 +320,13 @@ export async function measureContentInBrowser(input: ContentInput): Promise<Cont
     put(`${tag}.cardPitch`, cards[2] ? (cards[2].x0 - first.x0) / 2 : null);
     put(`${tag}.card1.y0`, first.y0);
     put(`${tag}.card1.h`, first.y1 - first.y0);
-    // 아래 줄 카드 위쪽: 첫 카드 아래에서 같은 폭의 가는 줄이 다시 나오는 y
+    // 아래 줄 카드 위쪽: 첫 카드 아래에서 같은 폭의 가는 줄이 다시 나오는 y.
+    // 1px 테두리가 축소 때 두 줄에 걸쳐 옅어지면(예: 흰 배경 255 → 253) 기본 기준(EDGE)에 못 미쳐 이미지 위쪽을 대신 잡는다.
+    // 그래서 이 탐색만 한 단계 낮은 기준을 쓴다. 배경이 평평해 잡음이 없다.
+    const NEXT_ROW_EDGE = Math.max(1, EDGE - 1);
     let nextTop = -1;
     for (let y = first.y1 + 1; y < img.h - 2 && nextTop < 0; y += 1) {
-      const found = runsAtRow(img, bg, y, first.x0, first.x1, EDGE, minLen, 2);
+      const found = runsAtRow(img, bg, y, first.x0, first.x1, NEXT_ROW_EDGE, minLen, 2);
       if (found.length) nextTop = y;
     }
     put(`${tag}.rowGap`, nextTop < 0 ? null : nextTop - first.y1);
@@ -614,6 +617,11 @@ export async function measureContentInBrowser(input: ContentInput): Promise<Cont
         }
       return minX === Infinity ? null : { x0: minX, x1: maxX + 1, y0: minY, y1: maxY + 1 };
     };
+    const LIGHT_TEXT_MIN_CHANNEL = 170;
+    const LIGHT_TEXT_BAND = 5;
+    const isLightText = (c: Rgb) => Math.min(c[0], c[1], c[2]) >= LIGHT_TEXT_MIN_CHANNEL;
+    const boundsLightText = (line: Box) =>
+      bounds(isLightText, line.y0 - LIGHT_TEXT_BAND, line.y1 + LIGHT_TEXT_BAND);
     const badge = bounds(isBlue, zone.y0, zone.y1);
     if (badge) {
       put('overlay.badge.offsetX', badge.x0 - hero.x0);
@@ -632,7 +640,10 @@ export async function measureContentInBrowser(input: ContentInput): Promise<Cont
       .map(([a, b]) => bounds(isWhite, a + whiteStart, b + whiteStart)!)
       .filter((box) => box.y1 - box.y0 >= 2);
     const title = lines[0];
-    const meta = lines[lines.length - 1];
+    const lastLine = lines[lines.length - 1];
+    // 메타 줄은 16px 가는 글자라 축소하면 순백(225)까지 못 올라가는 글자가 많아 왼쪽 끝을 놓친다(구현 DOM은 제목과 같은 40px에서 시작하는데 약 8px 오른쪽으로 잡혔다).
+    // 줄이 있는 높이 띠 안에서만 "밝은 글자"(채널 최솟값 170 이상, 배경 사진·그라디언트의 어두운 부분과 구분됨) 기준으로 다시 잰다.
+    const meta = lastLine && lines.length > 1 ? (boundsLightText(lastLine) ?? lastLine) : lastLine;
     if (badge && title) {
       put('overlay.title.offsetX', title.x0 - hero.x0);
       put('overlay.title.gapFromBadge', title.y0 - badge.y1);
