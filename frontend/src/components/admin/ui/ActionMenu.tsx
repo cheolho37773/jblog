@@ -35,7 +35,7 @@ const VIEWPORT_MARGIN = 8;
 const TRIGGER_GAP = 4;
 
 const ITEM_CLASSES =
-  'text-b5 flex min-h-11 w-full items-center px-4 text-left hover:bg-admin-active focus:bg-admin-active aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
+  'text-b5 flex min-h-11 w-full items-center px-4 text-left hover:bg-admin-active focus:bg-admin-active focus-visible:-outline-offset-2! aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
 
 /**
  * 메뉴를 ⋯ 버튼 옆에 놓는다. 기본은 버튼 아래, 오른쪽 끝을 맞춘다.
@@ -72,7 +72,7 @@ export function ActionMenu({ label, items, busy = false }: ActionMenuProps) {
 
   function closeMenu({ returnFocus }: { returnFocus: boolean }) {
     setOpen(false);
-    if (returnFocus) triggerRef.current?.focus();
+    if (returnFocus) triggerRef.current?.focus({ preventScroll: true });
   }
 
   function menuItemElements(): HTMLElement[] {
@@ -187,10 +187,18 @@ export function ActionMenu({ label, items, busy = false }: ActionMenuProps) {
       role: 'menuitem',
       tabIndex: -1,
       'aria-disabled': item.disabled ? true : undefined,
-      className: cn(ITEM_CLASSES, item.tone === 'danger' && 'text-danger'),
+      className: cn(ITEM_CLASSES, item.tone === 'danger' && 'text-status-danger-text'),
       onKeyDown: handleItemKeyDown,
       onClick: (event: MouseEvent<HTMLElement>) => handleItemClick(event, item),
     };
+    if ('href' in item && item.disabled) {
+      // 주소를 남기면 가운데 버튼 클릭·새 탭 열기로 비활성 항목이 열린다. 역할·포커스·클릭 차단은 그대로다.
+      return (
+        <a key={item.label} {...shared}>
+          {item.label}
+        </a>
+      );
+    }
     if ('href' in item) {
       return (
         <Link
