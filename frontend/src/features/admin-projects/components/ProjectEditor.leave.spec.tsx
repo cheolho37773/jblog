@@ -135,6 +135,15 @@ afterEach(() => window.removeEventListener('click', swallow));
 
 const listLink = () => screen.getByRole('link', { name: '목록으로' });
 
+/**
+ * 저장이 끝나 이탈 보호까지 풀릴 때를 기다린다. 저장 안내는 이탈 보호(effect)가 풀리기 직전에 먼저 그려질 수 있어,
+ * 안내만 기다리면 바로 누른 링크가 아직 켜져 있는 보호에 걸린다 (#290).
+ */
+async function waitForSavedAndUnguarded() {
+  await waitFor(() => expect(politeText()).toContain(TEXT.saved));
+  await waitFor(() => expect(beforeUnloadBlocked()).toBe(false));
+}
+
 describe('이미지 업로드 중 (규약 24)', () => {
   it('"저장"과 단축키를 잠그고 이유를 보이며, 끝나면 풀려 이미지 주소가 든 본문을 저장한다', async () => {
     await openEditor(client, 1);
@@ -293,9 +302,8 @@ describe('새로고침·탭 닫기 경고 (규약 26)', () => {
     type('제목', 'Alpha 2');
     expect(beforeUnloadBlocked()).toBe(true);
     save();
-    await waitFor(() => expect(politeText()).toContain(TEXT.saved));
 
-    expect(beforeUnloadBlocked()).toBe(false);
+    await waitForSavedAndUnguarded();
   });
 
   it('손대지 않은 새 프로젝트(템플릿)는 경고하지 않는다', async () => {
@@ -401,7 +409,7 @@ describe('화면 안 링크 (규약 26)', () => {
     await openEditor(client, 1);
     type('제목', 'Alpha 2');
     save();
-    await waitFor(() => expect(politeText()).toContain(TEXT.saved));
+    await waitForSavedAndUnguarded();
 
     fireEvent.click(listLink());
 
