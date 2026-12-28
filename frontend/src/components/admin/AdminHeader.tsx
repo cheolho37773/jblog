@@ -75,11 +75,11 @@ export function AdminHeader({
       ) : (
         <AdminBrand className="mr-auto" />
       )}
+      <ThemeToggle />
       <div className="flex items-center gap-2">
         <Avatar src={avatarUrl ?? undefined} alt={`${githubLogin} 아바타`} size={AVATAR_SIZE} />
         <span className="text-b5-medium text-strong max-tablet:sr-only">{githubLogin}</span>
       </div>
-      <ThemeToggle />
       <AdminIconButton
         label="로그아웃"
         icon={LogOut}

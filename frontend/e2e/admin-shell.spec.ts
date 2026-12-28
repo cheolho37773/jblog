@@ -361,10 +361,14 @@ test.describe('위쪽 줄 (규약 5·7)', () => {
     const toggle = await boxOf(sidebarToggle(page));
     const place = await boxOf(adminLocation(page));
     const logout = await boxOf(header(page).getByRole('button', { name: '로그아웃', exact: true }));
+    const theme = await boxOf(header(page).getByRole('switch', { name: '다크 모드' }));
+    const account = await boxOf(header(page).getByText('fixture-admin', { exact: true }));
     const buttons = header(page).getByRole('button');
     expect(await buttons.first().getAttribute('aria-label')).toBe('관리자 메뉴 접기');
-    expect(toggle.x).toBeLessThan(place.x);
-    expect(place.x + place.width).toBeLessThanOrEqual(logout.x + TOLERANCE);
+    const order = [toggle, place, theme, account, logout].map((box) => box.x);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(place.x + place.width).toBeLessThanOrEqual(theme.x + TOLERANCE);
+    expect(account.x + account.width).toBeLessThanOrEqual(logout.x + TOLERANCE);
     for (const box of [toggle, logout]) {
       expect(Math.abs(box.width - TOUCH_SIZE)).toBeLessThanOrEqual(TOLERANCE);
       expect(Math.abs(box.height - TOUCH_SIZE)).toBeLessThanOrEqual(TOLERANCE);
