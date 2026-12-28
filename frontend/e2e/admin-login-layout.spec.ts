@@ -48,6 +48,7 @@ const PX = 1.5;
 
 // 토큰 값(globals.css): login-panel #181a2a, login-mark #2a2d45, on-primary(라이트·다크 모두 #fff), 오류 토큰.
 const LOGIN_PANEL_RGB = 'rgb(24, 26, 42)';
+const DARK_ADMIN_CANVAS_RGB = 'rgb(18, 20, 31)'; // --admin-canvas 다크 값
 const LOGIN_MARK_RGB = 'rgb(42, 45, 69)';
 const ON_PRIMARY_RGB = 'rgb(255, 255, 255)';
 const ERROR_COLORS: Record<Theme, { background: string; text: string }> = {
@@ -349,7 +350,7 @@ test.describe('규약 6·7: 오른쪽 면과 로그인 버튼', () => {
     );
   });
 
-  test('오른쪽 면은 surface 배경이고 왼쪽 면 배경과 다르다', async ({ page }) => {
+  test('라이트에서 오른쪽 면은 surface 배경이고 왼쪽 면 배경과 다르다', async ({ page }) => {
     await openSignedOutLogin(page, WIDE_VIEWPORTS[0]);
 
     const surface = await page.evaluate(() => {
@@ -391,6 +392,9 @@ test.describe('두 테마에서 왼쪽 면은 같고 오른쪽 면은 테마를 
     expect(seen.light.logoFill).toBe(seen.dark.logoFill);
     expect(seen.light.logoText).toBe(seen.dark.logoText);
     expect(seen.light.form).not.toBe(seen.dark.form);
+    // 다크 surface는 왼쪽 면과 같은 색이라 두 면이 구분되지 않는다. 그래서 admin-canvas를 쓴다 (UI §7.9).
+    expect(seen.dark.form).toBe(DARK_ADMIN_CANVAS_RGB);
+    expect(seen.dark.form).not.toBe(seen.dark.brand);
   });
 
   for (const theme of THEMES) {
