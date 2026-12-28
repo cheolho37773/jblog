@@ -222,7 +222,20 @@ export async function measureInBrowser(input: MeasureInput): Promise<MeasureOutp
     const clusters = groups(colInk(img, bg, 0, leftRegionEnd, 0, img.h - 1, TEXT_INK), minGap).map(
       ([a, b]) => inkBox(img, bg, a, b, 0, img.h - 1, TEXT_INK)!,
     );
-    const logo = clusters[0] ?? null;
+    // 로고: 글자 기준(TEXT_INK)으로 찾은 덩어리 주변을 낮은 기준(FILL_INK)으로 다시 잰다.
+    // Dark에서 로고 마크(2026-12-25, FEAT-233)의 어두운 바탕은 글자 기준에 못 미쳐 빠지므로 마크 왼쪽 끝까지 포함시킨다.
+    const logoCluster = clusters[0] ?? null;
+    const logo = logoCluster
+      ? (inkBox(
+          img,
+          bg,
+          Math.max(0, logoCluster.x0 - minGap),
+          logoCluster.x1,
+          Math.max(0, logoCluster.y0 - minGap),
+          Math.min(img.h - 1, logoCluster.y1 + minGap),
+          FILL_INK,
+        ) ?? logoCluster)
+      : null;
     const menu = clusters.slice(1);
     const centers = menu.map((box) => (box.y0 + box.y1) / 2);
     const yCenter = centers.length

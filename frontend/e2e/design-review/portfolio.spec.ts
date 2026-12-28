@@ -417,3 +417,74 @@ test.describe('구현 DOM 토큰 포트폴리오 AuthorInfoBox Light', () => {
     );
   });
 });
+
+// 규약(M4-11 ③): UI §11 "포트폴리오 컴포넌트의 의도된 차이" 표의 항목은 원본 비교에서 "의도된 차이"로 넘어간다.
+// 그러면 구현이 기획서 값에서 벗어나도 원본 비교는 잡지 못하므로, 기획서 값은 여기서 직접 단언한다.
+// (아바타 200·간격 40·810 폭·CTA 64는 components/home-portfolio.spec.ts, 경력 제목 20·섹션 제목 32·제목행↔설명 16은 about.spec.ts,
+//  색 토큰은 위 "구현 DOM 토큰", 그라디언트 색 토큰은 components/dev-components.spec.ts가 이미 단언한다.)
+const AVATAR_GRADIENT_ANGLE = '90deg';
+const EYEBROW_FONT_SIZE = 20;
+const EYEBROW_LETTER_SPACING_EM = 0.2;
+const EXPERIENCE_LOGO_SIZE = 24;
+const EXPERIENCE_LOGO_GAP = 12;
+const EXPERIENCE_TITLE_OFFSET = EXPERIENCE_LOGO_SIZE + EXPERIENCE_LOGO_GAP;
+const BOX_TOLERANCE = 0.5;
+
+test.describe('의도된 차이 항목은 구현이 기획서 값을 지킨다', () => {
+  test('Hero 아바타 원 그라디언트는 90deg이고 Eyebrow는 20px·자간 0.2em이다', async ({ page }) => {
+    await openPinned(page, { route: '/dev/home-portfolio', theme: 'dark', width: 1440 });
+
+    // 아바타에서 위로 올라가며 처음 만나는 그라디언트 배경이 그라디언트 원이다
+    const avatarBackground = await page.locator('main h1').evaluate((h1) => {
+      let node: Element | null | undefined = h1.parentElement?.querySelector('img, [role="img"]');
+      while (node && node !== h1.parentElement) {
+        const image = getComputedStyle(node).backgroundImage;
+        if (image !== 'none') return image;
+        node = node.parentElement;
+      }
+      return '';
+    });
+    expect(avatarBackground).toContain(`linear-gradient(${AVATAR_GRADIENT_ANGLE}`);
+
+    const eyebrow = await page.locator('main h2:text-is("Experience with")').evaluate((node) => {
+      const style = getComputedStyle(node);
+      return {
+        fontSize: parseFloat(style.fontSize),
+        letterSpacing: parseFloat(style.letterSpacing),
+      };
+    });
+    expect(eyebrow.fontSize).toBe(EYEBROW_FONT_SIZE);
+    expect(eyebrow.letterSpacing).toBeCloseTo(EYEBROW_FONT_SIZE * EYEBROW_LETTER_SPACING_EM, 1);
+  });
+
+  test('경력 항목은 로고 24 + 간격 12 = 36px 뒤에서 제목이 시작하고 목록은 810px다', async ({
+    page,
+  }) => {
+    await openPinned(page, { route: '/about', theme: 'dark', width: 1440 });
+
+    const measured = await page.locator('ol[aria-label="경력"]').evaluate((list, logoSize) => {
+      const item = [...list.querySelectorAll('li')].find((li) => li.querySelector('img'));
+      if (!item) return null;
+      const logo = item.querySelector('img')!.getBoundingClientRect();
+      const title = item.querySelector('h3')!.getBoundingClientRect();
+      const description = item.querySelector('p')!.getBoundingClientRect();
+      return {
+        logoWidth: logo.width,
+        logoHeight: logo.height,
+        titleOffset: title.left - description.left,
+        listWidth: list.getBoundingClientRect().width,
+        logoSize,
+      };
+    }, EXPERIENCE_LOGO_SIZE);
+
+    expect(measured, '로고가 있는 경력 항목').not.toBeNull();
+    expect(Math.abs(measured!.logoWidth - EXPERIENCE_LOGO_SIZE)).toBeLessThanOrEqual(BOX_TOLERANCE);
+    expect(Math.abs(measured!.logoHeight - EXPERIENCE_LOGO_SIZE)).toBeLessThanOrEqual(
+      BOX_TOLERANCE,
+    );
+    expect(Math.abs(measured!.titleOffset - EXPERIENCE_TITLE_OFFSET)).toBeLessThanOrEqual(
+      BOX_TOLERANCE,
+    );
+    expect(Math.abs(measured!.listWidth - 810)).toBeLessThanOrEqual(BOX_TOLERANCE);
+  });
+});

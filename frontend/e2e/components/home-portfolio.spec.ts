@@ -31,6 +31,7 @@ const AVATAR_TO_HEADLINE = 40;
 const HEADLINE_TO_INTRO = 40;
 const INTRO_TO_CTA = 54;
 const CTA_GAP = 16;
+const CTA_HEIGHT = 64; // Hero CTA만 원본 높이(UI §6.1). 다른 화면의 pill 버튼은 52px다
 const EYEBROW_TO_LOGOS = 48;
 const LOGO_HEIGHT = 42;
 const TITLE_TO_CARDS = 28;
@@ -271,6 +272,40 @@ test.describe('Hero 구성 (규약 8·9)', () => {
       expect(near(gap, CTA_GAP), `CTA 간격 ${gap}`).toBe(true);
     });
   }
+
+  for (const { width } of WIDTHS) {
+    test(`${width}px: CTA 두 버튼은 둘 다 높이 ${CTA_HEIGHT}px다`, async ({ page }) => {
+      await openPreview(page, { width });
+      const m = await measure(page);
+
+      expect(near(m.ctaPrimary!.height, CTA_HEIGHT), `채움 ${m.ctaPrimary!.height}`).toBe(true);
+      expect(near(m.ctaSecondary!.height, CTA_HEIGHT), `외곽선 ${m.ctaSecondary!.height}`).toBe(
+        true,
+      );
+    });
+  }
+
+  test('버튼 묶음이 좁아 줄이 바뀌어도 두 버튼은 각각 64px이고 세로 간격은 16px다', async ({
+    page,
+  }) => {
+    await openPreview(page, { width: 375 });
+    // 현재 문구는 375px에서도 한 줄에 들어간다. 줄바꿈 상황을 만들려고 버튼 묶음 폭만 줄인다(화면 코드는 그대로).
+    await page.evaluate(() => {
+      const link = [...document.querySelectorAll('a')].find(
+        (anchor) => anchor.textContent?.trim() === '프로젝트 보기',
+      );
+      (link?.parentElement as HTMLElement).style.maxWidth = '200px';
+    });
+    const m = await measure(page);
+
+    expect(
+      m.ctaSecondary!.top - m.ctaPrimary!.top,
+      '줄이 바뀌어 아래로 내려가야 한다',
+    ).toBeGreaterThan(CTA_HEIGHT - 2);
+    expect(near(m.ctaPrimary!.height, CTA_HEIGHT), `채움 ${m.ctaPrimary!.height}`).toBe(true);
+    expect(near(m.ctaSecondary!.height, CTA_HEIGHT), `외곽선 ${m.ctaSecondary!.height}`).toBe(true);
+    expect(near(m.ctaSecondary!.top - m.ctaPrimary!.bottom, CTA_GAP)).toBe(true);
+  });
 
   test('기본 예시는 이미지 아바타를 쓴다(img)', async ({ page }) => {
     await openPreview(page, { width: 1440 });
