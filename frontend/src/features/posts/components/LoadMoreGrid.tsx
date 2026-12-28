@@ -133,7 +133,13 @@ export function LoadMoreGrid({
               {FAILURE_MESSAGE}
             </p>
           )}
-          <Button variant="outline" disabled={isLoading} aria-busy={isLoading} onClick={loadMore}>
+          {/* disabled를 쓰면 브라우저가 버튼에서 포커스를 빼서 키보드 사용자가 자리를 잃는다. 중복 요청은 requestInFlight가 막는다 */}
+          <Button
+            variant="outline"
+            aria-disabled={isLoading}
+            aria-busy={isLoading}
+            onClick={loadMore}
+          >
             Load More
           </Button>
         </div>

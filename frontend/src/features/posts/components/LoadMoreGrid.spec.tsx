@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentType } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -52,6 +52,14 @@ const loadMoreButton = () => screen.queryByRole('button', { name: /Load More/ })
 const list = () => screen.getByRole('list', { name: LIST_LABEL });
 const cardLinks = () => within(list()).getAllByRole('link');
 const slugsInList = () => cardLinks().map((a) => a.getAttribute('href')?.replace('/blog/', ''));
+/** 화면을 두 번 그릴 때까지 기다린다. 비활성 요소에서 포커스를 빼는 처리는 다음 렌더링 때 일어난다(HTML 표준). */
+const waitForRendering = () =>
+  act(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
 const lastQuery = () => getMock.mock.calls.at(-1)?.[1]?.params?.query as Record<string, unknown>;
 
 beforeEach(() => {
@@ -216,14 +224,14 @@ describe('LoadMoreGrid: 주소(replaceState)', () => {
 });
 
 describe('LoadMoreGrid: 진행 중', () => {
-  it('요청 중에는 버튼이 disabled이고 aria-busy="true"이며, 두 번 눌러도 요청은 1번이다', async () => {
+  it('요청 중에는 버튼이 aria-disabled·aria-busy="true"이며, 두 번 눌러도 요청은 1번이다', async () => {
     let resolve!: (value: ReturnType<typeof pageOf>) => void;
     getMock.mockReturnValue(new Promise((r) => (resolve = r)));
     await renderGrid();
     const button = screen.getByRole('button', { name: /Load More/ });
 
     await userEvent.click(button);
-    await waitFor(() => expect(button).toBeDisabled());
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'));
     expect(button).toHaveAttribute('aria-busy', 'true');
     await userEvent.click(button);
     await userEvent.click(button);
@@ -240,6 +248,7 @@ describe('LoadMoreGrid: 진행 중', () => {
     await waitFor(() => expect(cardLinks()).toHaveLength(3));
     const button = screen.getByRole('button', { name: /Load More/ });
     expect(button).toBeEnabled();
+    expect(button).not.toHaveAttribute('aria-disabled', 'true');
     expect(button).not.toHaveAttribute('aria-busy', 'true');
   });
 });
@@ -282,12 +291,36 @@ describe('LoadMoreGrid: 실패', () => {
 });
 
 describe('LoadMoreGrid: 포커스', () => {
-  it('버튼이 남아 있으면 포커스는 버튼에 그대로 둔다', async () => {
-    getMock.mockResolvedValue(pageOf(posts('c'), 2, 3));
+  // 응답을 붙잡아 두고 화면이 다시 그려진 뒤에 확인한다. 바로 응답하면 포커스를 잃는 결함(#100)이 가끔만 드러난다.
+  it('버튼이 남아 있으면 응답이 늦어도 포커스는 요청 중과 요청 뒤 모두 버튼에 있다', async () => {
+    let resolve!: (value: ReturnType<typeof pageOf>) => void;
+    getMock.mockReturnValue(new Promise((r) => (resolve = r)));
     await renderGrid({ totalPages: 3 });
-    await userEvent.click(screen.getByRole('button', { name: /Load More/ }));
+    const button = screen.getByRole('button', { name: /Load More/ });
+    await userEvent.click(button);
+    await waitForRendering();
+    expect(button).toHaveFocus();
+
+    resolve(pageOf(posts('c'), 2, 3));
     await waitFor(() => expect(cardLinks()).toHaveLength(3));
-    expect(screen.getByRole('button', { name: /Load More/ })).toHaveFocus();
+    await waitForRendering();
+    expect(button).toHaveFocus();
+  });
+
+  it('응답이 늦게 실패해도 포커스는 버튼에 있어 바로 다시 누를 수 있다', async () => {
+    let resolve!: (value: ReturnType<typeof serverError>) => void;
+    getMock.mockReturnValue(new Promise((r) => (resolve = r)));
+    await renderGrid();
+    const button = screen.getByRole('button', { name: /Load More/ });
+    await userEvent.click(button);
+    await waitForRendering();
+
+    resolve(serverError());
+    await screen.findByRole('alert');
+    await waitForRendering();
+    expect(button).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(getMock).toHaveBeenCalledTimes(2);
   });
 
   it('버튼이 사라지면 새로 붙은 첫 카드 링크로 포커스를 옮긴다', async () => {
