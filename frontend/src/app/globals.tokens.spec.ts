@@ -244,6 +244,127 @@ const COLOR_TOKENS: ColorExpectation[] = [
     lightFixed: true,
     darkFixed: true,
   },
+  // M4-U1 추가 토큰 (관리자 바탕·활성·선, 상태 표시 6종, 지시서 "토큰" 표)
+  {
+    raw: 'admin-canvas',
+    tailwind: 'color-admin-canvas',
+    light: '#f3f2f1',
+    dark: '#12141f',
+    lightFixed: true,
+    darkFixed: true,
+  },
+  {
+    raw: 'admin-active',
+    tailwind: 'color-admin-active',
+    light: '#e5e3e1',
+    dark: '#242535',
+    lightFixed: true,
+    darkFixed: true,
+  },
+  {
+    raw: 'admin-line',
+    tailwind: 'color-admin-line',
+    light: '#ebeae8',
+    dark: '#242535',
+    lightFixed: true,
+    darkFixed: true,
+  },
+  {
+    raw: 'status-success-bg',
+    tailwind: 'color-status-success-bg',
+    light: '#e4f5ea',
+    dark: '#17362a',
+    lightFixed: true,
+    darkFixed: true,
+  },
+  {
+    raw: 'status-success-text',
+    tailwind: 'color-status-success-text',
+    light: '#17633a',
+    dark: '#8fe0b0',
+    lightFixed: true,
+    darkFixed: true,
+  },
+  {
+    raw: 'status-warning-bg',
+    tailwind: 'color-status-warning-bg',
+    light: '#fdf0d5',
+    dark: '#3b2e14',
+    lightFixed: true,
+    darkFixed: true,
+  },
+  {
+    raw: 'status-warning-text',
+    tailwind: 'color-status-warning-text',
+    light: '#7d4a00',
+    dark: '#f7cf82',
+    lightFixed: true,
+    darkFixed: true,
+  },
+  {
+    raw: 'status-neutral-bg',
+    tailwind: 'color-status-neutral-bg',
+    light: '#eeedeb',
+    dark: '#2d3043',
+    lightFixed: true,
+    darkFixed: true,
+  },
+  {
+    raw: 'status-neutral-text',
+    tailwind: 'color-status-neutral-text',
+    light: '#4a4b59',
+    dark: '#c5c7d3',
+    lightFixed: true,
+    darkFixed: true,
+  },
+  {
+    raw: 'status-draft-bg',
+    tailwind: 'color-status-draft-bg',
+    light: '#efeafd',
+    dark: '#2f2850',
+    lightFixed: true,
+    darkFixed: true,
+  },
+  {
+    raw: 'status-draft-text',
+    tailwind: 'color-status-draft-text',
+    light: '#5636b8',
+    dark: '#c7b6ff',
+    lightFixed: true,
+    darkFixed: true,
+  },
+  {
+    raw: 'status-info-bg',
+    tailwind: 'color-status-info-bg',
+    light: '#e5ecff',
+    dark: '#262f58',
+    lightFixed: true,
+    darkFixed: true,
+  },
+  {
+    raw: 'status-info-text',
+    tailwind: 'color-status-info-text',
+    light: '#2c47c4',
+    dark: '#adbcff',
+    lightFixed: true,
+    darkFixed: true,
+  },
+  {
+    raw: 'status-danger-bg',
+    tailwind: 'color-status-danger-bg',
+    light: '#fde8e8',
+    dark: '#40222a',
+    lightFixed: true,
+    darkFixed: true,
+  },
+  {
+    raw: 'status-danger-text',
+    tailwind: 'color-status-danger-text',
+    light: '#a31616',
+    dark: '#ffaaaa',
+    lightFixed: true,
+    darkFixed: true,
+  },
 ];
 
 // 양 테마 동일한 토큰: 원시 변수 없이 Tailwind 변수에 값을 둔다 (원시 변수를 거쳐도 해석되면 통과).
@@ -251,6 +372,9 @@ const SHARED_COLOR_TOKENS = [
   { tailwind: 'color-primary', value: '#4B6BFB' },
   { tailwind: 'color-primary-soft', value: 'rgba(75,107,251,0.05)' },
   { tailwind: 'color-overlay', value: 'rgba(20,22,36,0.4)' },
+  // M4-U1: 로그인 왼쪽 면 (양 테마 같음)
+  { tailwind: 'color-login-panel', value: '#181A2A' },
+  { tailwind: 'color-login-mark', value: '#2A2D45' },
 ];
 
 // UI §3.6 (확정). radius-full(100px)은 (추정)이라 형식만 본다.
@@ -258,6 +382,9 @@ const RADIUS_FIXED: Record<string, string> = {
   'radius-sm': '5px',
   'radius-md': '6px',
   'radius-lg': '12px',
+  // M4-U1: 관리자 버튼·입력칸 / 본문 판
+  'radius-admin-control': '8px',
+  'radius-admin-panel': '14px',
 };
 const RADIUS_FULL = 'radius-full';
 const SHADOWS: Record<string, string> = {
@@ -315,10 +442,26 @@ const TYPOGRAPHY: TypographyExpectation[] = [
   { name: 'project-label', size: 10, lineHeight: 12, weight: 600 },
   { name: 'project-title', size: 16, lineHeight: 20, weight: 700 },
   { name: 'badge-sm', size: 12, lineHeight: 16, weight: 500 },
+  // M4-U1: 관리자·로그인 (UI v0.6.18 §3.5, 줄 높이는 지시서가 정함)
+  { name: 'admin-title', size: 26, lineHeight: 34, weight: 700 },
+  { name: 'admin-group', size: 13, lineHeight: 18, weight: 500 },
+  { name: 'login-title', size: 30, lineHeight: 38, weight: 700 },
+  { name: 'login-brand', size: 32, lineHeight: 42, weight: 700 },
+  { name: 'login-logo', size: 28, lineHeight: 34, weight: 700 },
 ];
 
 // M4-05c0: 모바일(<768px)에서 줄이지 않는 토큰 (UI v0.6.11 §3.5)
-const NON_SHRINKING_TYPOGRAPHY = ['project-label', 'project-title', 'badge-sm'];
+const NON_SHRINKING_TYPOGRAPHY = [
+  'project-label',
+  'project-title',
+  'badge-sm',
+  // M4-U1
+  'admin-title',
+  'admin-group',
+  'login-title',
+  'login-brand',
+  'login-logo',
+];
 
 // UI §4.2 모바일(<768px) 축소. lineHeight가 없으면(display-section) 크기만 본다.
 const MOBILE_TYPOGRAPHY: { name: string; size: number; lineHeight?: number }[] = [
@@ -732,8 +875,8 @@ describe('브레이크포인트 · 컨테이너 (UI §4.2)', () => {
 // ---------------------------------------------------------------------------
 
 describe(`타이포 토큰 ${TYPOGRAPHY.length}종 (UI §3.5, 프론트엔드 §5.1)`, () => {
-  it('기대 토큰이 25종이다 (표 자체 검증)', () => {
-    expect(TYPOGRAPHY).toHaveLength(25);
+  it('기대 토큰이 30종이다 (표 자체 검증)', () => {
+    expect(TYPOGRAPHY).toHaveLength(30);
   });
 
   for (const token of TYPOGRAPHY) {
@@ -1046,6 +1189,52 @@ describe('M2-02 코드 블록 대비 AA (UI §7.3·§9)', () => {
         expect(
           Math.abs(ratio - (CODE_BG_EXPECTED_CONTRAST[theme]['primary-text'] as number)),
         ).toBeLessThan(EXPECTED_CONTRAST_TOLERANCE);
+      });
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// M4-U1 관리자 토큰 대비 (UI v0.6.18 §3.3-a·§9, 지시서 "대비")
+// ---------------------------------------------------------------------------
+
+const STATUS_TONES = ['success', 'warning', 'neutral', 'draft', 'info', 'danger'] as const;
+const STATUS_TEXT_CONTRAST = 6; // 상태 글자는 작아서 AA보다 높게 잡는다
+const ADMIN_CANVAS_TEXTS = ['text-strong', 'text-body', 'text-muted'];
+
+describe('M4-U1 관리자 대비', () => {
+  for (const theme of THEMES) {
+    describe(theme === 'light' ? 'Light' : 'Dark', () => {
+      for (const tone of STATUS_TONES) {
+        it(`status-${tone}-text on status-${tone}-bg ${STATUS_TEXT_CONTRAST}:1 이상`, () => {
+          const ratio = contrastRatio(
+            resolvedHex(theme, `status-${tone}-text`),
+            resolvedHex(theme, `status-${tone}-bg`),
+          );
+          expect(ratio).toBeGreaterThanOrEqual(STATUS_TEXT_CONTRAST);
+        });
+      }
+
+      for (const text of ADMIN_CANVAS_TEXTS) {
+        it(`--${text} on --admin-canvas ${AA_TEXT_CONTRAST}:1 이상`, () => {
+          const ratio = contrastRatio(resolvedHex(theme, text), resolvedHex(theme, 'admin-canvas'));
+          expect(ratio).toBeGreaterThanOrEqual(AA_TEXT_CONTRAST);
+        });
+      }
+
+      it(`--text-strong on --admin-active ${AA_TEXT_CONTRAST}:1 이상`, () => {
+        const ratio = contrastRatio(
+          resolvedHex(theme, 'text-strong'),
+          resolvedHex(theme, 'admin-active'),
+        );
+        expect(ratio).toBeGreaterThanOrEqual(AA_TEXT_CONTRAST);
+      });
+
+      it(`--on-primary on --color-login-panel ${AA_TEXT_CONTRAST}:1 이상`, () => {
+        const panel = resolveColor(themeVars.get('--color-login-panel'), theme) as string;
+        expect(contrastRatio(resolvedHex(theme, 'on-primary'), panel)).toBeGreaterThanOrEqual(
+          AA_TEXT_CONTRAST,
+        );
       });
     });
   }

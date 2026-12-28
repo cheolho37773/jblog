@@ -85,3 +85,78 @@ describe('Atom 색 토큰 사용 (M1-08)', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+// M4-U1: 관리자 전용 토큰(admin-*·status-*·login-*)은 관리자 화면에서만 쓴다.
+// 왜: 공개 화면이 쓰면 공개 테마·번들 규칙이 관리자 토큰에 묶인다 (UI v0.6.18 §3.3-a, M4-U1 지시서 "거부·회귀").
+// 접두사(bg-·text-·border-·rounded- 등)까지 맞춰, 같은 낱말이 다른 뜻으로 쓰인 코드(경로·data 속성·변수명)는 잡지 않는다.
+
+const SRC_DIR = path.resolve(import.meta.dirname, '..', '..');
+const ADMIN_ONLY_DIRS = [
+  path.join(SRC_DIR, 'components', 'admin'),
+  path.join(SRC_DIR, 'components', 'markdown-editor'), // 관리자 글 에디터 부품
+  path.join(SRC_DIR, 'app', 'admin'),
+  path.join(SRC_DIR, 'app', 'dev'), // 개발용 페이지: 관리자 부품 미리보기
+];
+const ADMIN_FEATURE_DIR_PREFIX = 'admin-'; // src/features/admin-*
+const ADMIN_TOKEN_UTILITY =
+  /(?<![\w-])(?:bg|text|border|rounded|ring|fill|stroke|from|to|via|divide|outline|shadow|decoration|placeholder|caret|accent)-(?:admin|status|login)-[a-z0-9]+(?:-[a-z0-9]+)*/g;
+
+function findAdminTokenUtilities(source: string): string[] {
+  return source.match(ADMIN_TOKEN_UTILITY) ?? [];
+}
+
+function isAdminOnlySource(file: string): boolean {
+  if (ADMIN_ONLY_DIRS.some((dir) => file.startsWith(dir + path.sep))) return true;
+  const featuresDir = path.join(SRC_DIR, 'features') + path.sep;
+  if (!file.startsWith(featuresDir)) return false;
+  return path.relative(featuresDir, file).startsWith(ADMIN_FEATURE_DIR_PREFIX);
+}
+
+describe('관리자 토큰 유틸 검사기 자체 점검 (M4-U1)', () => {
+  it.each([
+    ['bg-admin-canvas', 'bg-admin-canvas'],
+    ['text-status-danger-text', 'text-status-danger-text'],
+    ['text-login-title', 'text-login-title'],
+    ['rounded-admin-control', 'rounded-admin-control'],
+    ['border-admin-line', 'border-admin-line'],
+    ['hover:bg-admin-active', 'bg-admin-active'],
+    ['md:rounded-admin-panel', 'rounded-admin-panel'],
+  ])('%s 사용을 잡는다', (usage, utility) => {
+    expect(findAdminTokenUtilities(`<div className="p-4 ${usage} mt-2" />`)).toEqual([utility]);
+  });
+
+  it.each([
+    "href: '/admin/posts'",
+    'data-status-filter="admin"',
+    "const adminStatus = 'login-required'",
+    "const to-login = 'x'; const go-to-login-page = 1",
+    'className="text-strong bg-surface rounded-lg"',
+    'aria-label="admin-menu"',
+    "router.push('/admin/login')",
+  ])('다른 뜻의 비슷한 이름 %s은 잡지 않는다', (source) => {
+    expect(findAdminTokenUtilities(source)).toEqual([]);
+  });
+
+  it('관리자 경로 판정: 관리자 폴더·admin-* 기능은 제외, 공개 폴더는 검사 대상이다', () => {
+    expect(isAdminOnlySource(path.join(SRC_DIR, 'components', 'admin', 'ui', 'A.tsx'))).toBe(true);
+    expect(isAdminOnlySource(path.join(SRC_DIR, 'app', 'admin', 'page.tsx'))).toBe(true);
+    expect(isAdminOnlySource(path.join(SRC_DIR, 'features', 'admin-posts', 'x.tsx'))).toBe(true);
+    expect(isAdminOnlySource(path.join(SRC_DIR, 'components', 'ui', 'Button.tsx'))).toBe(false);
+    expect(isAdminOnlySource(path.join(SRC_DIR, 'components', 'layout', 'Header.tsx'))).toBe(false);
+    expect(isAdminOnlySource(path.join(SRC_DIR, 'features', 'posts', 'PostCard.tsx'))).toBe(false);
+  });
+});
+
+describe('공개 화면 코드의 관리자 토큰 사용 금지 (M4-U1)', () => {
+  it('관리자가 아닌 소스(components/ui·layout, features/posts 등)가 admin-*·status-*·login-* 유틸을 쓰지 않는다', () => {
+    const publicFiles = sourceFilesUnder(SRC_DIR).filter((file) => !isAdminOnlySource(file));
+    expect(publicFiles.length, '검사할 공개 소스가 없다').toBeGreaterThan(0);
+
+    const offenders = publicFiles.flatMap((file) =>
+      findAdminTokenUtilities(readFileSync(file, 'utf8')).map(
+        (utility) => `${path.relative(SRC_DIR, file)} ${utility}`,
+      ),
+    );
+    expect(offenders).toEqual([]);
+  });
+});
