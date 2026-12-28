@@ -471,12 +471,17 @@ test.describe('여닫기 (규약 5·6)', () => {
         await new Promise((resolve) => requestAnimationFrame(resolve));
         samples.push(Math.round(sidebar.getBoundingClientRect().width));
       }
-      const durations = getComputedStyle(sidebar).transitionDuration.split(',');
-      return { samples, durations: durations.map((value) => parseFloat(value)) };
+      const animated = [sidebar, sidebar.parentElement!].flatMap((element) =>
+        getComputedStyle(element).transitionProperty.split(', '),
+      );
+      return { samples, animated };
     });
 
     expect(widths.samples).toEqual([68, 68, 68]);
-    expect(widths.durations.every((seconds) => seconds === 0)).toBe(true);
+    // 전역 테마 전환(색만)은 걸려 있어도 된다. 폭을 움직이는 전환만 없어야 한다.
+    for (const property of ['all', 'width', 'grid-template-columns']) {
+      expect(widths.animated).not.toContain(property);
+    }
   });
 
   test('닫은 상태는 화면을 옮기거나 새로고침해도 유지되고, 다시 열면 그것도 유지된다', async ({

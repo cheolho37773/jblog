@@ -242,7 +242,8 @@ describe('AdminShell: 내비게이션', () => {
       ).toEqual(entry.items.map((item) => [item.name, item.href]));
     }
     expect(within(menu).getAllByRole('link', { hidden: true })).toHaveLength(10);
-    expect(within(menu).getAllByRole('button', { hidden: true })).toHaveLength(5);
+    // 그룹별 접기 버튼은 없다 (UI §7.8, 2026-12-28 개발자 결정).
+    expect(within(menu).queryAllByRole('button', { hidden: true })).toHaveLength(0);
   });
 
   it('메뉴 순서는 글 → 카테고리 → 프로젝트 → 기술스택 → 프로필 → 경력 → 기술스택 → 미디어 → 메뉴 설정 → 보안 설정이다 (M4-09c 규약 1)', async () => {
