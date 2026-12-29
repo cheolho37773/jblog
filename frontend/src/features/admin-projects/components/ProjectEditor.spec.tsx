@@ -350,6 +350,20 @@ describe('기술스택 (규약 15)', () => {
     expect(chosenTechs()).toEqual(['NestJS', 'TypeScript', 'Docker']);
   });
 
+  it('고른 기술의 위·아래 버튼은 글자 없는 아이콘 버튼이고 순서 번호는 넣지 않는다 (M4-U5 규약 11)', async () => {
+    await openEditor(client, 1);
+
+    for (const name of ['PostgreSQL', 'TypeScript', 'NestJS']) {
+      for (const label of ['위로 이동', '아래로 이동']) {
+        const control = button(`${name} ${label}`);
+        expect(control.textContent?.trim(), `${name} ${label}`).toBe('');
+        expect(control.querySelector('svg')).not.toBeNull();
+      }
+    }
+    const list = within(techGroup()).getByRole('list', { name: '고른 기술' });
+    expect(within(list).queryByText(/^[123]$/)).toBeNull();
+  });
+
   it('위·아래 버튼으로 순서를 바꾸고 양 끝 버튼은 잠긴다. 요청은 없다', async () => {
     await openEditor(client, 1);
     expect(button('PostgreSQL 위로 이동')).toBeDisabled();

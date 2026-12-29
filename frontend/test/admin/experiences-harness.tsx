@@ -245,12 +245,15 @@ export async function openManager(client: QueryClient) {
 
 export const table = () => screen.getByRole('table');
 const dataRows = () => within(table()).getAllByRole('row').slice(1);
-/** 표의 줄마다 "<회사> <직함>"(회사 칸·직함 칸의 글자). */
+/** 표의 줄마다 "<회사> <직함>". 칸 번호·칸 글자에 기대지 않고 "<이름> 편집" 버튼의 이름에서 읽는다(M4-U5: 회사·직함이 한 칸 두 줄이 된다). */
 export const rowNames = () =>
-  dataRows().map((row) => {
-    const cells = within(row).getAllByRole('cell');
-    return `${cells[2]?.textContent?.trim()} ${cells[3]?.textContent?.trim()}`;
-  });
+  dataRows().map(
+    (row) =>
+      row
+        .querySelector('button[aria-label$=" 편집"]')
+        ?.getAttribute('aria-label')
+        ?.replace(/ 편집$/, '') ?? '',
+  );
 export const cellsOfRow = (name: string) => {
   const index = rowNames().indexOf(name);
   if (index < 0) throw new Error(`표에 "${name}" 줄이 없다: ${rowNames().join(' | ')}`);

@@ -139,6 +139,21 @@ describe('제목·표 구조 (규약 1~3)', () => {
     }
   });
 
+  it('순서 버튼은 글자 없는 아이콘 버튼이고 순서 번호는 넣지 않는다 (M4-U5 규약 11, UI §5.10)', async () => {
+    await openManager(client);
+
+    for (const [index, name] of ROW_NAMES.entries()) {
+      for (const label of ['위로 이동', '아래로 이동']) {
+        const control = button(`${name} ${label}`);
+        expect(control.textContent?.trim(), `${name} ${label}`).toBe('');
+        expect(control.querySelector('svg')).not.toBeNull();
+      }
+      const orderCell = button(`${name} 위로 이동`).closest('td')!;
+      expect(orderCell.textContent?.trim(), '순서 번호 없음').toBe('');
+      expect(within(orderCell).queryByText(String(index + 1), { exact: true })).toBeNull();
+    }
+  });
+
   it('목록에서 공개·Featured를 바꾸는 스위치·체크박스는 없고 처음에는 확인창도 없다', async () => {
     await openManager(client);
 

@@ -26,7 +26,7 @@ const UI_PATH = '/admin/experiences';
 const BLOCKING_IMPACTS = ['serious', 'critical'];
 const CSRF_VALUE = 'jblog';
 const SIZE_TOLERANCE = 2;
-const LOGO_SIZE = 24;
+const LOGO_SIZE = 48;
 const PREVIEW_SIZE = 48;
 const WIDTHS = [375, 768, 1024, 1440, 1920];
 const COVER_PNG = fs.readFileSync(path.join(__dirname, 'fixtures', 'assets', 'cover-indigo.png'));
@@ -86,10 +86,14 @@ const rowNames = (page: Page): Promise<string[]> =>
   table(page)
     .getByRole('row')
     .evaluateAll((rows) =>
-      rows.slice(1).map((row) => {
-        const cells = row.querySelectorAll('td, th');
-        return `${cells[2]?.textContent?.trim()} ${cells[3]?.textContent?.trim()}`;
-      }),
+      // 칸 번호·칸 글자에 기대지 않고 "<회사> <직함> 편집" 버튼의 이름에서 읽는다(M4-U5: 회사·직함이 한 칸 두 줄).
+      rows
+        .slice(1)
+        .map((row) =>
+          (
+            row.querySelector('button[aria-label$=" 편집"]')?.getAttribute('aria-label') ?? ''
+          ).replace(/ 편집$/, ''),
+        ),
     );
 const polite = (page: Page) => page.locator('main section [aria-live="polite"]');
 const dialogOf = (page: Page, title: string) => page.getByRole('dialog', { name: title });
@@ -172,9 +176,7 @@ test.describe('메뉴·표', () => {
     await expect(page.getByRole('button', { name: '새 경력' })).toBeVisible();
     await expect(table(page).getByRole('columnheader')).toHaveText([
       '순서',
-      '로고',
-      '회사',
-      '직함',
+      '회사와 직함',
       '기간',
       '작업',
     ]);
@@ -194,7 +196,7 @@ test.describe('메뉴·표', () => {
     await expect(page.getByRole('button', { name: 'Beta Works 편집' })).toHaveCount(0);
   });
 
-  test('로고는 24px이고 설명은 표에 없다', async ({ page }) => {
+  test('로고는 48px 상자(M4-U5 규약 6)이고 설명은 표에 없다', async ({ page }) => {
     await mockExperienceApi(page, base());
     await openExperiences(page);
     const logo = table(page).locator('tbody td:nth-child(2) img');
@@ -204,10 +206,16 @@ test.describe('메뉴·표', () => {
       )
       .toBe(true);
 
+    // 이미지가 상자를 채우든 상자 안에 들어가든, 이미지나 그 상자 중 하나가 48×48이다.
     const box = (await logo.boundingBox())!;
-
-    expect(Math.abs(box.width - LOGO_SIZE)).toBeLessThanOrEqual(SIZE_TOLERANCE);
-    expect(Math.abs(box.height - LOGO_SIZE)).toBeLessThanOrEqual(SIZE_TOLERANCE);
+    const holder = (await logo.locator('xpath=..').boundingBox())!;
+    const is48 = (rect: { width: number; height: number }) =>
+      Math.abs(rect.width - LOGO_SIZE) <= SIZE_TOLERANCE &&
+      Math.abs(rect.height - LOGO_SIZE) <= SIZE_TOLERANCE;
+    expect(
+      is48(box) || is48(holder),
+      `이미지 ${box.width}×${box.height}, 상자 ${holder.width}×${holder.height}`,
+    ).toBe(true);
     await expect(table(page).getByText('Alpha Labs Backend Developer 설명')).toHaveCount(0);
   });
 

@@ -321,7 +321,13 @@ const rowNames = () =>
   within(table())
     .getAllByRole('row')
     .slice(1)
-    .map((row) => within(row).getAllByRole('cell')[2]?.textContent?.trim());
+    // 칸 번호·칸 글자에 기대지 않고 "<이름> 편집" 버튼의 이름에서 읽는다(M4-U5: 기술 칸이 로고 상자+이름+slug가 된다).
+    .map((row) =>
+      row
+        .querySelector('button[aria-label$=" 편집"]')
+        ?.getAttribute('aria-label')
+        ?.replace(/ 편집$/, ''),
+    );
 const button = (name: string) => screen.getByRole('button', { name });
 const isDisabled = (element: HTMLElement) => (element as HTMLButtonElement).disabled;
 const normalized = (element: HTMLElement) => element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
@@ -408,13 +414,13 @@ describe('제목·표 구조 (규약 4)', () => {
     expect(listCalls()[0]!.credentials).toBe('include');
   });
 
-  it('열 머리는 순서·로고·이름·slug·Home 노출·작업이다("프로젝트 수" 열이 없다) (M4-09c 규약 9)', async () => {
+  it('열 머리는 순서·기술·Home 노출·작업이다(로고·slug 열과 "프로젝트 수" 열이 없다) (M4-U5 규약 2)', async () => {
     await openManager();
 
     const heads = within(table())
       .getAllByRole('columnheader')
       .map((head) => head.textContent?.trim());
-    expect(heads).toEqual(['순서', '로고', '이름', 'slug', 'Home 노출', '작업']);
+    expect(heads).toEqual(['순서', '기술', 'Home 노출', '작업']);
   });
 
   it('서버 순서 그대로 전체를 한 번에 보인다', async () => {
@@ -423,13 +429,39 @@ describe('제목·표 구조 (규약 4)', () => {
     expect(rowNames()).toEqual(['TypeScript', 'React', 'Java', 'Node.js', 'Docker']);
   });
 
-  it('행에 slug가 보이고 프로젝트 수는 보이지 않는다 (M4-09c 규약 9)', async () => {
+  it('기술 칸에 이름과 slug가 두 줄로 보이고 프로젝트 수는 보이지 않는다 (M4-U5 규약 4, M4-09c 규약 9)', async () => {
     await openManager();
 
     const typescript = cellsOf('TypeScript');
-    expect(typescript).toHaveLength(6);
-    expect(typescript[3]).toHaveTextContent('typescript');
+    expect(typescript).toHaveLength(4);
+    expect(within(typescript[1]!).getByText('typescript', { exact: true })).toBeInTheDocument();
+    expect(within(table()).queryByRole('columnheader', { name: '프로젝트' })).toBeNull();
     expect(within(table()).queryByRole('columnheader', { name: '프로젝트 수' })).toBeNull();
+  });
+
+  it('순서 칸에 1부터 번호가 줄마다 보이고 버튼은 글자 없는 아이콘 버튼이다 (M4-U5 규약 3)', async () => {
+    await openManager();
+
+    ['TypeScript', 'React', 'Java', 'Node.js', 'Docker'].forEach((name, index) => {
+      expect(
+        within(cellsOf(name)[0]!).getByText(String(index + 1), { exact: true }),
+      ).toBeInTheDocument();
+    });
+    for (const label of ['React 위로 이동', 'React 아래로 이동', 'React 편집', 'React 삭제']) {
+      expect(button(label).textContent?.trim(), label).toBe('');
+      expect(button(label).querySelector('svg'), label).not.toBeNull();
+    }
+  });
+
+  it('제목 줄의 안내(메뉴 설정 링크 포함)와 h1 모양이 새 제목 줄 규약을 따른다 (M4-U5 규약 1)', async () => {
+    await openManager();
+
+    const heading = screen.getByRole('heading', { level: 1, name: 'About 기술스택' });
+    const guide = screen.getByRole('link', { name: '메뉴 설정' }).parentElement!;
+    expect(heading.className).toMatch(/(?<![\w:-])text-admin-title\b/);
+    expect(guide.className).toMatch(/(?<![\w:-])text-b5\b/);
+    expect(guide.className).toMatch(/(?<![\w:-])text-muted\b/);
+    expect(heading.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('버튼 이름에 기술 이름을 넣는다(위로·아래로·편집·삭제·Home 노출 스위치)', async () => {
@@ -470,7 +502,7 @@ describe('제목·표 구조 (규약 4)', () => {
 });
 
 describe('로고 칸 (규약 5)', () => {
-  it('맞는 로고가 있으면 24px 로고(path)를 aria-hidden으로 그린다', async () => {
+  it('맞는 로고가 있으면 로고 상자 안에 로고(path)를 aria-hidden으로 그린다 (M4-U5 규약 5)', async () => {
     await openManager();
 
     await waitFor(() => expect(cellsOf('React')[1]!.querySelector('svg')).not.toBeNull());
@@ -480,11 +512,15 @@ describe('로고 칸 (규약 5)', () => {
     expect(cellsOf('React')[1]).not.toHaveTextContent(TEXT.noLogo);
   });
 
-  it('맞는 로고가 없는 행은 "로고 없음"을 보인다', async () => {
+  it('맞는 로고가 없는 행은 Box 아이콘(장식)과 slug 뒤 " · 로고 없음"을 보인다 (M4-U5 규약 4·5)', async () => {
     await openManager();
 
-    await waitFor(() => expect(cellsOf('Java')[1]).toHaveTextContent(TEXT.noLogo));
-    expect(cellsOf('Java')[1]!.querySelector('svg')).toBeNull();
+    await waitFor(() => expect(cellsOf('Java')[1]).toHaveTextContent(`java · ${TEXT.noLogo}`));
+    const icons = cellsOf('Java')[1]!.querySelectorAll('svg');
+    expect(icons).toHaveLength(1);
+    expect(icons[0]).toHaveAttribute('aria-hidden', 'true');
+    expect(icons[0]!.getAttribute('class') ?? '').toContain('lucide-box');
+    expect(cellsOf('React')[1]).not.toHaveTextContent(TEXT.noLogo);
   });
 
   it('목록의 아이콘 키들로 조회 액션을 부른다', async () => {
@@ -499,8 +535,9 @@ describe('로고 칸 (규약 5)', () => {
     actions.lookup.mockImplementation(() => pendingForever() as Promise<never>);
     await openManager();
 
-    expect(cellsOf('React')[1]).toHaveTextContent('');
-    expect(screen.queryByText(TEXT.noLogo)).toBeNull();
+    expect(cellsOf('React')[1]!.querySelector('svg'), '로고도 Box 아이콘도 없다').toBeNull();
+    expect(cellsOf('Java')[1]!.querySelector('svg')).toBeNull();
+    expect(screen.queryByText(new RegExp(TEXT.noLogo))).toBeNull();
     expect(isDisabled(button('React 편집'))).toBe(false);
   });
 
@@ -514,8 +551,12 @@ describe('로고 칸 (규약 5)', () => {
     await sleep(20);
 
     expect(rowNames()).toEqual(['TypeScript', 'React', 'Java', 'Node.js', 'Docker']);
-    expect(screen.queryByText(TEXT.noLogo)).toBeNull();
+    expect(screen.queryByText(new RegExp(TEXT.noLogo))).toBeNull();
     expect(cellsOf('React')[1]!.querySelector('svg')).toBeNull();
+    expect(
+      cellsOf('Java')[1]!.querySelector('svg'),
+      '조회 실패는 Box 아이콘도 그리지 않는다',
+    ).toBeNull();
     expect(isDisabled(button('React 편집'))).toBe(false);
   });
 

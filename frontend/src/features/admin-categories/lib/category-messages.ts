@@ -4,6 +4,7 @@ export const MESSAGES = {
   loading: '카테고리 목록을 불러오고 있습니다…',
   loadFailed: '카테고리 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
   empty: '카테고리가 없습니다.',
+  pageGuide: '공개 사이트에 이 순서대로 보입니다.',
   orderOutdated: '그사이 카테고리 목록이 바뀌어 최신 목록을 불러왔습니다. 다시 시도해 주세요.',
   orderFailed: '순서를 바꾸지 못했습니다. 잠시 후 다시 시도해 주세요.',
   turnedOn: '활성으로 바꿨습니다.',
