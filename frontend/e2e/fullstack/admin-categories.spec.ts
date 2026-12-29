@@ -130,7 +130,14 @@ const rowNames = (page: Page): Promise<string[]> =>
   table(page)
     .getByRole('row')
     .evaluateAll((rows) =>
-      rows.slice(1).map((row) => row.querySelectorAll('td, th')[1]?.textContent?.trim() ?? ''),
+      // 칸 번호·칸 글자에 기대지 않고 "<이름> 편집" 버튼의 이름에서 읽는다(M4-U5: 이름 칸이 이름+slug 두 줄).
+      rows
+        .slice(1)
+        .map((row) =>
+          (
+            row.querySelector('button[aria-label$=" 편집"]')?.getAttribute('aria-label') ?? ''
+          ).replace(/ 편집$/, ''),
+        ),
     );
 
 async function pickAction(page: Page, categoryName: string, radioName: string) {

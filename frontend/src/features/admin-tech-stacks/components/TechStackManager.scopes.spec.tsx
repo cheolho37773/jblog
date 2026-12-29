@@ -85,7 +85,12 @@ const namesIn = (view: View) =>
   view
     .getAllByRole('row')
     .slice(1)
-    .map((row) => within(row).getAllByRole('cell')[2]?.textContent?.trim());
+    .map((row) =>
+      row
+        .querySelector('button[aria-label$=" 편집"]')
+        ?.getAttribute('aria-label')
+        ?.replace(/ 편집$/, ''),
+    );
 
 const typeInto = (element: HTMLElement, value: string) =>
   fireEvent.change(element, { target: { value } });

@@ -85,7 +85,14 @@ const rowNames = (page: Page): Promise<string[]> =>
   table(page)
     .getByRole('row')
     .evaluateAll((rows) =>
-      rows.slice(1).map((row) => row.querySelectorAll('td, th')[2]?.textContent?.trim() ?? ''),
+      // 칸 번호·칸 글자에 기대지 않고 "<이름> 편집" 버튼의 이름에서 읽는다(M4-U5: 기술 칸이 로고 상자+이름+slug).
+      rows
+        .slice(1)
+        .map((row) =>
+          (
+            row.querySelector('button[aria-label$=" 편집"]')?.getAttribute('aria-label') ?? ''
+          ).replace(/ 편집$/, ''),
+        ),
     );
 
 async function openTechStacks(page: Page) {
@@ -144,15 +151,13 @@ test.describe('메뉴·표', () => {
 
     await expect(table(page).getByRole('columnheader')).toHaveText([
       '순서',
-      '로고',
-      '이름',
-      'slug',
+      '기술',
       'Home 노출',
       '작업',
     ]);
     expect(await rowNames(page)).toEqual(['TypeScript', 'React', 'Java', 'Node.js', 'Docker']);
     await expect(rowOf(page, 'TypeScript')).toContainText('typescript');
-    await expect(rowOf(page, 'TypeScript').getByRole('cell')).toHaveCount(6);
+    await expect(rowOf(page, 'TypeScript').getByRole('cell')).toHaveCount(4);
     await expect(table(page).getByText('프로젝트 수')).toHaveCount(0);
     await expect(page.getByRole('switch', { name: 'TypeScript Home 노출' })).toHaveAttribute(
       'aria-checked',
@@ -170,7 +175,7 @@ test.describe('메뉴·표', () => {
     );
   });
 
-  test('로고 칸: 로고는 24px·currentColor·aria-hidden이고 로고가 없는 행은 "로고 없음"이다', async ({
+  test('로고 상자: 로고는 24px·currentColor·aria-hidden이고 로고가 없는 행은 Box 아이콘과 slug 뒤 " · 로고 없음"이다 (M4-U5 규약 4·5)', async ({
     page,
   }) => {
     await mockTechStackApi(page, base());
@@ -189,8 +194,9 @@ test.describe('메뉴·표', () => {
     });
     expect(colors.fill).toBe(colors.color);
     const noLogo = rowOf(page, 'Java').locator('td').nth(1);
-    await expect(noLogo).toHaveText('로고 없음');
-    await expect(noLogo.locator('svg')).toHaveCount(0);
+    await expect(noLogo).toContainText('java · 로고 없음');
+    await expect(noLogo.locator('svg')).toHaveCount(1);
+    await expect(noLogo.locator('svg')).toHaveAttribute('aria-hidden', 'true');
   });
 
   test('목록 요청은 ?scope=ABOUT만 달아 한 번 나가고 프로젝트 목록은 부르지 않는다 (규약 8)', async ({
@@ -654,7 +660,8 @@ test.describe('접근성: 창을 연 상태 포함 (Light·Dark)', () => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await mockTechStackApi(page, [...FIXED_TECH_STACKS]);
       await openTechStacks(page);
-      await expect(table(page).locator('tbody td:nth-child(2) svg')).toHaveCount(4, {
+      // 로고 4개 + 로고가 없는 줄의 Box 아이콘 1개(M4-U5)
+      await expect(table(page).locator('tbody td:nth-child(2) svg')).toHaveCount(5, {
         timeout: LOGO_TIMEOUT_MS,
       });
       const list = await new AxeBuilder({ page }).analyze();

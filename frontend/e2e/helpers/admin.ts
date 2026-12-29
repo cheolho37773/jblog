@@ -338,7 +338,7 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
       name: '기술스택',
       // M4-08a: 이 화면만 page.route로 고정 목록(로고 있음·없음, Home 숨김, 긴 이름, 프로젝트 0개·여러 개)을 준다.
       // M4-09c: 이 화면은 About 기술스택(/admin/tech-stacks/about, h1 "About 기술스택")이다. "프로젝트 수" 열은 없다.
-      // 로고는 서버 액션이 늦게 채우므로 로고 칸이 다 그려진 뒤(그려질 로고 4개 + "로고 없음" 1개)에 찍는다.
+      // 로고는 서버 액션이 늦게 채우므로 로고 상자가 다 그려진 뒤(로고 4개 + 로고 없음의 Box 아이콘 1개 = svg 5개, M4-U5)에 찍는다.
       open: async ({ page, context, baseURL }) => {
         await signIn(context, baseURL);
         await mockTechStackApi(page, {
@@ -349,7 +349,7 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
         await expect(page.getByRole('heading', { level: 1, name: 'About 기술스택' })).toBeVisible();
         await expect(page.getByRole('table')).toBeVisible();
         await expect(page.getByText(FIXED_TECH_STACKS[0]!.name, { exact: true })).toBeVisible();
-        await expect(page.getByRole('table').locator('tbody td:nth-child(2) svg')).toHaveCount(4);
+        await expect(page.getByRole('table').locator('tbody td:nth-child(2) svg')).toHaveCount(5);
         await expect(page.getByRole('table').getByText('로고 없음')).toHaveCount(1);
         await settle(page);
       },
@@ -373,7 +373,7 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
         await expect(
           page.getByText(FIXED_PROJECT_TECH_STACKS[0]!.name, { exact: true }),
         ).toBeVisible();
-        await expect(page.getByRole('table').locator('tbody td:nth-child(2) svg')).toHaveCount(4);
+        await expect(page.getByRole('table').locator('tbody td:nth-child(2) svg')).toHaveCount(5);
         await expect(page.getByRole('table').getByText('로고 없음')).toHaveCount(1);
         await settle(page);
       },

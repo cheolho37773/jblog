@@ -110,7 +110,12 @@ const rowNames = () =>
   within(table())
     .getAllByRole('row')
     .slice(1)
-    .map((row) => within(row).getAllByRole('cell')[2]?.textContent?.trim());
+    .map((row) =>
+      row
+        .querySelector('button[aria-label$=" 편집"]')
+        ?.getAttribute('aria-label')
+        ?.replace(/ 편집$/, ''),
+    );
 const rowOf = (name: string) => within(table()).getByText(name).closest('tr') as HTMLElement;
 const button = (name: string) => screen.getByRole('button', { name });
 const typeInto = (element: HTMLElement, value: string) =>
@@ -167,13 +172,13 @@ describe('구조 (규약 10)', () => {
     expect(screen.queryByRole('link', { name: '메뉴 설정' })).toBeNull();
   });
 
-  it('열 머리는 순서·로고·이름·slug·프로젝트 수·작업이고 "Home 노출" 열이 없다', async () => {
+  it('열 머리는 순서·기술·프로젝트·작업이고 "Home 노출" 열이 없다 (M4-U5 규약 2)', async () => {
     await openProject();
 
     const heads = within(table())
       .getAllByRole('columnheader')
       .map((head) => head.textContent?.trim());
-    expect(heads).toEqual(['순서', '로고', '이름', 'slug', '프로젝트 수', '작업']);
+    expect(heads).toEqual(['순서', '기술', '프로젝트', '작업']);
   });
 
   it('프로젝트 목록만 서버 순서로 보이고 About 기술은 보이지 않는다', async () => {
@@ -183,15 +188,19 @@ describe('구조 (규약 10)', () => {
     expect(screen.queryByText('About TypeScript')).toBeNull();
   });
 
-  it('행에 slug와 프로젝트 수가 보인다', async () => {
+  it('기술 칸에 slug가, 프로젝트 칸에 "<n>개"가 한 줄로 보인다 (M4-U5 규약 4·7)', async () => {
     await openProject();
 
     const cells = within(rowOf('Project Java')).getAllByRole('cell');
-    expect(cells[3]).toHaveTextContent('project-java');
-    expect(cells[4]).toHaveTextContent('2');
+    expect(cells).toHaveLength(4);
+    expect(within(cells[1]!).getByText('project-java', { exact: true })).toBeInTheDocument();
+    expect(cells[2]!.textContent?.replace(/\s+/g, ' ').trim()).toBe('2개');
     expect(
-      within(within(rowOf('Project Spring')).getAllByRole('cell')[4]!).getByText('0'),
-    ).toBeTruthy();
+      within(rowOf('Project Spring'))
+        .getAllByRole('cell')[2]!
+        .textContent?.replace(/\s+/g, ' ')
+        .trim(),
+    ).toBe('0개');
   });
 
   it('Home 노출 스위치가 어느 행에도 없다', async () => {

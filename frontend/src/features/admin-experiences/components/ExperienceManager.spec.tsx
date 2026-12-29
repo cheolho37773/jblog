@@ -99,14 +99,40 @@ describe('제목·표 구조 (규약 1·2)', () => {
     expect(listCalls(http)[0]!.credentials).toBe('include');
   });
 
-  it('열 머리는 순서·로고·회사·직함·기간·작업이다(설명 열은 없다)', async () => {
+  it('열 머리는 순서·회사와 직함·기간·작업이다(로고·설명 열은 없다) (M4-U5 규약 2)', async () => {
     await openManager(client);
 
     const heads = within(table())
       .getAllByRole('columnheader')
       .map((head) => head.textContent?.trim());
-    expect(heads).toEqual(['순서', '로고', '회사', '직함', '기간', '작업']);
+    expect(heads).toEqual(['순서', '회사와 직함', '기간', '작업']);
     expect(within(table()).queryByText('Alpha Labs Backend Developer 설명')).toBeNull();
+  });
+
+  it('제목 줄: h1 "경력"(text-admin-title) 아래 안내 한 줄(text-b5 text-muted)이 있다 (M4-U5 규약 1)', async () => {
+    await openManager(client);
+
+    const heading = screen.getByRole('heading', { level: 1, name: '경력' });
+    const guide = screen.getByText(TEXT.guide);
+    expect(heading.className).toMatch(/(?<![\w:-])text-admin-title\b/);
+    expect(guide.className).toMatch(/(?<![\w:-])text-b5\b/);
+    expect(guide.className).toMatch(/(?<![\w:-])text-muted\b/);
+    expect(heading.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('순서 칸에 1부터 번호가 보이고 버튼은 글자 없는 아이콘 버튼이다 (M4-U5 규약 3·9)', async () => {
+    await openManager(client);
+
+    ROW_NAMES.forEach((name, index) => {
+      expect(
+        within(cellsOfRow(name)[0]!).getByText(String(index + 1), { exact: true }),
+      ).toBeInTheDocument();
+    });
+    for (const label of ['위로 이동', '아래로 이동', '편집', '삭제']) {
+      const control = button(`${ROW_NAMES[1]} ${label}`);
+      expect(control.textContent?.trim(), label).toBe('');
+      expect(control.querySelector('svg'), label).not.toBeNull();
+    }
   });
 
   it('서버 순서 그대로 전체를 한 번에 보인다', async () => {
@@ -115,12 +141,20 @@ describe('제목·표 구조 (규약 1·2)', () => {
     expect(rowNames()).toEqual(ROW_NAMES);
   });
 
-  it('기간은 formatPeriod 형식이다: 진행 중·끝남·같은 달', async () => {
+  it('기간 칸은 formatPeriod 형식이다: 진행 중("2023.03 – 진행 중")·끝남·같은 달 (M4-U5 규약 8)', async () => {
     await openManager(client);
 
-    expect(cellsOfRow(ROW_NAMES[0]!)[4]).toHaveTextContent(`2023.03 ${EN_DASH} 진행 중`);
-    expect(cellsOfRow(ROW_NAMES[1]!)[4]).toHaveTextContent(`2021.09 ${EN_DASH} 2023.02`);
-    expect(cellsOfRow(ROW_NAMES[3]!)[4]).toHaveTextContent(/^2019\.05$/);
+    expect(normalized(cellsOfRow(ROW_NAMES[0]!)[2]!)).toBe(`2023.03 ${EN_DASH} 진행 중`);
+    expect(normalized(cellsOfRow(ROW_NAMES[1]!)[2]!)).toBe(`2021.09 ${EN_DASH} 2023.02`);
+    expect(normalized(cellsOfRow(ROW_NAMES[3]!)[2]!)).toBe('2019.05');
+  });
+
+  it('진행 중 표시는 StatusTag success이고 끝난 경력에는 없다 (M4-U5 규약 8)', async () => {
+    await openManager(client);
+
+    const tag = within(cellsOfRow(ROW_NAMES[0]!)[2]!).getByText('진행 중', { exact: true });
+    expect(tag.className).toMatch(/\bbg-status-success-bg\b/);
+    expect(within(table()).getAllByText('진행 중')).toHaveLength(1);
   });
 
   it('같은 회사의 경력 두 개도 버튼 이름으로 구분된다: "<회사> <직함> 위로 이동·아래로 이동·편집·삭제" (규약 3)', async () => {
@@ -143,22 +177,27 @@ describe('제목·표 구조 (규약 1·2)', () => {
   });
 });
 
-describe('로고 칸 (규약 4)', () => {
+describe('로고 (규약 4, M4-U5 규약 6)', () => {
   it('로고가 있으면 alt=""인 object-contain 이미지로 그린다', async () => {
     await openManager(client);
 
-    const image = cellsOfRow(ROW_NAMES[0]!)[1]!.querySelector('img')!;
+    const cell = cellsOfRow(ROW_NAMES[0]!)[1]!;
+    const image = cell.querySelector('img')!;
     expect(image).toHaveAttribute('src', LOGO_URL);
     expect(image).toHaveAttribute('alt', '');
     expect(image.className).toMatch(/object-contain/);
-    expect(cellsOfRow(ROW_NAMES[0]!)[1]).not.toHaveTextContent(TEXT.noLogo);
+    expect(cell).not.toHaveTextContent(TEXT.noLogo);
   });
 
-  it('로고가 없으면 이미지 없이 "로고 없음"을 보인다', async () => {
+  it('로고가 없으면 이미지 없이 Building2 장식 아이콘을 그리고 "로고 없음"은 스크린리더(sr-only)만 읽는다', async () => {
     await openManager(client);
 
-    expect(cellsOfRow(ROW_NAMES[1]!)[1]!.querySelector('img')).toBeNull();
-    expect(cellsOfRow(ROW_NAMES[1]!)[1]).toHaveTextContent(TEXT.noLogo);
+    const cell = cellsOfRow(ROW_NAMES[1]!)[1]!;
+    expect(cell.querySelector('img')).toBeNull();
+    const icon = cell.querySelector('svg')!;
+    expect(icon).toHaveAttribute('aria-hidden', 'true');
+    expect(icon.getAttribute('class') ?? '').toContain('lucide-building-2');
+    expect(within(cell).getByText(TEXT.noLogo, { exact: true }).className).toMatch(/\bsr-only\b/);
   });
 });
 

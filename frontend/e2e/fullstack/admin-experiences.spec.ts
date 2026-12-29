@@ -89,10 +89,14 @@ const rowNames = (page: Page): Promise<string[]> =>
   table(page)
     .getByRole('row')
     .evaluateAll((rows) =>
-      rows.slice(1).map((row) => {
-        const cells = row.querySelectorAll('td, th');
-        return `${cells[2]?.textContent?.trim()} ${cells[3]?.textContent?.trim()}`;
-      }),
+      // 칸 번호·칸 글자에 기대지 않고 "<회사> <직함> 편집" 버튼의 이름에서 읽는다(M4-U5: 이름 칸이 이름+slug 두 줄).
+      rows
+        .slice(1)
+        .map((row) =>
+          (
+            row.querySelector('button[aria-label$=" 편집"]')?.getAttribute('aria-label') ?? ''
+          ).replace(/ 편집$/, ''),
+        ),
     );
 const aboutItems = (page: Page) => page.getByRole('list', { name: '경력' }).getByRole('listitem');
 

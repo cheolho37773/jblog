@@ -51,7 +51,14 @@ const rowNames = (page: Page): Promise<string[]> =>
   table(page)
     .getByRole('row')
     .evaluateAll((rows) =>
-      rows.slice(1).map((row) => row.querySelectorAll('td, th')[2]?.textContent?.trim() ?? ''),
+      // 칸 번호·칸 글자에 기대지 않고 "<이름> 편집" 버튼의 이름에서 읽는다(M4-U5).
+      rows
+        .slice(1)
+        .map((row) =>
+          (
+            row.querySelector('button[aria-label$=" 편집"]')?.getAttribute('aria-label') ?? ''
+          ).replace(/ 편집$/, ''),
+        ),
     );
 const formDialog = (page: Page, title: string) => page.getByRole('dialog', { name: title });
 const nameField = (dialog: Locator) => dialog.getByRole('textbox', { name: '이름' });
@@ -94,10 +101,8 @@ test.describe('메뉴·표 (규약 7·10)', () => {
 
     await expect(table(page).getByRole('columnheader')).toHaveText([
       '순서',
-      '로고',
-      '이름',
-      'slug',
-      '프로젝트 수',
+      '기술',
+      '프로젝트',
       '작업',
     ]);
     expect((await rowNames(page)).slice(0, 4)).toEqual([
@@ -107,8 +112,8 @@ test.describe('메뉴·표 (규약 7·10)', () => {
       'Java',
     ]);
     await expect(rowOf(page, 'Spring Boot')).toContainText('spring-boot');
-    await expect(rowOf(page, 'Spring Boot').getByRole('cell').nth(4)).toHaveText('4');
-    await expect(rowOf(page, 'Docker').getByRole('cell').nth(4)).toHaveText('0');
+    await expect(rowOf(page, 'Spring Boot').getByRole('cell').nth(2)).toHaveText('4개');
+    await expect(rowOf(page, 'Docker').getByRole('cell').nth(2)).toHaveText('0개');
     await expect(page.getByText(GUIDE)).toBeVisible();
     await expect(page.getByText(MENU_NOTICE)).toHaveCount(0);
     // 머리글의 테마 토글도 switch 역할이라 표 안으로 한정한다.
@@ -335,7 +340,8 @@ test.describe('접근성·가로 넘침 (프로젝트 화면)', () => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await mockTechStackApi(page, { ABOUT: about(), PROJECT: project() });
       await openProject(page);
-      await expect(table(page).locator('tbody td:nth-child(2) svg')).toHaveCount(4, {
+      // 로고 4개 + 로고가 없는 줄의 Box 아이콘 1개(M4-U5)
+      await expect(table(page).locator('tbody td:nth-child(2) svg')).toHaveCount(5, {
         timeout: 15_000,
       });
       const list = await new AxeBuilder({ page }).analyze();
