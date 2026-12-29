@@ -7,13 +7,14 @@ import {
   useQueryClient,
   type UseQueryResult,
 } from '@tanstack/react-query';
+import { Plus, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Pager } from '@/components/admin/Pager';
-import { Button } from '@/components/ui/Button';
-import { cn } from '@/lib/cn';
+import { AdminButton } from '@/components/admin/ui/AdminButton';
+import { AdminTabs } from '@/components/admin/ui/AdminTabs';
 import type { PostDraft } from '../lib/editor-fields';
 import { failureMessage, isBadRequestFailure, isSignedOutFailure } from '../lib/error-messages';
 import { LIST_TABS, listHref, readListQuery, type ListQuery } from '../lib/list-query';
@@ -33,6 +34,9 @@ import { UnpublishDialog } from './UnpublishDialog';
 
 // 제목 검색은 입력이 멈춘 뒤 이 시간에 조회한다(지시서 M3-11 규약 2). Enter(제출)는 바로 조회한다.
 const SEARCH_DEBOUNCE_MS = 300;
+
+// 검색칸 안쪽 왼쪽 장식 아이콘 크기(글자는 pl-11로 아이콘 오른쪽에서 시작한다)
+const SEARCH_ICON_SIZE = 18;
 
 const LIST_QUERY_KEY = ['admin', 'posts', 'list'] as const;
 
@@ -121,36 +125,7 @@ function RowActionDialog({
   );
 }
 
-function StatusTabs({
-  current,
-  onSelect,
-}: {
-  current: string;
-  onSelect: (status: ListQuery['status']) => void;
-}) {
-  return (
-    <div role="tablist" aria-label="글 상태" className="flex gap-1 overflow-x-auto">
-      {LIST_TABS.map((tab) => {
-        const selected = tab.status === current;
-        return (
-          <button
-            key={tab.status}
-            type="button"
-            role="tab"
-            aria-selected={selected}
-            onClick={() => onSelect(tab.status)}
-            className={cn(
-              'text-b5-medium min-h-11 shrink-0 rounded-md px-4',
-              selected ? 'bg-primary-soft text-primary-text' : 'text-body hover:text-primary-text',
-            )}
-          >
-            {tab.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
+const STATUS_TABS = LIST_TABS.map(({ status, label }) => ({ value: status, label }));
 
 /** 검색 상자. 입력은 300ms 뒤, 제출은 바로 onSearch를 부른다. 주소가 바뀌면(뒤로 가기) 글자를 맞춘다. */
 function TitleSearch({ query, onSearch }: { query: string; onSearch: (q: string) => void }) {
@@ -185,17 +160,22 @@ function TitleSearch({ query, onSearch }: { query: string; onSearch: (q: string)
   }
 
   return (
-    <form role="search" onSubmit={handleSubmit} className="flex flex-col gap-2 laptop:w-72">
+    <form role="search" onSubmit={handleSubmit} className="relative laptop:w-72">
       <label htmlFor={inputId} className="sr-only">
         제목 검색
       </label>
+      <Search
+        size={SEARCH_ICON_SIZE}
+        aria-hidden="true"
+        className="text-muted pointer-events-none absolute top-1/2 left-4 -translate-y-1/2"
+      />
       <input
         id={inputId}
         type="search"
         value={text}
         placeholder="제목 검색"
         onChange={(event) => handleChange(event.target.value)}
-        className="text-b4 bg-input-bg text-body placeholder:text-input-placeholder border-border-strong rounded-md border px-4 py-2"
+        className="text-b4 bg-surface text-body placeholder:text-input-placeholder border-border-strong rounded-admin-control h-[46px] w-full border pr-4 pl-11"
       />
     </form>
   );
@@ -311,15 +291,20 @@ export function PostList() {
   return (
     <section className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-h1 text-strong">글</h1>
-        <Button asChild variant="primary" className="px-4 py-2">
+        <h1 className="text-admin-title text-strong">글</h1>
+        <AdminButton asChild variant="primary" icon={Plus}>
           <Link href="/admin/posts/new">새 글</Link>
-        </Button>
+        </AdminButton>
       </div>
 
       {/* 탭 5개(약 314px)와 검색칸(w-72)은 laptop(1024) 이상에서만 한 줄에 둔다. 768에서는 탭 줄이 241px로 줄어 "편집 중"이 가려졌다. */}
       <div className="flex flex-col gap-4 laptop:flex-row laptop:items-center laptop:justify-between">
-        <StatusTabs current={query.status} onSelect={(status) => moveTo({ status, page: 1 })} />
+        <AdminTabs
+          label="글 상태"
+          tabs={STATUS_TABS}
+          value={query.status}
+          onChange={(status) => moveTo({ status, page: 1 })}
+        />
         <TitleSearch query={query.q} onSearch={(q) => moveTo({ q, page: 1 })} />
       </div>
 

@@ -15,6 +15,7 @@ import {
 } from './fixtures/admin-auth';
 import { ADMIN_LIST_IDS, ADMIN_LIST_ROWS, ADMIN_SEED_PATH } from './fixtures/server';
 import { FIXTURE_API_ORIGIN } from './helpers/post';
+import { chooseRowMenuItem } from './helpers/post-list-menu';
 
 // M3-12b2 ① 선작성: 즉시 반영 필드(Featured·주소·예약 시각)와 비공개 확인창 (prod 프로젝트, 픽스처 API, 프록시 주소).
 // 픽스처 API의 slug·schedule·unpublish 흉내는 계약(본문·409 코드·latest·suggestions·mergeDraft/force 규칙)과 같다
@@ -496,7 +497,7 @@ test.describe('글 목록 비공개', () => {
     await expect(rowOf(page)).toBeVisible();
     const unpublishPath = `${API_POSTS}/${editing.id}/unpublish`;
 
-    await rowOf(page).getByRole('button', { name: '비공개' }).click();
+    await chooseRowMenuItem(page, editing.title, '비공개로 전환');
     const dialog = dialogNamed(page, UNPUBLISH_TITLE);
     await expect(dialog.getByRole('button', { name: '비공개로 전환' })).toBeDisabled();
     expect(callsTo(calls, 'GET', `${API_POSTS}/${editing.id}`)).toHaveLength(1);
@@ -504,7 +505,7 @@ test.describe('글 목록 비공개', () => {
     await dialog.getByRole('button', { name: '비공개로 전환' }).click();
     await expect.poll(() => callsTo(calls, 'POST', unpublishPath).length).toBe(1);
 
-    await rowOf(page).getByRole('button', { name: '비공개' }).click();
+    await chooseRowMenuItem(page, editing.title, '비공개로 전환');
     await dialogNamed(page, UNPUBLISH_TITLE).getByRole('radio', { name: DISCARD }).check();
     await dialogNamed(page, UNPUBLISH_TITLE).getByRole('button', { name: '비공개로 전환' }).click();
     await expect.poll(() => callsTo(calls, 'POST', unpublishPath).length).toBe(2);
@@ -528,7 +529,7 @@ test.describe('글 목록 비공개', () => {
     const calls = recordAdminApi(page);
     await page.goto(POSTS_PATH);
 
-    await rowOf(page).getByRole('button', { name: '비공개' }).click();
+    await chooseRowMenuItem(page, editing.title, '비공개로 전환');
     await dialogNamed(page, UNPUBLISH_TITLE).getByRole('button', { name: '취소' }).click();
 
     await expect(page.getByRole('dialog')).toHaveCount(0);

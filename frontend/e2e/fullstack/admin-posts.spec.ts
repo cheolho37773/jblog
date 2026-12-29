@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page, type Response } from '@playwright/test';
+import { chooseRowMenuItem, postRow } from '../helpers/post-list-menu';
 import { loginAsTestAdmin, resetFullstackData, runBackendJobs, SEED } from './helpers';
 
 // M3-11 ① 선작성: 글 작성·편집·발행을 진짜 백엔드(NODE_ENV=test)·PostgreSQL과 함께 확인한다(지시서 HTTP(풀스택) ①~⑥).
@@ -24,8 +25,7 @@ const NO_DRAFT_BAR = '공개본을 편집합니다. 저장하면 작업본이 �
 
 const sourceEditor = (page: Page) => page.locator('.cm-content');
 const titleBox = (page: Page) => page.getByRole('textbox', { name: '제목', exact: true });
-const rowOf = (page: Page, title: string) =>
-  page.getByRole('row').filter({ has: page.getByRole('link', { name: title, exact: true }) });
+const rowOf = postRow;
 
 interface ExpectedApi {
   method: string;
@@ -304,7 +304,7 @@ test('⑥ 초안 삭제 → 확인 → 목록에서 사라진다', async ({ page
   const deleted = page.waitForResponse((response) =>
     isApi(response, { method: 'DELETE', path: `${API_POSTS}/${id}`, status: NO_CONTENT }),
   );
-  await rowOf(page, title).getByRole('button', { name: '삭제' }).click();
+  await chooseRowMenuItem(page, title, '삭제');
   await expect(page.getByRole('dialog')).toContainText('되돌릴 수 없습니다');
   await page.getByRole('dialog').getByRole('button', { name: '확인' }).click();
   await deleted;

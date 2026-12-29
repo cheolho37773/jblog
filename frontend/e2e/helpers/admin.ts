@@ -19,6 +19,7 @@ import { FIXED_PROJECT_TECH_STACKS, FIXED_TECH_STACKS, mockTechStackApi } from '
 import { mockSiteSettingsApi } from './site-settings-mock';
 import { FIXED_SITE_MENUS, mockSiteMenuApi } from './site-menus-mock';
 import { FIXTURE_API_ORIGIN } from './post';
+import { editLinks } from './post-list-menu';
 import { waitForFonts, waitForTransitions } from './theme';
 
 // M3-13b: 관리자 화면 검수(B 규칙·axe·시각 회귀)가 같이 쓰는 화면 목록과 준비 도구.
@@ -218,7 +219,7 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
         await expect(
           page.getByRole('link', { name: ADMIN_LIST_ROWS[0]!.title, exact: true }),
         ).toBeVisible();
-        await expect(page.getByRole('link', { name: '편집', exact: true })).toHaveCount(20);
+        await expect(editLinks(page)).toHaveCount(20);
         await settle(page);
       },
     },
