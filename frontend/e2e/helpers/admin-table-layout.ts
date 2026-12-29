@@ -54,6 +54,7 @@ export interface Rect {
 }
 export const right = (rect: Rect) => rect.x + rect.width;
 export const bottom = (rect: Rect) => rect.y + rect.height;
+export const middleY = (rect: Rect) => rect.y + rect.height / 2;
 
 export async function rectOf(locator: Locator): Promise<Rect> {
   const box = await locator.boundingBox();
@@ -75,6 +76,21 @@ export async function expectStyles(
     Object.keys(expected),
   );
   expect(actual, label).toEqual(expected);
+}
+
+/** 요소 안에서 그 글자로 시작하는 글자 조각의 위치(감싸는 상자가 아니라 글자 자체). */
+export async function textRectOf(locator: Locator, startsWith: string): Promise<Rect> {
+  return locator.evaluate((element, prefix) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      if (!walker.currentNode.textContent?.trim().startsWith(prefix)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(walker.currentNode);
+      const { x, y, width, height } = range.getBoundingClientRect();
+      return { x, y, width, height };
+    }
+    throw new Error(`"${prefix}"로 시작하는 글자가 없다`);
+  }, startsWith);
 }
 
 /** 요소 안의 글자가 차지한 줄 수(글자 조각의 세로 위치 갈래). 줄 높이가 normal이어도 잴 수 있다. */

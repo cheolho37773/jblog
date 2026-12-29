@@ -17,6 +17,7 @@ import {
   expectStyles,
   findSquareIn,
   lineCountOf,
+  middleY,
   openAdminScreen,
   rectOf,
   right,
@@ -25,6 +26,7 @@ import {
   status,
   tableOf,
   tableWrapperOf,
+  textRectOf,
   type Fixtures,
   type OpenOptions,
   type Size,
@@ -55,6 +57,7 @@ const CELL_PADDING_X = 16;
 const FORCED_TABLE_WIDTH = '1600px';
 const NO_LOGO_TEXT = '로고 없음';
 const LONG_TEXT_SLACK_PX = 2;
+const SAME_LINE_TOLERANCE_PX = 3;
 
 type ScreenKey = 'categories' | 'tech-stacks' | 'project-tech-stacks' | 'experiences';
 
@@ -658,7 +661,6 @@ for (const theme of THEMES) {
 
         const ongoing = cellOf(rowByName(page, 'Alpha Labs Backend Developer'), 2);
         await expect(ongoing).toHaveText('2023.03 \u2013 진행 중');
-        expect(await lineCountOf(ongoing), '진행 중 기간은 한 줄').toBe(1);
         const tag = ongoing.getByText('진행 중', { exact: true });
         const expected = status('success', theme);
         await expectStyles(
@@ -675,8 +677,13 @@ for (const theme of THEMES) {
         expect(tagBox.height, '진행 중 표시 높이').toBe(TAG_HEIGHT);
         const dotBox = await rectOf(tag.locator('span[aria-hidden="true"]').first());
         expect([dotBox.width, dotBox.height], '점 크기').toEqual([DOT_SIZE, DOT_SIZE]);
-        const cellBox = await rectOf(ongoing);
-        expect(tagBox.x, '"2023.03 –" 뒤(오른쪽)').toBeGreaterThan(cellBox.x + CELL_PADDING_X);
+        // 표시 상자(26)와 앞 글자는 높이가 달라 위쪽 위치로는 한 줄인지 알 수 없다. 앞 글자의 상자와 세로 가운데를 비교한다.
+        const startBox = await textRectOf(ongoing, '2023.03');
+        expect(tagBox.x, '"2023.03 –" 뒤(오른쪽)').toBeGreaterThanOrEqual(right(startBox));
+        expect(
+          Math.abs(middleY(tagBox) - middleY(startBox)),
+          '진행 중 표시는 앞 글자와 같은 줄',
+        ).toBeLessThanOrEqual(SAME_LINE_TOLERANCE_PX);
         await expect(
           tableOf(page).getByText('진행 중', { exact: true }),
           '끝난 경력에는 진행 중 표시가 없다',
