@@ -1,3 +1,4 @@
+import type { Ref } from 'react';
 import { cn } from '@/lib/cn';
 
 /**
@@ -10,15 +11,19 @@ export function Switch({
   disabled,
   describedBy,
   onToggle,
+  ref,
 }: {
   checked: boolean;
   label: string;
   disabled?: boolean;
   describedBy?: string;
   onToggle: () => void;
+  /** 요청이 끝난 뒤 포커스를 돌려주는 화면이 버튼을 찾는 데 쓴다. */
+  ref?: Ref<HTMLButtonElement>;
 }) {
   return (
     <button
+      ref={ref}
       type="button"
       role="switch"
       aria-checked={checked}

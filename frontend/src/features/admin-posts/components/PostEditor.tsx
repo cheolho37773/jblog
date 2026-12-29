@@ -2,9 +2,6 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
-import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
-import { Button } from '@/components/ui/Button';
-import { formatClockTime } from '@/lib/format-date-time';
 import { ImageInsertionDialog } from '@/components/markdown-editor/ImageInsertionDialog';
 import { MarkdownBodyEditor } from '@/components/markdown-editor/MarkdownBodyEditor';
 import type { MarkdownSourceHandle } from '@/components/markdown-editor/MarkdownSourceInput';
@@ -12,127 +9,22 @@ import {
   useImageInsertion,
   type ImageInsertion,
 } from '@/components/markdown-editor/use-image-insertion';
-import { FORCE_PUBLISH_CODE } from '../hooks/use-conflict-resolution';
 import { useManualSaveToast } from '../hooks/use-manual-save-toast';
 import { usePostEditor, type PostEditorState } from '../hooks/use-post-editor';
 import { MAX_TITLE_LENGTH } from '../lib/editor-fields';
 import { CATEGORY_QUERY_KEY, fetchAdminCategories } from '@/lib/categories/category-api';
-import { ConflictDialog } from './ConflictDialog';
-import { ForcePublishDialog } from './ForcePublishDialog';
-import { PublishDialog } from './PublishDialog';
-import { PublishPanel, REFLECT_ON_PUBLISH, type InstantControls } from './PublishPanel';
-import { RevisionDialogs, type RevisionDialog } from './RevisionDialogs';
+import { ConflictDialogs, EditorDialogs, type OpenDialog } from './EditorDialogs';
+import { EditorNotices } from './EditorNotices';
+import { EditorWorkRow } from './EditorWorkRow';
+import { REFLECT_ON_PUBLISH, type InstantControls } from './panel-fields';
+import { PublishPanel } from './PublishPanel';
+import type { RevisionDialog } from './RevisionDialogs';
 
 // 글 에디터 화면 (지시서 M3-11 규약 3~12·M3-12b1 충돌 확인창·M3-12b2 즉시 반영·비공개, 프론트 §7.3).
 // 저장·발행·충돌·즉시 반영·비공개 흐름은 usePostEditor가, 이 파일은 배치와 입력 연결을 맡는다.
-
-const STATUS_TEXT = {
-  publishing: '발행 중…',
-  discarding: '작업본 폐기 중…',
-  unpublishing: '비공개로 바꾸는 중…',
-  saving: '저장 중…',
-  failed: '저장 실패',
-  titleRequired: '제목을 입력하면 저장됩니다',
-  unsaved: '저장되지 않은 변경이 있습니다',
-} as const;
-
-const NO_DRAFT_BAR = '공개본을 편집합니다. 저장하면 작업본이 만들어집니다';
-const draftBar = (savedAt: string) =>
-  `공개본과 다른 작업본을 편집 중입니다 · 마지막 저장 ${formatClockTime(savedAt)}`;
-
-type PublishFlowDialog = 'publish' | 'publishRevision' | 'discardRevision';
-type OpenDialog = PublishFlowDialog | RevisionDialog | null;
+// 맨 위 작업 줄은 EditorWorkRow, 오른쪽 카드는 PublishPanel, 확인창은 EditorDialogs다 (배치는 지시서 M4-U6).
 
 const CATEGORY_STALE_MS = 5 * 60_000;
-
-function saveStatusText(editor: PostEditorState): string {
-  const { lockingPhase, saving, saveFailed, dirty, snapshot, fields, lastSavedAt } = editor;
-  if (lockingPhase) return STATUS_TEXT[lockingPhase];
-  if (saving) return STATUS_TEXT.saving;
-  if (saveFailed && dirty) return STATUS_TEXT.failed;
-  if (dirty && snapshot.mode === 'new' && fields.title.trim() === '') {
-    return STATUS_TEXT.titleRequired;
-  }
-  if (dirty) return STATUS_TEXT.unsaved;
-  return lastSavedAt ? `저장됨 · ${formatClockTime(lastSavedAt)}` : '';
-}
-
-/** 발행 글 편집 화면 위의 상태 바(규약 8): 공개본은 수정사항 발행 전까지 바뀌지 않는다는 것을 알린다. */
-function RevisionBar({ editor }: { editor: PostEditorState }) {
-  const { mode, draft } = editor.snapshot;
-  if (mode !== 'revision') return null;
-  return (
-    <p className="bg-primary-soft text-primary-text text-b5-medium rounded-md px-4 py-3">
-      {draft ? draftBar(draft.updatedAt) : NO_DRAFT_BAR}
-    </p>
-  );
-}
-
-function BackupNotice({ editor }: { editor: PostEditorState }) {
-  if (!editor.backupNotice) return null;
-  return (
-    <div className="border-border-strong bg-surface-2 flex flex-wrap items-center gap-3 rounded-md border px-4 py-3">
-      <p className="text-b5 text-body mr-auto">저장되지 않은 내용이 있습니다</p>
-      <Button variant="primary" className="px-3 py-1.5" onClick={editor.restoreBackup}>
-        복원
-      </Button>
-      <Button variant="outline" className="px-3 py-1.5" onClick={editor.discardBackup}>
-        버리기
-      </Button>
-    </div>
-  );
-}
-
-const CONFLICT_PENDING_NOTICE = '저장 충돌을 해결해야 저장할 수 있습니다.';
-
-/** [나중에]로 충돌 확인창을 닫은 동안의 안내(M3-12b1 규약 7). 자동저장은 멈춰 있고 [충돌 다시 보기]로 같은 창을 연다. */
-function ConflictPendingNotice({ editor }: { editor: PostEditorState }) {
-  const { conflict, conflictOpen } = editor;
-  if (!conflict || conflictOpen || conflict.code === FORCE_PUBLISH_CODE) return null;
-  return (
-    <div className="border-border-strong bg-surface-2 flex flex-wrap items-center gap-3 rounded-md border px-4 py-3">
-      <p role="alert" className="text-b5 text-danger mr-auto">
-        {CONFLICT_PENDING_NOTICE}
-      </p>
-      <Button variant="outline" className="px-3 py-1.5" onClick={editor.reopenConflict}>
-        충돌 다시 보기
-      </Button>
-    </div>
-  );
-}
-
-/**
- * 열려 있는 충돌 확인창: 공개본 기준 버전 어긋남은 강제 확인창(수정사항 발행 또는 합치는 비공개, M3-12b2 규약 8),
- * 그 밖에는 충돌 확인창(규약 3·9).
- */
-function ConflictDialogs({ editor }: { editor: PostEditorState }) {
-  const { conflict, conflictOpen } = editor;
-  if (!conflict || !conflictOpen) return null;
-  if (conflict.code === FORCE_PUBLISH_CODE) {
-    const force = conflict.action === 'unpublish' ? editor.forceUnpublish : editor.forcePublish;
-    return (
-      <ForcePublishDialog
-        server={conflict.server}
-        mine={conflict.mine}
-        retried={conflict.retried}
-        action={conflict.action}
-        onForcePublish={() => void force()}
-        onCancel={editor.cancelForcePublish}
-      />
-    );
-  }
-  return (
-    <ConflictDialog
-      code={conflict.code}
-      server={conflict.server}
-      mine={conflict.mine}
-      allowApplyMine={conflict.allowApplyMine}
-      onLoadServer={editor.loadServerVersion}
-      onApplyMine={() => void editor.applyMyVersion()}
-      onLater={editor.postponeConflict}
-    />
-  );
-}
 
 /**
  * 충돌 확인창이 닫힌 뒤 포커스가 문서 밖(body)으로 빠졌으면 에디터 본문으로 옮긴다(규약 10).
@@ -152,89 +44,6 @@ function useFocusEditorAfterConflict(
   }, [open, sourceRef]);
 }
 
-const UPLOAD_PENDING_NOTICE = '이미지 업로드가 끝나면 발행할 수 있습니다.';
-
-/** 이미지 업로드 중이면 발행류 버튼을 막는 이유를 알린다(자리 표시가 공개 본문에 남지 않게). 영역은 늘 두어 변화를 읽게 한다. */
-function UploadPendingNotice({ pending }: { pending: boolean }) {
-  return (
-    <p aria-live="polite" className="text-b5 text-muted w-full">
-      {pending ? UPLOAD_PENDING_NOTICE : ''}
-    </p>
-  );
-}
-
-function PrimaryActions({
-  editor,
-  onSave,
-  onOpen,
-  uploadPending,
-}: {
-  editor: PostEditorState;
-  onSave: () => void;
-  onOpen: (dialog: OpenDialog) => void;
-  uploadPending: boolean;
-}) {
-  const { mode, post, draft } = editor.snapshot;
-  const saveButton = (
-    <Button
-      variant="outline"
-      className="px-4 py-2"
-      disabled={editor.lockingPhase !== null}
-      onClick={onSave}
-    >
-      임시저장
-    </Button>
-  );
-  if (mode !== 'revision') {
-    return (
-      <>
-        {saveButton}
-        <Button
-          variant="primary"
-          className="px-4 py-2"
-          disabled={editor.busy || uploadPending}
-          onClick={() => onOpen('publish')}
-        >
-          발행
-        </Button>
-        <UploadPendingNotice pending={uploadPending} />
-      </>
-    );
-  }
-  const publishLabel = post?.state === 'SCHEDULED' ? '수정사항 저장(예약 유지)' : '수정사항 발행';
-  return (
-    <>
-      {saveButton}
-      <Button
-        variant="primary"
-        className="px-4 py-2"
-        disabled={!draft || editor.busy || uploadPending}
-        onClick={() => onOpen('publishRevision')}
-      >
-        {publishLabel}
-      </Button>
-      <Button
-        variant="outline"
-        className="text-danger px-4 py-2"
-        disabled={!draft || editor.busy}
-        onClick={() => onOpen('discardRevision')}
-      >
-        작업본 폐기
-      </Button>
-      {/* 비공개는 작업본이 없어도 할 수 있다(M3-12b2 규약 7). 다른 요청 중에는 같은 줄에서 기다리지 않고 막는다. */}
-      <Button
-        variant="outline"
-        className="text-danger px-4 py-2"
-        disabled={editor.busy || editor.lockingPhase !== null}
-        onClick={() => onOpen('unpublish')}
-      >
-        비공개로 전환
-      </Button>
-      <UploadPendingNotice pending={uploadPending} />
-    </>
-  );
-}
-
 /** 수동 임시저장 결과 토스트(FIX-222). 영역은 늘 두고 글자만 바꿔 스크린 리더가 변화를 읽게 한다. 모양은 공개 CopyGuard 토스트와 같다. */
 function SaveToast({ message }: { message: string }) {
   return (
@@ -251,82 +60,6 @@ function SaveToast({ message }: { message: string }) {
       )}
     </div>
   );
-}
-
-const REVISION_DIALOGS: ReadonlySet<OpenDialog> = new Set<RevisionDialog>([
-  'slug',
-  'schedule',
-  'unpublish',
-]);
-const isRevisionDialog = (open: OpenDialog): open is RevisionDialog => REVISION_DIALOGS.has(open);
-
-function EditorDialogs({
-  editor,
-  open,
-  onClose,
-}: {
-  editor: PostEditorState;
-  open: OpenDialog;
-  onClose: () => void;
-}) {
-  if (isRevisionDialog(open)) {
-    return <RevisionDialogs open={open} editor={editor} onClose={onClose} />;
-  }
-  return <PublishFlowDialogs editor={editor} open={open} onClose={onClose} />;
-}
-
-function PublishFlowDialogs({
-  editor,
-  open,
-  onClose,
-}: {
-  editor: PostEditorState;
-  open: PublishFlowDialog | null;
-  onClose: () => void;
-}) {
-  const scheduled = editor.snapshot.post?.state === 'SCHEDULED';
-  if (open === 'publish') {
-    return (
-      <PublishDialog
-        onCancel={onClose}
-        onPublish={(publishedAt) => {
-          onClose();
-          void editor.publish(publishedAt);
-        }}
-      />
-    );
-  }
-  if (open === 'publishRevision') {
-    return (
-      <ConfirmDialog
-        title={scheduled ? '수정사항을 저장할까요?' : '수정사항을 발행할까요?'}
-        description={
-          scheduled
-            ? '작업본 내용을 예약된 글에 반영합니다. 예약 시각은 그대로입니다.'
-            : '작업본 내용을 공개본에 반영합니다. 공개 사이트에 바로 보입니다.'
-        }
-        onCancel={onClose}
-        onConfirm={() => {
-          onClose();
-          void editor.publishRevision();
-        }}
-      />
-    );
-  }
-  if (open === 'discardRevision') {
-    return (
-      <ConfirmDialog
-        title="작업본을 폐기할까요?"
-        description="작업본의 변경이 사라지고 공개본 내용으로 돌아갑니다. 되돌릴 수 없습니다."
-        onCancel={onClose}
-        onConfirm={() => {
-          onClose();
-          void editor.discardRevision();
-        }}
-      />
-    );
-  }
-  return null;
 }
 
 /** 단축키를 받을 수 있는가: 불러오는 중·발행·폐기 중(잠금)이거나 충돌 확인창이 열려 있으면 받지 않는다. */
@@ -383,7 +116,7 @@ function EditorBody({
           maxLength={MAX_TITLE_LENGTH}
           readOnly={locked}
           onChange={(event) => editFields({ title: event.target.value })}
-          className="text-h4 bg-input-bg text-strong placeholder:text-input-placeholder border-border-strong rounded-md border px-4 py-3"
+          className="text-h4 bg-surface text-strong placeholder:text-input-placeholder border-border-strong rounded-admin-control border px-4 py-4"
           placeholder="제목을 입력하세요"
         />
         {snapshot.mode === 'revision' && (
@@ -460,7 +193,7 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
   if (loadState !== 'ready') {
     return (
       <section className="flex flex-col gap-4">
-        <h1 className="text-h1 text-strong">{heading}</h1>
+        <h1 className="text-admin-title text-strong">{heading}</h1>
         {loadState === 'loading' && (
           <p aria-live="polite" className="text-b4 text-muted">
             글을 불러오고 있습니다…
@@ -478,27 +211,15 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
 
   return (
     <section className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-h1 text-strong">{heading}</h1>
-        <div className="flex flex-wrap items-center gap-3">
-          {/* 즉시 반영·비공개 성공 안내(M3-12b2 규약 2·8). 비어 있어도 두어 바뀐 내용을 읽게 한다. */}
-          <p aria-live="polite" className="text-b5-medium text-primary-text">
-            {editor.noticeMessage ?? ''}
-          </p>
-          <p aria-live="polite" className="text-b5 text-muted">
-            {saveStatusText(editor)}
-          </p>
-        </div>
-      </div>
-      <RevisionBar editor={editor} />
-      <BackupNotice editor={editor} />
-      {editor.alertMessage && (
-        <p role="alert" className="text-b5 text-danger">
-          {editor.alertMessage}
-        </p>
-      )}
-      <ConflictPendingNotice editor={editor} />
-      <div className="grid gap-8 laptop:grid-cols-[minmax(0,1fr)_20rem]">
+      <h1 className="sr-only">{heading}</h1>
+      <EditorWorkRow
+        editor={editor}
+        uploadPending={images.pendingUploads > 0}
+        onSave={() => void saveManually()}
+        onOpen={setOpenDialog}
+      />
+      <EditorNotices editor={editor} />
+      <div className="laptop:grid-cols-[minmax(0,1fr)_max(288px,28%)] grid gap-6">
         <EditorBody editor={editor} sourceRef={sourceRef} images={images} />
         <PublishPanel
           mode={snapshot.mode}
@@ -509,14 +230,6 @@ export function PostEditor({ postId }: { postId: number | 'new' }) {
           locked={editor.lockingPhase !== null}
           onPickCover={images.openCoverPicker}
           instant={instant}
-          actions={
-            <PrimaryActions
-              editor={editor}
-              onSave={() => void saveManually()}
-              onOpen={setOpenDialog}
-              uploadPending={images.pendingUploads > 0}
-            />
-          }
         />
       </div>
       <EditorDialogs editor={editor} open={openDialog} onClose={() => setOpenDialog(null)} />
