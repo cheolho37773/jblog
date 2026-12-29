@@ -78,7 +78,7 @@ function setup(post = publishedPost({ version: EDIT_START_VERSION })) {
   api.install(http);
 }
 
-const featuredBox = () => screen.getByRole('checkbox', { name: 'Featured' });
+const featuredBox = () => screen.getByRole('switch', { name: 'Featured' });
 
 async function toggleFeatured() {
   await user().click(featuredBox());

@@ -12,6 +12,7 @@ import {
   adminPost,
   advance,
   callsOf,
+  chooseEditorAction,
   confirmDialog,
   FakePostApi,
   flush,
@@ -183,7 +184,7 @@ const SCENARIOS: Scenario[] = [
     firstTitle: '작업본 제목',
     hold: { method: 'DELETE', path: postPath(POST_ID, '/draft') },
     start: async () => {
-      await user().click(button('작업본 폐기'));
+      chooseEditorAction('작업본 폐기');
       await confirmIfAsked();
     },
   },

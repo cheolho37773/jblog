@@ -3,15 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bodyJsonOf, installHttpMock } from '../../../../test/admin/browser-mocks';
 import {
   AUTOSAVE_MS,
-  button,
   openEditor,
   POST_ID,
   resetEditorEnv,
   user,
 } from '../../../../test/admin/editor-env';
 import {
+  type AdminPostDetail,
   advance,
   callsOf,
+  chooseEditorAction,
   DRAFT_ID,
   FakePostApi,
   flush,
@@ -20,7 +21,6 @@ import {
   postDraft,
   postPath,
   publishedPost,
-  type AdminPostDetail,
 } from '../../../../test/admin/post-editor-harness';
 
 /**
@@ -74,7 +74,7 @@ async function openForceDialog() {
   api = new FakePostApi({ post: publishedPost({ version: 3 }), draft: serverDraft() });
   api.install(http);
   await openEditor('작업본 제목');
-  await user().click(screen.getByRole('checkbox', { name: 'Featured' }));
+  await user().click(screen.getByRole('switch', { name: 'Featured' }));
   await flush();
   injectConflict(api, {
     method: 'POST',
@@ -82,7 +82,7 @@ async function openForceDialog() {
     code: 'DRAFT_BASE_OUTDATED',
     latest: latestWith(4),
   });
-  await user().click(button('비공개로 전환'));
+  chooseEditorAction('비공개로 전환');
   const choose = await dialogNamed(TITLE);
   await user().click(within(choose).getByRole('radio', { name: MERGE }));
   await user().click(within(choose).getByRole('button', { name: '비공개로 전환' }));

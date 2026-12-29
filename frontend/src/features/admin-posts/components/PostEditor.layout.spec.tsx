@@ -363,13 +363,13 @@ describe('[갤러리] 버튼 (규약 12)', () => {
   });
 });
 
-describe('편집 잠금·Preview 보기에서는 비활성 (규약 11·12)', () => {
-  it('Preview 보기에서는 [이미지 배치]·[갤러리]가 비활성이다', async () => {
+describe('편집 잠금·미리보기에서는 비활성 (규약 11·12)', () => {
+  it('미리보기에서는 [이미지 배치]·[갤러리]가 비활성이다', async () => {
     await openEditor();
     expect(layoutButton()).toBeEnabled();
     expect(galleryButton()).toBeEnabled();
 
-    await user().click(screen.getByRole('tab', { name: 'Preview' }));
+    await user().click(screen.getByRole('tab', { name: '미리보기' }));
     await flush();
 
     expect(layoutButton()).toBeDisabled();

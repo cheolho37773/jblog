@@ -127,7 +127,7 @@ async function openEditor(
   await expect(page.getByRole('textbox', { name: '제목', exact: true })).toHaveValue(EDITOR_TITLE);
   if (preview) {
     // 미리보기 탭의 본문은 서버 액션으로 늦게 붙으므로 마지막 줄까지 기다린다.
-    await page.getByRole('tab', { name: 'Preview' }).click();
+    await page.getByRole('tab', { name: '미리보기', exact: true }).click();
     const prose = page.locator('.prose-jblog');
     await expect(prose.getByText('둘째 항목')).toBeVisible();
     await expect(prose.locator('pre')).toBeVisible();

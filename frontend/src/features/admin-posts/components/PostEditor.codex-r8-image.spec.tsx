@@ -153,29 +153,29 @@ describe('Codex r8 지적 1: 첫 저장 주소 변경이 Next 경로 동기화�
   });
 });
 
-describe('Codex r8 지적 2: Preview에서도 업로드 실패 안내가 보인다', () => {
+describe('Codex r8 지적 2: 미리보기에서도 업로드 실패 안내가 보인다', () => {
   it.each([
     ['413', () => errorResponse(413, 'MEDIA_TOO_LARGE'), SIZE_MESSAGE],
     ['500', () => errorResponse(500, 'INTERNAL_ERROR'), FAILED_MESSAGE],
   ])(
-    '업로드를 붙잡고 Preview로 바꾼 뒤 서버 %s: alert 안내가 숨겨지는 영역 밖에 있고 placeholder는 제거된다',
+    '업로드를 붙잡고 미리보기로 바꾼 뒤 서버 %s: alert 안내가 숨겨지는 영역 밖에 있고 placeholder는 제거된다',
     async (_name, reply, message) => {
       const release = holdNextUpload(media, reply);
       await openNewEditor();
       await startPasteUpload();
-      await user().click(screen.getByRole('tab', { name: 'Preview' }));
+      await user().click(screen.getByRole('tab', { name: '미리보기' }));
 
       release();
 
       const alert = await screen.findByRole('alert');
       expect(alert).toHaveTextContent(message);
-      // 본문 입력 영역은 Preview에서 `hidden`이다. 안내가 그 안에 있으면 보이지 않는다.
+      // 본문 입력 영역은 미리보기에서 `hidden`이다. 안내가 그 안에 있으면 보이지 않는다.
       expect(alert.closest('.hidden')).toBeNull();
       await waitFor(async () => expect(await text()).toBe('body'));
     },
   );
 
-  it('회귀: Edit 모드에서의 실패 안내는 그대로 보인다', async () => {
+  it('회귀: 편집 모드에서의 실패 안내는 그대로 보인다', async () => {
     const release = holdNextUpload(media, () => errorResponse(500, 'INTERNAL_ERROR'));
     await openNewEditor();
     await startPasteUpload();

@@ -420,7 +420,7 @@ test.describe('편집 (규약 9~22)', () => {
     await page.getByRole('button', { name: '굵게', exact: true }).click();
 
     await expect(source(page)).toHaveText('**강조할 글**');
-    await page.getByRole('tab', { name: 'Preview' }).click();
+    await page.getByRole('tab', { name: '미리보기', exact: true }).click();
     await expect(page.locator('.prose-jblog strong')).toHaveText('강조할 글');
   });
 

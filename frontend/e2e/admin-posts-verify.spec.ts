@@ -16,6 +16,7 @@ import {
 } from './fixtures/admin-auth';
 import { ADMIN_SEED_PATH, EXCERPT_ONLY_QUERY, FEATURED_SLUG } from './fixtures/server';
 import { FIXTURE_API_ORIGIN } from './helpers/post';
+import { chooseEditorAction } from './helpers/post-editor';
 
 // M3-11 ④ 독립 검증: 테스트 대상 표 밖 경로의 거부 조건 (prod 프로젝트, 픽스처 API, 프록시 주소).
 // - 미리보기 서버 액션(renderPreview)을 다른 경로(공개 페이지·로그인 페이지)에 action id로 직접 POST 해도
@@ -66,7 +67,7 @@ async function captureActionRequest(page: Page, request: APIRequestContext) {
   );
   await page.goto(`${POSTS_PATH}/${seeded}`);
   await expect(sourceEditor(page)).toBeVisible();
-  await page.getByRole('tab', { name: 'Preview' }).click();
+  await page.getByRole('tab', { name: '미리보기', exact: true }).click();
   return captured;
 }
 
@@ -295,7 +296,7 @@ test.describe('작업본 폐기 중 편집 잠금 (Codex r1 판정 8)', () => {
     const titleBefore = await titleBox(page).inputValue();
     const sourceBefore = await sourceEditor(page).innerText();
 
-    await page.getByRole('button', { name: '작업본 폐기' }).click();
+    await chooseEditorAction(page, '작업본 폐기');
     await page.getByRole('dialog').getByRole('button', { name: '확인' }).click();
     await expect(page.getByText('작업본 폐기 중…')).toBeVisible();
 

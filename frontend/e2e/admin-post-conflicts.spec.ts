@@ -16,6 +16,7 @@ import {
 } from './fixtures/admin-auth';
 import { ADMIN_SEED_PATH } from './fixtures/server';
 import { FIXTURE_API_ORIGIN } from './helpers/post';
+import { chooseEditorAction, expectEditorStates } from './helpers/post-editor';
 
 // M3-12b1 ① 선작성: 에디터 저장 충돌 확인창 (prod 프로젝트, 픽스처 API, 프록시 주소).
 // 픽스처 API의 관리자 글 흉내는 충돌 409에 계약대로 `latest`(그 시점 AdminPostDetail)를 싣는다.
@@ -25,7 +26,6 @@ import { FIXTURE_API_ORIGIN } from './helpers/post';
 const POSTS_PATH = '/admin/posts';
 const API_POSTS = '/api/admin/posts';
 const SAVED_PATTERN = /저장됨 · \d{2}:\d{2}/;
-const NO_DRAFT_BAR = '공개본을 편집합니다. 저장하면 작업본이 만들어집니다';
 const BACKUP_NOTICE = '저장되지 않은 내용이 있습니다';
 const CSRF = { 'X-Requested-With': 'jblog' } as const;
 const BLOCKING_IMPACTS = ['serious', 'critical'];
@@ -402,7 +402,7 @@ test.describe('에디터 저장 충돌 확인창', () => {
     expect(applied).not.toHaveProperty('draftId');
     await expect(page.getByText(SAVED_PATTERN)).toBeVisible();
     // 적용 뒤에도 Featured는 서버 값(예)이다.
-    await expect(page.getByRole('checkbox', { name: 'Featured' })).toBeChecked();
+    await expect(page.getByRole('switch', { name: 'Featured', exact: true })).toBeChecked();
   });
 
   test('DRAFT_REPLACED: 작업본이 폐기·재생성되면 확인창이 뜬다', async ({
@@ -439,7 +439,7 @@ test.describe('에디터 저장 충돌 확인창', () => {
     await openEditor(page, id);
     await replaceDraftFromOtherSide(context, baseURL!, seeded);
 
-    await page.getByRole('button', { name: '작업본 폐기' }).click();
+    await chooseEditorAction(page, '작업본 폐기');
     await page.getByRole('dialog').getByRole('button', { name: '확인' }).click();
 
     const dialog = dialogNamed(page, TITLE.DRAFT_REPLACED);
@@ -507,7 +507,7 @@ test.describe('에디터 저장 충돌 확인창', () => {
       force: true,
       confirmedPostVersion: seeded.post.version + 2,
     });
-    await expect(page.getByText(NO_DRAFT_BAR)).toBeVisible();
+    await expectEditorStates(page, ['발행']);
     const stored = await getDetail(context, baseURL!, id);
     expect(stored.draft).toBeNull();
     expect(stored.post.title).toContain('(작업본)');

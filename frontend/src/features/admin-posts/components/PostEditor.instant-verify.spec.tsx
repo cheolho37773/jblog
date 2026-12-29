@@ -17,20 +17,22 @@ import {
   user,
 } from '../../../../test/admin/editor-env';
 import {
+  type AdminPostDetail,
   advance,
   beforeUnloadBlocked,
   callsOf,
+  chooseEditorAction,
   deferred,
   FakePostApi,
   flush,
   injectConflict,
+  isEditorActionDisabled,
   politeText,
   postDraft,
   postPath,
   publishedPost,
   saveCalls,
   scheduledPost,
-  type AdminPostDetail,
 } from '../../../../test/admin/post-editor-harness';
 
 /**
@@ -85,7 +87,7 @@ function setup(
 
 const serverDraft = (overrides: Parameters<typeof postDraft>[0] = {}) =>
   postDraft({ version: 2, baseVersion: 3, ...overrides });
-const featuredBox = () => screen.getByRole('checkbox', { name: 'Featured' });
+const featuredBox = () => screen.getByRole('switch', { name: 'Featured' });
 const nonGet = () => http.calls.filter((call) => call.method !== 'GET');
 const backupOf = () => {
   const raw = window.localStorage.getItem(BACKUP_KEY);
@@ -125,10 +127,10 @@ describe('자동저장 진행 중에는 즉시 반영·비공개가 겹쳐 나�
   it('Featured·[주소 변경]·[비공개로 전환]이 비활성이고, 눌러도 요청이 나가지 않는다', async () => {
     const pending = await holdAutosave();
 
-    for (const name of ['주소 변경', '비공개로 전환']) {
-      expect(button(name)).toBeDisabled();
-      await user().click(button(name));
-    }
+    expect(button('주소 변경')).toBeDisabled();
+    await user().click(button('주소 변경'));
+    expect(isEditorActionDisabled('비공개로 전환')).toBe(true);
+    chooseEditorAction('비공개로 전환');
     expect(featuredBox()).toBeDisabled();
     await user().click(featuredBox());
     await flush();
@@ -262,11 +264,8 @@ describe('M3-12b1 충돌로 멈춘 동안 즉시 반영·비공개', () => {
       await user().click(featured);
       await flush();
     }
-    const unpublishButton = button('비공개로 전환');
-    if (!(unpublishButton as HTMLButtonElement).disabled) {
-      await user().click(unpublishButton);
-      await flush();
-    }
+    chooseEditorAction('비공개로 전환');
+    await flush();
     await advance(AUTOSAVE_MS * 2);
 
     expect(callsOf(http, 'PUT', DRAFT_PATH)).toHaveLength(1);
@@ -381,7 +380,7 @@ describe('응답 대기 중 화면이 사라지면 늦은 응답은 아무것도
     const pending = deferred();
     api.once('POST', UNPUBLISH, () => pending.promise);
     const { unmount } = await openEditor('작업본 제목');
-    await user().click(button('비공개로 전환'));
+    chooseEditorAction('비공개로 전환');
     const dialog = await screen.findByRole('dialog', { name: '글을 비공개로 바꿀까요?' });
     await user().click(within(dialog).getByRole('radio', { name: '작업본을 버리고 비공개' }));
     await user().click(within(dialog).getByRole('button', { name: '비공개로 전환' }));
@@ -413,7 +412,7 @@ describe('비공개 성공 뒤 초안 모드의 백업 규칙', () => {
     await advance(BACKUP_DEBOUNCE_MS + 300);
     expect(backupOf()).not.toBeNull();
 
-    await user().click(button('비공개로 전환'));
+    chooseEditorAction('비공개로 전환');
     const dialog = await screen.findByRole('dialog', { name: '글을 비공개로 바꿀까요?' });
     await user().click(
       within(dialog).getByRole('radio', {
@@ -464,7 +463,7 @@ describe('비공개 성공 뒤 초안 모드의 백업 규칙', () => {
     const pending = deferred();
     api.once('POST', UNPUBLISH, () => pending.promise);
     await openEditor('작업본 제목');
-    await user().click(button('비공개로 전환'));
+    chooseEditorAction('비공개로 전환');
     const dialog = await screen.findByRole('dialog', { name: '글을 비공개로 바꿀까요?' });
     await user().click(
       within(dialog).getByRole('radio', { name: '작업본을 본문에 합치고 비공개' }),
@@ -520,7 +519,7 @@ describe('즉시 반영 실패 뒤 사용자 선택 전에는 요청이 다시 �
     setup(publishedPost({ version: 3 }));
     api.once('POST', UNPUBLISH, () => errorResponse(500, 'INTERNAL_ERROR'));
     await openEditor('서버 제목');
-    await user().click(button('비공개로 전환'));
+    chooseEditorAction('비공개로 전환');
     const dialog = await screen.findByRole('dialog', { name: '글을 비공개로 바꿀까요?' });
     await user().click(within(dialog).getByRole('button', { name: '확인' }));
     await flush();

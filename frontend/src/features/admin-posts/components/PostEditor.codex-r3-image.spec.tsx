@@ -1,5 +1,4 @@
 import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import type { ComponentType } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -10,24 +9,27 @@ import {
 import {
   adminPost,
   callsOf,
+  chooseEditorAction,
   confirmDialog,
-  flush,
-  politeText,
-  postDraft,
-  postPath,
-  publishedPost,
-  scheduledPost,
   FakeMediaApi,
   FakePostApi,
+  flush,
   holdNextUpload,
   imageFile,
   installApis,
   installDesktopMatchMedia,
   installNodeFormData,
+  isEditorActionDisabled,
   pasteFiles,
+  politeText,
+  postDraft,
+  postPath,
+  publishedPost,
+  scheduledPost,
   selectSource,
   sourceInput,
   useEditorFakeTimers,
+  workRow,
 } from '../../../../test/admin/post-editor-harness';
 import { createQueryWrapper } from '../../../../test/admin/render-admin';
 
@@ -96,7 +98,6 @@ let api: FakePostApi;
 let media: FakeMediaApi;
 let restoreFormData: () => void;
 
-const user = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 const button = (name: string) => screen.getByRole('button', { name });
 const text = async () => (await sourceInput()).value;
 const isDisabled = (element: HTMLElement) =>
@@ -134,7 +135,7 @@ function holdNextPost(method: string, path: string, reply?: () => Response) {
 /** 작업본 폐기를 눌러 확인하고 DELETE 응답이 붙잡힌(잠긴) 상태로 만든다. */
 async function lockByDiscarding(reply?: () => Response) {
   const release = holdNextPost('DELETE', postPath(POST_ID, '/draft'), reply);
-  await user().click(button('작업본 폐기'));
+  chooseEditorAction('작업본 폐기');
   await confirmDialog();
   await waitFor(() => expect(callsOf(http, 'DELETE', postPath(POST_ID, '/draft'))).toHaveLength(1));
   await waitFor(() => expect(politeText()).toContain('작업본 폐기 중…'));
@@ -174,7 +175,7 @@ describe('Codex r3 판정 1: 업로드 대기 중 발행 막기', () => {
     await pasteImage();
 
     await waitFor(() => expect(isDisabled(button('발행'))).toBe(true));
-    expect(politeText()).toContain(WAIT_MESSAGE);
+    expect(politeText(workRow())).toContain(WAIT_MESSAGE);
     // 임시저장은 막지 않는다.
     expect(isDisabled(button('임시저장'))).toBe(false);
 
@@ -222,8 +223,8 @@ describe('Codex r3 판정 1: 업로드 대기 중 발행 막기', () => {
     await pasteImage();
 
     await waitFor(() => expect(isDisabled(button('수정사항 발행'))).toBe(true));
-    expect(politeText()).toContain(WAIT_MESSAGE);
-    expect(isDisabled(button('작업본 폐기'))).toBe(false);
+    expect(politeText(workRow())).toContain(WAIT_MESSAGE);
+    expect(isEditorActionDisabled('작업본 폐기')).toBe(false);
     expect(isDisabled(button('임시저장'))).toBe(false);
 
     release();
@@ -242,7 +243,7 @@ describe('Codex r3 판정 1: 업로드 대기 중 발행 막기', () => {
     await pasteImage();
 
     await waitFor(() => expect(isDisabled(button('수정사항 저장(예약 유지)'))).toBe(true));
-    expect(politeText()).toContain(WAIT_MESSAGE);
+    expect(politeText(workRow())).toContain(WAIT_MESSAGE);
 
     release();
 

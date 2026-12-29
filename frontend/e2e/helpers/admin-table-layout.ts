@@ -28,12 +28,18 @@ export const COLORS = {
   muted: { light: '#696a75', dark: '#97989f' },
   adminLine: { light: '#ebeae8', dark: '#242535' },
   bgSubtle: { light: '#f6f6f7', dark: '#242535' },
+  surface: { light: '#ffffff', dark: '#181a2a' },
+  borderStrong: { light: '#dcdddf', dark: '#3b3c4a' },
+  primaryText: { light: '#4361ee', dark: '#7b93ff' },
   primaryStrong: { light: '#4361ee', dark: '#4361ee' },
   onPrimary: { light: '#ffffff', dark: '#ffffff' },
 } satisfies Record<string, Record<Theme, string>>;
 export const STATUS_COLORS = {
   success: { light: ['#e4f5ea', '#17633a'], dark: ['#17362a', '#8fe0b0'] },
   neutral: { light: ['#eeedeb', '#4a4b59'], dark: ['#2d3043', '#c5c7d3'] },
+  warning: { light: ['#fdf0d5', '#7d4a00'], dark: ['#3b2e14', '#f7cf82'] },
+  draft: { light: ['#efeafd', '#5636b8'], dark: ['#2f2850', '#c7b6ff'] },
+  danger: { light: ['#fde8e8', '#a31616'], dark: ['#40222a', '#ffaaaa'] },
 } satisfies Record<string, Record<Theme, [string, string]>>;
 
 export const rgb = (hex: string) => {
