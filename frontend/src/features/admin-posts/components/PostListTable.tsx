@@ -2,6 +2,14 @@ import { Pencil } from 'lucide-react';
 import Link from 'next/link';
 import { ActionMenu } from '@/components/admin/ui/ActionMenu';
 import { AdminIconLink } from '@/components/admin/ui/AdminIconButton';
+import {
+  ADMIN_CELL,
+  ADMIN_HEAD_CELL,
+  ADMIN_PINNED_CELL,
+  ADMIN_TABLE_BASE,
+  ADMIN_TABLE_BODY,
+  ADMIN_TABLE_WRAPPER,
+} from '@/components/admin/ui/admin-table';
 import { formatDateTime } from '@/lib/format-date-time';
 import type { AdminPostSummary } from '../lib/post-api';
 import { PostStateBadges } from './PostStateBadges';
@@ -41,16 +49,9 @@ function RowActions({
   );
 }
 
-const HEAD_CELL = 'text-admin-group text-muted px-4 py-3 text-left whitespace-nowrap';
-// 줄은 칸마다 아래 선으로 그린다. 작업 칸을 고정(sticky)하면 border-collapse의 선이 따라 움직이지 못해서다.
-const CELL = 'text-b5 text-body border-admin-line border-b px-4 py-3 align-middle';
-const DATE_CELL = `${CELL} whitespace-nowrap`;
+const DATE_CELL = `${ADMIN_CELL} whitespace-nowrap`;
 // 상태 두 표시(발행 + 편집 중)가 좁은 표에서도 한 줄에 놓이는 최소 폭
-const STATUS_CELL = `${CELL} min-w-44`;
-// 표가 가로로 넘쳐도 편집·⋯ 버튼은 오른쪽에 고정되어 늘 보인다(UI §5.10). 뒤 칸이 비치지 않게 배경을 준다.
-// 768 미만은 고정한 칸이 상태를 가려서 고정하지 않는다.
-const PINNED = 'bg-surface tablet:sticky tablet:right-0';
-
+const STATUS_CELL = `${ADMIN_CELL} min-w-44`;
 /** 글 목록 표 (지시서 M3-11 규약 2, M4-U4 규약 3). 순서는 API가 정한 그대로(최근 수정순) 그린다. */
 export function PostListTable({
   posts,
@@ -60,33 +61,32 @@ export function PostListTable({
   onAction: (action: RowAction, post: AdminPostSummary) => void;
 }) {
   return (
-    // relative: 아래 sr-only 머리글(absolute)이 스크롤 상자 밖에 자리 잡아 페이지를 가로로 넓히지 않게 한다.
-    <div className="relative overflow-x-auto">
-      <table className="w-full min-w-180 border-separate border-spacing-0">
+    <div className={ADMIN_TABLE_WRAPPER}>
+      <table className={`${ADMIN_TABLE_BASE} min-w-180`}>
         <thead>
           <tr>
-            <th scope="col" className={HEAD_CELL}>
+            <th scope="col" className={ADMIN_HEAD_CELL}>
               제목
             </th>
-            <th scope="col" className={HEAD_CELL}>
+            <th scope="col" className={ADMIN_HEAD_CELL}>
               상태
             </th>
-            <th scope="col" className={HEAD_CELL}>
+            <th scope="col" className={ADMIN_HEAD_CELL}>
               발행일
             </th>
-            <th scope="col" className={HEAD_CELL}>
+            <th scope="col" className={ADMIN_HEAD_CELL}>
               수정일
             </th>
             {/* 편집·⋯ 버튼은 이름이 있어 머리글 글자는 스크린리더만 읽는다. */}
-            <th scope="col" className={`${HEAD_CELL} ${PINNED}`}>
+            <th scope="col" className={`${ADMIN_HEAD_CELL} ${ADMIN_PINNED_CELL}`}>
               <span className="sr-only">작업</span>
             </th>
           </tr>
         </thead>
-        <tbody className="[&>tr:last-child>td]:border-b-0">
+        <tbody className={ADMIN_TABLE_BODY}>
           {posts.map((post) => (
             <tr key={post.id}>
-              <td className={`${CELL} min-w-48`}>
+              <td className={`${ADMIN_CELL} min-w-48`}>
                 <div className="flex flex-col">
                   <Link
                     href={`/admin/posts/${post.id}`}
@@ -106,7 +106,7 @@ export function PostListTable({
                 {post.publishedAt ? formatDateTime(post.publishedAt) : EMPTY_DATE}
               </td>
               <td className={DATE_CELL}>{formatDateTime(post.updatedAt)}</td>
-              <td className={`${CELL} ${PINNED}`}>
+              <td className={`${ADMIN_CELL} ${ADMIN_PINNED_CELL}`}>
                 <RowActions post={post} onAction={onAction} />
               </td>
             </tr>

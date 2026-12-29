@@ -1,11 +1,12 @@
 'use client';
 
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Notices } from '@/components/admin/Notices';
 import { useDialogSession } from '@/components/admin/use-dialog-session';
 import { useNotice } from '@/components/admin/use-notice';
-import { Button } from '@/components/ui/Button';
+import { AdminButton } from '@/components/admin/ui/AdminButton';
 import {
   EXPERIENCE_QUERY_KEY,
   ExperienceApiError,
@@ -82,14 +83,21 @@ export function ExperienceManager() {
 
   return (
     <section className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-h1 text-strong">경력</h1>
-        <Button variant="primary" className="px-4 py-2" onClick={() => open({ type: 'create' })}>
+      {/* 줄을 바꾸지 않는다: 안내가 길어도 주 버튼은 좁은 화면에서 오른쪽에 남고, 안내 글자가 줄을 바꾼다. */}
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="text-admin-title text-strong">경력</h1>
+          <p className="text-b5 text-muted">{MESSAGES.pageGuide}</p>
+        </div>
+        <AdminButton
+          variant="primary"
+          icon={Plus}
+          className="shrink-0"
+          onClick={() => open({ type: 'create' })}
+        >
           새 경력
-        </Button>
+        </AdminButton>
       </div>
-
-      <p className="text-b5 text-muted">{MESSAGES.pageGuide}</p>
 
       <Notices notice={notice} />
 

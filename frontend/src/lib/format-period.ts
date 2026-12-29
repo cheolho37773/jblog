@@ -1,11 +1,16 @@
 const EN_DASH_SEPARATOR = ' \u2013 ';
-const ONGOING_LABEL = '진행 중';
+export const ONGOING_LABEL = '진행 중';
 // "YYYY-MM-DD"에서 앞의 "YYYY-MM"까지의 길이
 const YEAR_MONTH_LENGTH = 7;
 
 /** "2025-09-01" -> "2025.09". Date로 바꾸면 시간대에 따라 달이 밀릴 수 있어 문자열에서 잘라 쓴다. */
 function toYearMonth(date: string): string {
   return date.slice(0, YEAR_MONTH_LENGTH).replace('-', '.');
+}
+
+/** 진행 중인 기간의 앞부분("2023.03 \u2013"). 뒤에 "진행 중" 표시를 따로 붙일 때 쓴다. */
+export function formatOngoingStart(startedOn: string): string {
+  return `${toYearMonth(startedOn)} \u2013`;
 }
 
 /**

@@ -23,6 +23,9 @@ export const MESSAGES = {
   searchFailed: '로고를 찾지 못했습니다. 잠시 후 다시 시도해 주세요.',
 } as const;
 
+/** 맞는 로고가 없는 기술은 slug 뒤에 이 사실을 덧붙인다. */
+export const slugWithoutLogo = (slug: string): string => `${slug} · ${MESSAGES.noLogo}`;
+
 export const DELETE_CONFIRM_TITLE = '기술을 삭제할까요?';
 
 /** 연결된 프로젝트가 있으면 설명 앞에 어떤 영향이 있는지 먼저 알린다. */
