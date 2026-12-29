@@ -2,6 +2,7 @@
 #
 # 잡 이름이 GitHub 상태 검사 이름이 된다. 브랜치 보호의 필수 검사가 이 이름을 쓰므로 바꾸지 않는다:
 #   lint · test · integration · e2e · build · contract · docker · ownership-check
+# e2e는 e2e-browser·e2e-fullstack·e2e-visual의 결과를 모으는 잡이다. 나눈 잡의 이름은 필수 검사에 넣지 않는다.
 # deploy 잡은 필수 검사가 아니다(태그에서만 실행). 태그는 개발자가 지시할 때만 단다(협업 §5.7).
 # 로컬에서 같은 검사: pnpm verify (lint·test·build·contract), pnpm verify:full (+ integration·e2e·docker)
 # GitHub Secrets는 쓰지 않는다. 테스트 DB는 서비스 컨테이너(TEST_DATABASE_URL), 빌드용 환경값은 명백한 더미다.
@@ -127,10 +128,45 @@ jobs:
           export TEST_DATABASE_URL="postgresql://${CI_DB_USER}:${CI_DB_PASS}@127.0.0.1:5432/jblog_test?schema=public"
           pnpm test:integration
 
-  e2e:
-    name: e2e
+  # CHORE-300: E2E는 세 종류(기능·풀스택·시각 회귀)를 따로 돌리고, 필수 검사 이름인 e2e 잡이 결과를 모은다.
+  # 한 잡에서 차례로 돌리면 느린 러너에서 제한 시간 30분을 넘긴다.
+  e2e-browser:
+    name: e2e-browser (${{ matrix.shard }}/3)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      # 한 조각이 실패해도 나머지 조각의 실패까지 한 번에 본다.
+      fail-fast: false
+      matrix:
+        # 조각 수를 바꾸면 이 목록과 위 이름·아래 --shard의 전체 수(3)를 함께 바꾼다.
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+
+      - name: Playwright Chromium 설치 (시스템 의존성 포함)
+        run: pnpm --filter @jblog/frontend exec playwright install --with-deps chromium
+      # webServer가 frontend를 빌드하고 standalone 서버로 띄운다(더미 env는 playwright.config.ts).
+      # prod(운영 빌드)·components(JBLOG_DEV_PAGES=1 별도 빌드) 두 프로젝트를 모두 실행한다(M1-03).
+      - name: Playwright E2E
+        env:
+          SHARD: ${{ matrix.shard }}/3
+        run: pnpm test:e2e --shard="$SHARD"
+
+      - name: 실패 시 Playwright 보고서 보관
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-${{ matrix.shard }}
+          path: frontend/playwright-report/
+          retention-days: 7
+
+  e2e-fullstack:
+    name: e2e-fullstack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     # M3-E·M3-F: 풀스택 E2E용 PostgreSQL(테스트 전용 DB jblog_test). 일회용 CI 값이며 비밀이 아니다.
     services:
       postgres:
@@ -155,28 +191,14 @@ jobs:
 
       - name: Playwright Chromium 설치 (시스템 의존성 포함)
         run: pnpm --filter @jblog/frontend exec playwright install --with-deps chromium
-      # webServer가 frontend를 빌드하고 standalone 서버로 띄운다(더미 env는 playwright.config.ts).
-      # prod(운영 빌드)·components(JBLOG_DEV_PAGES=1 별도 빌드) 두 프로젝트를 모두 실행한다(M1-03).
-      - name: Playwright E2E
-        run: pnpm test:e2e
-
-      - name: 실패 시 Playwright 보고서 보관
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: playwright-report
-          path: frontend/playwright-report/
-          retention-days: 7
 
       # M3-E: 풀스택 E2E(백엔드 NODE_ENV=test + PostgreSQL + 프론트). 주소(TEST_DATABASE_URL)는 셸 값을 쓰고, 스크립트가 그 DB를 초기화한다.
-      # 앞 단계의 보고서를 덮지 않도록 단계 앞에서 보고서 폴더를 비운다.
       - name: 풀스택 E2E
         env:
           CI_DB_USER: jblog_e2e
           CI_DB_PASS: jblog_e2e_ci
         run: |
           export TEST_DATABASE_URL="postgresql://${CI_DB_USER}:${CI_DB_PASS}@127.0.0.1:55432/jblog_test?schema=public"
-          rm -rf frontend/playwright-report frontend/test-results
           pnpm test:e2e:fullstack
 
       - name: 풀스택 E2E 실패 시 보고서 보관
@@ -189,8 +211,18 @@ jobs:
             frontend/test-results/
           retention-days: 7
 
+  e2e-visual:
+    name: e2e-visual
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+
       # M1-05: 시각 회귀. 기준 이미지를 만든 것과 같은 컨테이너 이미지(scripts/visual/Dockerfile, 태그+digest 고정)에서 비교한다.
-      # 러너(Ubuntu)에서 직접 돌리지 않는 이유: 폰트 렌더링이 달라 기준 이미지와 어긋난다. 필수 검사 이름은 e2e 그대로다.
+      # 러너(Ubuntu)에서 직접 돌리지 않는 이유: 폰트 렌더링이 달라 기준 이미지와 어긋난다.
       # M2-VR: 러너 CPU 모델 기록. 시각 회귀가 러너에 따라 흔들릴 때 CPU 차이를 원인으로 확정하기 위한 로그다.
       - name: 러너 CPU 모델 기록
         run: lscpu | grep 'Model name'
@@ -208,6 +240,23 @@ jobs:
             frontend/playwright-report/
             frontend/test-results/
           retention-days: 7
+
+  # 필수 상태 검사 e2e. 위 잡이 모두 성공해야 통과한다(deploy도 이 잡을 기다린다).
+  # always(): 건너뛴 필수 검사는 통과로 보일 수 있어, 앞 잡이 실패하거나 취소돼도 반드시 실행해 실패로 남긴다.
+  e2e:
+    name: e2e
+    if: ${{ always() }}
+    needs: [e2e-browser, e2e-fullstack, e2e-visual]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: E2E 결과 모으기 (모두 성공이어야 통과)
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
+          jq -e 'length > 0 and all(.[]; .result == "success")' <<<"$RESULTS" >/dev/null \
+            || { echo "::error title=e2e::성공하지 않은 E2E 잡이 있습니다"; exit 1; }
 
   build:
     name: build
