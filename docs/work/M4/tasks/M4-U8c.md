@@ -75,3 +75,18 @@
   - `q` 두 번의 400 메시지는 `\bq\b`를 포함하고 `should not exist`가 아니어야 한다(앞 작업과 같은 방식)
   - NFD "가"→"각" 허용은 `toContain`으로만 확인(나오지 않아도 되는 쪽은 단언 안 함)
   - 필수 검증 체크박스는 체크하지 않았다(독립 검증 단계에서 체크)
+
+### ② 구현 (backend-dev)
+
+- 바꾼 파일
+  - `backend/src/modules/media/dto/media.dto.ts` — `MediaListQueryDto.q?: string`(설명 "원래 파일 이름 검색어")
+  - `backend/src/modules/media/media.service.ts` — `originalNameFilter`: 앞뒤 공백 제거, 비면 거르지 않음, 검색어를 NFC·NFD로 만들어 `OR`(같으면 하나), 기존 `escapeLike` 재사용
+  - `backend/openapi.json`, `frontend/src/generated/api-types.ts` — `pnpm --filter @jblog/backend openapi:generate`·`pnpm gen:api-types`로 생성. 이 변경 외 차이 없음
+- `contains` 이스케이프 확인: **Prisma `contains`(insensitive)는 `%`·`_`·`\`를 이스케이프하지 않는다**(통합 테스트가 와일드카드로 동작해 실패). 그래서 기존 `escapeLike`를 거쳐 `contains`에 넘긴다(Postgres LIKE 기본 이스케이프 문자가 `\`). 새 함수는 만들지 않았다
+- 검사 결과
+  - 백엔드 단위 13 스위트 300 통과, `test:e2e` 22 스위트 1128 통과
+  - `test:integration`: 89 스위트 중 88 통과, 2462/2464 통과. 실패 2개는 아래 "테스트 수정 요청"
+  - 계약 생성 후 차이는 `q` 추가뿐. `pnpm verify`는 커밋 전이라 contract:check의 git diff에서만 실패(lint 오류 0)
+- 테스트 수정 요청(test-engineer)
+  - `media-search.int-spec.ts`의 NFD→NFC·NFC→NFD 두 테스트: 미끼 이름 `영문 보고서.png`(NFC)가 검색어 `보고서`를 그대로 포함해 NFC 검색에 당연히 맞는다. NFD 검색 테스트도 NFD 검색어가 NFC 이름에도 맞아야 하는 규약 4와 같은 이유로 미끼가 결과에 나온다. 미끼를 검색어와 겹치지 않는 이름으로 바꿔야 한다
+- 에러 수정 횟수: 1회(Prisma `contains`가 이스케이프하지 않음 → `escapeLike` 적용). 테스트 오류는 고치지 않고 보고

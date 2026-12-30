@@ -2583,6 +2583,8 @@ export interface operations {
                 kind?: "image" | "document";
                 /** @description true면 사용처 0건만 */
                 unused?: boolean;
+                /** @description 원래 파일 이름 검색어 */
+                q?: string;
             };
             header?: never;
             path?: never;
