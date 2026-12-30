@@ -174,7 +174,8 @@ async function openMedia({ page, context, request, baseURL }: AdminScreenContext
   else await seedMediaOnce(context, request);
   await page.goto('/admin/media');
   await expect(page.getByRole('heading', { level: 1, name: '미디어' })).toBeVisible();
-  await expect(page.getByRole('table')).toBeVisible();
+  // M4-U8a: 표가 카드 목록으로 바뀌었다.
+  await expect(page.getByRole('list', { name: '미디어 목록', exact: true })).toBeVisible();
   await page.evaluate(() =>
     Promise.all([...document.images].map((image) => image.decode().catch(() => undefined))),
   );

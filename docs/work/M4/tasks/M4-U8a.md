@@ -85,3 +85,43 @@
   - [ ] `pnpm verify`, E2E, 풀스택 E2E(CI)
 
 ## 인계 노트
+
+### ① 테스트 선작성 (test-engineer)
+
+구현은 보지 않고 지시서 규약 1~18을 기준으로 썼다. 선작성 상태 결과: 단위 5,726개 중 새·고친 파일의 88개가 구현이 없어서 실패(나머지 5,638개 통과), E2E는 새 파일 83개와 고친 `admin-media.spec.ts` 1개가 실패하고(같은 파일 14개는 serial이라 건너뜀) 기존 이미지 선택 창·프로필·검수 시험 82개는 통과했다. `pnpm lint` 통과, `tsc --noEmit` 오류 없음(아직 없는 모듈은 변수 경로 `import()`로 불러 컴파일 오류가 나지 않는다).
+
+**파일별 요약**
+
+| 파일 | 내용 |
+|---|---|
+| `src/features/admin-media/components/MediaLibrary.spec.tsx` (고침) | 표 행·열 머리 검사를 카드로 바꿈. 제목 줄(안내·올리기 버튼), 카드 모양, 사용 N곳, 문서 카드. 조회·URL·삭제·쪽 보정 검사는 그대로(41개 통과 유지) |
+| `.../MediaLibrary.codex-r1.spec.tsx` | 바꾸지 않음(삭제 버튼 이름만 써서 카드에서도 그대로 통과) |
+| `.../MediaCardList.spec.tsx` (새) | ul "미디어 목록", 이미지·문서 카드, 크게 보기 버튼, 다운로드 링크 이름, 사용처, 콜백, isDeleting, 이미지 오류 시 ImageOff (11개) |
+| `.../MediaPreviewDialog.spec.tsx` (새) | 이름·메타·n / 전체, 이전·다음·화살표·첫/끝 aria-disabled, 1개면 버튼 없음, 불러오기·실패, 주소 복사 안내(창 안), 닫기 (16개) |
+| `.../MediaLibrary.upload.spec.tsx` (새) | 올리기 버튼·accept·multiple, 순차 올리기·진행 안내, 형식·크기 거부(요청 없음), 413·400·503 일부 실패, 안내 닫기, 401 중단, 올리는 중 막기·탭·쪽 이동·새로고침 경고, 끝난 뒤 1쪽 이동, unmount, 끌어 놓기(종류 판별·표시·글자 끌기·본문 밖·큰 창·확인창) (39개) |
+| `.../MediaLibrary.preview.spec.tsx` (새) | 카드에서 열기, 쪽 안 이동 범위(2쪽 1/5, 1쪽 20/20), 열린 동안 목록이 바뀌어도 연 때의 목록, 창 안 주소 복사 (7개) |
+| `.../lib/download-name.spec.ts` (새) | `downloadNameOf` 규약 13 전부(JPG→webp, a.b.png, 확장자 없음, 대소문자 같은 확장자, GIF, PDF) (10개) |
+| `src/components/admin/ui/AdminIconButton.spec.tsx` (고침) | `AdminIconLink`의 `download` 3개(속성·`<a>`·className). `download`는 펼침 객체로 넘겨 구현 전에도 타입 검사를 통과한다 |
+| `test/admin/media-library-harness.tsx` (새) | 올리기를 흉내 내는 가짜 미디어 API(`FakeLibraryMedia`), 이미지·문서 만들기, multipart에서 파일 이름·kind 읽기 |
+| `e2e/admin-media.spec.ts` (고침) | 행 → 카드. 삭제·409·404·500·쪽 보정·뒤로 가기·URL 조건·axe 검사는 약하게 하지 않고 그대로 유지(사용 N곳, 카드 메타 줄, 다운로드 링크만 추가) |
+| `e2e/admin-media-layout.spec.ts` (새) | 폭 5개(1440·1024·768·375·320) × Light: 제목 줄, 열 수·간격·최소 폭, 카드 모양(선·radius·16:9), 사용처 태그(info·neutral, 높이 26, 점 없음), 같은 줄 높이·작업 줄 바닥(긴 이름 카드 포함), 긴 이름 줄바꿈, 문서 카드, 터치 44. 1440 Dark 색 1개, axe 2개(1440·320) |
+| `e2e/admin-media-upload.spec.ts` (새) | 버튼·accept, 순차 올리기(동시 요청 1개), PDF, 거부·413·400·503·401, 올리는 중 끌어 놓기·버튼·탭 이동·창 닫기 경고, 1쪽 이동(미사용만 유지), 끌어 놓기 표시·글자 끌기·본문 밖·큰 창·확인창 |
+| `e2e/admin-media-preview.spec.ts` (새) | 크게 보기: 열기·화면 채움, 폭 3개에서 비율·원본 이하·창 안, 1×1 원본, 긴 이름·44, 이전·다음·화살표·Esc·닫기·포커스 복귀·Tab 순환, 주소 복사, 다운로드 이름, 느린 이미지·실패, axe 2개 |
+| `e2e/admin-media-download.spec.ts` (새) | 이미지(대소문자·점 여럿·확장자 없음)·GIF·PDF 다운로드 이름과 받은 파일의 실제 내용 |
+| `e2e/fullstack/admin-media.spec.ts` (고침) | 흐름 ①을 카드로 바꾸고, 흐름 ② 추가: 화면에서 실제 PNG 올리기 → 카드 → 카드·크게 보기 창의 다운로드가 `.webp` 이름과 WebP(RIFF/WEBP) 내용 (CI에서만 실행) |
+| `e2e/helpers/admin.ts` | 미디어 준비 확인을 table에서 `list "미디어 목록"`으로 |
+| `e2e/helpers/media-library.ts` (새) | 새 E2E 공용 도구(씨앗·올리기 기록·지연·끌어 놓기 이벤트·목록 흉내·정리) |
+| `e2e/fixtures/server.ts`·`test/fixture-server.spec.ts` | 픽스처 보강: `kind=document` 올리기는 DOCUMENT(PDF)로 더하고, `/uploads/fixtures/document-<n>.pdf`는 작은 PDF로 답한다(계약의 POST kind=document와 같다). 픽스처 시험 2개 추가(통과) |
+
+**실패 수와 이유**: 단위 88개 모두 "모듈 없음(MediaCardList·MediaPreviewDialog·download-name)" 또는 "카드·버튼·입력이 없음"이다. E2E 83개는 카드·올리기 버튼·크게 보기가 없어서 못 찾거나 시간 초과다(`admin-media.spec.ts`는 serial이라 첫 테스트가 실패하면 나머지 14개가 건너뛰기로 나온다: 구현 뒤에는 모두 실행된다). 구현 없이도 통과하는 부정 검사 5개가 있다(AdminIconLink의 download 없음·className, 글자 끌기, 화면 떠난 뒤 본문 밖 놓기, 확인창이 열린 때 놓기): 구현 뒤에 잘못 받아들이면 실패하는 보호용이다.
+
+**구현자가 알아야 할 점**
+- 끌어 놓기: 끄는 동안(dragenter·dragover)은 `dataTransfer.files`가 비어 있으므로 `types`에 `"Files"`가 있는지로 판별해야 한다. 놓을 때(drop)는 `dataTransfer.files`를 읽는다(테스트는 `items`를 주지 않는다). 파일이 아닌 끌기에서는 `preventDefault`를 하지 않는다. 본문 밖 놓기는 window 수준에서 파일일 때만 `preventDefault`(dragover·drop), 화면을 떠나면 해제.
+- 놓을 자리 표시는 모양 이름을 정하지 않았다. 단위는 화면 HTML이 달라지는지, E2E는 제목에서 `<main>`까지 조상들의 배경·테두리·윤곽선·그림자가 달라지는지로 본다. 끌기가 끝나거나 놓으면 원래대로 돌아와야 한다.
+- 올리기 요청은 multipart `file`, `kind`(image·document) 순서이고, 이전 안내 문구는 `media-messages`의 이미지·문서 문구를 쓴다(테스트가 같은 문구를 쓴다).
+- 크게 보기: 방향키는 대화상자 안에서 눌리면 동작해야 한다(단위는 dialog 요소에 keydown, E2E는 실제 키). 비활성 이전·다음은 `disabled`가 아니라 `aria-disabled`로 포커스를 받는다.
+- 카드: 첫 번째 자식이 16:9 미리보기 칸이어야 E2E가 비율을 잰다. 메타 줄은 한 요소에 `640 × 480 · 2.0 KB · 2026. 12. 3.` 형태, 사용처는 `사용 N곳`·`미사용`, 아이콘 이름은 `<이름> 다운로드·주소 복사·삭제`. 문서 아이콘은 lucide FileText(`svg.lucide-file-text`), 이미지 실패는 ImageOff(`svg.lucide-image-off`)를 찾는다.
+- 파일 `download-name.ts`는 `features/admin-media/lib/`로 가정했다(지시서에 `lib/download-name.ts`만 적혀 있다). 다른 위치면 `download-name.spec.ts`의 import 경로만 바꾼다.
+- 기준 이미지 영향: `e2e/helpers/admin.ts`의 미디어 준비 확인을 목록으로 바꿨다(시각 회귀가 같은 화면 열기를 쓴다).
+- 같은 픽스처 서버 메모리를 병렬 시험이 나눠 쓴다. 새 시험은 고유 이름으로 올리고 끝에 지운다. 프로필 시험의 이력서 PDF는 이제 문서로 저장된다(전엔 이미지로 저장됐다): 문서 탭 개수에 의존하는 시험은 기존 admin-media 하나뿐이고 읽기·시드가 연속이라 영향이 거의 없지만 CI에서 문서 개수가 어긋나면 이 변경을 의심한다.
+

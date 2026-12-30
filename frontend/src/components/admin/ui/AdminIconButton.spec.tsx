@@ -4,6 +4,9 @@ import { Pencil } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
 import { AdminIconButton, AdminIconLink } from './AdminIconButton';
 
+// 구현 전에도 타입 검사가 통과하도록 download는 펼쳐서 넘긴다(선택 props download?: string, M4-U8a).
+const DOWNLOAD = { download: 'photo.webp' };
+
 // 기준: M4-U1 지시서 "AdminIconButtonProps"·"모양 규칙" 표.
 
 describe('AdminIconButton', () => {
@@ -75,5 +78,45 @@ describe('AdminIconLink', () => {
     render(<AdminIconLink label="첫 글 보기" icon={Pencil} href="/p" className="ml-auto" />);
 
     expect(screen.getByRole('link').className).toMatch(/\bml-auto\b/);
+  });
+
+  // M4-U8a: 파일 받기 링크. download를 주면 Next Link가 아니라 일반 <a download>다(페이지 이동이 아니라 파일을 받는다).
+  it('download를 주면 <a download="…">로 그리고 href·이름·title·아이콘은 그대로다', () => {
+    render(
+      <AdminIconLink
+        label="photo.png 다운로드"
+        icon={Pencil}
+        href="/uploads/2026/12/1-photo.webp"
+        {...DOWNLOAD}
+      />,
+    );
+
+    const link = screen.getByRole('link', { name: 'photo.png 다운로드' });
+    expect(link.tagName).toBe('A');
+    expect(link).toHaveAttribute('download', 'photo.webp');
+    expect(link).toHaveAttribute('href', '/uploads/2026/12/1-photo.webp');
+    expect(link).toHaveAttribute('title', 'photo.png 다운로드');
+    expect(link.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(link.className).toMatch(/\bhover:bg-admin-active\b/);
+  });
+
+  it('download를 주지 않으면 download 속성이 없다', () => {
+    render(<AdminIconLink label="첫 글 보기" icon={Pencil} href="/posts/first" />);
+
+    expect(screen.getByRole('link', { name: '첫 글 보기' })).not.toHaveAttribute('download');
+  });
+
+  it('download가 있어도 className을 받는다', () => {
+    render(
+      <AdminIconLink
+        label="받기"
+        icon={Pencil}
+        href="/uploads/a.webp"
+        className="ml-auto"
+        {...DOWNLOAD}
+      />,
+    );
+
+    expect(screen.getByRole('link', { name: '받기' }).className).toMatch(/\bml-auto\b/);
   });
 });
