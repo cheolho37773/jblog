@@ -134,8 +134,9 @@ describe('찾는 때 (규약 2)', () => {
     await advance(DEBOUNCE_MS + 50);
     expect(onSearch).toHaveBeenLastCalledWith('a b');
 
+    // 칸 글자는 검색 뒤에도 그대로라 '  a b   c '가 된다. 안쪽 공백은 지키고 앞뒤만 뺀다.
     await actor.type(box(), ' c {Enter}');
-    expect(onSearch).toHaveBeenLastCalledWith('a b c');
+    expect(onSearch).toHaveBeenLastCalledWith('a b   c');
   });
 
   it('공백만 치고 Enter를 누르면 빈 검색어("")로 부른다', async () => {
@@ -232,5 +233,38 @@ describe('주소(value)와 입력 글자 (규약 3)', () => {
     rerenderWith({ value: 'ab' });
 
     expect(box()).toHaveValue('ab ');
+  });
+
+  it('글자를 치고 300ms 안에 value가 바깥에서 바뀌면 예약된 검색은 나가지 않고 칸이 새 value를 보인다', async () => {
+    const actor = startTimers();
+    const { onSearch, rerenderWith } = await renderField({ value: 'old' });
+
+    await actor.type(box(), 'x');
+    await advance(DEBOUNCE_MS - 100);
+    rerenderWith({ value: '' });
+
+    expect(box()).toHaveValue('');
+    await advance(DEBOUNCE_MS * 2);
+    expect(onSearch).not.toHaveBeenCalled();
+  });
+
+  it("'a'·'ab'를 잇달아 보낸 뒤 value가 'a' → 'ab'로 차례로 바뀌어도 그 사이 친 글자를 덮지 않는다", async () => {
+    const actor = startTimers();
+    const { onSearch, rerenderWith } = await renderField();
+
+    await actor.type(box(), 'a');
+    await advance(DEBOUNCE_MS + 50);
+    await actor.type(box(), 'b');
+    await advance(DEBOUNCE_MS + 50);
+    expect(onSearch.mock.calls.map((call) => call[0])).toEqual(['a', 'ab']);
+    await actor.type(box(), 'c');
+
+    rerenderWith({ value: 'a' });
+    expect(box()).toHaveValue('abc');
+    rerenderWith({ value: 'ab' });
+    expect(box()).toHaveValue('abc');
+
+    await advance(DEBOUNCE_MS + 50);
+    expect(onSearch).toHaveBeenLastCalledWith('abc');
   });
 });

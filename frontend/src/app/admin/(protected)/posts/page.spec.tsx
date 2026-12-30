@@ -472,6 +472,36 @@ describe('탭·검색·페이지와 URL 쿼리', () => {
     expect(screen.getByLabelText('제목 검색')).toHaveValue('캐시');
   });
 
+  it('탭을 누른 직후 주소가 바뀌기 전에 타이머가 끝나도 눌린 탭에 검색어를 더한다', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await renderList();
+    await rowOf(DRAFT.title);
+    const actor = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+    await actor.type(screen.getByLabelText('제목 검색'), '캐시');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    // 이동은 기록만 하고 주소(searchParams)에는 반영하지 않는다.
+    const record = (href: unknown) => void navigations.push(String(href));
+    nav.router.push.mockImplementation(record);
+    nav.router.replace.mockImplementation(record);
+    for (const method of ['pushState', 'replaceState'] as const) {
+      vi.spyOn(window.history, method).mockImplementation((_state, _title, url) => {
+        if (url !== undefined && url !== null) record(url);
+      });
+    }
+    await actor.click(screen.getByRole('tab', { name: '발행' }));
+    expect(navigations.at(-1)).toBe('/admin/posts?status=published');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 50);
+    });
+
+    expect(navigations.at(-1)).toBe(
+      `/admin/posts?status=published&q=${encodeURIComponent('캐시')}`,
+    );
+  });
+
   it('20개 넘으면 다음 페이지로 이동하고 URL·API에 page=2가 실린다', async () => {
     respondWithRows(ROWS, 45);
     await renderList();

@@ -433,7 +433,8 @@ test.describe('검색 결과에서도 같은 동작', () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText('2 / 3', { exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: '다음 이미지' }).click();
-    const last = page.getByRole('dialog', { name: `${token}-mine-03.png`, exact: true });
+    // 목록은 최신순(03, 02, 01)이라 02의 다음은 01이고 마지막이다.
+    const last = page.getByRole('dialog', { name: `${token}-mine-01.png`, exact: true });
     await expect(last).toBeVisible();
     await expect(last.getByText('3 / 3', { exact: true })).toBeVisible();
     await expect(last.getByRole('button', { name: '다음 이미지' })).toHaveAttribute(
@@ -509,8 +510,15 @@ test.describe('검색 결과에서도 같은 동작', () => {
 
 // ───────────────────────── 배치·포커스 (규약 10) ─────────────────────────
 
-async function openFixed(page: Page, size: { width: number; height: number }, search = '') {
-  await mockMediaList(page, [{ originalName: 'layout-a.png' }, { originalName: 'layout-b.png' }]);
+async function openFixed(
+  page: Page,
+  size: { width: number; height: number },
+  { search = '', names = ['layout-a.png', 'layout-b.png'] } = {},
+) {
+  await mockMediaList(
+    page,
+    names.map((originalName) => ({ originalName })),
+  );
   await page.setViewportSize(size);
   await openMedia(page, search);
   await waitForFonts(page);
@@ -581,7 +589,7 @@ test.describe('배치', () => {
     test(`${size.width}px: 가로로 넘치지 않고 검색 칸의 터치 영역이 44 이상이다`, async ({
       page,
     }) => {
-      await openFixed(page, size, '?q=layout');
+      await openFixed(page, size, { search: '?q=layout' });
 
       const { scrollWidth, innerWidth } = await page.evaluate(() => ({
         scrollWidth: document.documentElement.scrollWidth,
@@ -596,7 +604,9 @@ test.describe('배치', () => {
   }
 
   test('긴 검색어를 넣어도 320px에서 화면이 넘치지 않는다', async ({ page }) => {
-    await openFixed(page, SIZES[4], `?q=${'가'.repeat(120)}`);
+    const longQuery = '가'.repeat(120);
+    // 고정 목록에 그 검색어가 든 이름의 파일이 있어야 카드가 보인다.
+    await openFixed(page, SIZES[4], { search: `?q=${longQuery}`, names: [`${longQuery}.png`] });
 
     const { scrollWidth, innerWidth } = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
@@ -662,7 +672,7 @@ test.describe('접근성', () => {
     test(`axe ${size.width}px: 검색 결과와 결과 없음에 serious·critical 위반이 없다`, async ({
       page,
     }) => {
-      await openFixed(page, size, '?q=layout');
+      await openFixed(page, size, { search: '?q=layout' });
       await expect(searchField(page)).toBeVisible();
       const withResults = await new AxeBuilder({ page }).analyze();
       expect(

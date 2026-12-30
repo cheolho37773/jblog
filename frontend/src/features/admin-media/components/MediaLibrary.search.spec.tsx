@@ -337,6 +337,22 @@ describe('찾는 때와 주소 (규약 2·3)', () => {
     expect(searchbox()).toHaveValue('abc');
   });
 
+  it('글자를 치고 300ms 안에 뒤로 가면 예약된 검색은 나가지 않고 칸이 주소를 따른다', async () => {
+    const actor = useFakeClock();
+    fake.items = [...named('cache', 1), ...named('react', 1)];
+    await renderLibrary('q=react');
+    await screen.findByText('react-01.png');
+
+    await actor.type(searchbox(), 'x');
+    await advance(DEBOUNCE_MS - 100);
+    await goTo('');
+    await advance(DEBOUNCE_MS * 2);
+
+    expect(navigated()).toEqual([]);
+    expect(searchbox()).toHaveValue('');
+    await waitFor(() => expect(titles()).toEqual(['cache-01.png', 'react-01.png']));
+  });
+
   it('화면을 떠나면 예약된 검색은 주소를 바꾸지 않는다', async () => {
     const actor = useFakeClock();
     await renderLibrary();
@@ -440,6 +456,38 @@ describe('300ms 안에 탭·"미사용만"을 바꾸면 (규약 5)', () => {
     expect(pushed().at(-1)).toBe('/admin/media?unused=true&q=cache');
     expect(checkbox()).toBeChecked();
     expect(searchbox()).toHaveValue('cache');
+  });
+
+  it('탭을 누른 직후 주소가 바뀌기 전에 타이머가 끝나도 눌린 탭에 검색어를 더한다', async () => {
+    const actor = useFakeClock();
+    fake.items = [...named('cache', 1), ...named('cache', 2, 'document')];
+    await renderLibrary();
+    await screen.findByText('cache-01.png');
+
+    await actor.type(searchbox(), 'cache');
+    await advance(100);
+    // 이동이 아직 주소에 반영되지 않은 상태(router.push만 불리고 searchParams는 그대로)
+    nav.router.push.mockImplementation(() => {});
+    fireEvent.click(tab('문서'));
+    expect(pushed()).toEqual(['/admin/media?kind=document']);
+    await advance(DEBOUNCE_MS);
+
+    expect(pushed().at(-1)).toBe('/admin/media?kind=document&q=cache');
+  });
+
+  it('"미사용만"을 누른 직후 주소가 바뀌기 전에 타이머가 끝나도 체크를 되돌리지 않는다', async () => {
+    const actor = useFakeClock();
+    fake.items = named('cache', 2);
+    await renderLibrary();
+    await screen.findByText('cache-01.png');
+
+    await actor.type(searchbox(), 'cache');
+    await advance(100);
+    nav.router.push.mockImplementation(() => {});
+    fireEvent.click(checkbox());
+    await advance(DEBOUNCE_MS);
+
+    expect(pushed().at(-1)).toBe('/admin/media?unused=true&q=cache');
   });
 
   it('Enter로 바로 보낸 검색은 그 뒤에 바꾼 탭의 조건에 영향이 없다(탭이 q를 유지한다)', async () => {
