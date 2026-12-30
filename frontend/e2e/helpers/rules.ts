@@ -5,7 +5,7 @@ import type { Theme } from './theme';
 
 // M1-05 규약 9 (UI §11 4번 B 기준): 렌더 결과의 색·폰트가 모두 §3 토큰에서 나왔는지 계산값으로 확인한다.
 // 허용 목록은 하드코딩하지 않고 globals.css에서 읽는다. 토큰이 바뀌면 허용 목록도 따라간다.
-// 허용: 해당 테마 팔레트 · 양 테마 공통 색 · 투명 · 폰트 토큰(글꼴 목록). currentColor는 계산값이 글자색이라 글자색 검사로 덮인다.
+// 허용: 해당 테마 팔레트(화면 안에서 data-theme으로 테마를 고정한 부분은 그 테마의 팔레트만) · 양 테마 공통 색 · 투명 · 폰트 토큰(글꼴 목록). currentColor는 계산값이 글자색이라 글자색 검사로 덮인다.
 // 간격·높이 규칙은 spec-values*.spec.ts가 맡는다.
 
 const GLOBALS_CSS = path.resolve(process.cwd(), 'src/app/globals.css');
@@ -99,8 +99,16 @@ export async function collectFindings(
   fontDeclarations: string[],
 ): Promise<Finding[]> {
   return page.evaluate(
-    ({ palette, fontDeclarations, colorProps, pseudos }) => {
-      const allowedColors = new Set(palette);
+    ({ palette, pinnedPalettes, fontDeclarations, colorProps, pseudos }) => {
+      const screenColors = new Set(palette);
+      const pinnedColors = new Map(
+        Object.entries(pinnedPalettes).map(([theme, colors]) => [theme, new Set(colors)]),
+      );
+      /** M4-U9a 규약 6: 테마 그림처럼 화면 테마와 상관없이 색을 고정한 부분은 고정한 테마의 토큰으로 검사한다. */
+      const allowedColorsFor = (element: Element) => {
+        const pinnedTheme = element.closest('body [data-theme]')?.getAttribute('data-theme');
+        return pinnedColors.get(pinnedTheme ?? '') ?? screenColors;
+      };
       const probe = document.createElement('span');
       document.body.appendChild(probe);
       const allowedFonts = new Set(
@@ -142,6 +150,7 @@ export async function collectFindings(
       const check = (element: Element, pseudo: string | null) => {
         const style = getComputedStyle(element, pseudo);
         const label = pseudo ?? '';
+        const allowedColors = allowedColorsFor(element);
         for (const property of colorProps) {
           const value = style.getPropertyValue(property);
           if (!allowedColors.has(value)) record(element, label, { property, value });
@@ -173,6 +182,7 @@ export async function collectFindings(
     },
     {
       palette,
+      pinnedPalettes: { light: [...paletteOf('light')], dark: [...paletteOf('dark')] },
       fontDeclarations,
       colorProps: [...COLOR_PROPERTIES],
       pseudos: [...PSEUDO_ELEMENTS],

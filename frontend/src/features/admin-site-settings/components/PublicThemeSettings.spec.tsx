@@ -614,7 +614,7 @@ describe('M4-U9a 테마 선택 상자와 그림 (규약 6)', () => {
       const box = radio(name).closest('label');
       expect(box, `${name} 상자(label)`).not.toBeNull();
       expect(box).toContainElement(screen.getByTestId(testId));
-      expect(box!.className).toContain('rounded-lg');
+      expect(box!.className).toContain('rounded-admin-control');
     },
   );
 

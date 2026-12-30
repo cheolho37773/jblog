@@ -130,3 +130,47 @@ M4-U9b(관리자 전체 점검)
 - 모호했던 점: 한 열일 때 카드 사이 간격도 24로 한다. 테마 그림의 크기는 구현에서 정하고 화면으로 확인한다
 - 시험 결함 2건을 구현 전에 고쳤다: 화살표 뒤 `toBeFocused()`를 지웠다(저장 중 잠금으로 포커스를 잃을 수 있음, 이 문제는 M4-U9b에서 확인). Dark의 켜짐·꺼짐 색 비교를 RGB 거리 60 이상으로 강하게 했다
 - 에러 수정 횟수: 선작성에서 서로 다른 eslint 오류 2건을 고쳤으므로 1회가 아니라 **2회**로 센다. 남은 횟수는 1회다
+
+### ② 구현 (frontend-dev)
+
+**바꾼 파일과 요점**
+
+- `components/ui/Switch.tsx`: 꺼짐 바탕 `bg-switch-off`(규약 1).
+- `app/admin/(protected)/settings/menus/page.tsx`: h1·안내를 페이지가 그리고, 1024 이상 두 열(`laptop:grid-cols-2`, 위쪽 맞춤, 간격 24)에 왼쪽 공개 메뉴·오른쪽 Home 섹션+테마를 조립한다. 한 열일 때 카드 사이도 24.
+- `features/admin-site-menus/SiteMenuSettings.tsx`: `AdminCard`+h2 "공개 메뉴", 공용 `Notices` 사용, 스위치 줄(아이콘 20·이름·주소·스위치, 줄 사이 선), `max-w-2xl`·목록 테두리 제거. Home 도움말은 글 칸 안으로 옮겨 아이콘·스위치가 `li`의 직계 자식이 되게 했다.
+- `features/admin-site-settings/HomeSectionSettings.tsx`: 같은 카드·줄 모양(User·Cpu·LayoutGrid).
+- `features/admin-site-settings/PublicThemeSettings.tsx` + 새 `ThemeThumbnail.tsx`: 상자 전체가 label, 그림 위·라디오와 이름 아래(컨테이너 쿼리 `@min-[420px]`으로 세 열, 아니면 한 열에 그림 왼쪽). 고른 상자는 1px 테두리+안쪽 1px 링으로 2px, 안의 내용은 안 움직인다. 그림은 `data-theme`으로 색 고정, 저장 중 상자는 `opacity-50`. 기기 설정 도움말은 상자들 아래 한 줄이고 라디오 `aria-describedby`.
+- `features/admin-auth/SecuritySettings.tsx`: 순서(세션 카드 → 기록 표 → 로그아웃 카드), 제목 줄, `AdminButton` danger "모두 로그아웃"(LogOut). 폐기 뒤 포커스: 폐기 끝 → 목록 재조회가 끝나 다시 그려진 뒤(`isFetching` false) 포커스가 body/없음일 때만 h2(`tabIndex=-1`)로 옮긴다. 확인창의 포커스 복귀는 재조회 응답보다 먼저 끝나 겹치지 않는다.
+- `SessionList.tsx`(44 네모·KeyRound·`StatusTag`·`AdminButton` 폐기·`aria-describedby`), `LoginAuditTable.tsx`(`admin-table.ts` 클래스, 테두리·머리글 배경 없음, `StatusTag`).
+
+**실행 결과**
+
+- 관련 단위(5개 폴더) 435개 중 432 통과·3 실패. 전체 `pnpm --filter @jblog/frontend test`: 6034개 중 6031 통과·3 실패(아래 시험 문제 1).
+- lint·format:check·typecheck·build:verify·test:scripts·contract:check 통과(`test:api-e2e`는 실행하지 않음).
+- E2E prod 7파일 267개 중 262 통과·5 실패(아래 시험 문제 2·3). 풀스택·시각 회귀는 실행하지 않음.
+- 375·768·1024·1440 × Light·Dark 캡처를 눈으로 확인했다(임시 스펙·캡처 삭제). 어색한 곳은 375의 세션 시각이 "로/그인"으로 끊겨 `break-keep`을 더했다.
+
+**시험 문제(시험은 고치지 않고 보고)**
+
+1. `PublicThemeSettings.spec` 3개: 상자(label) 클래스에 `rounded-lg`를 요구하지만 `rounded-lg`는 12px이고 E2E·규약 6은 radius 8이다. 규약대로 `rounded-admin-control`(8px)로 구현해 실패한다. 단위 시험을 `rounded-admin-control`로 고쳐야 한다.
+2. `admin-settings-layout.spec.ts` 281행 "카드 안 순서…": `page.getByRole('list')`가 사이드바 목록까지 7개라 strict 위반. `main` 안으로 좁혀야 한다.
+3. `admin-rule-compliance.spec.ts` 메뉴 설정 4개(1440·375 × Light·Dark): 팔레트가 현재 테마 하나뿐이라 `data-theme`으로 고정한 테마 그림(반대 테마 색)이 토큰 밖 색으로 잡힌다. 규약 6 때문에 구현으로는 피할 수 없다. `[data-theme]`으로 고정한 하위 트리를 반대 팔레트까지 허용하도록 시험(rules 도우미)을 고쳐야 한다.
+
+**규약에 없어 스스로 정한 것**
+
+- 공개 메뉴·Home 섹션 줄의 공통 모양은 두 feature가 서로를 import할 수 없고 공유할 자리가 쓰기 범위에 없어 각자 짧게 중복했다(약 10줄).
+- 테마 그림 크기: 한 열 80×56, 세 열 폭 100%×64. 글 막대는 가로 3/4·1/2.
+- 고른 상자의 2px는 `border`(1px)+`ring-inset`(1px).
+- 폐기 뒤 "포커스를 잃음"은 `activeElement`가 null 또는 body인 것.
+- 한 열일 때 카드 사이는 24, 카드 내부 간격은 h2~내용 16(`gap-4`), 보안 카드는 12.
+
+**에러 수정 횟수**: 이 단계에서 0회 추가(누적 2회 그대로, 남은 1회 미사용). 검사에서 나온 실패는 모두 시험 쪽 문제라 고치지 않았다.
+
+### 구현 확인과 시험 보완 (오케스트레이터)
+
+- 남은 실패 3종류(8건)를 확인했고 모두 시험 쪽 원인이었다. 개발자 승인(2026-12-31)으로 자체 검사 수정 상한을 5회로 늘려 고쳤다
+  - 3회: 테마 상자 모서리 기대를 `rounded-admin-control`(8px)로 고침
+  - 4회: 카드 안 순서 E2E의 목록을 `main` 안으로 좁힘
+  - 5회: 색 규칙 검사(`e2e/helpers/rules.ts`)가 `data-theme`으로 고정한 부분을 그 테마의 토큰으로 검사하게 함. 검사를 건너뛰지 않는다
+- 화면을 375·1024·1440, Light·Dark로 확인했다. 시안의 배치와 같다
+- 구현 뒤 풀스택 E2E 127건 통과

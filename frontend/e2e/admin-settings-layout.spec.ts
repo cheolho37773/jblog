@@ -284,7 +284,11 @@ test.describe('메뉴 설정: 두 열 배치 (규약 3)', () => {
     await openMenus(page, 1440);
 
     const cases = [
-      { title: '공개 메뉴', description: /끈 메뉴는 공개 사이트/, content: page.getByRole('list') },
+      {
+        title: '공개 메뉴',
+        description: /끈 메뉴는 공개 사이트/,
+        content: page.getByRole('main').getByRole('list'),
+      },
       {
         title: 'Home 포트폴리오 섹션',
         description: /켠 섹션만 Home에 나옵니다/,
