@@ -1,5 +1,5 @@
 import { Download, FileText, ImageOff, Link as LinkIcon, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { AdminIconButton, AdminIconLink } from '@/components/admin/ui/AdminIconButton';
 import { StatusTag } from '@/components/admin/ui/StatusTag';
 import { formatDateTime } from '@/lib/format-date-time';
@@ -24,17 +24,33 @@ function BrokenImage() {
   return <ImageOff aria-hidden="true" size={PLACEHOLDER_ICON_SIZE} />;
 }
 
-/** 이미지는 눌러서 크게 보는 버튼이다. 파일 이름이 카드에 있으므로 그림 자체는 장식(alt="")이다. */
-function ImagePreview({ item, onOpen }: { item: MediaListItem; onOpen: () => void }) {
-  const [failed, setFailed] = useState(false);
+/** 미리보기 칸은 눌러서 상세 창을 여는 버튼이다. 파일 이름이 카드에 있으므로 그림 자체는 장식(alt="")이다. */
+function PreviewButton({
+  label,
+  onOpen,
+  children,
+}: {
+  label: string;
+  onOpen: () => void;
+  children: ReactNode;
+}) {
   return (
     <button
       type="button"
-      aria-label={`${item.originalName} 크게 보기`}
+      aria-label={label}
       onClick={onOpen}
       // 카드가 overflow-hidden이라 바깥 포커스 선이 잘리므로 안쪽으로 그린다.
       className={`${PREVIEW_CLASS} overflow-hidden focus-visible:-outline-offset-2!`}
     >
+      {children}
+    </button>
+  );
+}
+
+function ImagePreview({ item, onOpen }: { item: MediaListItem; onOpen: () => void }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <PreviewButton label={`${item.originalName} 크게 보기`} onOpen={onOpen}>
       {failed ? (
         <BrokenImage />
       ) : (
@@ -47,17 +63,19 @@ function ImagePreview({ item, onOpen }: { item: MediaListItem; onOpen: () => voi
           className="size-full object-cover"
         />
       )}
-    </button>
+    </PreviewButton>
   );
 }
 
-/** 문서는 크게 볼 것이 없어 누를 수 없는 같은 크기의 칸이다. */
-function DocumentPreview() {
+/** 문서는 크게 볼 그림이 없어 PDF 표시 칸이 상세 창(사용처 보기)을 여는 버튼이다. */
+function DocumentPreview({ item, onOpen }: { item: MediaListItem; onOpen: () => void }) {
   return (
-    <div className={`${PREVIEW_CLASS} flex-col gap-1`}>
-      <FileText aria-hidden="true" size={PLACEHOLDER_ICON_SIZE} />
-      <span className="text-b5-medium">PDF</span>
-    </div>
+    <PreviewButton label={`${item.originalName} 상세 보기`} onOpen={onOpen}>
+      <span className="flex flex-col items-center gap-1">
+        <FileText aria-hidden="true" size={PLACEHOLDER_ICON_SIZE} />
+        <span className="text-b5-medium">PDF</span>
+      </span>
+    </PreviewButton>
   );
 }
 
@@ -87,7 +105,7 @@ function MediaCard({
   return (
     <li className="border-admin-line bg-surface flex min-w-0 flex-col overflow-hidden rounded-lg border">
       {item.kind === 'DOCUMENT' ? (
-        <DocumentPreview />
+        <DocumentPreview item={item} onOpen={() => onOpen(item)} />
       ) : (
         <ImagePreview item={item} onOpen={() => onOpen(item)} />
       )}

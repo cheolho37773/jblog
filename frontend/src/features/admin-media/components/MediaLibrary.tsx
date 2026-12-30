@@ -7,7 +7,6 @@ import {
   useQueryClient,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
   startTransition,
@@ -31,14 +30,13 @@ import {
   type MediaKind,
   type MediaListItem,
   type MediaListResponse,
-  type MediaUsage,
 } from '@/lib/media/media-api';
-import { usageLabel } from '../lib/media-format';
 import { mediaHref, MEDIA_PAGE_SIZE, readMediaQuery, type MediaQuery } from '../lib/media-query';
 import { useMediaNavigation } from '../lib/use-media-navigation';
 import { useMediaUploadFlow } from '../lib/use-media-upload-flow';
 import { MediaCardList } from './MediaCardList';
 import { MediaPreviewDialog } from './MediaPreviewDialog';
+import { MediaUsageList } from './MediaUsageList';
 import { MediaUploadButton } from './MediaUploadButton';
 import { UploadFailures, UploadStatus } from './MediaUploadNotices';
 
@@ -63,45 +61,35 @@ const KIND_TABS: ReadonlyArray<{ value: MediaKind; label: string }> = [
   { value: 'document', label: '문서' },
 ];
 
-/** 크게 보기를 연 때의 이미지 목록과 처음 보일 파일. */
+/** 상세 창을 연 때의 같은 종류 목록과 처음 보일 파일. */
 type PreviewTarget = { items: MediaListItem[]; initialId: string };
 
-/** 삭제가 실패했을 때 화면에 보일 안내. 사용처는 409일 때만 있다. */
-type DeleteFailure = { text: string; usages: MediaUsage[] };
+/** 삭제가 실패했을 때 화면에 보일 안내. 사용처는 409(사용 중)일 때만, 그 파일 id로 조회해 보인다. */
+type DeleteFailure = { text: string; inUseMediaId?: string };
 
 /** 401이면 로그인으로 보내는 중이라 안내하지 않는다(undefined). */
-function deleteFailureOf(error: unknown): DeleteFailure | undefined {
+function deleteFailureOf(error: unknown, mediaId: string): DeleteFailure | undefined {
   if (error instanceof MediaApiError && error.isSignedOut) return undefined;
   if (error instanceof MediaApiError && error.isInUse) {
-    return { text: MESSAGES.inUse, usages: error.usages };
+    return { text: MESSAGES.inUse, inUseMediaId: mediaId };
   }
   if (error instanceof MediaApiError && error.status === HTTP_NOT_FOUND) {
-    return { text: MESSAGES.alreadyDeleted, usages: [] };
+    return { text: MESSAGES.alreadyDeleted };
   }
-  return { text: MESSAGES.deleteFailed, usages: [] };
+  return { text: MESSAGES.deleteFailed };
 }
 
+/** 안내 문구(alert)와, 사용 중이면 그 아래에 그 파일의 사용처. 사용처는 목록 조회 실패 등 자기 상태를 따로 가진다. */
 function DeleteFailureNotice({ failure }: { failure: DeleteFailure }) {
   return (
-    <div role="alert" className="text-b5 text-danger flex flex-col gap-2">
-      <p>{failure.text}</p>
-      {failure.usages.length > 0 && (
-        <ul className="list-disc pl-5">
-          {failure.usages.map((usage) => {
-            const { text, href } = usageLabel(usage);
-            return (
-              <li key={`${usage.ownerType}-${usage.ownerId}`}>
-                {href ? (
-                  <Link href={href} className="underline">
-                    {text}
-                  </Link>
-                ) : (
-                  text
-                )}
-              </li>
-            );
-          })}
-        </ul>
+    <div className="flex flex-col gap-2">
+      <p role="alert" className="text-b5 text-danger">
+        {failure.text}
+      </p>
+      {failure.inUseMediaId && (
+        <section aria-label="사용처">
+          <MediaUsageList mediaId={failure.inUseMediaId} />
+        </section>
       )}
     </div>
   );
@@ -245,7 +233,7 @@ export function MediaLibrary() {
     mutationFn: (item: MediaListItem) => deleteMedia(item.id),
     onMutate: (item) => setDeleting(item.id, true),
     onSuccess: () => setDeleted(true),
-    onError: (error) => setFailure(deleteFailureOf(error) ?? null),
+    onError: (error, item) => setFailure(deleteFailureOf(error, item.id) ?? null),
     // 실패해도 다시 조회한다: 409면 사용처 수가, 404면 목록이 이미 바뀐 것이다. 이미지 선택 창 목록도 같은 접두 아래다.
     onSettled: (_data, _error, item) => {
       setDeleting(item.id, false);
@@ -288,10 +276,10 @@ export function MediaLibrary() {
     removal.mutate(item);
   }
 
-  // 열 때의 이미지 목록을 복사해 둔다: 열려 있는 동안 목록이 새로 불러와져도 창의 "n / 전체"와 이동 범위는 그대로다.
+  // 열 때의 같은 종류(이미지끼리·문서끼리) 목록을 복사해 둔다: 열려 있는 동안 목록이 새로 불러와져도 창의 "n / 전체"와 이동 범위는 그대로다.
   function openPreview(item: MediaListItem) {
-    const images = (list.data?.items ?? []).filter((candidate) => candidate.kind === 'IMAGE');
-    setPreview({ items: images, initialId: item.id });
+    const sameKind = (list.data?.items ?? []).filter((candidate) => candidate.kind === item.kind);
+    setPreview({ items: sameKind, initialId: item.id });
   }
 
   return (

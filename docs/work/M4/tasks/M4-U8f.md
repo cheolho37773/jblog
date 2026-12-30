@@ -137,3 +137,19 @@
 - 삭제 안내에도 `region` "사용처"(`h3` 없이 이름만)를 두고 그 안에 `MediaUsageList`를 넣는다. 다시 시도 뒤 포커스가 갈 곳이다
 - 이미지 자리 40%는 창 높이 기준이며, 세로로 긴 이미지의 높이로 재는 방식을 인정한다
 - `MediaUsageList`는 409 뒤 목록 무효화로 다시 조회될 수 있다(1회 이상). 다시 조회하는 동안 이미 보이던 같은 파일의 목록은 그대로 둔다
+
+### ② 구현 (frontend-dev)
+
+**바꾼 파일**: `lib/media/media-api.ts`(`MediaUsageItem`·`fetchMediaUsages` 추가, `MediaApiError.usages`·`usagesOf` 삭제), `features/admin-media/lib/usage-target.ts`(새), `components/MediaUsageList.tsx`(새), `MediaPreviewDialog.tsx`(사용처 영역·문서 모드·화살표 예외), `MediaCardList.tsx`(문서 칸 버튼), `MediaLibrary.tsx`(409 안내를 alert + 아래 `region` "사용처"로, 열기는 같은 종류끼리), `lib/media-format.ts`(`usageLabel` 삭제).
+
+**판단한 점**
+- 쿼리 키 `[...MEDIA_QUERY_KEY, 'usages', mediaId]`, `gcTime: 0`·`staleTime: 0`. QueryClient 기본 staleTime은 0이지만, 쓰이지 않는 동안 캐시에 남으면 다시 열 때 옛 목록이 잠깐 보이므로 gcTime 0으로 맞췄다. `keepPreviousData`는 쓰지 않는다. 409 뒤 목록 무효화로 다시 조회돼도 같은 파일의 보이던 목록은 그대로다.
+- 다시 시도 중에는 react-query 상태가 pending으로 바뀌어 버튼이 사라지므로 `retrying` 상태로 붙잡아 `aria-disabled`로 남긴다. 버튼에 포커스가 있었다면 성공 뒤 목록 컴포넌트의 바깥 div(`tabIndex=-1`, 사용처 영역 안)로 포커스를 옮긴다.
+- 화살표 키: `target.closest('[data-usage-area]')`이면 창이 파일을 옮기지 않는다.
+- 이동 주소는 `postId`·`ownerId`로만 만들고 프로젝트 `ownerId`는 `encodeURIComponent`한다. 글·수정본인데 `postId`가 null이면 링크 없이 이름만 보인다.
+- 사용처 링크 색은 `text-primary`가 라이트에서 대비 4.37이라 axe가 막아 `text-primary-text` 토큰을 쓴다.
+- 배치: DOM 하나, `laptop:flex-row`로 오른쪽 280, 미만은 아래(`max-h-[28dvh]`, 안에서만 스크롤). 카드 모양·클래스는 그대로(문서 칸만 `<div>` → 같은 클래스의 `<button>`).
+
+**검사 결과**: 단위 전체 304 파일 5893 통과, tsc·eslint·prettier 통과, E2E prod `admin-media*`·`admin-axe`·`admin-layout-overflow`·`admin-rule-compliance`·`admin-image-picker` 440 통과(새 `admin-media-usages` 26 포함), `pnpm verify` 통과.
+
+**에러 수정 횟수**: 3회 중 2회 사용(eslint refs·max-params 1회, axe 대비 1회).

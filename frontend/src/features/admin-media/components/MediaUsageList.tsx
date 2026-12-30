@@ -1,0 +1,141 @@
+'use client';
+
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
+import { AdminButton } from '@/components/admin/ui/AdminButton';
+import { StatusTag } from '@/components/admin/ui/StatusTag';
+import {
+  fetchMediaUsages,
+  MEDIA_QUERY_KEY,
+  MediaApiError,
+  type MediaUsageItem,
+} from '@/lib/media/media-api';
+import { usageTargetOf } from '../lib/usage-target';
+
+const HTTP_NOT_FOUND = 404;
+
+const MESSAGES = {
+  loading: '사용처를 불러오고 있습니다…',
+  empty: '사용하는 곳이 없습니다.',
+  failed: '사용처를 불러오지 못했습니다.',
+  notFound: '이미 삭제된 파일입니다.',
+  retry: '다시 시도',
+  listLabel: '사용처',
+} as const;
+
+function UsageRow({ usage }: { usage: MediaUsageItem }) {
+  const { kind, name, href } = usageTargetOf(usage);
+  return (
+    <li className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      {kind && (
+        <StatusTag tone="neutral" dot={false}>
+          {kind}
+        </StatusTag>
+      )}
+      {href ? (
+        // 터치 영역 44: 이름이 한 줄이어도 링크 높이가 44다.
+        <Link
+          href={href}
+          className="text-b4 text-primary-text inline-flex min-h-11 min-w-0 items-center underline wrap-anywhere"
+        >
+          {name}
+        </Link>
+      ) : (
+        <span className="text-b4 text-muted min-w-0 wrap-anywhere">{name}</span>
+      )}
+    </li>
+  );
+}
+
+/**
+ * 파일 하나의 사용처 목록 (지시서 M4-U8f 규약 1~6). 제목 없이 상태와 목록만 그린다.
+ * 열 때마다·다른 파일로 옮길 때마다 새로 조회한다: 파일 id가 쿼리 키에 있고, 쓰이지 않는 동안은 캐시에 두지 않는다(gcTime 0).
+ * 그래서 다른 화면에서 고치고 돌아와도 옛 목록이 남지 않고, 앞 파일의 응답은 앞 파일의 키에만 들어간다.
+ */
+export function MediaUsageList({ mediaId }: { mediaId: string }) {
+  const usages = useQuery({
+    queryKey: [...MEDIA_QUERY_KEY, 'usages', mediaId],
+    queryFn: () => fetchMediaUsages(mediaId),
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const [retrying, setRetrying] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // "다시 시도" 버튼에 포커스가 있었다면, 성공해서 버튼이 사라질 때 포커스를 잃지 않도록 영역으로 옮긴다.
+  const restoreFocus = useRef(false);
+
+  useEffect(() => {
+    if (!usages.isSuccess || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    rootRef.current?.focus();
+  }, [usages.isSuccess]);
+
+  function retry(button: HTMLButtonElement) {
+    if (retrying) return;
+    restoreFocus.current = document.activeElement === button;
+    setRetrying(true);
+    // 다시 조회하는 동안 상태가 '불러오는 중'으로 바뀌어도 버튼이 사라지지 않게 retrying으로 붙잡는다.
+    void usages.refetch().finally(() => setRetrying(false));
+  }
+
+  const error = usages.error;
+  if (error instanceof MediaApiError && error.isSignedOut) return null;
+
+  return (
+    <div ref={rootRef} tabIndex={-1} className="flex flex-col gap-2 outline-none">
+      <UsageBody usages={usages} retrying={retrying} onRetry={retry} />
+    </div>
+  );
+}
+
+function isNotFound(error: unknown): boolean {
+  return error instanceof MediaApiError && error.status === HTTP_NOT_FOUND;
+}
+
+type UsageBodyProps = {
+  usages: UseQueryResult<MediaUsageItem[]>;
+  retrying: boolean;
+  onRetry: (button: HTMLButtonElement) => void;
+};
+
+function UsageBody({ usages, retrying, onRetry }: UsageBodyProps) {
+  const failedGeneric = (usages.isError && !isNotFound(usages.error)) || retrying;
+  if (failedGeneric) {
+    return (
+      <>
+        <p role="alert" className="text-b5 text-danger">
+          {MESSAGES.failed}
+        </p>
+        <div>
+          <AdminButton
+            variant="secondary"
+            aria-disabled={retrying}
+            className="aria-disabled:opacity-50"
+            onClick={(event) => onRetry(event.currentTarget)}
+          >
+            {MESSAGES.retry}
+          </AdminButton>
+        </div>
+      </>
+    );
+  }
+  if (isNotFound(usages.error)) return <p className="text-b4 text-muted">{MESSAGES.notFound}</p>;
+  if (usages.isPending) {
+    return (
+      <p role="status" aria-live="polite" className="text-b4 text-muted">
+        {MESSAGES.loading}
+      </p>
+    );
+  }
+  if (!usages.data || usages.data.length === 0) {
+    return <p className="text-b4 text-muted">{MESSAGES.empty}</p>;
+  }
+  return (
+    <ul aria-label={MESSAGES.listLabel} className="flex flex-col gap-1">
+      {usages.data.map((usage) => (
+        <UsageRow key={`${usage.ownerType}-${usage.ownerId}`} usage={usage} />
+      ))}
+    </ul>
+  );
+}

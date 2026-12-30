@@ -9,7 +9,7 @@ type Schemas = components['schemas'];
 export type MediaDto = Schemas['MediaDto'];
 export type MediaListResponse = Schemas['MediaListResponseDto'];
 export type MediaListItem = Schemas['MediaListItemDto'];
-export type MediaUsage = Schemas['MediaUsageDto'];
+export type MediaUsageItem = Schemas['MediaUsageItemDto'];
 export type MediaKind = 'image' | 'document';
 
 export const IMAGE_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
@@ -42,8 +42,6 @@ export class MediaApiError extends Error {
   constructor(
     readonly status: number,
     readonly code?: string,
-    /** 삭제가 사용 중이라 거부됐을 때(409) 서버가 알려 준 사용처 */
-    readonly usages: MediaUsage[] = [],
   ) {
     super(`관리자 미디어 API 요청 실패: ${status}${code ? ` ${code}` : ''}`);
     this.name = 'MediaApiError';
@@ -66,14 +64,8 @@ function errorCodeOf(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
-function usagesOf(error: unknown): MediaUsage[] {
-  if (typeof error !== 'object' || error === null) return [];
-  const { usages } = error as { usages?: unknown };
-  return Array.isArray(usages) ? (usages as MediaUsage[]) : [];
-}
-
 function failureOf({ error, response }: ApiResult<unknown>): MediaApiError {
-  return new MediaApiError(response.status, errorCodeOf(error), usagesOf(error));
+  return new MediaApiError(response.status, errorCodeOf(error));
 }
 
 function dataOrThrow<T>(result: ApiResult<T>): T {
@@ -166,4 +158,12 @@ export async function deleteMedia(id: string): Promise<void> {
     params: { path: { id }, header: CSRF_HEADERS },
   });
   if (!result.response.ok) throw failureOf(result);
+}
+
+/** 파일 하나의 사용처(이름 포함). 순서는 서버가 준 그대로다. */
+export async function fetchMediaUsages(id: string): Promise<MediaUsageItem[]> {
+  const { items } = dataOrThrow(
+    await adminApi.GET('/api/admin/media/{id}/usages', { params: { path: { id } } }),
+  );
+  return items;
 }
