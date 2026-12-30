@@ -781,8 +781,9 @@ test.describe('관리자 프로젝트 편집 화면', () => {
 
         const boxes = group.getByRole('checkbox');
         await expect(boxes).toHaveCount(5);
+        // 누르면 스크롤될 수 있어 뷰포트 좌표가 달라지므로, 누른 뒤의 버튼 자리와 비교한다.
         expect((await rectOf(boxes.first())).y, '펼친 목록은 버튼 아래').toBeGreaterThanOrEqual(
-          toggleBox.y,
+          bottom(await rectOf(toggle)) - PX,
         );
         await expectNoHorizontalOverflow(page, '기술 추가를 연 화면');
       });

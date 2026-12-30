@@ -533,12 +533,13 @@ test.describe('편집 (규약 9~22)', () => {
     const api = await mockApis(page);
     await openEditor(page);
     await expect(chosen(page)).toHaveCount(4);
+    // 체크박스 확인용으로 먼저 펴 둔다(빼기 전에 펴야 포커스가 "빼기"에 남는다).
+    await openTechPicker(page);
 
     await page.getByRole('button', { name: 'Spring Boot 빼기' }).focus();
     await page.keyboard.press('Enter');
 
     await expect(chosen(page)).toHaveCount(3);
-    await openTechPicker(page);
     await expect(
       page.getByRole('checkbox', { name: 'Spring Boot', exact: true }),
     ).not.toBeChecked();

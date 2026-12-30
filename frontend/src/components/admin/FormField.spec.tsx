@@ -156,6 +156,15 @@ describe('입력칸 모양 (M4-U7 규약 12)', () => {
     expect(input).not.toHaveClass('border-border-strong');
   });
 
+  it('비활성 입력칸도 같은 입력칸 모양에 not-allowed 커서와 흐림이 붙는다', async () => {
+    await draw({ disabled: true });
+
+    const input = screen.getByLabelText('이름');
+    expect(input).toBeDisabled();
+    expect(input).toHaveClass('bg-surface', 'border-border-strong', 'rounded-admin-control');
+    expect(input).toHaveClass('disabled:cursor-not-allowed', 'disabled:opacity-50');
+  });
+
   it('한 줄 입력은 높이 46 이상을 클래스로 보장한다(min-h-11.5 또는 min-h-[46px])', async () => {
     await draw();
 

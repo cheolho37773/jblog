@@ -629,3 +629,62 @@ describe('고른 기술 줄의 로고 (규약 11)', () => {
     );
   });
 });
+
+// ───────────────────────── M4-U7 ③ 독립 검증으로 더한 것 ─────────────────────────
+
+describe('로고 조회는 기술을 더하고 빼도 다시 보내지 않는다 (규약 11)', () => {
+  it('기술을 고르고 빼도 로고 조회 요청은 늘지 않고, 새로 고른 기술도 로고가 바로 나온다', async () => {
+    // 기술마다 아이콘 키가 달라야 "고른 기술의 키로 다시 조회"하는 구현이 요청을 늘려 드러난다.
+    server.tech = server.tech.map((tech) => ({ ...tech, iconKey: `icon-${tech.id}` }));
+    await openEditor(client, 1);
+    await waitFor(() => expect(logoOf('NestJS')).toBeDefined());
+    const lookups = iconLookup.mock.calls.length;
+
+    pickTech('Docker');
+    await waitFor(() => expect(chosenTechs()).toContain('Docker'));
+    expect(logoOf('Docker')).toBeDefined();
+    fireEvent.click(button('Docker 빼기'));
+    fireEvent.click(button('NestJS 빼기'));
+    await waitFor(() => expect(chosenTechs()).toEqual(['PostgreSQL', 'TypeScript']));
+
+    expect(logoOf('PostgreSQL')).toBeDefined();
+    expect(iconLookup.mock.calls).toHaveLength(lookups);
+  });
+
+  it('기술 목록 조회가 실패해도 저장된 기술의 로고는 나오고 실패 안내는 접혀 있어도 보인다', async () => {
+    server.on.tech = () => errorResponse(500, 'INTERNAL_ERROR');
+    await renderEditor(client, 1);
+    await sourceInput();
+
+    await waitFor(() => expect(logoOf('NestJS')).toBeDefined());
+    expect(logoOf('PostgreSQL')).toBeDefined();
+    expect(isTechPickerOpen()).toBe(false);
+    expect(await screen.findByText(TEXT.techFailed)).toBeVisible();
+  });
+
+  it('로고 조회가 실패해도 기술을 더하고 빼는 데 쓰이고 이름과 버튼이 남는다', async () => {
+    iconLookup.mockImplementation(async () => ({ ok: false, reason: 'unauthorized' }));
+    await openEditor(client, 1);
+
+    pickTech('Docker');
+    expect(button('Docker 빼기')).toBeEnabled();
+    expect(button('Docker 위로 이동')).toBeEnabled();
+    expect(chosenRow('Docker').querySelector('svg.lucide-box')).toBeNull();
+    fireEvent.click(button('Docker 빼기'));
+    expect(chosenTechs()).not.toContain('Docker');
+  });
+});
+
+describe('상태 표시는 저장된 값 기준이다: 저장이 실패하면 그대로다 (규약 5)', () => {
+  it('공개를 끄고 저장이 500으로 실패해도 작업 줄 상태는 "공개"로 남는다', async () => {
+    server.on.update = () => errorResponse(500, 'INTERNAL_ERROR');
+    await openEditor(client, 1);
+
+    toggle('공개');
+    save();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(TEXT.saveFailed);
+    expect(isOn(switchOf('공개'))).toBe(false);
+    expect(workRowStates()).toEqual(['공개']);
+  });
+});

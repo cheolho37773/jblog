@@ -146,6 +146,18 @@ describe('로고 입력 (규약 8)', () => {
     expect(within(dialog).getByText(TEXT.logoEmpty)).toBeInTheDocument();
   });
 
+  it('"로고 지우기" 뒤 포커스는 꺼진 지우기가 아니라 "이미지 선택"으로 간다 (M4-U7 규약 12)', async () => {
+    await openManager(client);
+    const dialog = await openEdit('Alpha Labs Backend Developer');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '로고 지우기' }));
+
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: '이미지 선택' })).toHaveFocus(),
+    );
+    expect(within(dialog).getByRole('button', { name: '로고 지우기' })).toBeDisabled();
+  });
+
   it('로고 입력의 오류는 필드 아래에 보이고 aria-describedby로 이어진다', async () => {
     await openManager(client);
     const dialog = await openCreate();
