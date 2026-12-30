@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsIn, IsOptional } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString } from 'class-validator';
 import { AdminPageQueryDto } from '../../../common/dto/admin-page-query.dto';
 import { toBoolean } from '../../../common/dto/query-transforms';
 import { ErrorResponseDto } from '../../../common/errors/error-response.dto';
@@ -40,6 +40,11 @@ export class MediaListQueryDto extends AdminPageQueryDto {
   @Transform(toBoolean)
   @IsBoolean()
   unused?: boolean;
+
+  @ApiPropertyOptional({ description: '원래 파일 이름 검색어' })
+  @IsOptional()
+  @IsString()
+  q?: string;
 }
 
 export class MediaDto {

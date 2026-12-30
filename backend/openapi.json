@@ -4096,6 +4096,15 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "description": "원래 파일 이름 검색어",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

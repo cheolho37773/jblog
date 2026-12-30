@@ -96,6 +96,8 @@ export class MediaService {
     if (query.kind !== undefined) where.kind = query.kind === 'image' ? 'IMAGE' : 'DOCUMENT';
     // 사용처 수(usageCount)와 같은 기준: MediaUsage 행이 없는 미디어
     if (query.unused === true) where.usages = { none: {} };
+    const nameFilter = originalNameFilter(query.q);
+    if (nameFilter !== undefined) where.OR = nameFilter;
     const totalItems = await this.prisma.media.count({ where });
     const rows = hasItemsOnPage(totalItems, pageRequest)
       ? await this.prisma.media.findMany({
@@ -206,6 +208,18 @@ async function findAllUsages(
 }
 
 const UUID_IN_FILE_NAME = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+// 원래 파일 이름 부분 일치(대소문자 무시). 공백만이면 거르지 않는다.
+// macOS가 올린 한글 이름은 자모로 풀린 형태(NFD)일 수 있어 검색어를 NFC·NFD 둘 다로 찾는다.
+// Prisma contains는 % _ \를 이스케이프하지 않아(통합 테스트로 확인) 직접 이스케이프해 넘긴다.
+function originalNameFilter(q: string | undefined): Prisma.MediaWhereInput[] | undefined {
+  const keyword = q?.trim() ?? '';
+  if (keyword === '') return undefined;
+  const forms = new Set([keyword.normalize('NFC'), keyword.normalize('NFD')]);
+  return [...forms].map((form) => ({
+    originalName: { contains: escapeLike(form), mode: 'insensitive' },
+  }));
+}
 
 // LIKE의 와일드카드(% _)와 이스케이프 문자(\)를 글자 그대로 찾도록 이스케이프한다.
 function escapeLike(text: string): string {
