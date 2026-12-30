@@ -28,6 +28,8 @@ type ImageUrlFieldProps = {
   hideLegend?: boolean;
   /** 주면 값이 없을 때 이 크기의 점선 상자를 안내 글자 위에 그린다. */
   placeholderClassName?: string;
+  /** 미리보기(또는 빈 자리)를 왼쪽, 안내·버튼·주소 입력을 오른쪽 한 덩어리에 둔다. */
+  previewBeside?: boolean;
 };
 
 /**
@@ -47,6 +49,7 @@ export function ImageUrlField({
   clearLabel,
   hideLegend,
   placeholderClassName,
+  previewBeside,
 }: ImageUrlFieldProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickButtonId = useId();
@@ -58,30 +61,29 @@ export function ImageUrlField({
     document.getElementById(pickButtonId)?.focus();
   }
 
-  return (
-    <fieldset className="flex min-w-0 flex-col gap-3">
-      <legend className={cn('text-b5-medium text-strong mb-3', hideLegend && 'sr-only')}>
-        {legend}
-      </legend>
-      {previewUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- 직접 입력한 주소일 수 있어 최적화 대상이 아니다
-        <img src={previewUrl} alt={previewAlt} className={previewClassName} />
-      ) : (
-        <>
-          {placeholderClassName && (
-            <div
-              aria-hidden="true"
-              className={cn(
-                'rounded-admin-control border-border-strong bg-bg-subtle text-muted flex items-center justify-center border border-dashed',
-                placeholderClassName,
-              )}
-            >
-              <ImagePlus aria-hidden="true" size={PLACEHOLDER_ICON_SIZE} />
-            </div>
-          )}
-          <p className="text-b5 text-muted">{emptyText}</p>
-        </>
-      )}
+  // 미리보기가 있으면 그림, 없으면 (빈 자리 상자 +) 안내. 안내 글자는 beside일 때 오른쪽 덩어리에 들어간다.
+  const previewBox = previewUrl ? (
+    // eslint-disable-next-line @next/next/no-img-element -- 직접 입력한 주소일 수 있어 최적화 대상이 아니다
+    <img src={previewUrl} alt={previewAlt} className={previewClassName} />
+  ) : (
+    placeholderClassName && (
+      <div
+        aria-hidden="true"
+        className={cn(
+          'rounded-admin-control border-border-strong bg-bg-subtle text-muted flex shrink-0 items-center justify-center border border-dashed',
+          placeholderClassName,
+        )}
+      >
+        <ImagePlus aria-hidden="true" size={PLACEHOLDER_ICON_SIZE} />
+      </div>
+    )
+  );
+  const emptyHint = !previewUrl && <p className="text-b5 text-muted">{emptyText}</p>;
+
+  // 안내·버튼·주소 입력. 배치(나란히 / 세로)는 아래에서 정한다.
+  const controls = (
+    <>
+      {emptyHint}
       <div className="flex flex-wrap gap-2">
         <AdminButton id={pickButtonId} icon={ImageIcon} onClick={() => setPickerOpen(true)}>
           이미지 선택
@@ -91,6 +93,25 @@ export function ImageUrlField({
         </AdminButton>
       </div>
       <FormField id={id} label={label} value={value} error={error} onChange={onChange} />
+    </>
+  );
+
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-3">
+      <legend className={cn('text-b5-medium text-strong mb-3', hideLegend && 'sr-only')}>
+        {legend}
+      </legend>
+      {previewBeside ? (
+        <div className="flex items-start gap-4">
+          {previewBox}
+          <div className="flex min-w-0 flex-1 flex-col gap-3">{controls}</div>
+        </div>
+      ) : (
+        <>
+          {previewBox}
+          {controls}
+        </>
+      )}
       {pickerOpen && (
         <ImagePickerDialog
           onSelect={(media) => {

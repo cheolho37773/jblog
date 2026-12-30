@@ -142,3 +142,37 @@ M4-U9(메뉴·보안 설정, 전체 점검)
 - `Notices`와 "아직 프로필이 없습니다…"는 `form` 안, 제목 줄 바로 아래. `h1`은 `form` 안에 있어도 된다
 - "·"는 "이력서 다운로드"와 함께 나타나는 별도 `span`
 - 파일 이름: `/`로 끝나는 주소는 비어 있지 않은 마지막 경로 부분을 쓴다
+
+### ② 구현 (frontend-dev)
+
+**바꾼 파일** (모두 `frontend/src/`)
+- 새: `features/admin-profile/components/{ProfileHeader,ProfilePreview,ProfileTextCards}.tsx`, `features/admin-profile/lib/resume-file.ts`
+- 고침: `features/admin-profile/components/{ProfileEditor,ProfileManager,AvatarField,ResumeField,SocialLinksField}.tsx`, `features/admin-profile/lib/{profile-field-order,profile-messages}.ts`, `components/admin/{FormField,ImageUrlField}.tsx`(선택 props `labelPrefix`·`previewBeside`만), `features/profile/components/ProfileHero.tsx`(import 경로만)
+- 옮김(`git mv`, 내용 그대로): `features/profile/lib/headline.ts`·`headline.spec.ts` → `lib/`. spec은 상대 import(`./headline`)라 고칠 것이 없었다
+
+**결정한 것과 이유**
+- 제목 줄·저장은 `form` 안(`ProfileHeader`), 불러오는 중·실패는 `h1`만(`ProfileTitle`). 저장이 `form` 안에 있어야 `type="submit"`과 Enter 저장이 그대로이기 때문
+- 소셜 링크 줄 삭제 아이콘에 `mt-7`: 라벨 한 줄(20)+간격(8)만큼 내려 입력칸 옆에 맞춘다. 오류 문구가 생겨도 버튼이 입력칸 옆에 남는다
+- 이력서 열기 링크는 `AdminIconLink`가 새 탭 외부 링크를 못 그려(쓰기 범위 밖) `ResumeField` 안에 같은 모양의 `<a>`를 두었다
+- 첫 오류 필드: 소셜 링크 줄이 Bio와 이력서 사이에 오므로 `firstErrorId`를 "Bio까지 → 소셜 링크 줄 → 이력서" 순으로 바꿨다(`SCALAR_FIELD_ORDER` 값만 폼 값 모으기에 쓰임)
+- `labelPrefix`는 sr-only 조각 + 공백 + `<span>`으로 감싼 보이는 라벨. 보이는 글자를 자기 요소로 두어 "주소"·"종류"를 정확한 글자로 찾을 수 있다. 접두가 없으면 마크업은 이전과 같다
+- `previewBeside`가 없으면 `fieldset`의 직계 자식 구조가 이전과 같다(분기로 처리)
+- `FormField.tsx`에는 소문자 `prefix` 낱말을 두지 않는다(`test/admin-shared-modules.spec.ts`가 금지). 내부 이름은 `lead`
+- 이름이 빈 아바타: `Avatar`를 빈 이름으로 그린 원(판정대로)
+
+**검사 결과**
+- prettier·eslint·tsc: 바꾼 파일 모두 통과(tsc 종료 0)
+- 관련 단위(admin-profile·components/admin·headline·profile·shared-modules): 통과. 단위 전체 306 파일 5976개 통과
+- `pnpm verify`: 종료 코드 0 (두 번째 실행도 같은 결과, 단위 5976 통과)
+- E2E `admin-profile about home --project=prod`: 183 통과, **1 실패**(아래)
+
+**실패 1건: 시험 쪽 문제로 보임 (시험은 고치지 않았다)**
+- `e2e/admin-profile.spec.ts:272` "잘못된 값은 요청하지 않고 필드 아래 오류를 보이며 첫 오류 필드로 포커스가 간다"
+- 원인: 시험의 `boxOf`가 요소마다 `scrollIntoViewIfNeeded()` 뒤에 `boundingBox()`를 잰다. 반복 순서가 직함 → 이메일 → 아바타 URL(옛 화면 순서)이라, 새 화면에서 위에 있는 아바타 URL로 올라올 때 오류 문구(입력칸 아래)를 먼저 보이게 스크롤한 뒤 입력칸을 재스크롤해 둘의 좌표 기준이 달라진다(관측값: 문구 y=24, 입력칸 y=0·높이 46). 화면 자체는 입력칸 아래에 문구가 있다
+- 직함·이메일은 같은 시험 안에서 통과한다. 반복 순서를 화면 순서(아바타 URL → 직함 → 이메일)로 하거나 두 요소를 같은 스크롤 상태에서 재도록 고치면 될 것으로 본다(Test Agent 수정 요청)
+
+**확인하지 못한 것**
+- Light/Dark 눈으로 보기와 375·768·1024·1440·1920 직접 확인(E2E의 axe·넘침·터치 시험은 위 통과 범위 안에서 통과)
+- 시각 회귀·풀스택 E2E(지시대로 실행하지 않음), 고른 시안 그림과의 픽셀 대조
+
+**에러 수정 횟수**: 이 작업 구현 단계에서 2회 사용(총 3회 중 이전 1회 + 이 단계 2회 → 모두 사용). 1) `FormField` eslint 복잡도 11 → `FieldLabel` 분리. 2) 단위 시험 실패 29개(접두 공백이 접근 이름에서 빠짐·`previewBeside` 없을 때 구조·`prefix` 낱말 금지·보이는 라벨 요소) → 공백 조각·분기·`lead` 이름·`<span>` 감싸기로 수정

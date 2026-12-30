@@ -2,7 +2,6 @@
 
 import { useCallback, useId, useState, type FormEvent } from 'react';
 import { Notices } from '@/components/admin/Notices';
-import { Button } from '@/components/ui/Button';
 import { fieldId, firstErrorId } from '../lib/profile-field-order';
 import type { AdminProfile } from '../lib/profile-api';
 import { isFormDirty, planProfileSave } from '../lib/profile-form';
@@ -14,12 +13,11 @@ import { useProfileForm } from '../lib/use-profile-form';
 import { useProfileSave } from '../lib/use-profile-save';
 import { useResumeUpload } from '../lib/use-resume-upload';
 import { AvatarField } from './AvatarField';
-import { FormField } from '@/components/admin/FormField';
+import { ProfileHeader } from './ProfileHeader';
+import { ProfilePreview } from './ProfilePreview';
 import { ResumeField } from './ResumeField';
+import { BasicInfoCard, IntroCard } from './ProfileTextCards';
 import { SocialLinksField } from './SocialLinksField';
-
-const SHORT_TEXTAREA_ROWS = 3;
-const BIO_TEXTAREA_ROWS = 8;
 
 type ProfileEditorProps = {
   /** 처음 불러온 프로필(아직 없으면 null). 폼은 이 값으로 한 번만 채운다. */
@@ -77,95 +75,51 @@ export function ProfileEditor({ initial }: ProfileEditorProps) {
 
   const id = (field: Parameters<typeof fieldId>[1]) => fieldId(idBase, field);
 
+  const textCard = { idOf: id, form, errors, onChange: setField };
+
   return (
     <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-6">
+      <ProfileHeader busy={saving || uploading} saving={saving} />
+      <Notices notice={notice} />
       {saved === null && <p className="text-b4 text-muted">{MESSAGES.notEntered}</p>}
-      <div className="tablet:grid-cols-2 grid gap-4">
-        <FormField
-          id={id('name')}
-          label="이름"
-          value={form.name}
-          error={errors.name}
-          onChange={(value) => setField('name', value)}
-        />
-        <FormField
-          id={id('title')}
-          label="직함"
-          value={form.title}
-          error={errors.title}
-          onChange={(value) => setField('title', value)}
-        />
-      </div>
-      <FormField
-        id={id('headline')}
-        label="Hero 헤드라인"
-        rows={SHORT_TEXTAREA_ROWS}
-        value={form.headline}
-        error={errors.headline}
-        help={MESSAGES.headlineHelp}
-        onChange={(value) => setField('headline', value)}
-      />
-      <FormField
-        id={id('intro')}
-        label="소개문"
-        rows={SHORT_TEXTAREA_ROWS}
-        value={form.intro}
-        error={errors.intro}
-        help={MESSAGES.introHelp}
-        onChange={(value) => setField('intro', value)}
-      />
-      <FormField
-        id={id('bio')}
-        label="Bio"
-        rows={BIO_TEXTAREA_ROWS}
-        value={form.bio}
-        error={errors.bio}
-        help={MESSAGES.bioHelp}
-        onChange={(value) => setField('bio', value)}
-      />
-      <FormField
-        id={id('email')}
-        label="이메일"
-        inputMode="email"
-        value={form.email}
-        error={errors.email}
-        onChange={(value) => setField('email', value)}
-      />
-      <AvatarField
-        id={id('avatarUrl')}
-        value={form.avatarUrl}
-        error={errors.avatarUrl}
-        onChange={(value) => setField('avatarUrl', value)}
-      />
-      <ResumeField
-        id={id('resumeUrl')}
-        value={form.resumeUrl}
-        error={errors.resumeUrl}
-        uploading={uploading}
-        saving={saving}
-        onChange={(value) => setField('resumeUrl', value)}
-        onFile={(file) => void upload(file)}
-      />
-      <SocialLinksField
-        idBase={idBase}
-        rows={rows}
-        errors={rowErrors}
-        onAdd={addRow}
-        onRemove={removeRow}
-        onChange={changeRow}
-      />
-      <div className="flex flex-col gap-3">
-        <Notices notice={notice} />
-        <div>
-          <Button
-            type="submit"
-            variant="primary"
-            className="px-6 py-3"
-            disabled={saving || uploading}
-          >
-            {saving ? '저장 중…' : '저장'}
-          </Button>
+      {/* 1024 이상: 오른쪽 34%(최소 288). 미만은 한 열이고 DOM 순서대로 왼쪽 열이 먼저다. */}
+      <div className="laptop:grid-cols-[minmax(0,1fr)_max(288px,34%)] grid gap-6">
+        <div className="flex min-w-0 flex-col gap-6">
+          <AvatarField
+            id={id('avatarUrl')}
+            value={form.avatarUrl}
+            error={errors.avatarUrl}
+            onChange={(value) => setField('avatarUrl', value)}
+          />
+          <BasicInfoCard {...textCard} />
+          <IntroCard {...textCard} />
+          <SocialLinksField
+            idBase={idBase}
+            rows={rows}
+            errors={rowErrors}
+            onAdd={addRow}
+            onRemove={removeRow}
+            onChange={changeRow}
+          />
         </div>
+        <aside aria-label="미리보기와 이력서" className="flex min-w-0 flex-col gap-6">
+          <ProfilePreview
+            name={form.name}
+            headline={form.headline}
+            intro={form.intro}
+            avatarUrl={form.avatarUrl}
+            resumeUrl={form.resumeUrl}
+          />
+          <ResumeField
+            id={id('resumeUrl')}
+            value={form.resumeUrl}
+            error={errors.resumeUrl}
+            uploading={uploading}
+            saving={saving}
+            onChange={(value) => setField('resumeUrl', value)}
+            onFile={(file) => void upload(file)}
+          />
+        </aside>
       </div>
     </form>
   );

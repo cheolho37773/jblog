@@ -23,6 +23,8 @@ type FormFieldProps = {
   rows?: number;
   /** 라벨을 화면에서 숨기고 보조기기에만 읽힌다(줄마다 이미 위치가 분명한 입력). */
   hideLabel?: boolean;
+  /** 라벨 앞에 스크린리더만 읽는 글자를 붙인다(보이는 라벨은 짧게 두고 이름은 대상까지 밝힐 때). 라벨과의 사이 공백은 이 부품이 넣는다. */
+  labelPrefix?: string;
   inputMode?: 'email';
   /** 이 묶음 밖의 요소(예: 미리보기 설명)를 aria-describedby에 더 잇는다. */
   describedBy?: string;
@@ -42,6 +44,22 @@ function Control({ controlProps, type, rows, inputMode, onChange }: ControlProps
   return <textarea rows={rows} onChange={handleChange} {...controlProps} />;
 }
 
+type FieldLabelProps = { id: string; label: string; lead?: string; hidden?: boolean };
+
+function FieldLabel({ id, label, lead, hidden }: FieldLabelProps) {
+  return (
+    <label htmlFor={id} className={hidden ? 'sr-only' : 'text-b5-medium text-strong'}>
+      {lead ? (
+        <>
+          <span className="sr-only">{lead.trim()}</span> <span>{label}</span>
+        </>
+      ) : (
+        label
+      )}
+    </label>
+  );
+}
+
 export function FormField({
   id,
   label,
@@ -53,6 +71,7 @@ export function FormField({
   disabled,
   rows,
   hideLabel,
+  labelPrefix,
   inputMode,
   describedBy,
   className,
@@ -71,9 +90,7 @@ export function FormField({
 
   return (
     <div className={cn('flex flex-col gap-2', className)}>
-      <label htmlFor={id} className={hideLabel ? 'sr-only' : 'text-b5-medium text-strong'}>
-        {label}
-      </label>
+      <FieldLabel id={id} label={label} lead={labelPrefix} hidden={hideLabel} />
       <Control
         controlProps={controlProps}
         type={type}
