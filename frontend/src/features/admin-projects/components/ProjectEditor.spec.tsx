@@ -284,7 +284,7 @@ describe('필드 (규약 10~12·14)', () => {
     await openEditor(client, 1);
 
     expect(screen.getByRole('toolbar', { name: 'Markdown 서식' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+    fireEvent.click(screen.getByRole('tab', { name: '미리보기' }));
 
     expect(await screen.findByText('렌더 결과: ## 저장된 본문')).toBeInTheDocument();
   });

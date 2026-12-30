@@ -26,6 +26,7 @@ import {
   openRowMenu,
   postRow,
 } from './helpers/post-list-menu';
+import { expectEditorStates, workRow } from './helpers/post-editor';
 
 // M3-11 ① 선작성: 글 목록·에디터·자동저장·미리보기 (prod 프로젝트, 픽스처 API, 프록시 주소).
 // 픽스처 API(e2e/fixtures/server.ts)의 관리자 글 흉내: 목록은 고정 25행, 에디터용 글은 테스트마다 시험 도구로 새로 만든다.
@@ -384,9 +385,7 @@ test.describe('에디터: 저장 요청', () => {
     const calls = recordAdminApi(page);
     const draftPath = `${API_POSTS}/${seeded.post.id}/draft`;
     await openEditor(page, seeded.post.id);
-    await expect(
-      page.getByText('공개본을 편집합니다. 저장하면 작업본이 만들어집니다'),
-    ).toBeVisible();
+    await expectEditorStates(page, ['발행']);
     await expect(page.getByRole('button', { name: '수정사항 발행' })).toBeDisabled();
 
     await appendToSource(page, '\n\n첫 작업본');
@@ -397,9 +396,8 @@ test.describe('에디터: 저장 요청', () => {
     expect(first).not.toHaveProperty('draftId');
     expect(first).not.toHaveProperty('isFeatured');
     expect(first).not.toHaveProperty('slug');
-    await expect(
-      page.getByText(/공개본과 다른 작업본을 편집 중입니다 · 마지막 저장 \d{2}:\d{2}/),
-    ).toBeVisible();
+    await expectEditorStates(page, ['발행', '편집 중']);
+    await expect(workRow(page).getByText(SAVED_PATTERN)).toBeVisible();
 
     await appendToSource(page, ' 둘째');
     await page.getByRole('button', { name: '임시저장' }).click();
@@ -424,9 +422,7 @@ test.describe('에디터: 저장 요청', () => {
       draftId: second.draftId,
       expectedVersion: 2,
     });
-    await expect(
-      page.getByText('공개본을 편집합니다. 저장하면 작업본이 만들어집니다'),
-    ).toBeVisible();
+    await expectEditorStates(page, ['발행']);
   });
 
   // M3-12b1: 충돌 409(본문에 latest)는 문구 알림 대신 충돌 확인창을 연다. 자동저장 멈춤·재시도 없음은 그대로다.
@@ -538,7 +534,7 @@ test.describe('미리보기', () => {
     await signIn(context, baseURL!);
   });
 
-  test('Preview 모드는 서버 액션으로 렌더하고 <script>·on* 속성은 없다', async ({
+  test('미리보기 모드는 서버 액션으로 렌더하고 <script>·on* 속성은 없다', async ({
     page,
     request,
   }) => {
@@ -554,7 +550,7 @@ test.describe('미리보기', () => {
       page,
       '\n\n<script>window.__m311Xss = 1</script>\n\n<img src="/x.png" onerror="window.__m311Xss = 2">\n\n미리보기 안전 문단 M311',
     );
-    await page.getByRole('tab', { name: 'Preview' }).click();
+    await page.getByRole('tab', { name: '미리보기', exact: true }).click();
 
     await expect(page.locator('.prose-jblog').first()).toContainText('미리보기 안전 문단 M311');
     expect(actionRequests.length).toBeGreaterThan(0);
@@ -583,14 +579,14 @@ test.describe('미리보기', () => {
     await expect(prose).toContainText('코드 뒤 문단');
   }
 
-  test('Preview 탭: 코드 블록이 든 글은 코드 블록과 복사 버튼을 보인다', async ({
+  test('미리보기 탭: 코드 블록이 든 글은 코드 블록과 복사 버튼을 보인다', async ({
     page,
     request,
   }) => {
     const id = await seedPostWithCode(request, false);
     await openEditor(page, id);
 
-    await page.getByRole('tab', { name: 'Preview' }).click();
+    await page.getByRole('tab', { name: '미리보기', exact: true }).click();
 
     await expectCodeBlockRendered(page);
   });

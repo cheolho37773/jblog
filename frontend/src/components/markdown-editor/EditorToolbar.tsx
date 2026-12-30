@@ -34,7 +34,7 @@ const TOOLBAR_ITEMS: ReadonlyArray<{ command: MarkdownCommand; label: string; Ic
 const ICON_SIZE = 18;
 const LAYOUT_BUTTON_LABEL = '이미지 배치';
 const BUTTON_CLASS =
-  'text-body hover:bg-bg-subtle hover:text-primary-text flex size-11 items-center justify-center rounded-md disabled:cursor-not-allowed disabled:opacity-50';
+  'text-body hover:bg-admin-active hover:text-primary-text rounded-admin-control flex size-11 items-center justify-center disabled:cursor-not-allowed disabled:opacity-50';
 
 export function EditorToolbar({
   onCommand,
@@ -50,7 +50,7 @@ export function EditorToolbar({
   const layoutButtonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
 
-  // 편집 잠금·Preview 보기로 바뀌면 열려 있던 패널을 닫는다(렌더 중 상태 보정).
+  // 편집이 잠기거나 미리보기로 바뀌면 열려 있던 패널을 닫는다(렌더 중 상태 보정).
   if (disabled && layoutOpen) setLayoutOpen(false);
 
   // [취소]·Esc: 본문은 그대로 두고 닫은 뒤 포커스를 버튼으로 돌린다.
@@ -65,7 +65,7 @@ export function EditorToolbar({
   }
 
   return (
-    <div role="toolbar" aria-label="Markdown 서식" className="relative flex flex-wrap gap-1">
+    <div role="toolbar" aria-label="Markdown 서식" className="relative flex flex-wrap py-1">
       {TOOLBAR_ITEMS.map(({ command, label, Icon }) => (
         <button
           key={command}

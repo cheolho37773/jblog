@@ -6,6 +6,7 @@ import {
   runBackendJobs,
   SEED,
 } from './helpers';
+import { chooseEditorAction } from '../helpers/post-editor';
 
 // M3-12b2 ① 선작성: 즉시 반영 필드(Featured·주소·예약 시각)와 비공개 전환을 진짜 백엔드(NODE_ENV=test)·PostgreSQL과 함께 확인한다
 // (지시서 "HTTP (풀스택 E2E)"). 공개 페이지 확인은 M3-09·M3-11과 같은 방식이다: runBackendJobs(jobs/run)로 이벤트(outbox → 웹훅 → 태그 만료)를
@@ -33,7 +34,7 @@ const VERSION_CONFLICT_ALERT =
   '다른 곳에서 공개본이 바뀌어 최신 값으로 바꿨습니다. 다시 시도해 주세요.';
 
 const sourceEditor = (page: Page) => page.locator('.cm-content');
-const featuredBox = (page: Page) => page.getByRole('checkbox', { name: 'Featured' });
+const featuredBox = (page: Page) => page.getByRole('switch', { name: 'Featured', exact: true });
 const panel = (page: Page) => page.getByRole('complementary', { name: '발행 설정' });
 const dialogNamed = (page: Page, name: string) => page.getByRole('dialog', { name });
 
@@ -161,7 +162,7 @@ test('① 발행 글: Featured → 주소 변경(이전 주소 이동·예약 �
   const featured = page.waitForResponse((response) =>
     isApi(response, { method: 'PATCH', path: `${API_POSTS}/${id}/featured`, status: OK }),
   );
-  await featuredBox(page).check();
+  await featuredBox(page).click();
   await featured;
   await expect(page.getByText('Featured를 바꿨습니다.')).toBeVisible();
   const afterFeatured = await getDetail(context.request, id);
@@ -221,7 +222,7 @@ test('① 발행 글: Featured → 주소 변경(이전 주소 이동·예약 �
   expect(withDraft.post.contentMd).not.toContain(MARKER);
 
   // [비공개로 전환] → [작업본을 본문에 합치고 비공개] → 초안 모드, 본문에 수정이 남고, 공개 상세는 404.
-  await page.getByRole('button', { name: '비공개로 전환' }).click();
+  await chooseEditorAction(page, '비공개로 전환');
   const unpublishDialog = dialogNamed(page, '글을 비공개로 바꿀까요?');
   await expect(unpublishDialog.getByRole('button', { name: '비공개로 전환' })).toBeDisabled();
   await unpublishDialog.getByRole('radio', { name: '작업본을 본문에 합치고 비공개' }).check();
@@ -289,7 +290,7 @@ test('③ 다른 곳이 먼저 공개본을 바꾸면 Featured는 VERSION_CONFLI
   const conflict = page.waitForResponse((response) =>
     isApi(response, { method: 'PATCH', path: `${API_POSTS}/${id}/featured`, status: 409 }),
   );
-  await featuredBox(page).check();
+  await featuredBox(page).click();
   await conflict;
 
   await expect(page.getByRole('alert').filter({ hasText: VERSION_CONFLICT_ALERT })).toBeVisible();

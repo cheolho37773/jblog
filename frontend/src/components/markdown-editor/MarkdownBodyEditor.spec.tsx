@@ -177,7 +177,7 @@ async function renderHost(options: HostOptions = {}) {
   return view;
 }
 
-async function chooseMode(name: 'Edit' | 'Split' | 'Preview') {
+async function chooseMode(name: '편집' | '나란히' | '미리보기') {
   await user().click(screen.getByRole('tab', { name }));
   await flush();
 }
@@ -204,12 +204,12 @@ afterEach(() => {
 });
 
 describe('MarkdownBodyEditor 접근 가능한 이름 (규약 3)', () => {
-  it('도구 모음 "Markdown 서식"·탭 목록 "편집 화면"·탭 Edit·Split·Preview가 있다', async () => {
+  it('도구 모음 "Markdown 서식"·탭 목록 "편집 화면"·탭 편집·나란히·미리보기가 있다', async () => {
     await renderHost({ images: fakeImages() });
 
     expect(toolbar()).toBeInTheDocument();
-    expect(tabNames()).toEqual(['Edit', 'Split', 'Preview']);
-    expect(screen.getByRole('tab', { name: 'Edit' })).toHaveAttribute('aria-selected', 'true');
+    expect(tabNames()).toEqual(['편집', '나란히', '미리보기']);
+    expect(screen.getByRole('tab', { name: '편집' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('제목 입력은 이 컴포넌트에 없다(글 에디터에 남는다)', async () => {
@@ -317,11 +317,11 @@ describe('이미지 배치 (규약 3)', () => {
 });
 
 describe('보기 전환 (규약 3)', () => {
-  it('데스크톱 폭: Split은 입력과 미리보기를 함께 보이고, 미리보기는 입력이 멈춘 뒤 500ms에 부른다', async () => {
+  it('데스크톱 폭: 나란히는 입력과 미리보기를 함께 보이고, 미리보기는 입력이 멈춘 뒤 500ms에 부른다', async () => {
     await renderHost({ initial: '안녕', images: fakeImages() });
 
-    await chooseMode('Split');
-    expect(screen.getByRole('tab', { name: 'Split' })).toHaveAttribute('aria-selected', 'true');
+    await chooseMode('나란히');
+    expect(screen.getByRole('tab', { name: '나란히' })).toHaveAttribute('aria-selected', 'true');
     expect(await sourceInput()).toBeVisible();
     expect(preview.renderPreview).not.toHaveBeenCalled();
     await advance(DEBOUNCE_MS);
@@ -330,7 +330,7 @@ describe('보기 전환 (규약 3)', () => {
     expect(await screen.findByText('렌더 결과: 안녕')).toBeInTheDocument();
   });
 
-  it('Edit은 미리보기를 부르지 않는다', async () => {
+  it('편집은 미리보기를 부르지 않는다', async () => {
     await renderHost({ initial: '안녕', images: fakeImages() });
     await advance(DEBOUNCE_MS * 2);
 
@@ -338,31 +338,31 @@ describe('보기 전환 (규약 3)', () => {
     expect(screen.queryByText('렌더 결과: 안녕')).not.toBeInTheDocument();
   });
 
-  it('Preview: 입력은 DOM에 남되 보이지 않고, 도구 모음은 비활성이다', async () => {
+  it('미리보기: 입력은 DOM에 남되 보이지 않고, 도구 모음은 비활성이다', async () => {
     await renderHost({ initial: '안녕', images: fakeImages() });
 
-    await chooseMode('Preview');
+    await chooseMode('미리보기');
     await advance(DEBOUNCE_MS);
 
     // jsdom은 CSS를 적용하지 않으므로 보이지 않음은 글 에디터가 쓰던 `hidden` 클래스로 본다(입력은 DOM에 남는다).
     expect((await sourceInput()).closest('.hidden')).not.toBeNull();
     expect(await screen.findByText('렌더 결과: 안녕')).toBeInTheDocument();
     expect(isDisabled(within(toolbar()).getByRole('button', { name: '굵게' }))).toBe(true);
-    // Edit으로 돌아오면 입력과 본문이 그대로다.
-    await chooseMode('Edit');
+    // 편집으로 돌아오면 입력과 본문이 그대로다.
+    await chooseMode('편집');
     expect((await sourceInput()).closest('.hidden')).toBeNull();
     expect(await sourceInput()).toHaveValue('안녕');
   });
 
-  it('768px 미만: Split 탭이 없고 Edit·Preview만 있다', async () => {
+  it('768px 미만: 나란히 탭이 없고 편집·미리보기만 있다', async () => {
     installDesktopMatchMedia(600);
     await renderHost({ images: fakeImages() });
 
-    expect(tabNames()).toEqual(['Edit', 'Preview']);
-    expect(screen.queryByRole('tab', { name: 'Split' })).not.toBeInTheDocument();
+    expect(tabNames()).toEqual(['편집', '미리보기']);
+    expect(screen.queryByRole('tab', { name: '나란히' })).not.toBeInTheDocument();
   });
 
-  it('Split을 고른 채 폭이 768px 미만으로 줄면 Edit 보기로 돌아가고 Split 탭이 사라진다', async () => {
+  it('나란히를 고른 채 폭이 768px 미만으로 줄면 편집 보기로 돌아가고 나란히 탭이 사라진다', async () => {
     // 폭 변화를 알릴 수 있는 matchMedia: change 리스너를 모아 두었다가 테스트가 부른다.
     const listeners: Array<() => void> = [];
     const state = { matches: true };
@@ -378,14 +378,14 @@ describe('보기 전환 (규약 3)', () => {
       })),
     );
     await renderHost({ initial: '안녕', images: fakeImages() });
-    await chooseMode('Split');
-    expect(screen.getByRole('tab', { name: 'Split' })).toHaveAttribute('aria-selected', 'true');
+    await chooseMode('나란히');
+    expect(screen.getByRole('tab', { name: '나란히' })).toHaveAttribute('aria-selected', 'true');
 
     state.matches = false;
     await act(async () => listeners.forEach((listener) => listener()));
 
-    expect(tabNames()).toEqual(['Edit', 'Preview']);
-    expect(screen.getByRole('tab', { name: 'Edit' })).toHaveAttribute('aria-selected', 'true');
+    expect(tabNames()).toEqual(['편집', '미리보기']);
+    expect(screen.getByRole('tab', { name: '편집' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByText('렌더 결과: 안녕')).not.toBeInTheDocument();
   });
 
@@ -393,7 +393,7 @@ describe('보기 전환 (규약 3)', () => {
     preview.renderPreview.mockResolvedValue({ ok: false, reason: 'unauthorized' });
     await renderHost({ initial: '안녕', images: fakeImages() });
 
-    await chooseMode('Preview');
+    await chooseMode('미리보기');
     await advance(DEBOUNCE_MS);
 
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('로그인이 만료'));
@@ -441,10 +441,10 @@ describe('업로드 실패 안내 (규약 3)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('이미지를 올리지 못했습니다.');
   });
 
-  it('Preview에서 입력이 숨겨져도 안내는 보인다', async () => {
+  it('미리보기에서 입력이 숨겨져도 안내는 보인다', async () => {
     await renderHost({ images: fakeImages({ uploadMessage: '안내 문구' }) });
 
-    await chooseMode('Preview');
+    await chooseMode('미리보기');
 
     expect(await screen.findByRole('alert')).toBeVisible();
     expect(screen.getByRole('alert')).toHaveTextContent('안내 문구');

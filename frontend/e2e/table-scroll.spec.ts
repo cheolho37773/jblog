@@ -223,7 +223,7 @@ test.describe('관리자 미리보기: 같은 렌더러 (규약 4)', () => {
     await editor.click();
     await page.keyboard.press('ControlOrMeta+End');
     await page.keyboard.insertText(`\n\n${WIDE_TABLE_MD}\n\n${NARROW_TABLE_MD}\n\n`);
-    await page.getByRole('tab', { name: 'Preview' }).click();
+    await page.getByRole('tab', { name: '미리보기', exact: true }).click();
 
     const prose = page.locator('.prose-jblog').first();
     await expect(prose.locator(BOX)).toHaveCount(2);

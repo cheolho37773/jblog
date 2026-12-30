@@ -19,11 +19,13 @@ import {
   deferred,
   DRAFT_ID,
   DRAFT_SAVED_KST_HHMM,
+  editorStates,
   FakePostApi,
   flush,
   installDesktopMatchMedia,
   NEXT_DRAFT_ID,
   NOW_KST_HHMM,
+  openSeoFields,
   politeText,
   postDraft,
   postPath,
@@ -103,8 +105,6 @@ const SAVE_FAILED_TEXT = '저장 실패';
 // 판정 5: 저장 응답 413(JSON 본문 1MB 초과) 안내.
 const TOO_LONG_TEXT = '글이 너무 깁니다. 본문을 줄여 주세요';
 const TITLE_REQUIRED_TEXT = '제목을 입력하면 저장됩니다';
-const NO_DRAFT_BAR = '공개본을 편집합니다. 저장하면 작업본이 만들어집니다';
-const draftBar = (hhmm: string) => `공개본과 다른 작업본을 편집 중입니다 · 마지막 저장 ${hhmm}`;
 
 let api: FakePostApi;
 
@@ -165,16 +165,16 @@ describe('불러오기와 모드 (규약 3)', () => {
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
   });
 
-  it('revision(작업본 없음): 공개본 내용으로 시작하고 공개본이 바뀌지 않는다는 상태 바를 보인다', async () => {
+  it('revision(작업본 없음): 공개본 내용으로 시작하고 상태는 "발행"만 보인다', async () => {
     api = new FakePostApi({ post: publishedPost() });
     api.install(http);
 
     await openEditor(POST_ID, '서버 제목');
 
-    expect(screen.getByText(NO_DRAFT_BAR)).toBeInTheDocument();
+    expect(editorStates()).toEqual(['발행']);
   });
 
-  it('revision(작업본 있음): 작업본 내용으로 시작하고 상태 바에 마지막 저장 시각(KST)을 보인다', async () => {
+  it('revision(작업본 있음): 작업본 내용으로 시작하고 작업 줄에 "편집 중"과 마지막 저장 시각(KST)을 보인다', async () => {
     api = new FakePostApi({ post: publishedPost(), draft: postDraft() });
     api.install(http);
 
@@ -182,7 +182,8 @@ describe('불러오기와 모드 (규약 3)', () => {
 
     expect(await sourceInput()).toHaveValue('## 작업본 본문');
     expect(screen.getByRole('textbox', { name: '요약' })).toHaveValue('작업본 요약');
-    expect(screen.getByText(draftBar(DRAFT_SAVED_KST_HHMM))).toBeInTheDocument();
+    expect(editorStates()).toEqual(['발행', '편집 중']);
+    expect(politeText()).toContain(`마지막 저장 ${DRAFT_SAVED_KST_HHMM}`);
   });
 
   it('new: 글을 조회하지 않고 빈 제목으로 시작한다', async () => {
@@ -241,12 +242,13 @@ describe('draft 자동저장: PATCH + expectedVersion (규약 4·5)', () => {
     expect(bodyJsonOf(patchCalls()[1]!)).toEqual({ excerpt: null, expectedVersion: 4 });
   });
 
-  it('비울 수 있는 필드를 비우면 null: 커버 없음·카테고리 없음·SEO', async () => {
+  it('비울 수 있는 필드를 비우면 null: 커버 지우기·카테고리 없음·SEO', async () => {
     await openEditor(POST_ID, '서버 제목');
     const actor = user();
 
-    await actor.click(screen.getByRole('button', { name: '커버 없음' }));
+    await actor.click(screen.getByRole('button', { name: '커버 지우기' }));
     await actor.selectOptions(screen.getByRole('combobox', { name: '카테고리' }), '카테고리 없음');
+    openSeoFields();
     await actor.type(screen.getByRole('textbox', { name: 'SEO 제목' }), '임시');
     await actor.clear(screen.getByRole('textbox', { name: 'SEO 제목' }));
     await actor.click(screen.getByRole('button', { name: '임시저장' }));
@@ -456,7 +458,8 @@ describe('revision 자동저장: 작업본 PUT (규약 4)', () => {
     expect(first).not.toHaveProperty('isFeatured');
     expect(first).not.toHaveProperty('slug');
     expect(patchCalls()).toEqual([]);
-    await waitFor(() => expect(screen.getByText(draftBar(NOW_KST_HHMM))).toBeInTheDocument());
+    await waitFor(() => expect(editorStates()).toEqual(['발행', '편집 중']));
+    expect(politeText()).toContain(`저장됨 · ${NOW_KST_HHMM}`);
 
     await setSource('작업본 둘째 저장');
     await advance(AUTOSAVE_MS + 500);

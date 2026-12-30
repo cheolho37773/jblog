@@ -41,13 +41,25 @@ export interface MarkdownSourceInputProps {
 /** 바깥 값(불러오기·복원·폐기)에 맞춘 변경. 사용자 입력이 아니므로 onChange·실행 취소 기록에서 뺀다. */
 const externalSync = Annotation.define<boolean>();
 
-// 테마는 디자인 토큰(CSS 변수)만 쓴다. 글꼴·글자 크기·글자색·배경은 감싸는 요소의 유틸리티 클래스를 물려받는다.
+// 테마는 디자인 토큰(CSS 변수)과 감싸는 상자가 정한 --editor-min-height만 쓴다. 글꼴·글자 크기·글자색·배경은 감싸는 요소의 유틸리티 클래스를 물려받는다.
 const tokenTheme = EditorView.theme({
-  '&': { backgroundColor: 'transparent', color: 'inherit', height: '100%' },
-  '&.cm-focused': { outline: '2px solid var(--color-primary)', outlineOffset: '2px' },
-  '.cm-scroller': { fontFamily: 'inherit', lineHeight: 'inherit', minHeight: '24rem' },
-  '.cm-content': { caretColor: 'var(--text-strong)', padding: '12px 0' },
-  '.cm-line': { padding: '0 16px' },
+  '&': {
+    backgroundColor: 'transparent',
+    color: 'inherit',
+    height: '100%',
+    borderRadius: 'inherit',
+  },
+  // 테두리는 감싸는 편집기 상자에 있으므로 포커스 선은 상자 선을 덮지 않게 안쪽에 그린다.
+  '&.cm-focused': { outline: '2px solid var(--color-primary)', outlineOffset: '-2px' },
+  '.cm-scroller': { fontFamily: 'inherit', lineHeight: 'inherit' },
+  // 짧은 글이어도 입력 요소가 칸 전체를 채워, 빈 아래쪽을 눌러도 커서가 들어간다.
+  '.cm-content': {
+    caretColor: 'var(--text-strong)',
+    padding: '20px 0',
+    minHeight: 'var(--editor-min-height)',
+    alignSelf: 'stretch',
+  },
+  '.cm-line': { padding: '0 20px' },
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--text-strong)' },
 });
 
@@ -224,10 +236,5 @@ export function MarkdownSourceInput({
     [],
   );
 
-  return (
-    <div
-      ref={hostRef}
-      className="bg-input-bg text-body border-border-strong text-b4 h-full rounded-md border font-mono"
-    />
-  );
+  return <div ref={hostRef} className="text-body text-b4 h-full rounded-b-lg font-mono" />;
 }

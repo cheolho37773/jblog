@@ -16,6 +16,7 @@ import {
 import { ADMIN_LIST_IDS, ADMIN_LIST_ROWS, ADMIN_SEED_PATH } from './fixtures/server';
 import { FIXTURE_API_ORIGIN } from './helpers/post';
 import { chooseRowMenuItem } from './helpers/post-list-menu';
+import { chooseEditorAction, editorMenuButton, expectEditorStates } from './helpers/post-editor';
 
 // M3-12b2 ① 선작성: 즉시 반영 필드(Featured·주소·예약 시각)와 비공개 확인창 (prod 프로젝트, 픽스처 API, 프록시 주소).
 // 픽스처 API의 slug·schedule·unpublish 흉내는 계약(본문·409 코드·latest·suggestions·mergeDraft/force 규칙)과 같다
@@ -99,7 +100,7 @@ async function getDetail(context: BrowserContext, baseURL: string, id: number): 
 
 const sourceEditor = (page: Page) => page.locator('.cm-content');
 const panel = (page: Page) => page.getByRole('complementary', { name: '발행 설정' });
-const featuredBox = (page: Page) => page.getByRole('checkbox', { name: 'Featured' });
+const featuredBox = (page: Page) => page.getByRole('switch', { name: 'Featured', exact: true });
 const dialogNamed = (page: Page, name: string) => page.getByRole('dialog', { name });
 
 async function openEditor(page: Page, id: number) {
@@ -121,7 +122,7 @@ async function blockingViolations(page: Page) {
 }
 
 async function chooseUnpublish(page: Page, choice: 'merge' | 'discard') {
-  await page.getByRole('button', { name: '비공개로 전환' }).click();
+  await chooseEditorAction(page, '비공개로 전환');
   const dialog = dialogNamed(page, UNPUBLISH_TITLE);
   await dialog.getByRole('radio', { name: choice === 'merge' ? MERGE : DISCARD }).check();
   await dialog.getByRole('button', { name: '비공개로 전환' }).click();
@@ -144,7 +145,7 @@ test.describe('즉시 반영 필드와 비공개 확인창', () => {
     await openEditor(page, id);
     await expect(page.getByText('다른 글의 Featured는 해제됩니다.')).toBeVisible();
 
-    await featuredBox(page).check();
+    await featuredBox(page).click();
 
     await expect(featuredBox(page)).toBeChecked();
     await expect(page.getByText('Featured를 바꿨습니다.')).toBeVisible();
@@ -277,13 +278,14 @@ test.describe('즉시 반영 필드와 비공개 확인창', () => {
     const calls = recordAdminApi(page);
     await openEditor(page, id);
 
-    await page.getByRole('button', { name: '비공개로 전환' }).click();
+    await chooseEditorAction(page, '비공개로 전환');
     const dialog = dialogNamed(page, UNPUBLISH_TITLE);
     await expect(dialog.getByText('공개 사이트에서 내려가고 초안이 됩니다.')).toBeVisible();
     await dialog.getByRole('button', { name: '확인' }).click();
 
     await expect(page.getByRole('textbox', { name: '주소(slug)' })).toBeVisible();
-    await expect(page.getByRole('button', { name: '비공개로 전환' })).toHaveCount(0);
+    await expect(editorMenuButton(page)).toHaveCount(0);
+    await expectEditorStates(page, ['초안']);
     await expect(page.getByText('글을 비공개로 바꿨습니다.')).toBeVisible();
     const [call] = callsTo(calls, 'POST', `${API_POSTS}/${id}/unpublish`);
     expect(call!.body).toEqual({ expectedVersion: seeded.post.version });
@@ -302,7 +304,7 @@ test.describe('즉시 반영 필드와 비공개 확인창', () => {
     await openEditor(page, id);
     await appendToSource(page, ' M312B2-MERGE');
 
-    await expect(page.getByRole('button', { name: '비공개로 전환' })).toBeEnabled();
+    await expect(editorMenuButton(page)).toBeEnabled();
     await chooseUnpublish(page, 'merge');
 
     await expect(page.getByRole('textbox', { name: '주소(slug)' })).toBeVisible();
@@ -362,7 +364,7 @@ test.describe('즉시 반영 필드와 비공개 확인창', () => {
     const calls = recordAdminApi(page);
     await openEditor(page, seeded.post.id);
 
-    await page.getByRole('button', { name: '비공개로 전환' }).click();
+    await chooseEditorAction(page, '비공개로 전환');
     const dialog = dialogNamed(page, UNPUBLISH_TITLE);
     const group = dialog.getByRole('radiogroup', { name: '작업본 처리' });
     await expect(group.getByRole('radio')).toHaveCount(2);
@@ -371,7 +373,7 @@ test.describe('즉시 반영 필드와 비공개 확인창', () => {
     await dialog.getByRole('button', { name: '취소' }).click();
 
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: '비공개로 전환' })).toBeFocused();
+    await expect(editorMenuButton(page)).toBeFocused();
     expect(calls.filter((call) => call.method !== 'GET')).toEqual([]);
   });
 
@@ -386,7 +388,7 @@ test.describe('즉시 반영 필드와 비공개 확인창', () => {
     const calls = recordAdminApi(page);
     await openEditor(page, id);
     // 직접 Featured를 바꾸면 공개본 version이 작업본 기준보다 새로워져 서버가 합침을 거부한다.
-    await featuredBox(page).check();
+    await featuredBox(page).click();
     await expect(page.getByText('Featured를 바꿨습니다.')).toBeVisible();
 
     await chooseUnpublish(page, 'merge');
@@ -464,7 +466,7 @@ test.describe('즉시 반영 필드와 비공개 확인창', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    await page.getByRole('button', { name: '비공개로 전환' }).click();
+    await chooseEditorAction(page, '비공개로 전환');
     await expect(dialogNamed(page, UNPUBLISH_TITLE)).toBeVisible();
     expect(await blockingViolations(page)).toEqual([]);
     await page.keyboard.press('Escape');

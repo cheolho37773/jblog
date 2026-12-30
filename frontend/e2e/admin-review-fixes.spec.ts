@@ -51,9 +51,9 @@ test('에디터: 읽기 전용이면 input은 opacity 70%로 흐려지고 카테
   const opacities = await page.evaluate(() => {
     const select = document.querySelector<HTMLSelectElement>('select');
     const input = [...document.querySelectorAll<HTMLInputElement>('input')].find(
-      (candidate) => candidate.labels?.[0]?.textContent === 'SEO 제목',
+      (candidate) => candidate.labels?.[0]?.textContent === '커버 이미지 URL',
     );
-    if (!select || !input) throw new Error('select·SEO 제목 input을 찾지 못했다');
+    if (!select || !input) throw new Error('select·커버 이미지 URL input을 찾지 못했다');
     const before = getComputedStyle(select).opacity;
     select.setAttribute('readonly', '');
     input.setAttribute('readonly', '');
