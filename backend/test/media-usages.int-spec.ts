@@ -381,8 +381,9 @@ describe('미디어 사용처 조회 GET /api/admin/media/:id/usages (실제 Pos
     it('이름이 같으면 ownerId 순이다(몇 번을 불러도 같다)', async () => {
       const media = await newMedia();
       for (let count = 0; count < 3; count += 1) await createProject('같은 이름', media.path);
-      await trackOnly(media.id, 'project', String(MISSING_ID));
-      await trackOnly(media.id, 'project', String(MISSING_ID + 1));
+      // 문자열 순과 숫자 순이 갈리는 값: 문자열 순이면 "1000000" 이 "999999" 앞이다.
+      await trackOnly(media.id, 'project', '999999');
+      await trackOnly(media.id, 'project', '1000000');
 
       const first = await fetchUsages(media.id);
       const second = await fetchUsages(media.id);
@@ -390,7 +391,7 @@ describe('미디어 사용처 조회 GET /api/admin/media/:id/usages (실제 Pos
       const same = first.filter((item) => item.title === '같은 이름').map((item) => item.ownerId);
       expect(same).toEqual([...same].sort());
       const nameless = first.filter((item) => item.title === null).map((item) => item.ownerId);
-      expect(nameless).toEqual([String(MISSING_ID), String(MISSING_ID + 1)]);
+      expect(nameless).toEqual(['1000000', '999999']);
       expect(first.slice(-2).map((item) => item.title)).toEqual([null, null]);
       expect(second).toEqual(first);
     });
@@ -552,5 +553,161 @@ describe('미디어 사용처 조회 GET /api/admin/media/:id/usages (실제 Pos
         expect(Object.keys(usage).sort()).toEqual(['ownerId', 'ownerType']);
       }
     });
+  });
+
+  describe('독립 검증 추가 (M4-U8e ③)', () => {
+    const INT_MAX_PLUS_ONE = '2147483648';
+
+    it('int 범위를 넘는 ownerId(글·프로젝트·경력)도 500 없이 null 로 나온다', async () => {
+      const media = await newMedia();
+      await trackOnly(media.id, 'post', INT_MAX_PLUS_ONE);
+      await trackOnly(media.id, 'project', INT_MAX_PLUS_ONE);
+      await trackOnly(media.id, 'experience', '99999999999999999999');
+
+      const items = await fetchUsages(media.id);
+
+      expect(items.map((item) => [item.ownerType, item.title, item.postId])).toEqual([
+        ['post', null, null],
+        ['project', null, null],
+        ['experience', null, null],
+      ]);
+    });
+
+    it('UUID 가 아닌 작업본 ownerId 도 500 없이 null 로 나온다', async () => {
+      const media = await newMedia();
+      await trackOnly(media.id, 'post_draft', 'not-a-uuid');
+      await trackOnly(media.id, 'post_draft', '12345');
+
+      const items = await fetchUsages(media.id);
+
+      expect(items).toEqual([
+        { ownerType: 'post_draft', ownerId: '12345', title: null, postId: null },
+        { ownerType: 'post_draft', ownerId: 'not-a-uuid', title: null, postId: null },
+      ]);
+    });
+
+    it('글은 커버로, 그 작업본은 본문으로 같은 미디어를 쓰면 두 항목이다', async () => {
+      const media = await newMedia();
+      const other = await newMedia();
+      const created = await createViaApi(h, {
+        title: '커버 글',
+        contentMd: '본문 없음',
+        coverImageUrl: urlOf(media.path),
+      });
+      const published = await h.post(`${postPath(created.post.id)}/publish`, {
+        expectedVersion: 1,
+      });
+      expect(published.status).toBe(OK);
+      const saved = await h.put(`${postPath(created.post.id)}/draft`, {
+        tags: [],
+        expectedPostVersion: 2,
+        title: '본문 작업본',
+        contentMd: imageMarkdown(media.path),
+        coverImageUrl: urlOf(other.path),
+      });
+      expect(saved.status).toBe(OK);
+      const draftId = (saved.body as AdminDetail).draft?.draftId as string;
+
+      const items = await fetchUsages(media.id);
+
+      expect(items).toEqual([
+        {
+          ownerType: 'post',
+          ownerId: String(created.post.id),
+          title: '커버 글',
+          postId: created.post.id,
+        },
+        {
+          ownerType: 'post_draft',
+          ownerId: draftId,
+          title: '본문 작업본',
+          postId: created.post.id,
+        },
+      ]);
+    });
+
+    it('초안·예약·발행 글 모두 title·postId 와 함께 나온다', async () => {
+      const media = await newMedia();
+      const draftPost = await createPost('초안 글', media.path);
+      const scheduled = await createPost('예약 글', media.path);
+      const published = await createPost('발행 글', media.path);
+      await h.prisma.post.update({
+        where: { id: scheduled.post.id },
+        data: { status: 'PUBLISHED', publishedAt: new Date(Date.now() + 86_400_000) },
+      });
+      await h.prisma.post.update({
+        where: { id: published.post.id },
+        data: { status: 'PUBLISHED', publishedAt: new Date(Date.now() - 86_400_000) },
+      });
+
+      const items = await fetchUsages(media.id);
+
+      expect(items.map((item) => [item.title, item.postId])).toEqual([
+        ['발행 글', published.post.id],
+        ['예약 글', scheduled.post.id],
+        ['초안 글', draftPost.post.id],
+      ]);
+    });
+
+    it('영문과 한글이 섞인 이름은 한국어 정렬(Intl ko: 한글이 영문 앞, 대소문자 무시)이다', async () => {
+      const media = await newMedia();
+      for (const title of ['가방', 'banana', 'Apple', '나비', 'cherry']) {
+        await createProject(title, media.path);
+      }
+
+      const items = await fetchUsages(media.id);
+
+      expect(items.map((item) => item.title)).toEqual([
+        '가방',
+        '나비',
+        'Apple',
+        'banana',
+        'cherry',
+      ]);
+    });
+
+    it('이력서 PDF(문서)를 프로필이 쓰면 profile 항목 하나(title·postId null)다', async () => {
+      const pdf = await seedMedia(h.prisma, { kind: 'DOCUMENT', mimeType: 'application/pdf' });
+      const response = await h.put(ADMIN_PROFILE_PATH, profileBody({ resumeUrl: urlOf(pdf.path) }));
+      expect(response.status).toBe(OK);
+
+      const items = await fetchUsages(pdf.id);
+
+      expect(items).toEqual([
+        { ownerType: 'profile', ownerId: PROFILE_OWNER_ID, title: null, postId: null },
+      ]);
+    });
+
+    describe.each([['post_draft'], ['project'], ['experience'], ['profile'], ['post']])(
+      '삭제 거부와 조회의 대상 일치: %s 만 쓰는 경우',
+      (kind) => {
+        it('409 usages 와 조회 항목의 (종류, ownerId) 가 같다', async () => {
+          const media = await seedMedia(h.prisma, { withFile: true });
+          const other = await newMedia();
+          if (kind === 'post') await createPost('글', media.path);
+          if (kind === 'post_draft') {
+            await publishWithDraft('주인 글', other.path, {
+              title: '작업본',
+              contentMd: imageMarkdown(media.path),
+            });
+          }
+          if (kind === 'project') await createProject('프로젝트', media.path);
+          if (kind === 'experience') await createExperience('회사', media.path);
+          if (kind === 'profile') await saveProfile(media.path);
+
+          const items = await fetchUsages(media.id);
+          const refused = await h.del(mediaPath(media.id));
+
+          expect(refused.status).toBe(CONFLICT);
+          const refusedUsages = refused.body.usages as Array<{
+            ownerType: string;
+            ownerId: string;
+          }>;
+          expect(items).toHaveLength(1);
+          expect(items[0]?.ownerType).toBe(kind);
+          expect(items.map(pairOf)).toEqual(refusedUsages.map(pairOf));
+        });
+      },
+    );
   });
 });
