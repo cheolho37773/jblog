@@ -248,6 +248,19 @@ describe('주소(value)와 입력 글자 (규약 3)', () => {
     expect(onSearch).not.toHaveBeenCalled();
   });
 
+  it('예약된 뒤 onSearch가 바뀌면 나갈 때 최신 onSearch를 부른다', async () => {
+    const actor = startTimers();
+    const { onSearch, rerenderWith } = await renderField();
+    const latest = vi.fn();
+
+    await actor.type(box(), 'a');
+    rerenderWith({ onSearch: latest });
+    await advance(DEBOUNCE_MS + 50);
+
+    expect(latest).toHaveBeenCalledExactlyOnceWith('a');
+    expect(onSearch).not.toHaveBeenCalled();
+  });
+
   it("'a'·'ab'를 잇달아 보낸 뒤 value가 'a' → 'ab'로 차례로 바뀌어도 그 사이 친 글자를 덮지 않는다", async () => {
     const actor = startTimers();
     const { onSearch, rerenderWith } = await renderField();

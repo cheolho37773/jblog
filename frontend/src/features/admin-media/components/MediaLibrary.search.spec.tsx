@@ -337,6 +337,17 @@ describe('찾는 때와 주소 (규약 2·3)', () => {
     expect(searchbox()).toHaveValue('abc');
   });
 
+  it('뒤로 간 다음 탭을 바꾸면 돌아온 주소의 조건에 더한다(떠난 검색어가 되살아나지 않는다)', async () => {
+    fake.items = [...named('react', 1), ...named('react', 1, 'document')];
+    await renderLibrary('unused=true&q=react&page=1');
+    await screen.findByText('react-01.png');
+
+    await goTo('');
+    fireEvent.click(tab('문서'));
+
+    expect(pushed()).toEqual(['/admin/media?kind=document']);
+  });
+
   it('글자를 치고 300ms 안에 뒤로 가면 예약된 검색은 나가지 않고 칸이 주소를 따른다', async () => {
     const actor = useFakeClock();
     fake.items = [...named('cache', 1), ...named('react', 1)];

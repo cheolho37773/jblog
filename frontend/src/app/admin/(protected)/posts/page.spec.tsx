@@ -409,6 +409,17 @@ describe('탭·검색·페이지와 URL 쿼리', () => {
     expect(screen.getByLabelText('제목 검색')).toHaveValue('캐시');
   });
 
+  it('뒤로 간 다음 탭을 바꾸면 돌아온 주소의 조건에 더한다(떠난 검색어가 되살아나지 않는다)', async () => {
+    await renderList('q=%EC%BA%90%EC%8B%9C');
+    await rowOf(DRAFT.title);
+
+    nav.searchParams = new URLSearchParams();
+    await act(async () => rerenderPage());
+    await userEvent.click(screen.getByRole('tab', { name: '발행' }));
+
+    expect(navigations.at(-1)).toBe('/admin/posts?status=published');
+  });
+
   it('제목 검색은 제출(Enter)하면 바로 q로 조회하고 URL에 담는다', async () => {
     await renderList();
     await rowOf(DRAFT.title);
