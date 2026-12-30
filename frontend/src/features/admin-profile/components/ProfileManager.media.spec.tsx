@@ -327,6 +327,21 @@ describe('이력서 (규약 11)', () => {
     await waitFor(() => expect(button('PDF 올리기')).toHaveFocus());
   });
 
+  it('저장 중에 "이력서 지우기"를 누르면 포커스는 꺼진 "PDF 올리기" 대신 "이력서 URL"로 간다', async () => {
+    const slow = deferredResponse();
+    server.onPut = () => slow.promise;
+    server.profile = makeProfile({ resumeUrl: 'https://example.com/resume.pdf' });
+    await openManager(client);
+    type(field('이름'), 'Example Lee');
+    click(saveButton());
+    await waitForCalls(http, 'PUT', 1);
+    expect(isDisabled(button('PDF 올리기'))).toBe(true);
+
+    click(button('이력서 지우기'));
+
+    await waitFor(() => expect(field('이력서 URL')).toHaveFocus());
+  });
+
   it('지운 뒤 저장하면 resumeUrl이 null로 나간다', async () => {
     server.profile = makeProfile({ resumeUrl: 'https://example.com/resume.pdf' });
     await openManager(client);

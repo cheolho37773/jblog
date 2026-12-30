@@ -292,9 +292,11 @@ test.describe('검사·저장', () => {
       await expect(page.getByText(message, { exact: true })).toBeVisible();
       const described = await input.getAttribute('aria-describedby');
       expect(described, `${name} aria-describedby`).toBeTruthy();
-      const messageBox = await boxOf(page.getByText(message, { exact: true }));
+      // boxOf는 요소마다 스크롤하므로 두 위치의 기준이 달라진다. 입력칸으로 한 번만 스크롤하고 함께 잰다.
       const inputBox = await boxOf(input);
-      expect(messageBox.y).toBeGreaterThanOrEqual(inputBox.y + inputBox.height - SIZE_TOLERANCE);
+      const messageBox = await page.getByText(message, { exact: true }).boundingBox();
+      expect(messageBox, `${name} 오류 문구 위치`).not.toBeNull();
+      expect(messageBox!.y).toBeGreaterThanOrEqual(inputBox.y + inputBox.height - SIZE_TOLERANCE);
     }
     expect(api.saves()).toEqual([]);
 

@@ -125,6 +125,27 @@ async function expectNoHorizontalOverflow(page: Page, label: string) {
 
 const middleY = (rect: Rect) => rect.y + rect.height / 2;
 
+test.describe('좁은 오른쪽 열의 다듬기', () => {
+  test('1024px: 짧은 파일 이름은 이력서 상자에서 한 줄이다', async ({ page }) => {
+    await open(page, LAPTOP);
+    const { height, lineHeight } = await group(page, '이력서')
+      .getByText('resume.pdf', { exact: true })
+      .evaluate((element) => ({
+        height: element.getBoundingClientRect().height,
+        lineHeight: parseFloat(getComputedStyle(element).lineHeight),
+      }));
+    expect(height).toBeLessThan(lineHeight * 1.5);
+  });
+
+  test('미리보기의 두 버튼 모양은 높이와 글자 줄이 같다', async ({ page }) => {
+    await open(page, 1440);
+    const projects = await rectOf(preview(page).getByText('프로젝트 보기', { exact: true }));
+    const posts = await rectOf(preview(page).getByText('기술 글 읽기', { exact: true }));
+    expect(Math.abs(projects.height - posts.height)).toBeLessThanOrEqual(PX);
+    expect(Math.abs(projects.y - posts.y)).toBeLessThanOrEqual(PX);
+  });
+});
+
 test.describe('제목 줄 (규약 1)', () => {
   for (const width of WIDTHS) {
     test(`${width}px: h1 "프로필"·안내 문구가 왼쪽, "저장"(primary·Check·submit)은 같은 줄 오른쪽에 있고 줄을 바꾸지 않는다`, async ({

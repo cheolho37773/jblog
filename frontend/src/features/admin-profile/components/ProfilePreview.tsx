@@ -10,7 +10,8 @@ import { PREVIEW_EMPTY } from '../lib/profile-messages';
 
 /** Hero는 원 200 · 아바타 184다. 카드에 맞게 줄여 원 122 · 아바타 112. */
 const AVATAR_SIZE = 112;
-const PILL_CLASS = 'text-b5-medium rounded-full px-4 py-2';
+/** 채운 버튼에도 같은 색 테두리를 둬 두 버튼의 높이와 글자 줄을 맞춘다. */
+const PILL_CLASS = 'text-b5-medium border-strong rounded-full border-2 px-4 py-2';
 
 type ProfilePreviewProps = {
   /** 모두 폼에 적힌 문자열 그대로. 앞뒤 공백은 여기서 뺀다(저장되는 값과 같게). */
@@ -84,7 +85,7 @@ export function ProfilePreview({
         <Intro intro={intro.trim()} />
         <span className="flex flex-wrap justify-center gap-3">
           <span className={`${PILL_CLASS} bg-strong text-bg`}>프로젝트 보기</span>
-          <span className={`${PILL_CLASS} border-strong text-strong border-2`}>기술 글 읽기</span>
+          <span className={`${PILL_CLASS} text-strong`}>기술 글 읽기</span>
         </span>
         <span className="text-b5 text-muted flex flex-wrap items-center justify-center gap-x-3">
           {hasResume && (

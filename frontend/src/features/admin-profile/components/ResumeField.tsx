@@ -38,23 +38,31 @@ function ResumeBox({
   onClear: () => void;
 }) {
   return (
-    <div className="border-admin-line rounded-admin-control flex items-center gap-3 border py-2 pr-2 pl-3">
+    <div className="border-admin-line rounded-admin-control flex items-center gap-2 border py-2 pr-2 pl-3">
       <FileText aria-hidden="true" size={FILE_ICON_SIZE} className="text-muted shrink-0" />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="text-b5-medium text-strong wrap-anywhere">{resumeFileName(url)}</span>
         <span className="text-b5 text-muted">{resumeSourceLabel(url)}</span>
       </div>
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="이력서 열기 (새 탭)"
-        title="이력서 열기 (새 탭)"
-        className={OPEN_LINK_CLASS}
-      >
-        <ExternalLink aria-hidden="true" size={LINK_ICON_SIZE} />
-      </a>
-      <AdminIconButton label="이력서 지우기" icon={Trash2} disabled={uploading} onClick={onClear} />
+      {/* 오른쪽 열이 좁은 1024에서도 짧은 파일 이름이 한 줄에 들어가게 두 버튼은 붙여 둔다 */}
+      <div className="flex shrink-0">
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="이력서 열기 (새 탭)"
+          title="이력서 열기 (새 탭)"
+          className={OPEN_LINK_CLASS}
+        >
+          <ExternalLink aria-hidden="true" size={LINK_ICON_SIZE} />
+        </a>
+        <AdminIconButton
+          label="이력서 지우기"
+          icon={Trash2}
+          disabled={uploading}
+          onClick={onClear}
+        />
+      </div>
     </div>
   );
 }
@@ -82,8 +90,8 @@ export function ResumeField({
 
   function clear() {
     onChange('');
-    // 지우기 버튼이 상자와 함께 사라지므로 포커스를 옆 동작으로 옮긴다.
-    document.getElementById(uploadButtonId)?.focus();
+    // 지우기 버튼이 상자와 함께 사라지므로 포커스를 옆 동작으로 옮긴다. 저장 중이면 올리기가 꺼져 있어 입력칸으로 보낸다.
+    document.getElementById(saving ? id : uploadButtonId)?.focus();
   }
 
   return (
