@@ -56,3 +56,19 @@
   - [ ] `contract:check`, `pnpm verify`, 통합 테스트
 
 ## 인계 노트
+
+### ① 테스트 선작성 (test-engineer)
+
+- 파일
+  - `backend/test/media-usages.int-spec.ts` (통합 21개, 규약 1~12): 종류별 title·postId(다섯 종류 모두 실제 저장 API), 글·작업본 동시/작업본만/작업본 제목 다름, 안전장치로만 찾은 글·작업본(목록 수 0), 두 경로 중복 1회, 삭제 409 `usages`와 대상 일치, 없어진 대상(`null`, 숫자 아닌 ownerId 포함), 순서(종류·한국어 이름·null 뒤·같은 이름 ownerId), 404·400·401, 부작용 없음(스냅샷·`FOR UPDATE` 중에도 응답), SQL 수, 목록·삭제 회귀
+  - `backend/test/openapi-media-usages.e2e-spec.ts` (계약 약 20개): 경로·id(uuid)·쿼리 없음·200/400/401/404, 두 DTO 필드·필수·nullable, 기존 `MediaUsageDto`·409 불변, 생성 타입(경로·operations·DTO)
+  - `backend/test/admin-api-contract.e2e-spec.ts`: 표에 새 경로(OPERATIONS), `MediaUsageItemDto`·`MediaUsageListResponseDto`(응답 필드), enum, 401 표 추가
+- 결과(구현 전)
+  - 통합 21개 중 19개 실패(새 경로가 없어 404, 의도한 이유), 2개 통과(규약 12 회귀: 목록 `usageCount`·`unused`, 409 본문)
+  - 계약·표 추가분은 모두 "새 경로·DTO 없음"으로 실패. 기존 `admin-api-contract` 나머지 457개 통과, 기존 미디어·포트폴리오·프로젝트 통합 141개와 `openapi-media-search|unused` 10개 변화 없음
+- 조회 수(규약 11): 기존에 쿼리 수를 세는 방식이 없다. 앱 Prisma 어댑터가 쓰는 `pg`의 `Client.prototype.query`를 요청 동안 감시해 SQL 문장 수를 센다. 사용처를 4개에서 20개로 늘려도 수가 같아야 한다. 한계: 같은 프로세스라 요청 하나만 센다, BEGIN·COMMIT도 센다(일정하므로 비교에는 무관). 기존 목록 API로 세어 동작 확인(2건)
+- 가정
+  - 작업본의 `ownerId`는 작업본 UUID, `postId`는 속한 글 ID
+  - "ownerId 순"은 문자열 비교로 가정(같은 이름 테스트는 문자열 정렬과 비교)
+  - 안전장치 작업본은 DB에 직접 넣음(API로는 추적 기록 없이 만들 수 없음)
+  - 경로 오류 코드는 `MEDIA_NOT_FOUND`·`VALIDATION_FAILED`·`UNAUTHORIZED`, 계약 operationId는 구현이 정한 값을 문서에서 읽어 확인

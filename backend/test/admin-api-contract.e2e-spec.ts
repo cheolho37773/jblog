@@ -319,6 +319,15 @@ const OPERATIONS: OperationRow[] = [
   // MD1-04: 업로드 파일 공개 라우트. 전역 prefix(/api) 밖, 인증 없음.
   ['GET', '/uploads/{key}', null, '200', null, ['404', '503']],
   ['GET', '/api/admin/media', null, '200', 'MediaListResponseDto', []],
+  // M4-U8e: 사용처 조회(읽기). 없는 미디어 404, UUID 아님 400.
+  [
+    'GET',
+    '/api/admin/media/{id}/usages',
+    null,
+    '200',
+    'MediaUsageListResponseDto',
+    ['400', '401', '404'],
+  ],
   ['DELETE', '/api/admin/media/{id}', null, '204', null, ['404', '409']],
   ['GET', '/api/admin/revalidate/events', null, '200', 'RevalidateEventListResponseDto', []],
   ['POST', '/api/admin/revalidate/events/{id}/retry', null, '204', null, ['404']],
@@ -460,6 +469,14 @@ const RESPONSE_DTO_FIELDS: Record<string, Record<string, FieldSpec>> = {
   },
   MediaListResponseDto: { items: { ref: 'MediaListItemDto' }, ...PAGE_FIELDS },
   MediaUsageDto: { ownerType: {}, ownerId: {} },
+  // M4-U8e: title·postId 는 필수이면서 null 가능.
+  MediaUsageItemDto: {
+    ownerType: {},
+    ownerId: {},
+    title: { nullable: true },
+    postId: { nullable: true },
+  },
+  MediaUsageListResponseDto: { items: { ref: 'MediaUsageItemDto' } },
   RevalidateEventDto: {
     id: {},
     tags: {},
@@ -522,6 +539,7 @@ const ENUM_FIELDS: Array<[string, string, string[]]> = [
   ['MediaDto', 'kind', ['DOCUMENT', 'IMAGE']],
   ['MediaListItemDto', 'kind', ['DOCUMENT', 'IMAGE']],
   ['MediaUsageDto', 'ownerType', ['experience', 'post', 'post_draft', 'profile', 'project']],
+  ['MediaUsageItemDto', 'ownerType', ['experience', 'post', 'post_draft', 'profile', 'project']],
 ];
 
 function expectFields(
@@ -1073,6 +1091,7 @@ describe('M3-01 계약 런타임: 가드(M3-02) 뒤의 공통 에러 형식', ()
     ['patch', '/api/admin/site-settings', { publicTheme: 'SYSTEM' }],
     ...PORTFOLIO_ADMIN_ROUTES,
     ['get', '/api/admin/media', undefined],
+    ['get', `/api/admin/media/${SAMPLE_UUID}/usages`, undefined],
     ['delete', `/api/admin/media/${SAMPLE_UUID}`, undefined],
     ['get', '/api/admin/revalidate/events', undefined],
     ['post', '/api/admin/revalidate/events/1/retry', undefined],
