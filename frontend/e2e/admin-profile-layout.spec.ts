@@ -35,6 +35,7 @@ const PREVIEW_HEADLINE_SIZE = '26px';
 const ROW_MIN_INNER = 480;
 const KIND_WIDTH = 150;
 const CONTROL_SIZE = 44;
+const KIND_GAP_MAX = 12;
 const OLD_FORM_MAX_WIDTH = 672;
 const TOLERANCE = 3;
 const PX = 1.5;
@@ -143,6 +144,21 @@ test.describe('좁은 오른쪽 열의 다듬기', () => {
     const posts = await rectOf(preview(page).getByText('기술 글 읽기', { exact: true }));
     expect(Math.abs(projects.height - posts.height)).toBeLessThanOrEqual(PX);
     expect(Math.abs(projects.y - posts.y)).toBeLessThanOrEqual(PX);
+    await expect(preview(page).getByText('기술 글 읽기', { exact: true })).toHaveCSS(
+      'border-top-width',
+      '2px',
+    );
+  });
+
+  test('미리보기 소개문은 적은 줄바꿈대로 줄을 나눈다', async ({ page }) => {
+    await open(page, 1440, base({ intro: '첫 줄\n둘째 줄' }));
+    const { height, lineHeight } = await preview(page)
+      .getByText('첫 줄 둘째 줄', { exact: true })
+      .evaluate((element) => ({
+        height: element.getBoundingClientRect().height,
+        lineHeight: parseFloat(getComputedStyle(element).lineHeight),
+      }));
+    expect(height).toBeGreaterThan(lineHeight * 1.5);
   });
 });
 
@@ -378,6 +394,13 @@ test.describe('소셜 링크 줄 (규약 5)', () => {
         expect(remove.x).toBeGreaterThanOrEqual(right(kind) - PX);
         expect(url.y, '아랫줄: 주소').toBeGreaterThanOrEqual(bottom(kind) - PX);
         expect(url.x + url.width, '주소는 카드 안').toBeLessThanOrEqual(width);
+        expect(Math.abs(url.width - inner), '주소는 카드 폭 전체').toBeLessThanOrEqual(TOLERANCE);
+        expect(Math.abs(right(remove) - right(url)), '삭제는 줄의 오른쪽 끝').toBeLessThanOrEqual(
+          TOLERANCE,
+        );
+        expect(right(kind), '종류는 삭제 앞까지 채운다').toBeGreaterThanOrEqual(
+          remove.x - KIND_GAP_MAX,
+        );
       }
     });
   }

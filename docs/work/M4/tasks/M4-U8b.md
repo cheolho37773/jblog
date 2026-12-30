@@ -80,11 +80,11 @@
 
 ## 필수 검증
 
-- [ ] 성공: 규약 1~12
-- [ ] 거부: 미리보기 안에 포커스·클릭이 닿지 않음, 입력만으로 요청 0개, 그릴 수 없는 주소에서 그림·상자 없음
-- [ ] 회귀: 규약 13·14, 공개 Home·About
-- [ ] 접근성: axe(Light·Dark) serious·critical 0, 터치 44, 키보드 순서
-- [ ] 375·768·1024·1440·1920에서 가로로 넘치지 않음
+- [x] 성공: 규약 1~12 (시험 근거, ④ 참고)
+- [x] 거부: 미리보기 안에 포커스·클릭이 닿지 않음, 입력만으로 요청 0개, 그릴 수 없는 주소에서 그림·상자 없음
+- [x] 회귀: 규약 13·14, 공개 Home·About
+- [x] 접근성: axe(Light·Dark) serious·critical 0, 터치 44, 키보드 순서
+- [x] 375·768·1024·1440·1920에서 가로로 넘치지 않음 (E2E 통과분. 눈으로 보기는 ③)
 
 ## 인계 대상
 
@@ -194,3 +194,37 @@ M4-U9(메뉴·보안 설정, 전체 점검)
 - 5회(승인분 1): 오류 문구 위치 시험
 - 6회(승인분 2): 새 단위 시험이 없는 도우미 함수를 써서 난 타입 오류
 - 남은 횟수 0. 뒤 단계에서 고칠 에러가 나오면 멈추고 승인을 받는다
+
+### ④ 독립 검증 (test-engineer)
+
+구현 diff(`origin/dev...HEAD`, head `cf8306af`)를 규약별로 읽고 시험과 대조했다. 모든 명령은 `nvm use`(Node 24) 뒤에 실행했다. 실패는 없어 고친 것도 없고, 시험·구현 파일은 바꾸지 않았다(이 절만 더함). 에러 수정 횟수는 0회 사용(남은 0회 그대로).
+
+**규약별 근거**
+- 1·2·3 제목 줄·두 열·카드 순서: `ProfileManager.spec`(제목 줄·카드 h2·complementary), `e2e/admin-profile-layout.spec`(1024 이상 34%·최소 288·간격 24, 미만 한 열, 컨테이너 쿼리 480)
+- 4·5·6 아바타·소셜 링크·이력서 카드: `ProfileManager.preview.spec`(점선 원, 종류·주소 라벨, 이력서 상자 이름·출처·열기·지우기, 포커스), `ProfileManager.media.spec`·`social.spec`, `ImageUrlField.spec`(`previewBeside`)·`FormField.spec`(`labelPrefix`). 구현은 `ResumeField`·`resume-file.ts`·`SocialLinksField`
+- 7 첫 오류 순서: `ProfileManager.spec`(순서), `e2e/admin-profile.spec`. 구현 `profile-field-order.ts`가 "Bio까지 → 소셜 링크 줄 → 이력서"로 화면 순서와 같다
+- 8·9 미리보기 내용·빈 상태: `ProfilePreview.spec`(32개, 공개 `ProfileHero`와 줄·강조 비교 포함), 풀스택 ⑤(저장 뒤 미리보기와 공개 Home 대조)
+- 10 입력 즉시 반영·요청 0개·저장 실패·성공: `ProfileManager.preview.spec`
+- 11 inert·span: `ProfilePreview.spec`(링크·버튼·제목·tabindex 없음), `ProfileManager.preview.spec`, E2E "inert라 클릭·Tab이 닿지 않는다"
+- 12 넘침: `ProfilePreview.spec`(wrap-anywhere), E2E 폭 5종 가로 넘침 없음
+- 13 그대로인 것: 기존 프로필 단위·E2E 전부(lifecycle·media·social). 구현은 저장·검사·올리기 훅을 건드리지 않음
+- 14 공개 화면: `lib/headline.spec.ts`(`git mv`, 내용 그대로), `ProfileHero` import 경로만 변경, E2E `about`·`home` 포함 prod 전체 통과, 시각 기준 변경은 CI 몫
+- 접근성·터치·키보드: `admin-profile-layout.spec`(axe Light·Dark, 터치 44, Tab 순서)
+
+**더한 시험**: 없다. 거부·경계(미리보기 포커스·클릭, 입력만 요청 0개, 그릴 수 없는 주소·`javascript:`, 저장 중 이력서 지우기 포커스, 첫 오류 순서, 공개 Hero와 동일 출력)는 위 파일에 이미 있어 중복을 더하지 않았다.
+
+**실행 결과**
+- `pnpm verify` 종료 0: lint·format·typecheck 통과, 백엔드 단위 300 통과, 프론트 단위 306 파일 5977 통과, 백엔드 api-e2e·스크립트 시험 1157 통과, build·계약 검사 통과
+- 전체 E2E(`pnpm test:e2e --project=prod`): 2819 통과, 0 실패, 건너뜀 0
+- 풀스택 E2E(`pnpm test:e2e:fullstack`): 127 통과, 0 실패. `admin-profile.spec.ts` ⑤가 처음으로 실행돼 통과(①~④·③-2 포함 6개 모두 통과)
+- 통합 테스트: 백엔드 변경이 없어 실행하지 않았다
+
+**확인하지 못한 것**: 시각 회귀(로컬 실행 금지, CI로 확인, `admin-profile` 기준 이미지 10장 재생성 필요), Light/Dark 눈으로 보기와 시안 픽셀 대조(③에서 오케스트레이터가 확인), 1920px 폭은 시험에 있는 범위 안에서만 확인
+
+### ⑤ 결함 주입 (오케스트레이터)
+
+- 결함 28가지를 하나씩 넣었다(단위 17, E2E 11). 24가지를 잡고 4가지를 놓쳐 시험을 더했다. 다시 넣으니 넷 다 잡았다
+  - 외부 주소의 경로 중간에 `/uploads/`가 있을 때의 출처 문구(단위 1개 추가)
+  - 미리보기 소개문의 줄바꿈(E2E 1개 추가), "기술 글 읽기"의 테두리(기존 E2E에 검사 추가)
+  - 소셜 링크가 두 줄일 때 주소의 폭과 삭제 버튼의 자리(기존 E2E에 검사 추가)
+- 더한 뒤 결과: 프로필 단위 325, 프로필 E2E 97 통과. 구현은 바꾸지 않았고 에러 수정 횟수도 늘지 않았다

@@ -236,6 +236,15 @@ describe('이력서 상자 (규약 6)', () => {
     expect(within(resume()).queryByText('외부 주소')).toBeNull();
   });
 
+  it('외부 주소의 경로 중간에 /uploads/가 있어도 "외부 주소"다', async () => {
+    server.profile = makeProfile({ resumeUrl: 'https://example.com/uploads/resume.pdf' });
+
+    await openManager(client);
+
+    expect(within(resume()).getByText('외부 주소')).toBeInTheDocument();
+    expect(within(resume()).queryByText('올린 파일')).toBeNull();
+  });
+
   it.each([
     ['인코딩을 푼다(공백)', 'https://example.com/files/My%20Resume.pdf', 'My Resume.pdf'],
     ['인코딩을 푼다(한글)', 'https://example.com/%EC%9D%B4%EB%A0%A5%EC%84%9C.pdf', '이력서.pdf'],
