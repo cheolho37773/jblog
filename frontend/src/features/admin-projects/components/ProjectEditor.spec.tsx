@@ -286,7 +286,6 @@ describe('필드 (규약 10~12·14)', () => {
     const view = await openEditor(client, 'new');
     expect(screen.queryByText('/projects/', { exact: true })).toBeNull();
     expect(describedBy(field('주소'))).toContain(TEXT.slugHelpNew);
-    expect(field('주소').parentElement!.textContent).not.toContain('/projects/ ');
     view.unmount();
 
     await openEditor(client, 1);

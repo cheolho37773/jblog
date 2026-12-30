@@ -349,13 +349,13 @@ export async function renderEditor(client: QueryClient, projectId: number | 'new
 
 /**
  * 편집 화면을 열고 폼과 기술스택 목록이 그려질 때까지 기다린다. 끝났을 때 "기술 추가"는 접힌 처음 상태다.
- * 목록이 그려졌는지는 접힌 동안 체크박스가 없으므로 한 번 펴서 확인하고 다시 접는다.
+ * 목록이 무엇이든 체크박스가 하나 이상 나타나면 그려진 것이다. 접힌 동안 체크박스가 없으므로 한 번 펴서 확인하고 다시 접는다.
  */
 export async function openEditor(client: QueryClient, projectId: number | 'new') {
   const view = await renderEditor(client, projectId);
   await sourceInput();
   fireEvent.click(techToggle());
-  await screen.findByRole('checkbox', { name: 'NestJS' });
+  await screen.findAllByRole('checkbox');
   fireEvent.click(techToggle());
   return view;
 }
