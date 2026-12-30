@@ -287,7 +287,8 @@ export function MediaLibrary() {
       <div
         {...drop.dropProps}
         className={cn(
-          'flex flex-col gap-6 rounded-lg',
+          // 안쪽 여백만큼 바깥으로 넓혀, 평소 배치는 그대로 두고 끄는 동안의 테두리가 글자에 붙지 않게 한다.
+          '-m-3 flex flex-col gap-6 rounded-lg p-3',
           drop.dragging &&
             'bg-primary-soft outline-primary outline-2 outline-dashed outline-offset-0',
         )}

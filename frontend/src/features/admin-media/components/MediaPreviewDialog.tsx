@@ -135,7 +135,7 @@ export function MediaPreviewDialog({ items, initialId, onClose }: MediaPreviewDi
           </h2>
           <p className="text-b5 text-muted">
             {`${sizeSummary(item)} · `}
-            <span>{`${index + 1} / ${items.length}`}</span>
+            <span className="whitespace-nowrap">{`${index + 1} / ${items.length}`}</span>
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
