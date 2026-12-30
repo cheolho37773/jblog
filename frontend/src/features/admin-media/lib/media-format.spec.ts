@@ -3,16 +3,11 @@ import { describe, expect, it } from 'vitest';
 /**
  * M3-12c ① 선작성: 미디어 화면 표시 변환 (지시서 규약 5·10).
  * - formatBytes: 1024 미만 "<n> B", 1024×1024 미만 "<x.x> KB", 그 이상 "<x.x> MB"(소수 첫째 자리 반올림).
- * - usageLabel: post→"글 #<id>"(링크 /admin/posts/<id>), post_draft→"글 작업본", project→"프로젝트", experience→"경력", profile→"프로필"(링크 없음).
+ * - usageLabel(번호로 적던 사용처 표시)은 M4-U8f에서 없어졌다. 사용처 이름·이동은 usage-target.spec.ts가 본다.
  */
 
-type Usage = {
-  ownerType: 'post' | 'post_draft' | 'project' | 'experience' | 'profile';
-  ownerId: string;
-};
 interface FormatModule {
   formatBytes(bytes: number): string;
-  usageLabel(usage: Usage): { text: string; href?: string };
 }
 
 async function load(): Promise<FormatModule> {
@@ -44,30 +39,5 @@ describe('formatBytes (규약 5)', () => {
     const { formatBytes } = await load();
 
     expect(formatBytes(bytes)).toBe(expected);
-  });
-});
-
-describe('usageLabel (규약 10)', () => {
-  it('post는 "글 #<id>"이고 /admin/posts/<id>로 링크한다', async () => {
-    const { usageLabel } = await load();
-
-    expect(usageLabel({ ownerType: 'post', ownerId: '12' })).toEqual({
-      text: '글 #12',
-      href: '/admin/posts/12',
-    });
-  });
-
-  it.each([
-    ['post_draft', '글 작업본'],
-    ['project', '프로젝트'],
-    ['experience', '경력'],
-    ['profile', '프로필'],
-  ] as const)('%s는 "%s"이고 링크가 없다', async (ownerType, text) => {
-    const { usageLabel } = await load();
-
-    const label = usageLabel({ ownerType, ownerId: '99' });
-
-    expect(label.text).toBe(text);
-    expect(label.href).toBeUndefined();
   });
 });

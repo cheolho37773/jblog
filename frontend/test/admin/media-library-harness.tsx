@@ -22,6 +22,22 @@ export function nameMatches(originalName: string, rawQuery: string): boolean {
   );
 }
 
+/** 사용처 조회(GET /api/admin/media/{id}/usages) 응답의 항목. 백엔드 §5.5 "사용처 보기"와 같은 모양이다. */
+export interface UsageItem {
+  ownerType: 'post' | 'post_draft' | 'project' | 'experience' | 'profile';
+  ownerId: string;
+  title: string | null;
+  postId: number | null;
+}
+
+/** 시험에서 쓰기 쉽게 title·postId·ownerId를 선택으로 받는다(없으면 title·postId는 null, ownerId는 '1'). */
+export function usageItem(
+  ownerType: UsageItem['ownerType'],
+  fields: Partial<Omit<UsageItem, 'ownerType'>> = {},
+): UsageItem {
+  return { ownerType, ownerId: '1', title: null, postId: null, ...fields };
+}
+
 export type Reply = (call: RecordedCall) => Response | Promise<Response>;
 
 export const imageNamed = (name: string, overrides: Partial<MediaListItem> = {}) =>
@@ -68,6 +84,10 @@ export function uploadOf(call: RecordedCall): {
 export class FakeLibraryMedia {
   items: MediaListItem[];
   onDelete: Reply | undefined;
+  /** 파일 id → 사용처(API가 주는 순서 그대로). 없으면 빈 배열이다. */
+  usagesById = new Map<string, UsageItem[]>();
+  /** 사용처 조회 응답을 바꾼다(실패·지연·404). */
+  onUsages: Reply | undefined;
   /** name은 올린 파일 이름. undefined를 돌려주면 기본(201 + 목록 맨 앞에 더함)으로 처리한다. */
   onUpload:
     ((call: RecordedCall, name: string) => Response | Promise<Response> | undefined) | undefined;
@@ -78,15 +98,30 @@ export class FakeLibraryMedia {
 
   handle(call: RecordedCall): Response | Promise<Response> {
     const url = new URL(call.path, ORIGIN);
-    if (url.pathname === MEDIA_PATH) {
-      if (call.method === 'GET') return this.list(url.searchParams);
-      if (call.method === 'POST') return this.upload(call);
-    }
+    if (url.pathname === MEDIA_PATH) return this.handleCollection(call, url);
+    return this.handleById(call, url);
+  }
+
+  private handleCollection(call: RecordedCall, url: URL): Response | Promise<Response> {
+    if (call.method === 'GET') return this.list(url.searchParams);
+    if (call.method === 'POST') return this.upload(call);
+    return errorResponse(500, 'UNPLANNED');
+  }
+
+  private handleById(call: RecordedCall, url: URL): Response | Promise<Response> {
+    const usagesId = /^\/api\/admin\/media\/([^/]+)\/usages$/.exec(url.pathname)?.[1];
+    if (call.method === 'GET' && usagesId) return this.onUsages?.(call) ?? this.usages(usagesId);
     const id = /^\/api\/admin\/media\/([^/]+)$/.exec(url.pathname)?.[1];
     if (call.method === 'DELETE' && id) {
       return this.onDelete ? this.onDelete(call) : this.remove(id);
     }
     return errorResponse(500, 'UNPLANNED');
+  }
+
+  /** 없는 파일은 404 MEDIA_NOT_FOUND, 아니면 `{ items }`(사용처가 없으면 빈 배열). */
+  private usages(id: string): Response {
+    if (!this.items.some((item) => item.id === id)) return errorResponse(404, 'MEDIA_NOT_FOUND');
+    return jsonResponse(200, { items: this.usagesById.get(id) ?? [] });
   }
 
   remove(id: string): Response {

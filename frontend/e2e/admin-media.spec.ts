@@ -45,7 +45,7 @@ const MESSAGES = {
   confirmTitle: '파일을 삭제할까요?',
 } as const;
 
-type Usage = { ownerType: string; ownerId: string };
+type Usage = { ownerType: string; ownerId: string; title?: string | null; postId?: number | null };
 type MediaItem = { id: string; originalName: string; url: string; usageCount: number };
 type MediaList = { items: MediaItem[]; page: number; totalItems: number; totalPages: number };
 
@@ -379,7 +379,8 @@ test.describe('삭제', () => {
     expect(deletes[0]!.headers['x-requested-with']).toBe('jblog');
   });
 
-  test('사용 중인 파일은 409로 거부되어 사용처 목록(글 링크)이 안내되고 파일은 목록에 남는다', async ({
+  // M4-U8f 규약 13: 번호("글 #12")로 적던 사용처를 없애고, alert는 안내 문구만 두고 그 아래에 사용처 조회의 이름 목록을 보인다.
+  test('사용 중인 파일은 409로 거부되어 안내 아래에 사용처 이름 목록(글 링크)이 보이고 파일은 목록에 남는다', async ({
     page,
     request,
   }) => {
@@ -388,8 +389,8 @@ test.describe('삭제', () => {
       prefix,
       count: 1,
       usages: [
-        { ownerType: 'post', ownerId: '12' },
-        { ownerType: 'post_draft', ownerId: '7' },
+        { ownerType: 'post', ownerId: '41', title: '캐시 이야기', postId: 12 },
+        { ownerType: 'post_draft', ownerId: '77', title: '캐시 이야기 수정', postId: 12 },
       ],
     });
     const name = nameOf(prefix, 1, 'png');
@@ -399,15 +400,22 @@ test.describe('삭제', () => {
     await deleteViaUi(page, name);
 
     const alert = page.getByRole('alert').filter({ hasText: MESSAGES.inUse });
-    await expect(alert).toContainText(MESSAGES.inUse);
+    await expect(alert).toHaveText(MESSAGES.inUse);
     await expect(confirmDialog(page)).toHaveCount(0);
-    const usageList = alert.getByRole('list');
-    await expect(usageList.getByRole('listitem')).toHaveText(['글 #12', '글 작업본']);
-    await expect(usageList.getByRole('link', { name: '글 #12' })).toHaveAttribute(
+    await expect(alert.getByRole('list')).toHaveCount(0);
+    const usageList = page.getByRole('list', { name: '사용처', exact: true });
+    await expect(usageList.getByRole('listitem')).toHaveText([
+      /^글\s*캐시 이야기$/,
+      /^수정본\s*캐시 이야기 수정$/,
+    ]);
+    await expect(usageList.getByRole('link', { name: '캐시 이야기', exact: true })).toHaveAttribute(
       'href',
       '/admin/posts/12',
     );
-    await expect(usageList.getByRole('link')).toHaveCount(1);
+    await expect(
+      usageList.getByRole('link', { name: '캐시 이야기 수정', exact: true }),
+    ).toHaveAttribute('href', '/admin/posts/12');
+    await expect(page.getByText(/글 #\d+/)).toHaveCount(0);
     await expect(rowOf(page, name)).toBeVisible();
   });
 

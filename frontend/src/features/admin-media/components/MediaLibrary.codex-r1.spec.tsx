@@ -78,6 +78,12 @@ class FakeMedia {
   handle(call: RecordedCall): Response | Promise<Response> {
     const url = new URL(call.path, ORIGIN);
     if (call.method === 'GET' && url.pathname === MEDIA_PATH) return this.list(url.searchParams);
+    // M4-U8f: 409 안내 아래의 사용처 목록은 사용처 조회가 준다. 모든 파일에 글 하나를 돌려준다.
+    if (call.method === 'GET' && /^\/api\/admin\/media\/[^/]+\/usages$/.test(url.pathname)) {
+      return jsonResponse(200, {
+        items: [{ ownerType: 'post', ownerId: '41', title: '글 열둘', postId: 12 }],
+      });
+    }
     const id = /^\/api\/admin\/media\/([^/]+)$/.exec(url.pathname)?.[1];
     if (call.method === 'DELETE' && id) {
       if (this.onDelete) return this.onDelete(call);
@@ -111,7 +117,7 @@ const inUseReply: Reply = (call) =>
     message: 'MEDIA_IN_USE',
     path: call.path,
     timestamp: new Date(0).toISOString(),
-    usages: [{ ownerType: 'post', ownerId: '12' }],
+    usages: [{ ownerType: 'post', ownerId: '41' }],
   });
 
 let fake: FakeMedia;
@@ -206,11 +212,14 @@ describe('주소만 바뀐 이력 이동 시 삭제 안내 초기화 (Codex r1 �
       await screen.findByText('file-01.png');
       await confirmDelete('file-01.png');
       expect(await screen.findByText(TEXT.inUse)).toBeInTheDocument();
+      // 번호("글 #12")가 아니라 사용처 조회의 이름이 보인다. 조건이 바뀌면 안내와 함께 사라져야 한다.
+      expect(await screen.findByRole('link', { name: '글 열둘' })).toBeInTheDocument();
 
       await goTo(search);
 
       expect(screen.queryByText(TEXT.inUse)).toBeNull();
-      expect(screen.queryByRole('link', { name: '글 #12' })).toBeNull();
+      expect(screen.queryByRole('list', { name: '사용처' })).toBeNull();
+      expect(screen.queryByRole('link', { name: '글 열둘' })).toBeNull();
     },
   );
 

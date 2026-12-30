@@ -279,7 +279,11 @@ test('③ 로고로 쓴 이미지의 사용처가 미디어 화면에 "1곳"으�
   const confirm = page.getByRole('dialog').last();
   await confirm.getByRole('button', { name: '확인' }).click();
   const alert = page.getByRole('alert').filter({ hasText: '사용 중인 파일이라' });
-  await expect(alert).toContainText('경력');
+  await expect(alert).toBeVisible();
+  // 사용처의 종류·이동은 안내 문구 아래의 사용처 영역이 보인다(M4-U8f 규약 13).
+  const usages = page.getByRole('region', { name: '사용처' });
+  await expect(usages).toContainText('경력', { timeout: FLOW_TIMEOUT_MS });
+  await expect(usages.getByRole('link')).toHaveAttribute('href', '/admin/experiences');
   await expect(card).toBeVisible();
   const stored = await context.request.get(API_ADMIN_EXPERIENCES);
   const [experience] = (await stored.json()) as Array<{ logoUrl: string | null }>;

@@ -387,6 +387,10 @@ for (const size of SIZES) {
       await expect(card.getByText('PDF', { exact: true })).toBeVisible();
       await expect(card.locator('svg.lucide-file-text')).toHaveCount(1);
       await expect(card.getByRole('button', { name: /크게 보기$/ })).toHaveCount(0);
+      // M4-U8f 규약 8: 예전에는 누를 수 없는 칸이었다. 이제 같은 칸이 "<이름> 상세 보기" 버튼이다(크기·위치는 그대로).
+      await expect(
+        card.getByRole('button', { name: `${names.documents} 상세 보기`, exact: true }),
+      ).toHaveCount(1);
       const preview = await rectOf(previewOf(card));
       const box = await rectOf(card);
       expect(Math.abs(preview.width / preview.height - RATIO_16_9), '16:9').toBeLessThanOrEqual(

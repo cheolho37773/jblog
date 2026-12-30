@@ -54,11 +54,19 @@ export async function signIn(context: BrowserContext, baseURL: string): Promise<
   ]);
 }
 
+/** 사용처 조회가 주는 항목(백엔드 §5.5). 시험 도구에 넣을 때 `title`·`postId`는 선택(없으면 null)이다. */
+export interface UsageSeed {
+  ownerType: 'post' | 'post_draft' | 'project' | 'experience' | 'profile';
+  ownerId: string;
+  title?: string | null;
+  postId?: number | null;
+}
+
 export interface SeedOptions {
   prefix: string;
   count: number;
   kind?: 'image' | 'document';
-  usages?: Array<{ ownerType: string; ownerId: string }>;
+  usages?: UsageSeed[];
 }
 
 /** 픽스처 서버에 파일을 더하고 만든 id(만든 순서)를 돌려준다. 이름은 `<prefix>-01.png`(문서는 .pdf)부터다. */
@@ -339,3 +347,58 @@ export async function dropZoneLook(page: Page): Promise<string> {
     return looks.join('|');
   });
 }
+
+/** 상세 창(크게 보기)의 사용처 영역: `h3` "사용처"가 붙은 region. */
+export const usageRegion = (page: Page) =>
+  page.getByRole('region', { name: '사용처', exact: true });
+export const usageList = (page: Page) =>
+  usageRegion(page).getByRole('list', { name: '사용처', exact: true });
+
+/** 사용처 조회 요청(GET /api/admin/media/{id}/usages)인지. */
+export const isUsagesRequest = (url: URL, id?: string) =>
+  new RegExp(`^${ADMIN_MEDIA_PATH}/${id ?? '[^/]+'}/usages$`).test(url.pathname);
+
+export type UsagesReply =
+  { status: 200; items: Array<Required<UsageSeed>> } | { status: number; code: string };
+
+/**
+ * 한 파일의 사용처 조회 응답을 정해 둔 것으로 바꾼다(병렬 시험과 겹치지 않게 응답을 고정한다).
+ * `reply`가 함수면 요청마다 부르고(지연·실패 뒤 성공 같은 순서를 만들 때), 요청 횟수를 `calls()`로 읽는다.
+ */
+export async function mockUsages(
+  page: Page,
+  id: string,
+  reply: UsagesReply | (() => UsagesReply | Promise<UsagesReply>),
+) {
+  let count = 0;
+  await page.route(
+    (url) => isUsagesRequest(url, id),
+    async (route) => {
+      count += 1;
+      const next = await (typeof reply === 'function' ? reply() : reply);
+      if (next.status === 200) {
+        return route.fulfill({
+          status: 200,
+          json: { items: (next as { items: unknown[] }).items },
+        });
+      }
+      return route.fulfill({
+        status: next.status,
+        json: {
+          statusCode: next.status,
+          code: (next as { code: string }).code,
+          message: 'x',
+          path: '/',
+          timestamp: new Date(0).toISOString(),
+        },
+      });
+    },
+  );
+  return { calls: () => count };
+}
+
+/** 사용처 항목을 만든다(제목·글 번호는 선택). */
+export const usageSeed = (
+  ownerType: UsageSeed['ownerType'],
+  fields: Partial<Omit<UsageSeed, 'ownerType'>> = {},
+): Required<UsageSeed> => ({ ownerType, ownerId: '1', title: null, postId: null, ...fields });

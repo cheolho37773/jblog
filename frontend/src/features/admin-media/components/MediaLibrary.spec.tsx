@@ -20,6 +20,8 @@ import {
   documentNamed,
   imageNamed,
   numberedImages,
+  usageItem,
+  type UsageItem,
 } from '../../../../test/admin/media-library-harness';
 import { politeText, type MediaListItem } from '../../../../test/admin/post-editor-harness';
 
@@ -85,6 +87,8 @@ type Reply = (call: RecordedCall) => Response | Promise<Response>;
 class FakeMedia {
   items: MediaListItem[];
   onDelete: Reply | undefined;
+  /** 파일 id → 사용처 조회(GET .../usages) 응답의 항목. 없으면 빈 배열이다(M4-U8f). */
+  usagesById = new Map<string, UsageItem[]>();
 
   constructor(items: MediaListItem[] = []) {
     this.items = [...items];
@@ -93,10 +97,18 @@ class FakeMedia {
   handle(call: RecordedCall): Response | Promise<Response> {
     const url = new URL(call.path, ORIGIN);
     if (call.method === 'GET' && url.pathname === MEDIA_PATH) return this.list(url.searchParams);
+    if (call.method === 'GET') return this.usages(url.pathname) ?? errorResponse(500, 'UNPLANNED');
     const id = /^\/api\/admin\/media\/([^/]+)$/.exec(url.pathname)?.[1];
     if (call.method === 'DELETE' && id)
       return this.onDelete ? this.onDelete(call) : this.remove(id);
     return errorResponse(500, 'UNPLANNED');
+  }
+
+  /** GET .../{id}/usages(M4-U8f). 주소가 맞지 않으면 undefined. */
+  private usages(pathname: string): Response | undefined {
+    const usagesId = /^\/api\/admin\/media\/([^/]+)\/usages$/.exec(pathname)?.[1];
+    if (!usagesId) return undefined;
+    return jsonResponse(200, { items: this.usagesById.get(usagesId) ?? [] });
   }
 
   remove(id: string): Response {
@@ -768,13 +780,22 @@ describe('삭제 결과 (규약 9)', () => {
     },
   );
 
-  it('409 MEDIA_IN_USE: 창을 닫고 role="alert"에 안내와 사용처 목록(글 링크 포함)을 보이며 파일은 남는다', async () => {
-    fake.items = [imageNamed('busy.png', { usageCount: 5 }), imageNamed('other.png')];
+  // M4-U8f 규약 13: 409 본문의 번호("글 #12")로 적던 것을 없애고, 그 파일의 사용처 조회(이름·종류·이동)를 alert 아래에 보인다.
+  it('409 MEDIA_IN_USE: 창을 닫고 alert에는 안내 문구만, 그 아래(alert 밖)에 그 파일의 사용처 목록을 이름으로 보이며 파일은 남는다', async () => {
+    const busy = imageNamed('busy.png', { usageCount: 5 });
+    fake.items = [busy, imageNamed('other.png')];
+    fake.usagesById.set(busy.id, [
+      usageItem('post', { ownerId: '41', title: '캐시 이야기', postId: 12 }),
+      usageItem('post_draft', { ownerId: '77', title: '캐시 이야기 수정', postId: 12 }),
+      usageItem('project', { ownerId: '5', title: 'jblog' }),
+      usageItem('experience', { ownerId: '8', title: '가나다 주식회사' }),
+      usageItem('profile', { ownerId: '1' }),
+    ]);
     fake.onDelete = inUseReply([
-      { ownerType: 'post', ownerId: '12' },
-      { ownerType: 'post_draft', ownerId: '7' },
-      { ownerType: 'project', ownerId: '3' },
-      { ownerType: 'experience', ownerId: '4' },
+      { ownerType: 'post', ownerId: '41' },
+      { ownerType: 'post_draft', ownerId: '77' },
+      { ownerType: 'project', ownerId: '5' },
+      { ownerType: 'experience', ownerId: '8' },
       { ownerType: 'profile', ownerId: '1' },
     ]);
     await renderLibrary();
@@ -785,21 +806,98 @@ describe('삭제 결과 (규약 9)', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(TEXT.inUse);
+    expect(alert.textContent?.trim()).toBe(TEXT.inUse);
     expect(screen.queryByRole('dialog')).toBeNull();
-    const list = within(alert).getByRole('list');
+    const list = await screen.findByRole('list', { name: '사용처' });
+    expect(alert.contains(list)).toBe(false);
+    expect(alert.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(
       within(list)
         .getAllByRole('listitem')
-        .map((item) => item.textContent?.trim()),
-    ).toEqual(['글 #12', '글 작업본', '프로젝트', '경력', '프로필']);
-    const links = within(list).getAllByRole('link');
-    expect(links).toHaveLength(1);
-    expect(links[0]).toHaveTextContent('글 #12');
-    expect(links[0]).toHaveAttribute('href', '/admin/posts/12');
+        .map((item) => item.textContent?.replace(/\s+/g, '')),
+    ).toEqual([
+      '글캐시이야기',
+      '수정본캐시이야기수정',
+      '프로젝트jblog',
+      '경력가나다주식회사',
+      '프로필',
+    ]);
+    expect(
+      within(list)
+        .getAllByRole('link')
+        .map((link) => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([
+      ['캐시 이야기', '/admin/posts/12'],
+      ['캐시 이야기 수정', '/admin/posts/12'],
+      ['jblog', '/admin/projects/5'],
+      ['가나다 주식회사', '/admin/experiences'],
+      ['프로필', '/admin/profile'],
+    ]);
+    expect(screen.queryByText(/글 #\d+/)).toBeNull();
     expect(screen.getByText('busy.png')).toBeInTheDocument();
+    expect(http.callsTo(`${MEDIA_PATH}/${busy.id}/usages`, 'GET').length).toBeGreaterThanOrEqual(1);
     // 사용처 수는 서버 값으로 갱신하려고 다시 불러온다.
     await waitFor(() => expect(listCalls().length).toBeGreaterThan(listsBefore));
     expect(politeText()).not.toContain(TEXT.deleted);
+  });
+
+  it('409: 사용처 조회가 실패해도 거부 안내는 그대로이고, 목록 쪽에 "다시 시도"가 따로 있다', async () => {
+    const busy = imageNamed('busy.png');
+    fake.items = [busy];
+    fake.onDelete = inUseReply([{ ownerType: 'post', ownerId: '41' }]);
+    const base = http;
+    base.respondWith((call) =>
+      /\/usages$/.test(call.path) ? errorResponse(500, 'INTERNAL_ERROR') : fake.handle(call),
+    );
+    await renderLibrary();
+    await listLoaded('busy.png');
+
+    await confirmDelete('busy.png');
+
+    await screen.findByText('사용처를 불러오지 못했습니다.');
+    expect(screen.getByText(TEXT.inUse)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
+  });
+
+  it('409: 사용처 "다시 시도"에 포커스가 있다가 성공해 버튼이 사라지면 포커스를 body로 잃지 않는다', async () => {
+    const busy = imageNamed('busy.png');
+    fake.items = [busy];
+    fake.onDelete = inUseReply([{ ownerType: 'project', ownerId: '5' }]);
+    let attempt = 0;
+    http.respondWith((call) => {
+      if (!/\/usages$/.test(call.path)) return fake.handle(call);
+      attempt += 1;
+      return attempt === 1
+        ? errorResponse(500, 'INTERNAL_ERROR')
+        : jsonResponse(200, {
+            items: [usageItem('project', { ownerId: '5', title: 'jblog' })],
+          });
+    });
+    await renderLibrary();
+    await listLoaded('busy.png');
+    await confirmDelete('busy.png');
+    const retry = await screen.findByRole('button', { name: '다시 시도' });
+    retry.focus();
+
+    fireEvent.click(retry);
+
+    await screen.findByRole('link', { name: 'jblog' });
+    expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('409 아닌 삭제 실패(500·404)에는 사용처 목록을 보이지 않고 조회도 하지 않는다', async () => {
+    const item = imageNamed('err.png');
+    fake.items = [item];
+    fake.onDelete = () => errorResponse(500, 'INTERNAL_ERROR');
+    await renderLibrary();
+    await listLoaded('err.png');
+
+    await confirmDelete('err.png');
+
+    expect(await screen.findByText(TEXT.deleteFailed)).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: '사용처' })).toBeNull();
+    expect(http.callsTo(`${MEDIA_PATH}/${item.id}/usages`, 'GET')).toHaveLength(0);
   });
 
   it('404: "이미 삭제된 파일입니다."를 알리고 목록을 다시 불러온다', async () => {

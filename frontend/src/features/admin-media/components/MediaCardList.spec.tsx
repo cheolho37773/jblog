@@ -114,14 +114,32 @@ describe('이미지 카드', () => {
 });
 
 describe('문서 카드', () => {
-  it('문서 아이콘과 "PDF"가 보이고 누를 수 있는 크게 보기 버튼이 없다', async () => {
+  // M4-U8f 규약 8: 예전에는 "누를 수 없는 같은 크기의 칸"이었다. 이제 문서도 상세 창을 연다. 이름만 "상세 보기"다.
+  it('문서 아이콘과 "PDF"가 보이는 미리보기 칸이 "<이름> 상세 보기" 버튼이고 "크게 보기" 버튼은 없다', async () => {
     await draw();
     const card = cardOf('resume.pdf');
 
-    expect(within(card).getByText('PDF')).toBeInTheDocument();
-    expect(card.querySelector('svg.lucide-file-text')).not.toBeNull();
+    const open = within(card).getByRole('button', { name: 'resume.pdf 상세 보기' });
+    expect(within(open).getByText('PDF')).toBeInTheDocument();
+    expect(open.querySelector('svg.lucide-file-text')).not.toBeNull();
     expect(card.querySelector('img')).toBeNull();
     expect(within(card).queryByRole('button', { name: /크게 보기/ })).toBeNull();
+  });
+
+  it('문서 칸을 누르면 onOpen을 그 문서로 부른다', async () => {
+    const { onOpen } = await draw();
+
+    fireEvent.click(screen.getByRole('button', { name: 'resume.pdf 상세 보기' }));
+
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(firstArg(onOpen)).toBe(RESUME);
+  });
+
+  it('이미지 카드의 미리보기 이름은 "크게 보기" 그대로이고 "상세 보기"가 아니다', async () => {
+    await draw();
+
+    expect(screen.getByRole('button', { name: 'photo.JPG 크게 보기' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'photo.JPG 상세 보기' })).toBeNull();
   });
 
   it('"크기 · 올린 날짜"만 보이고 가로·세로는 없다', async () => {
