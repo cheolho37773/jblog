@@ -125,3 +125,41 @@
 - 기준 이미지 영향: `e2e/helpers/admin.ts`의 미디어 준비 확인을 목록으로 바꿨다(시각 회귀가 같은 화면 열기를 쓴다).
 - 같은 픽스처 서버 메모리를 병렬 시험이 나눠 쓴다. 새 시험은 고유 이름으로 올리고 끝에 지운다. 프로필 시험의 이력서 PDF는 이제 문서로 저장된다(전엔 이미지로 저장됐다): 문서 탭 개수에 의존하는 시험은 기존 admin-media 하나뿐이고 읽기·시드가 연속이라 영향이 거의 없지만 CI에서 문서 개수가 어긋나면 이 변경을 의심한다.
 
+
+### ② 구현 (frontend-dev)
+
+**구조** (`frontend/src/features/admin-media/`, `MediaTable.tsx`는 지웠다)
+
+| 파일 | 맡은 일 |
+|---|---|
+| `components/MediaLibrary.tsx` | 조회·URL 조건·쪽 보정·삭제는 그대로, 표시만 카드. 끌어 놓는 영역(`div`) 밖에 큰 창·확인창을 그려 React 이벤트가 영역으로 올라오지 않게 했다. 복사·삭제 안내는 `ResultNotice`로 뺐다 |
+| `components/MediaCardList.tsx` | `ul "미디어 목록"` + 카드(16:9 미리보기 → 이름·메타 → 사용처·다운로드·복사·삭제). 이미지 실패 시 ImageOff |
+| `components/MediaPreviewDialog.tsx` | 크게 보기. 네이티브 dialog, `useFocusReturn`·`trapTabFocus`, 이전·다음(`aria-disabled`)·화살표 키, 창 안 복사 안내, 이미지는 id를 key로 새로 불러옴(이전 그림이 남지 않음) |
+| `components/MediaUploadButton.tsx` · `MediaUploadNotices.tsx` | 올리기 주 버튼+숨긴 입력, 진행·"올리는 중입니다" 안내(각각 `aria-live`), 실패 목록(`role="alert"`)+안내 닫기 |
+| `lib/use-media-uploads.ts` | 순차 올리기. 동기 `runningRef`로 같은 틱의 두 번째 호출도 막고, 종류는 시작할 때 고정, `mountedRef`로 화면을 떠나면 남은 파일을 보내지 않고 주소도 바꾸지 않음, `useUnloadWarning` |
+| `lib/use-media-upload-flow.ts` | 올리기+끌어 놓기를 한 길로 묶음. 끝난 뒤 쪽 이동은 호출 시점의 최신 `query`로 판단(최신 함수를 ref로 들고 있음) |
+| `lib/use-file-drop.ts` | `types`에 "Files"가 있을 때만 반응, window에서 파일 끌기 기본 동작 차단(본문 밖), 창이 열려 있으면 받지 않음 |
+| `lib/upload-kinds.ts` · `download-name.ts` · `media-format.ts`(`sizeSummary` 추가) | 종류별 accept·검사·문구 / 다운로드 이름 / "가로 × 세로 · 크기" |
+| `components/admin/ui/AdminIconButton.tsx` | `AdminIconLink`에 `download?`(주면 일반 `<a download>`) |
+
+**판단한 것**
+- 올리기가 끝난 뒤 1쪽 이동은 `router.push`(기존 쪽 이동과 같은 방식)로 했다. 테스트는 push·replace를 구분하지 않는다.
+- 끌기 표시는 영역 전체에 `bg-primary-soft`+점선 outline, 벗어남 판정은 `relatedTarget`이 영역 안이면 무시.
+- "올리는 중입니다" 안내는 진행 문구와 별도 `aria-live` 요소로 두고(진행 문구가 바뀌어도 같이 읽히지 않게), 올리기가 끝나면 지운다.
+- 이전·다음 버튼은 이미지 칸이 폭을 다 차지해도 44 아래로 줄지 않게 `shrink-0`을 줬다(E2E 긴 이름 시험에서 40.9로 줄어든 것을 고침).
+- 날짜는 단위 시험대로 `formatDateTime`(날짜+시각)을 썼다. E2E 정규식은 날짜 부분만 보므로 통과한다.
+
+**에러 수정 횟수: 1회** (E2E 첫 실행에서 크게 보기 이전·다음 버튼 폭 40.9 → `shrink-0`). 단위·lint·typecheck는 처음 구현을 완성하는 과정에서만 고쳤다(린트 복잡도·매개변수 수 초과, 안내 문구 요소 분리).
+
+**검사 결과**: `pnpm verify` 통과(프론트 단위 5,726/5,726, 백엔드 300·통합 1,123). `admin-media*`·`admin-image-picker`·`admin-profile`·관리자 규칙·axe·넘침 E2E 결과는 아래 "E2E" 참고.
+
+**테스트 쪽 문제로 보이는 것 (고치지 않음, 범위 밖)**
+1. `admin-media-upload.spec.ts:245` "올리기 버튼은 포커스를 유지한 채 aria-disabled…": Playwright `click()`은 `aria-disabled` 요소를 "활성"이 될 때까지 기다린다. 올리기(1.5초 지연)가 끝나 버튼이 다시 활성이 된 뒤 눌러서 파일 고르기 창이 열린다(구현은 올리는 동안 클릭을 막는다: 단위 시험이 같은 동작을 확인). `click({ force: true })`나 `dispatchEvent('click')`가 필요하다.
+2. `admin-media-upload.spec.ts:301` "끝난 뒤에는 창을 닫아도 경고가 없다": `page.close({ runBeforeUnload: true })`는 닫힘을 기다리지 않아 바로 `isClosed()`가 false다. 이 화면에는 올리기가 끝나면 `beforeunload` 핸들러가 없다(코드로 확인). `page.waitForEvent('close')` 등으로 기다려야 한다.
+3. `admin-media-download.spec.ts:77` GIF: `page.route`로 만든 응답(`/uploads/e2e/anim.gif`)을 `<a download>`로 받으면 `download.path: canceled`(3회 반복 모두). 같은 링크 구현으로 실제 픽스처 파일을 받는 이미지·PDF 시험은 통과한다. 라우트 응답 다운로드가 취소되는 것으로 보이며 실제 픽스처 파일 URL을 쓰는 방식이 필요해 보인다.
+4. `admin-media-layout.spec.ts`: 기본 병렬(5 워커)에서 1440 폭 시험 몇 개가 번갈아 실패한다(제목 줄·사용처·같은 줄 높이 등, 실행마다 다름). 시험마다 이미지 9장을 같은 픽스처 서버에 씨앗으로 넣어 병렬 시험이 겹치면 20개 한 쪽 밖으로 밀리는 것으로 보인다. `--workers=1`에서는 43개 모두 통과.
+5. `e2e/helpers/admin.ts` `openMedia`(규칙 준수·넘침 시험이 씀): 모든 `document.images`를 `decode()`로 기다리는데, 규약(단위 시험)이 요구하는 `loading="lazy"` 이미지는 화면 밖(375·768처럼 한 열이라 카드가 길게 늘어선 폭)에 있으면 불러오지 않아 `decode()`가 끝나지 않는다. `admin-layout-overflow` 미디어 768·375와 `admin-rule-compliance` 미디어 375(light·dark 각 2개)가 30초 시간 초과로 실패한다. 화면 안 이미지만 기다리거나 스크롤해야 한다.
+
+**E2E 결과** (prod 프로젝트, `--workers=1`, `admin-media*`·`admin-image-picker`·`admin-profile`·`admin-rule-compliance`·`admin-axe`·`admin-layout-overflow`): 423개 중 414개 통과, 9개 실패 — 모두 위 테스트 쪽 문제(1·2·3·5번)이고, `admin-media-layout`(43개)은 `--workers=1`에서 전부 통과(4번). 풀스택 E2E와 시각 회귀는 실행하지 않았다.
+
+**확인하지 못한 것**: 풀스택 E2E(실제 PNG 올리기·다운로드한 WebP 내용), 시각 회귀 기준 이미지, Dark 테마 눈으로 보기. 위 1·2·3·5번 시험은 구현이 규약대로 동작하는지 아직 E2E로 확인되지 않은 부분이 있다(1: 단위 시험으로는 확인, 2: 코드로 확인, 3: 실제 파일 다운로드 이름은 이미지·PDF 시험으로 확인).
