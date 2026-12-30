@@ -1,0 +1,91 @@
+# M4-U8b 관리자 프로필 배치와 Home 소개 영역 미리보기 (Issue #317)
+
+- 마일스톤: M4 · 이슈: #317 · 브랜치: `feat/M4-U8b-admin-profile` (`dev` `a93766a6`에서 생성)
+- 실행 방식: 서브에이전트 조합 — test-engineer(테스트 선작성) → frontend-dev(구현) → test-engineer(독립 검증) → 오케스트레이터(화면 확인·기준 이미지)
+- 참여 역할: test-engineer, frontend-dev
+- 난도·모델: 보통 → Sonnet
+- 이유: 저장·검사·올리기는 그대로 두고 배치를 바꾼다. 미리보기가 새로 생겨 새 완료 기준이 필요하다
+- 계약 기준: API 변경 없음 (`backend/openapi.json` @ `a93766a6`)
+- 참조: UI v0.6.26 §7.8 "프로필"·§5.10·§6.1, 프론트 v0.7.21 §7.2, `docs/work/M4/plan.md` M4-U8b, `docs/work/M4/tasks/M4-08b.md`(동작 규약), 개발자가 고른 시안(프로필 최종). 본보기 `features/admin-projects/components/{ProjectEditor,ThumbnailCard}.tsx`, `features/admin-experiences/components/ExperienceManager.tsx`(제목 줄), `features/profile/components/ProfileHero.tsx`(미리보기의 원본)
+- 쓰기 범위
+  - test-engineer: `frontend/src/**/*.spec.{ts,tsx}`, `frontend/e2e/**`(기준 이미지 제외), `frontend/test/**`
+  - frontend-dev: `frontend/src/features/admin-profile/**`, `frontend/src/components/admin/{ImageUrlField,FormField}.tsx`(아래 선택 props만), `frontend/src/lib/headline.ts`(옮김), `frontend/src/features/profile/components/ProfileHero.tsx`(import 경로만)
+  - 오케스트레이터: 문서, 기준 이미지(CI 생성물)
+- 실행 명령: `pnpm --filter @jblog/frontend test`, `pnpm verify`, `pnpm test:e2e`(시각 회귀 제외)
+- 중간 보고 조건: 아래 규약과 다르게 가야 하거나 다른 파일을 고쳐야 하면 멈춘다. 자체 검사 수정은 이 작업 전체에서 3회까지다
+- 하지 말 것: 공개 화면의 모양 변경, API·저장 값·검사 규칙 변경, 토큰 변경, 새 의존성, 시각 회귀 로컬 실행, 기준 이미지 직접 수정, 기획 문서 수정, `.env*` 읽기, `git config` 변경, 개발자 서버·포트(3000·4000) 사용(E2E 픽스처 4100은 비어 있을 때만), Docker 볼륨 삭제·임시 DB 컨테이너
+
+## 필요 토큰·부품 (모두 있음)
+
+`text-admin-title`, `text-b4`, `text-b4-medium`, `text-b5`, `text-b5-medium`, `font-display`, `text-gradient-primary`, `bg-(image:--gradient-primary)`, `strong`·`body`·`muted`·`danger`, `surface`, `admin-line`, `rounded-admin-control`, `rounded-lg`, `shadow-md` / `AdminButton`, `AdminIconButton`, `AdminIconLink`, `PanelCard`, `FormField`, `ImageUrlField`, `Avatar`, `Notices` / 아이콘 `lucide-react`의 Check·Eye·ExternalLink·FileText·Plus·Trash2·Upload
+
+## 옮기는 것 (동작 그대로)
+
+`features/profile/lib/headline.ts`(+spec) → `lib/headline.ts`(+spec). 관리자 기능 폴더에서 공개 기능 폴더를 import할 수 없어, 헤드라인 해석을 함께 쓰려면 공용 자리가 필요하다.
+
+## 테스트 대상 인터페이스
+
+- `ProfileManager()`, `ProfileEditor({ initial })`: props 그대로
+- 새 `ProfilePreview({ name, headline, intro, avatarUrl, resumeUrl })`(모두 폼의 문자열 그대로): `section` 이름 "Home 소개 영역 미리보기"(보이는 `h2`). 그 안의 그림은 `data-testid="profile-preview"`인 한 요소이고 `inert`다
+- 오른쪽 열: `complementary` 이름 "미리보기와 이력서"
+- 카드 제목 `h2`: "아바타", "기본 정보", "소개", "소셜 링크", "이력서". `group` "아바타"·"이력서"·"소셜 링크"는 그대로 두고 범례는 스크린리더만 읽는다
+- 이름이 그대로인 것: 입력 "이름"·"직함"·"이메일"·"Hero 헤드라인"·"소개문"·"Bio"·"아바타 URL"·"이력서 URL", 버튼 "저장"·"이미지 선택"·"아바타 지우기"·"PDF 올리기"·"이력서 지우기"·"링크 추가"·"N번째 링크 삭제", 링크 "이력서 열기 (새 탭)", 선택 상자 "N번째 링크 종류"
+- 이름이 바뀌는 것: "N번째 링크 URL" → "N번째 링크 주소"(보이는 글자가 "주소"라 이름에 그 글자가 들어 있어야 한다)
+- `ImageUrlField` 선택 prop `previewBeside?: boolean`: 미리보기(또는 빈 자리)를 왼쪽, 나머지를 오른쪽에 둔다. 주지 않으면 지금과 같다
+- `FormField` 선택 prop `labelPrefix?: string`: 라벨 앞에 스크린리더만 읽는 글자를 붙인다. 주지 않으면 지금과 같다
+
+## 동작 규약
+
+### 배치
+
+1. **제목 줄**: `h1` "프로필"(`text-admin-title`) + 안내 "입력하는 동안 Home 소개 영역의 모습을 미리 볼 수 있습니다.", 오른쪽에 "저장"(primary, Check, `type="submit"`). 좁은 폭에서도 줄을 바꾸지 않는다. 저장 중에는 지금처럼 "저장 중…"이고 잠긴다. 불러오는 중·실패 화면에는 `h1`만 있고 "저장"은 없다
+   - 결과 안내(`Notices`)와 "아직 프로필이 없습니다…"는 제목 줄 바로 아래
+2. **두 열**: 1024 이상에서 오른쪽은 34%(최소 288), 간격 24. 미만은 한 열이고 왼쪽 열이 먼저다. 지금의 폼 최대 폭(`max-w-2xl`)은 없앤다. 어느 폭에서도 가로로 넘치지 않는다
+3. **왼쪽 카드** 순서: 아바타 → 기본 정보(이름·직함, 이메일) → 소개(Hero 헤드라인, 소개문, Bio) → 소셜 링크. **오른쪽**: 미리보기 → 이력서
+   - 이름·직함은 카드 안쪽 폭이 480 이상이면 두 열, 아니면 한 열(컨테이너 쿼리)
+4. **아바타 카드**: 왼쪽에 88 원형 미리보기, 오른쪽에 버튼과 "아바타 URL". 값이 없으면 같은 크기의 점선 원과 지금 안내. 그릴 수 있는 주소일 때만 그림을 그리는 규칙은 그대로
+5. **소셜 링크 카드**: 줄마다 보이는 라벨 "종류"·"주소"와 삭제(Trash2 아이콘 버튼). 선택 상자는 §5.10 입력칸 모양(`ADMIN_INPUT_CLASS`). 카드 안쪽 폭이 480 이상이면 한 줄(종류 150 · 주소 · 삭제), 아니면 종류·삭제가 윗줄, 주소가 아랫줄
+   - 읽는 순서는 종류 → 주소 → 삭제 그대로. "링크 추가"는 secondary + Plus. 10개 제한과 포커스 규칙은 그대로
+6. **이력서 카드**
+   - 열 수 있는 주소면 1px `admin-line` 상자에 문서 아이콘, 파일 이름, 둘째 줄 "올린 파일"(`/uploads/` 주소) 또는 "외부 주소", 열기·지우기 아이콘 버튼. 파일 이름은 주소 경로의 마지막 부분(인코딩을 풀고, 풀 수 없으면 그대로, 없으면 주소의 호스트)이고 길면 줄을 바꾼다
+   - 열 수 없는 값이면 상자가 없다(잘못 쓴 값은 입력칸에서 고친다)
+   - "PDF 올리기"(secondary, Upload, 카드 폭 전체) → "이력서 URL"과 지금 안내
+   - 지운 뒤 포커스는 "PDF 올리기"로 간다. 올리는 중에는 지우기·올리기·입력이 잠긴다(지금 그대로)
+7. **첫 오류 필드의 순서**는 화면 순서를 따른다: 아바타 URL → 이름 → 직함 → 이메일 → Hero 헤드라인 → 소개문 → Bio → 소셜 링크 → 이력서 URL
+
+### 미리보기
+
+8. **보이는 것**: 공개 Home의 `ProfileHero`와 같은 내용·순서. 그라디언트 원 안의 아바타(원 122, 안 112) → 헤드라인 → 소개문 → "프로젝트 보기"·"기술 글 읽기" → "이력서 다운로드 · 연락하기". 크기는 카드에 맞게 줄인다
+   - 헤드라인: `parseHeadline`을 공개 화면과 함께 쓴다(강조·줄바꿈·짝 없는 별표가 똑같다). `text-admin-title`, 가운데
+   - 소개문: 줄바꿈 유지
+   - 아바타: 그릴 수 있는 주소면 그림, 아니면 이름 첫 글자
+   - "이력서 다운로드 ·"는 이력서가 열 수 있는 주소일 때만
+   - 값은 앞뒤 공백을 빼고 그린다(저장되는 값과 같게)
+   - 색은 지금 관리자 테마를 따른다
+9. **비어 있을 때**: 헤드라인이 비면 "헤드라인을 입력하면 여기에 보입니다.", 소개문이 비면 "소개문을 입력하면 여기에 보입니다."(`muted`, `text-b5`). 이름도 비면 아바타 원만 그린다
+10. **저장하지 않은 값**: 입력할 때마다 바로 바뀐다. 요청은 보내지 않는다. 저장이 실패해도 입력값 그대로다. 저장에 성공하면 폼 값과 같다
+11. **동작하지 않는다**: 미리보기 안에 링크·버튼·제목(`h1`~`h6`) 요소를 두지 않고 `span`으로 그린다. `inert`라 Tab·클릭·스크린리더에 잡히지 않는다(같은 내용은 입력칸에 있다)
+12. 긴 단어·긴 소개문도 카드 밖으로 넘치지 않는다
+
+### 그대로인 것
+
+13. 불러오기·재조회가 입력을 덮지 않음, 전체 PUT, 앞뒤 공백 빼기, "바뀐 내용이 없습니다.", 저장 중 고친 값 유지, 오류 문구, 401, 이탈 경고, PDF 형식·크기 검사, Enter로 저장
+14. 공개 화면은 바뀌지 않는다. 바뀌는 기준 이미지는 `admin-profile` 10장뿐이다
+
+## 테스트 정리 (test-engineer)
+
+- 옛 배치(폼 최대 폭, 저장이 맨 아래, 이메일·아바타의 옛 순서, "N번째 링크 URL", 80px 아바타)를 전제로 한 검사를 새 규약으로 고친다. 저장·검사·올리기·포커스·이탈 검사는 약하게 만들지 않는다
+- 풀스택 `admin-profile.spec.ts`와 도우미도 함께 고친다
+- E2E에서 미리보기와 공개 Home을 비교한다: 같은 헤드라인·소개문을 넣었을 때 강조된 글자와 줄 나눔이 같다(풀스택에서 저장 뒤 Home과 대조)
+
+## 필수 검증
+
+- [ ] 성공: 규약 1~12
+- [ ] 거부: 미리보기 안에 포커스·클릭이 닿지 않음, 입력만으로 요청 0개, 그릴 수 없는 주소에서 그림·상자 없음
+- [ ] 회귀: 규약 13·14, 공개 Home·About
+- [ ] 접근성: axe(Light·Dark) serious·critical 0, 터치 44, 키보드 순서
+- [ ] 375·768·1024·1440·1920에서 가로로 넘치지 않음
+
+## 인계 대상
+
+M4-U9(메뉴·보안 설정, 전체 점검)
