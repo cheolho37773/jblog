@@ -78,3 +78,21 @@
 - 같은 이름의 `ownerId`는 문자열 순으로 비교한다(기존 `findAllUsages`와 같다)
 - 작업본의 `ownerId`는 작업본 UUID, `postId`는 속한 글 ID가 맞다
 - 숫자가 아닌 `ownerId`를 가진 기록도 규약 6에 넣는다(500 없이 `title`·`postId`가 `null`)
+
+### ② 구현 (backend-dev)
+
+- 바꾼 파일
+  - `backend/src/modules/media/media-usage-lookup.ts`(새 파일): `findAllUsages`·UUID 안전장치·`escapeLike`를 `media.service.ts`에서 **동작 변경 없이** 옮김. 사용처 이름 붙이기·정렬 `listUsageItems` 추가
+  - `backend/src/modules/media/media.service.ts`: 옮긴 함수를 import, `listUsages(id)` 추가(삭제의 응답·`FOR UPDATE` 동작은 그대로)
+  - `backend/src/modules/media/media.controller.ts`: `GET :id/usages`(200·400·404, 401은 `@AdminApi`)
+  - `backend/src/modules/media/dto/media.dto.ts`: `MediaUsageItemDto`(title·postId 필수+nullable), `MediaUsageListResponseDto`
+  - `backend/openapi.json`, `frontend/src/generated/api-types.ts`: 생성 명령(`openapi:generate`, `gen:api-types`)으로만 갱신
+- 판단한 점
+  - 삭제 409의 `usages`는 기존 정렬(종류 문자열순)을 유지해야 해서(규약 12), 공유하는 것은 "대상 찾기"까지다. 화면 순서(종류 → 이름 → ownerId)는 `listUsageItems`에서 앱 정렬한다(`Intl.Collator('ko')`, null 뒤, ownerId는 `localeCompare`로 기존과 같은 방식)
+  - 이름 조회는 종류마다 `findMany` 1회(최대 4회, 해당 종류가 있을 때만). 조회는 잠금 없는 `findUnique`+읽기만
+  - 숫자가 아닌 ownerId·int 범위를 넘는 값·UUID가 아닌 작업본 ID는 조회 조건에서 걸러 500 없이 `title`·`postId` `null`
+- 테스트 의견(Test Agent 수정 요청): `media-usages.int-spec.ts` 393행 "이름이 같으면 ownerId 순" 테스트가 이름 없는 항목 ownerId를 `["999999","1000000"]`로 기대한다. 판정(문자열 순)대로면 `"1000000"` < `"999999"`라 구현이 `["1000000","999999"]`를 준다. 같은 테스트의 391행(`[...same].sort()` 문자열 순)과도 기준이 다르다. 기대값을 문자열 순으로 고쳐야 한다(구현은 판정대로 두었다)
+- 검사 결과
+  - 통합 전체 2490개 중 2489 통과, 1 실패(위 테스트 의견). 새 통합 21개 중 20 통과
+  - `pnpm --filter @jblog/backend test` 300 통과, `test:e2e` 1157 통과(새 계약 포함), `pnpm lint` 오류 0(경고 1, 기존)
+- 에러 수정 횟수: 0회

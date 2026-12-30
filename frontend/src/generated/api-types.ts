@@ -147,6 +147,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/media/{id}/usages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 미디어 사용처 목록 (이름 포함, 삭제 거부 때와 같은 범위) */
+        get: operations["MediaController_listUsages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/posts": {
         parameters: {
             query?: never;
@@ -1489,6 +1506,19 @@ export interface components {
             /** @enum {string} */
             ownerType: "post" | "post_draft" | "project" | "experience" | "profile";
         };
+        MediaUsageItemDto: {
+            /** @description 소유 대상 ID (글 ID, 작업본 ID 등) */
+            ownerId: string;
+            /** @enum {string} */
+            ownerType: "post" | "post_draft" | "project" | "experience" | "profile";
+            /** @description 글·작업본이 속한 글 ID */
+            postId: number | null;
+            /** @description 글·작업본·프로젝트는 제목, 경력은 회사 이름, 프로필·대상 없음은 null */
+            title: string | null;
+        };
+        MediaUsageListResponseDto: {
+            items: components["schemas"]["MediaUsageItemDto"][];
+        };
         PostConflictErrorDto: {
             /** @example SERVICE_UNAVAILABLE */
             code: string;
@@ -2754,6 +2784,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MediaInUseErrorDto"];
+                };
+            };
+        };
+    };
+    MediaController_listUsages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaUsageListResponseDto"];
+                };
+            };
+            /** @description 경로 id 검증 실패 (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description MEDIA_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
                 };
             };
         };
