@@ -153,7 +153,7 @@ describe('미디어 목록 파일 이름 검색 q (실제 PostgreSQL)', () => {
 
     it('NFD 로 저장된 이름을 NFC 검색어로 찾고 응답의 이름은 저장된 그대로다', async () => {
       const stored = await named(NFD_NAME);
-      await named('영문 보고서.png');
+      await named('english-notes.png');
 
       const body = await search('보고서'.normalize('NFC'));
 
@@ -163,7 +163,7 @@ describe('미디어 목록 파일 이름 검색 q (실제 PostgreSQL)', () => {
 
     it('NFC 로 저장된 이름을 NFD 검색어로 찾고 응답의 이름은 저장된 그대로다', async () => {
       const stored = await named(NFC_NAME);
-      await named('영문 보고서.png');
+      await named('english-notes.png');
 
       const body = await search('보고서'.normalize('NFD'));
 
@@ -314,6 +314,61 @@ describe('미디어 목록 파일 이름 검색 q (실제 PostgreSQL)', () => {
 
       expect(idsOf(body)).toEqual([used.id]);
       expect(body.items[0]?.usageCount).toBe(1);
+    });
+  });
+
+  describe('성공: 조합과 경계', () => {
+    it('특수 문자와 NFD 한글이 섞인 검색어도 글자 그대로 찾는다', async () => {
+      const stored = await named('할인%_\\한글.png'.normalize('NFD'));
+      await named('할인AAA한글.png'.normalize('NFD')); // %·_·\\ 가 와일드카드라면 걸릴 이름
+      await named('할인%_\\영문.png');
+
+      expect(idsOf(await search('인%_\\한글'.normalize('NFC')))).toEqual([stored.id]);
+      expect(idsOf(await search('인%_\\한글'.normalize('NFD')))).toEqual([stored.id]);
+    });
+
+    it('q·kind·unused 를 셋 다 쓰면 세 조건을 모두 만족하는 것만 준다(이름 조건이 다른 조건을 풀지 않는다)', async () => {
+      const target = await named('trip-target.png', minutesAgo(1));
+      const usedImage = await named('trip-used.png', minutesAgo(2));
+      await seedMedia(h.prisma, {
+        kind: 'DOCUMENT',
+        path: `docs/${randomUUID()}.pdf`,
+        mimeType: 'application/pdf',
+        originalName: 'trip-doc.pdf',
+        createdAt: minutesAgo(3),
+      });
+      await named('other-free.png', minutesAgo(4));
+      await markUsed(usedImage.id);
+
+      const body = await search('trip', '&kind=image&unused=true');
+
+      expect(idsOf(body)).toEqual([target.id]);
+      expect(body).toMatchObject({ totalItems: 1, totalPages: 1 });
+    });
+
+    it('NFC·NFD 두 형태로 검색해도 kind·unused 조건은 그대로 적용된다', async () => {
+      const free = await named('한글 문서.png'.normalize('NFD'), minutesAgo(1));
+      const used = await named('한글 문서 2.png', minutesAgo(2));
+      await markUsed(used.id);
+
+      const body = await search('한글 문서', '&kind=image&unused=true');
+
+      expect(idsOf(body)).toEqual([free.id]);
+    });
+
+    it('매우 긴 검색어도 오류 없이 빈 결과를 준다', async () => {
+      await named('photo.png');
+
+      const body = await search('a'.repeat(5000));
+
+      expect(body).toEqual({ items: [], page: 1, size: 20, totalItems: 0, totalPages: 0 });
+    });
+
+    it('이름 전체와 같은 긴 검색어는 찾는다', async () => {
+      const longName = `${'가나다'.repeat(60)}.png`;
+      const stored = await named(longName);
+
+      expect(idsOf(await search(longName))).toEqual([stored.id]);
     });
   });
 
