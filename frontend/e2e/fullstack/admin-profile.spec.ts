@@ -23,6 +23,7 @@ test.describe.configure({ mode: 'serial' });
 const ADMIN_UI_PATH = '/admin/profile';
 const API_ADMIN_PROFILE = '/api/admin/profile';
 const API_MEDIA = '/api/admin/media';
+const API_ADMIN_SITE_SETTINGS = '/api/admin/site-settings';
 const OK = 200;
 const FLOW_TIMEOUT_MS = 15_000;
 const REFLECT_TIMEOUT_MS = 20_000;
@@ -68,8 +69,8 @@ test.beforeEach(async ({ request, context }) => {
 
 const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true });
 const saveButton = (page: Page) => page.getByRole('button', { name: /^저장( 중…)?$/ });
-// AdminShell의 캐시 갱신 실패 배너도 빈 polite 영역을 갖는다. 프로필 화면(main 안의 section)의 안내만 고른다.
-const polite = (page: Page) => page.locator('main section [aria-live="polite"]');
+// AdminShell의 캐시 갱신 실패 배너(div)도 빈 polite 영역을 갖는다. 이 화면의 안내(Notices)는 p다(M4-U8b: 레이아웃이 바뀌어 section에 기대지 않는다).
+const polite = (page: Page) => page.locator('main p[aria-live="polite"]');
 const footer = (page: Page) => page.getByRole('contentinfo');
 const author = (page: Page) => page.getByTestId('author-info');
 const aboutText = (page: Page) =>
@@ -78,7 +79,8 @@ const aboutText = (page: Page) =>
     .locator('xpath=..')
     .locator('p');
 const emailLink = (page: Page) => footer(page).locator('a[href^="mailto:"]');
-const linkUrl = (page: Page, n: number) => page.getByRole('textbox', { name: `${n}번째 링크 URL` });
+const linkUrl = (page: Page, n: number) =>
+  page.getByRole('textbox', { name: `${n}번째 링크 주소` });
 
 async function openAdmin(page: Page) {
   await page.setViewportSize(DESKTOP);
@@ -391,7 +393,7 @@ test('④ 아바타·이력서·소셜 링크·이메일 검사가 서버 규칙
       `서버 소셜 ${value}`,
     ).toBe(expected);
     expect(
-      await screenAccepts('1번째 링크 URL', value, 'https://github.example.invalid/fs'),
+      await screenAccepts('1번째 링크 주소', value, 'https://github.example.invalid/fs'),
       `화면 소셜 ${value}`,
     ).toBe(expected);
   }
@@ -400,5 +402,53 @@ test('④ 아바타·이력서·소셜 링크·이메일 검사가 서버 규칙
     expect(await screenAccepts('이메일', value, INPUT.email), `화면 이메일 ${value}`).toBe(
       expected,
     );
+  }
+});
+
+test('⑤ 저장한 헤드라인·소개문의 강조와 줄 나눔이 관리자 미리보기와 공개 Home에서 같다 (M4-U8b 규약 8·14)', async ({
+  page,
+  request,
+  context,
+}) => {
+  const api = context.request;
+  const headline = '**강조** 첫 줄\n\n짝 없는 ** 둘째 줄\n빈 **** 셋째 **둘** 그리고 **셋**';
+  const intro = 'Fs 소개 첫 줄\nFs 소개 둘째 줄';
+  const homeSettings = (showHomeProfile: boolean) =>
+    api.patch(API_ADMIN_SITE_SETTINGS, { headers: CSRF_HEADERS, data: { showHomeProfile } });
+  // Home 섹션 스위치(프로필)는 처음 꺼져 있다. 켜고, 어떤 결과로 끝나든 끈다.
+  try {
+    await saveViaApi(api, { ...API_PROFILE, headline, intro });
+    await openAdmin(page);
+    const preview = page.getByTestId('profile-preview');
+    await expect(preview).toBeVisible();
+    const lines = (text: string) =>
+      text
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+    const previewHeadline = preview.locator('.text-admin-title');
+    const adminLines = lines(await previewHeadline.innerText());
+    const adminEmphasis = await previewHeadline.locator('.text-gradient-primary').allTextContents();
+    const adminIntro = lines(await preview.locator('.whitespace-pre-line').innerText());
+
+    expect((await homeSettings(true)).status(), 'Home 프로필 스위치 켜기').toBe(OK);
+    await runBackendJobs(request);
+    await expectReflected(page, '/', async () => {
+      const heading = page.locator('main h1');
+      return (await heading.count()) > 0 && (await heading.innerText()).includes('둘째 줄');
+    });
+    const homeHeadline = page.locator('main h1');
+    const homeLines = lines(await homeHeadline.innerText());
+    const homeEmphasis = await homeHeadline.locator('.text-gradient-primary').allTextContents();
+    const homeIntro = lines(await page.locator('main h1 ~ p').first().innerText());
+
+    expect(adminLines).toEqual(homeLines);
+    expect(adminEmphasis).toEqual(homeEmphasis);
+    expect(adminEmphasis).toEqual(['강조', '둘', '셋']);
+    expect(adminIntro).toEqual(homeIntro);
+    expect(homeLines).toEqual(['강조 첫 줄', '짝 없는 ** 둘째 줄', '빈 **** 셋째 둘 그리고 셋']);
+  } finally {
+    await homeSettings(false);
+    await runBackendJobs(request);
   }
 });

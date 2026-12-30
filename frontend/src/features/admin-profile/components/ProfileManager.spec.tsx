@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   errorResponse,
@@ -100,14 +100,71 @@ describe('화면 구조 (규약 1·5)', () => {
     expect(calls[0]!.credentials).toBe('include');
   });
 
-  it('필드 순서: 이름·직함·Hero 헤드라인·소개문·Bio·이메일·아바타 URL·이력서 URL', async () => {
+  it('필드 순서(M4-U8b 규약 3): 아바타 URL·이름·직함·이메일·Hero 헤드라인·소개문·Bio·이력서 URL', async () => {
     await openManager(client);
 
     expect(screen.getAllByRole('textbox')).toEqual(
-      ['이름', '직함', 'Hero 헤드라인', '소개문', 'Bio', '이메일', '아바타 URL', '이력서 URL'].map(
+      ['아바타 URL', '이름', '직함', '이메일', 'Hero 헤드라인', '소개문', 'Bio', '이력서 URL'].map(
         (name) => field(name),
       ),
     );
+  });
+
+  it('제목 줄(규약 1): h1 "프로필"과 안내 문구, 같은 줄의 "저장"은 type=submit이다', async () => {
+    await openManager(client);
+
+    expect(screen.getByRole('heading', { level: 1, name: '프로필' })).toBeInTheDocument();
+    expect(
+      screen.getByText('입력하는 동안 Home 소개 영역의 모습을 미리 볼 수 있습니다.'),
+    ).toBeInTheDocument();
+    expect(saveButton()).toHaveAttribute('type', 'submit');
+    expect(saveButton().closest('form')).not.toBeNull();
+  });
+
+  it('카드 제목 h2(규약 3): 아바타·기본 정보·소개·소셜 링크·이력서, 그리고 미리보기 영역 이름', async () => {
+    await openManager(client);
+
+    for (const name of ['아바타', '기본 정보', '소개', '소셜 링크', '이력서']) {
+      expect(screen.getByRole('heading', { level: 2, name }), name).toBeInTheDocument();
+    }
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Home 소개 영역 미리보기' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Home 소개 영역 미리보기' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: '미리보기와 이력서' })).toBeInTheDocument();
+  });
+
+  it('오른쪽 열(complementary)에는 미리보기와 이력서 카드가 있고 왼쪽 카드는 없다', async () => {
+    await openManager(client);
+
+    const aside = screen.getByRole('complementary', { name: '미리보기와 이력서' });
+    expect(within(aside).getByTestId('profile-preview')).toBeInTheDocument();
+    expect(within(aside).getByRole('group', { name: '이력서' })).toBeInTheDocument();
+    expect(within(aside).queryByRole('group', { name: '아바타' })).toBeNull();
+    expect(within(aside).queryByRole('group', { name: '소셜 링크' })).toBeNull();
+    expect(within(aside).queryByRole('textbox', { name: '이름' })).toBeNull();
+  });
+
+  it('범례는 스크린리더만 읽는다(카드 제목이 같은 이름): group 이름은 그대로다', async () => {
+    await openManager(client);
+
+    for (const name of ['아바타', '이력서', '소셜 링크']) {
+      const legend = within(screen.getByRole('group', { name })).getByText(name, {
+        selector: 'legend',
+      });
+      expect(legend, name).toHaveClass('sr-only');
+    }
+  });
+
+  it('불러오는 중·실패 화면에는 h1만 있고 "저장"은 없다(규약 1)', async () => {
+    server.onGet = () => errorResponse(500, 'INTERNAL_ERROR');
+
+    await renderManager(client);
+
+    await screen.findByRole('alert');
+    expect(screen.getByRole('heading', { level: 1, name: '프로필' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^저장/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Home 소개 영역 미리보기' })).toBeNull();
   });
 
   it('헤드라인·소개문·Bio는 textarea, 이름·직함·이메일은 input이다', async () => {
@@ -138,7 +195,7 @@ describe('화면 구조 (규약 1·5)', () => {
     expect(field('이메일')).toHaveValue('dev@example.com');
     expect(field('아바타 URL')).toHaveValue('https://example.com/avatar.png');
     expect(field('이력서 URL')).toHaveValue('/uploads/2026/12/resume.pdf');
-    expect(screen.getByRole('textbox', { name: '3번째 링크 URL' })).toHaveValue(
+    expect(screen.getByRole('textbox', { name: '3번째 링크 주소' })).toHaveValue(
       'https://example.com',
     );
   });
@@ -177,6 +234,9 @@ describe('불러오기 상태 (규약 2·3)', () => {
 
     expect(await screen.findByRole('status')).toHaveTextContent(TEXT.loading);
     formIsAbsent();
+    // M4-U8b 규약 1: 불러오는 중에도 h1만 있고 "저장"·미리보기는 없다.
+    expect(screen.getByRole('heading', { level: 1, name: '프로필' })).toBeInTheDocument();
+    expect(screen.queryByTestId('profile-preview')).toBeNull();
   });
 
   it('불러오기가 실패하면 role="alert"로 알리고 폼을 그리지 않아 빈 폼 저장으로 덮어쓸 수 없다', async () => {
@@ -352,6 +412,49 @@ describe('글자 검사 (규약 7·9)', () => {
     await waitFor(() => expect(field('직함')).toHaveFocus());
     expect(field('이메일')).toHaveAttribute('aria-invalid', 'true');
     expect(field('Bio')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('첫 오류 필드 순서(규약 7): 아바타 URL → 이름 → 직함 → 이메일 → 헤드라인 → 소개문 → Bio → 소셜 링크 → 이력서 URL', async () => {
+    server.profile = makeProfile({ socialLinks: [LINKS[0]] });
+    await openManager(client);
+    type(field('이력서 URL'), 'ftp://resume');
+    type(screen.getByRole('textbox', { name: '1번째 링크 주소' }), '');
+    type(field('Bio'), '');
+    type(field('소개문'), '');
+    type(field('Hero 헤드라인'), '');
+    type(field('이메일'), 'x');
+    type(field('직함'), '');
+    type(field('이름'), '');
+    type(field('아바타 URL'), 'ftp://avatar');
+
+    const expected: Array<() => HTMLElement> = [
+      () => field('아바타 URL'),
+      () => field('이름'),
+      () => field('직함'),
+      () => field('이메일'),
+      () => field('Hero 헤드라인'),
+      () => field('소개문'),
+      () => field('Bio'),
+      () => screen.getByRole('textbox', { name: '1번째 링크 주소' }),
+      () => field('이력서 URL'),
+    ];
+    const fixes: Array<() => void> = [
+      () => type(field('아바타 URL'), ''),
+      () => type(field('이름'), 'Example Kim'),
+      () => type(field('직함'), 'Dev'),
+      () => type(field('이메일'), 'dev@example.com'),
+      () => type(field('Hero 헤드라인'), '헤드라인'),
+      () => type(field('소개문'), '소개'),
+      () => type(field('Bio'), 'Bio'),
+      () => type(screen.getByRole('textbox', { name: '1번째 링크 주소' }), 'https://example.com'),
+      () => undefined,
+    ];
+    for (const [index, target] of expected.entries()) {
+      click(saveButton());
+      await waitFor(() => expect(target()).toHaveFocus());
+      fixes[index]!();
+    }
+    expect(putCalls()).toEqual([]);
   });
 
   it('오류가 없는 필드에는 aria-invalid가 없다', async () => {
@@ -644,16 +747,16 @@ describe('저장 결과 (규약 16)', () => {
     await waitForCalls(http, 'PUT', 1);
 
     click(button('링크 추가'));
-    type(screen.getByRole('textbox', { name: '2번째 링크 URL' }), 'https://example.com/new');
+    type(screen.getByRole('textbox', { name: '2번째 링크 주소' }), 'https://example.com/new');
     await slow.resolve(
       jsonResponse(200, makeProfile({ name: 'Example Lee', socialLinks: [LINKS[0]] })),
     );
 
     await waitFor(() => expect(polite()).toContain(TEXT.saved));
-    expect(screen.getByRole('textbox', { name: '2번째 링크 URL' })).toHaveValue(
+    expect(screen.getByRole('textbox', { name: '2번째 링크 주소' })).toHaveValue(
       'https://example.com/new',
     );
-    expect(screen.getByRole('textbox', { name: '1번째 링크 URL' })).toHaveValue(LINKS[0].url);
+    expect(screen.getByRole('textbox', { name: '1번째 링크 주소' })).toHaveValue(LINKS[0].url);
   });
 
   it('저장하는 동안 소셜 링크를 고치지 않았다면 응답의 목록으로 맞춘다', async () => {
@@ -676,8 +779,8 @@ describe('저장 결과 (규약 16)', () => {
     );
 
     await waitFor(() => expect(polite()).toContain(TEXT.saved));
-    expect(screen.getAllByRole('textbox', { name: /^\d+번째 링크 URL$/ })).toHaveLength(1);
-    expect(screen.getByRole('textbox', { name: '1번째 링크 URL' })).toHaveValue(
+    expect(screen.getAllByRole('textbox', { name: /^\d+번째 링크 주소$/ })).toHaveLength(1);
+    expect(screen.getByRole('textbox', { name: '1번째 링크 주소' })).toHaveValue(
       'https://github.com/normalized',
     );
   });

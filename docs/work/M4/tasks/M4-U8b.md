@@ -89,3 +89,47 @@
 ## 인계 대상
 
 M4-U9(메뉴·보안 설정, 전체 점검)
+
+## 진행 기록
+
+### ① 테스트 선작성 (test-engineer)
+
+테스트만 썼고 제품 코드는 없다. 모든 명령은 `nvm use`(Node 24) 뒤에 실행했다. 시각 회귀·풀스택 E2E는 실행하지 않았다(풀스택은 DB가 필요해 타입 검사·lint만 통과 확인).
+
+**파일별 시험 수와 결과** (실패는 모두 의도한 이유다. 컴파일·환경 오류로 인한 실패는 없다)
+
+| 파일 | 종류 | 시험 | 실패 | 통과 | 실패 이유 |
+|---|---|---|---|---|---|
+| `src/features/admin-profile/components/ProfilePreview.spec.tsx` (새) | 단위 | 32 | 32 | 0 | `ProfilePreview` 모듈이 아직 없음 |
+| `src/features/admin-profile/components/ProfileManager.preview.spec.tsx` (새) | 단위 | 28 | 24 | 4 | 미리보기·이력서 상자·"주소" 라벨·점선 원이 아직 없음 |
+| `src/features/admin-profile/components/ProfileManager.spec.tsx` (고침 +6·순서 1개) | 단위 | 72 | 9 | 63 | 새 필드 순서·제목 줄·카드 h2·complementary·범례·"주소" 이름·첫 오류 순서 |
+| `src/features/admin-profile/components/ProfileManager.media.spec.tsx` (고침) | 단위 | 40 | 4 | 36 | 빈 값에서 "이력서 지우기"가 없어야 함, 지운 뒤 포커스 |
+| `src/features/admin-profile/components/ProfileManager.social.spec.tsx` (이름 "주소") | 단위 | 25 | 16 | 9 | 입력 이름 "N번째 링크 주소" |
+| `src/features/admin-profile/components/ProfileManager.lifecycle.spec.tsx` (이름 "주소") | 단위 | 27 | 1 | 26 | 입력 이름 "N번째 링크 주소" |
+| `src/components/admin/FormField.spec.tsx` (+4 `labelPrefix`) | 단위 | 24 | 3 | 21 | `labelPrefix` 없음(주지 않을 때 같음은 통과) |
+| `src/components/admin/ImageUrlField.spec.tsx` (+4 `previewBeside`) | 단위 | 26 | 2 | 24 | `previewBeside` 없음(주지 않을 때 같음·기능 유지는 통과) |
+| `e2e/admin-profile-layout.spec.ts` (새) | E2E(prod) | 43 | 41 | 2 | 새 배치·미리보기·상자·터치·axe |
+| `e2e/admin-profile.spec.ts` (고침) | E2E(prod) | 51 | 23 | 28 | "주소" 이름, 88 아바타, 필드·키보드·첫 오류 순서, 빈 값의 이력서 지우기 |
+| `e2e/fullstack/admin-profile.spec.ts` (고침 + ⑤ 새) | 풀스택 | +1 | 미실행 | - | ⑤ 저장한 헤드라인·소개문의 강조·줄 나눔이 관리자 미리보기와 공개 Home에서 같음(`showHomeProfile`을 켜고 끝에 끈다) |
+| `e2e/helpers/admin.ts`, `test/admin/profile-harness.tsx` | 도우미 | - | - | - | 아바타 그림은 group "아바타" 안에서만 찾음, 링크 주소 이름 |
+
+전체 단위 시험은 5976개 중 91개만 실패하고(위 8개 파일), 나머지 298개 파일은 통과한다. 타입 검사·eslint·prettier는 바꾼 파일 모두 통과했다(lint 오류 1회 수정: `it.each` 매개변수 4개 → 객체 형태).
+
+**테스트 정리**: 옛 배치(폼 최대 폭 672, 저장이 맨 아래, 이메일·아바타 옛 순서, "N번째 링크 URL", 80px 아바타)를 새 규약으로 고쳤다. 저장·검사·올리기·포커스·이탈 시험은 약하게 하지 않았다. 안내(`polite`)는 이제 `main p[aria-live="polite"]`(배너의 `div`와 구분)로 찾는다.
+
+**가정한 것**
+- 미리보기 헤드라인은 `text-admin-title` 요소이고 줄이 그 요소의 직접 자식이다(ProfileHero의 `span.block`과 같은 구조). 소개문은 `whitespace-pre-line`. 강조는 `text-gradient-primary`.
+- 오른쪽 열 34%는 두 열 전체 폭(왼쪽 + 간격 + 오른쪽)에 대한 비율이다(M4-U7과 같은 방식).
+- 카드는 1px 테두리·radius 12 상자이고 제목 h2를 담는다(AdminCard).
+- 미리보기 `section`은 `region` 역할로 잡힌다(보이는 `h2`로 이름을 붙인다).
+- `labelPrefix`는 label 안의 `sr-only` 조각이며 앞에 온다. 접두에 공백을 넣는 쪽은 호출하는 쪽(예: `"1번째 링크 "`)이고, 결과 이름은 "N번째 링크 주소"여야 한다.
+- `previewBeside`는 미리보기(또는 빈 자리)와 나머지가 `flex`/`grid` 한 줄 상자 안에 들어가며 미리보기가 DOM에서 앞선다.
+- Tab 순서: 제목 줄의 "저장"은 h1 다음(DOM 앞쪽)이어도, 뒤쪽이어도 통과한다(정확히 한 번 지나가는지만 본다). 나머지는 이미지 선택 → 아바타 지우기(값 있을 때) → 아바타 URL → 이름 → 직함 → 이메일 → Hero 헤드라인 → 소개문 → Bio → 소셜 링크 줄(종류·주소·삭제) → 링크 추가 → PDF 올리기 → 이력서 URL(이력서 상자의 열기·지우기는 값이 있을 때 PDF 올리기 앞).
+- 파일 이름 규칙: 쿼리·해시는 파일 이름이 아니고, 경로가 `/`뿐이어도 호스트다. 끝이 `/`로 끝나는 디렉터리 경로는 정하지 않았다(시험하지 않음).
+- Home 소개 영역 미리보기의 아바타 `img`는 이름이 "아바타 미리보기"가 아니어야 한다(아바타 카드 그림과 겹치지 않게 기존 시험은 group "아바타" 안에서만 찾는다).
+
+**모호한 점** (구현 담당이 정하면 시험을 맞춘다)
+1. "이름도 비면 아바타 원만 그린다"의 구체적 모양(빈 원인지 `Avatar`의 빈 글자인지). 시험은 "첫 글자 없음·그림 없음"만 본다.
+2. "저장"이 DOM에서 h1 바로 뒤인지 카드 뒤인지. 시각 순서는 제목 줄 오른쪽으로 고정이라 둘 다 통과시켰다.
+3. 결과 안내(Notices)가 form 안인지 밖인지. 시험은 form에 기대지 않는다.
+4. 미리보기 안 "연락하기"·"이력서 다운로드" 사이 점(`·`)을 별도 `span`으로 그릴지. 시험은 글자 포함만 본다.

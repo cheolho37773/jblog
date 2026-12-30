@@ -90,7 +90,8 @@ afterEach(() => {
 
 const putCalls = () => http.callsTo(PROFILE_PATH, 'PUT');
 const uploadCalls = () => http.callsTo(MEDIA_PATH, 'POST');
-const preview = () => screen.queryByRole('img', { name: '아바타 미리보기' });
+// 아바타 카드의 88 원형 미리보기. Home 미리보기(profile-preview)의 그림과 섞이지 않게 group "아바타" 안에서만 찾는다.
+const preview = () => within(group('아바타')).queryByRole('img', { name: '아바타 미리보기' });
 const resumeLink = () => screen.queryByRole('link', { name: /^이력서 열기/ });
 const pdf = (name = 'resume.pdf', size?: number) => imageFile(name, 'application/pdf', size);
 const chooseFile = (file: File) => fireEvent.change(fileInput(), { target: { files: [file] } });
@@ -249,15 +250,27 @@ describe('이력서 (규약 11)', () => {
     const resume = group('이력서');
     expect(within(resume).getByRole('textbox', { name: '이력서 URL' })).toBeInTheDocument();
     expect(within(resume).getByRole('button', { name: 'PDF 올리기' })).toBeInTheDocument();
-    expect(within(resume).getByRole('button', { name: '이력서 지우기' })).toBeInTheDocument();
     expect(within(resume).getByText(TEXT.resumeHelp)).toBeInTheDocument();
   });
 
-  it('값이 비면 열기 링크가 없고 "이력서 지우기"는 잠겨 있다', async () => {
+  it('값이 비면 파일 상자·열기 링크·"이력서 지우기"가 없다 (M4-U8b 규약 6)', async () => {
     await openManager(client);
 
     expect(resumeLink()).toBeNull();
-    expect(isDisabled(button('이력서 지우기'))).toBe(true);
+    expect(screen.queryByRole('button', { name: '이력서 지우기' })).toBeNull();
+    expect(screen.queryByText('올린 파일')).toBeNull();
+    expect(screen.queryByText('외부 주소')).toBeNull();
+  });
+
+  it('열 수 없는 값(잘못 쓴 주소)이면 상자가 없고 입력칸에서 고친다 (규약 6)', async () => {
+    await openManager(client);
+
+    type(field('이력서 URL'), 'javascript:alert(1)');
+
+    expect(resumeLink()).toBeNull();
+    expect(screen.queryByRole('button', { name: '이력서 지우기' })).toBeNull();
+    expect(screen.queryByText('외부 주소')).toBeNull();
+    expect(screen.queryByText('올린 파일')).toBeNull();
   });
 
   it('값이 있고 규약 8을 통과하면 새 탭으로 여는 "이력서 열기" 링크가 보인다', async () => {
@@ -302,7 +315,16 @@ describe('이력서 (규약 11)', () => {
 
     expect(field('이력서 URL')).toHaveValue('');
     expect(resumeLink()).toBeNull();
-    expect(isDisabled(button('이력서 지우기'))).toBe(true);
+    expect(screen.queryByRole('button', { name: '이력서 지우기' })).toBeNull();
+  });
+
+  it('"이력서 지우기" 뒤 포커스는 "PDF 올리기"로 간다 (규약 6)', async () => {
+    server.profile = makeProfile({ resumeUrl: 'https://example.com/resume.pdf' });
+    await openManager(client);
+
+    click(button('이력서 지우기'));
+
+    await waitFor(() => expect(button('PDF 올리기')).toHaveFocus());
   });
 
   it('지운 뒤 저장하면 resumeUrl이 null로 나간다', async () => {

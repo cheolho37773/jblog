@@ -443,7 +443,10 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
         await expect(
           page.getByRole('group', { name: '소셜 링크' }).getByRole('combobox'),
         ).toHaveCount(FIXED_PROFILE.socialLinks.length);
-        const avatar = page.getByRole('img', { name: '아바타 미리보기' });
+        // M4-U8b: Home 소개 영역 미리보기에도 아바타 그림이 있으므로 아바타 카드 안의 것만 본다.
+        const avatar = page
+          .getByRole('group', { name: '아바타' })
+          .getByRole('img', { name: '아바타 미리보기' });
         await expect(avatar).toBeVisible();
         await expect
           .poll(() =>

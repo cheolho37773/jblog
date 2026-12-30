@@ -113,8 +113,8 @@ describe('다시 불러와도 입력을 덮어쓰지 않는다 (규약 4)', () =
 
     expect(field('이름')).toHaveValue('입력 중인 이름');
     expect(field('직함')).toHaveValue('Backend Developer');
-    expect(screen.getByRole('textbox', { name: '1번째 링크 URL' })).toHaveValue(LINKS[0].url);
-    expect(screen.queryByRole('textbox', { name: '2번째 링크 URL' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: '1번째 링크 주소' })).toHaveValue(LINKS[0].url);
+    expect(screen.queryByRole('textbox', { name: '2번째 링크 주소' })).toBeNull();
   });
 
   it('다시 불러오는 도중에도 폼은 그대로 있다(불러오는 중 안내로 바뀌지 않는다)', async () => {

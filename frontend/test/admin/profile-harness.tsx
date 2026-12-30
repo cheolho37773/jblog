@@ -176,7 +176,7 @@ export const isDisabled = (element: HTMLElement) =>
 export const group = (name: string) => screen.getByRole('group', { name });
 export const socialRows = () =>
   screen
-    .queryAllByRole('textbox', { name: /^\d+번째 링크 URL$/ })
+    .queryAllByRole('textbox', { name: /^\d+번째 링크 주소$/ })
     .map((input) => input as HTMLInputElement);
 export const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]')!;
 
