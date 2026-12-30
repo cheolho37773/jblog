@@ -17,7 +17,8 @@ import { politeText } from '../../../../test/admin/post-editor-harness';
 
 /**
  * M3-20 ① 선작성: 관리자 메뉴 설정 화면 SiteMenuSettings (지시서 동작 규약 2~9, 필수 검증 성공·거부).
- * - h1 "메뉴 설정", 설명 문단, 목록(ul) 5행(Home·Blog·Projects·About·Contact). 5행 모두 같은 모양의 스위치(2026-12-08 G2: Home도 끈다).
+ * - M4-U9a: h1 "메뉴 설정"은 페이지(settings/menus/page.tsx)로 옮겼다. 이 컴포넌트는 h2 "공개 메뉴" 카드(AdminCard)다.
+ * - 설명 문단, 목록(ul) 5행(Home·Blog·Projects·About·Contact). 5행 모두 같은 모양의 스위치(2026-12-08 G2: Home도 끈다).
  * - Home 행에는 도움말 "Home을 꺼도 로고를 누르면 홈으로 갑니다."가 스위치의 aria-describedby로 이어진다.
  * - 스위치 5개 "<label> 표시": 누르면 확인창 없이 PATCH {isActive: !현재}. 응답을 받은 뒤 바꾼다(낙관적 반영 없음).
  * - 안내: 성공 aria-live="polite", 실패 role="alert", 401은 안내 없음. 다음 스위치를 누를 때 지운다.
@@ -147,6 +148,9 @@ const listCalls = () => callsOf('GET');
 const toggle = (label: string) => screen.getByRole('switch', { name: `${label} 표시` });
 const rowOf = (label: string) => toggle(label).closest('li') as HTMLElement;
 const checked = (label: string) => toggle(label).getAttribute('aria-checked');
+/** AdminCard의 1px admin-line 테두리 상자. 구조 대신 카드의 표식(border-admin-line)으로 찾는다. */
+const cardOf = (inner: HTMLElement) =>
+  inner.closest<HTMLElement>('[class*="border-admin-line"]') as HTMLElement;
 const alerts = () => screen.queryAllByRole('alert').filter((alert) => alert.textContent?.trim());
 
 beforeEach(() => {
@@ -168,10 +172,11 @@ afterEach(() => {
 });
 
 describe('화면 구성 (규약 2·3)', () => {
-  it('h1 "메뉴 설정"과 설명 문단을 보인다', async () => {
+  it('h1은 페이지가 맡으므로 이 화면에는 없고, h2 "공개 메뉴"와 설명 문단을 보인다 (M4-U9a 규약 4)', async () => {
     await openSettings();
 
-    expect(screen.getByRole('heading', { level: 1, name: '메뉴 설정' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: '공개 메뉴' })).toBeInTheDocument();
     expect(screen.getByText(TEXT.description)).toBeInTheDocument();
   });
 
@@ -340,11 +345,22 @@ describe('목록 상태 문구 (규약 5)', () => {
     expect(alerts()).toHaveLength(0);
   });
 
-  it('로딩과 실패 문구는 h1과 함께 보인다(제목은 항상 있다)', async () => {
+  it('로딩 중에도 h2 "공개 메뉴" 카드 안에 로딩 문구가 있다(제목은 항상 있다, M4-U9a 규약 7)', async () => {
     fake.onList = () => pendingForever();
     await renderSettings();
 
-    expect(screen.getByRole('heading', { level: 1, name: '메뉴 설정' })).toBeInTheDocument();
+    const title = screen.getByRole('heading', { level: 2, name: '공개 메뉴' });
+    expect(cardOf(title)).toContainElement(screen.getByText(TEXT.loading));
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+  });
+
+  it('실패해도 h2 "공개 메뉴" 카드 안에 실패 문구가 있다 (M4-U9a 규약 7)', async () => {
+    fake.onList = () => errorResponse(500, 'INTERNAL_ERROR');
+    await renderSettings();
+
+    const failure = await screen.findByText(TEXT.loadFailed);
+    const title = screen.getByRole('heading', { level: 2, name: '공개 메뉴' });
+    expect(cardOf(title)).toContainElement(failure);
   });
 });
 
@@ -674,5 +690,80 @@ describe('안내 지우기 (규약 7)', () => {
 
     expect(checked('Blog')).toBe('false');
     expect(screen.getByText(TEXT.hidden('Blog'))).toBeTruthy();
+  });
+});
+
+const ICON_CLASS: Record<string, string> = {
+  Home: 'lucide-house',
+  Blog: 'lucide-book-open',
+  Projects: 'lucide-briefcase',
+  About: 'lucide-user',
+  Contact: 'lucide-mail',
+};
+const ICON_SIZE = '20';
+
+describe('M4-U9a 카드와 스위치 줄 (규약 3~5)', () => {
+  it('카드(AdminCard) 안의 순서는 h2 → 설명 → 안내 영역 → 목록이다', async () => {
+    await openSettings();
+
+    const title = screen.getByRole('heading', { level: 2, name: '공개 메뉴' });
+    const card = cardOf(title);
+    const description = within(card).getByText(TEXT.description);
+    const list = within(card).getByRole('list');
+    const follows = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(title, description)).toBe(true);
+    expect(follows(description, list)).toBe(true);
+    expect(card.querySelector('[aria-live="polite"]')).not.toBeNull();
+  });
+
+  it('제목은 text-b4-medium·text-strong, 설명은 text-b5·text-muted이다', async () => {
+    await openSettings();
+
+    const title = screen.getByRole('heading', { level: 2, name: '공개 메뉴' });
+    expect(title.className).toContain('text-b4-medium');
+    expect(title.className).toContain('text-strong');
+    const description = screen.getByText(TEXT.description);
+    expect(description.className).toContain('text-b5');
+    expect(description.className).toContain('text-muted');
+  });
+
+  it('목록 자체의 테두리·둥근 모서리는 없다(카드 테두리와 두 겹이 되지 않는다)', async () => {
+    await openSettings();
+
+    const classes = screen.getByRole('list').className.split(/\s+/);
+    expect(classes).not.toContain('border');
+    expect(classes).not.toContain('rounded-lg');
+  });
+
+  it('옛 max-w-2xl 폭 제한은 없다', async () => {
+    await openSettings();
+
+    expect(document.querySelector('.max-w-2xl')).toBeNull();
+  });
+
+  it.each(ROWS)(
+    '$label 줄: 장식 아이콘 20, 이름 text-b4-medium, 주소 text-b5·muted',
+    async ({ label, href }) => {
+      await openSettings();
+
+      const row = rowOf(label);
+      const icon = row.querySelector('svg');
+      expect(icon, `${label} 아이콘`).not.toBeNull();
+      expect(icon!.getAttribute('class')).toContain(ICON_CLASS[label]);
+      expect(icon).toHaveAttribute('aria-hidden', 'true');
+      expect(icon).toHaveAttribute('width', ICON_SIZE);
+      expect(icon!.getAttribute('class')).toContain('text-muted');
+      expect(within(row).getByText(label, { exact: true }).className).toContain('text-b4-medium');
+      const address = within(row).getByText(href, { exact: true });
+      expect(address.className).toContain('text-b5');
+      expect(address.className).toContain('text-muted');
+    },
+  );
+
+  it('아이콘은 접근 가능한 이름에 섞이지 않는다(스위치 이름은 "<label> 표시" 그대로)', async () => {
+    await openSettings();
+
+    for (const label of LABELS) expect(toggle(label)).toHaveAccessibleName(`${label} 표시`);
   });
 });

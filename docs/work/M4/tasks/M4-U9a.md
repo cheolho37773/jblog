@@ -88,3 +88,45 @@
 M4-U9b(관리자 전체 점검)
 
 ## 진행 기록
+
+### ① 테스트 선작성 (test-engineer)
+
+**고친 시험(옛 이름·배치 → 새 규약)**
+
+- 단위: `Switch.spec`(꺼짐 `bg-switch-off`, 옛 `bg-toggle-track` 금지), `HomeSectionSettings.spec`(같은 클래스), `SiteMenuSettings.spec`(h1 없음·h2 "공개 메뉴"·로딩/실패가 카드 안), `PublicThemeSettings.spec`(도움말 새 문구·상자 밖 한 줄·라디오 `aria-describedby`), 보안 `page.spec`(버튼 "모두 로그아웃" 3곳).
+- E2E: `admin-site-menus`(h2·안내 확인 추가), `admin-home-sections`·`admin-public-theme`(세로 순서 검사는 768에서, 도움말 문구), `admin-auth`(새 이름·h2 순서), 풀스택 `admin-auth`(버튼 이름, 폐기 뒤 포커스). 풀스택 `admin-site-menus`·`admin-home-sections`·`admin-public-theme`·`portfolio-flow`는 `main` 안 `list`·h1 기준이라 고칠 곳이 없었다.
+
+**더한 시험**
+
+- 단위 약 50개: `ThemeToggle`(트랙 `toggle-track` 그대로) 1, `SiteMenuSettings` 9(카드·줄·아이콘 5종·목록 테두리·max-w-2xl), `HomeSectionSettings` 5, `PublicThemeSettings` 8(그림 testid·aria-hidden·`data-theme`·label 전체 누름·흐림·카드), 메뉴 `page.spec` 5(제목 줄·DOM 순서·list 하나·카드), 보안 `page.spec` 20(제목 줄·순서·세션 줄·표·로그아웃 카드·폐기 뒤 포커스 4가지).
+- E2E 신규 `e2e/admin-settings-layout.spec.ts` 67개: 메뉴 설정(제목 줄·두 열/한 열 5폭·카드 순서·스위치 줄·줄 사이 선·스위치 색 두 테마·ThemeToggle 회귀·테마 상자 열 수·테두리·움직임 없음·그림 색 고정·키보드·axe·터치), 보안 설정(순서·간격 24·세션 줄·표·로그아웃 카드·폐기 포커스·Tab 순서·axe). 보안 API는 파일 안에서 `page.route`로 흉내 낸다.
+
+**실행 결과(구현 전)**
+
+- 단위 관련 9파일: 304개 중 **52 실패**·252 통과. 실패는 모두 새 기대(없는 h2 "공개 메뉴"·`bg-switch-off`·아이콘·그림 testid·새 도움말 문구·"모두 로그아웃"·카드 순서·포커스 이동) 때문이다. 옛 동작 회귀(폐기 실패 시 버튼에 포커스 유지, 취소 시 연 버튼 복귀 등)는 통과.
+- E2E(prod, 관련 7파일): 267개 중 **57 실패**·210 통과. 실패는 `admin-settings-layout` 52, `admin-auth` 1, `admin-public-theme` 1, `admin-site-menus` 1 등이며 이유는 새 h1 클래스·카드·아이콘·그림·도움말·"모두 로그아웃"·포커스 이동·스위치 색이 없어서다. `admin-home-sections`·`admin-review-fixes`·`admin-rule-compliance`와 `admin-settings-layout`의 회귀성 시험(ThemeToggle 색, 가로 넘침, Tab 순서 앞부분)은 통과.
+- prettier·eslint·tsc 통과. 풀스택·시각 회귀는 실행하지 않음.
+
+**지시서에 없어 스스로 정한 가정**
+
+1. 카드는 `AdminCard`의 표식(`border-admin-line`, E2E는 1px 테두리·radius 12)으로 찾는다. 단위는 `closest('[class*="border-admin-line"]')`.
+2. h1은 `settings/menus/page.tsx`가 그리고 안내 "바꾸면 공개 사이트에 바로 반영됩니다."도 같은 페이지에 둔다(컴포넌트에 없음).
+3. "기기 설정" 도움말은 어느 상자(label) 안에도 없고 세 상자 뒤에 오며 라디오가 `aria-describedby`로 잇는다. 라디오 묶음 안/밖은 가리지 않는다.
+4. 고른 상자의 2px 테두리는 border·outline·box-shadow 중 무엇이든 인정한다. 테마 그림은 가장자리 4px 안쪽 한 점의 칠한 색으로 읽는다(글 막대와 겹치지 않는다고 가정).
+5. 줄 사이 선은 위 줄의 아래선이든 아래 줄의 윗선이든 인정하고, 첫 줄 위·마지막 줄 아래·목록·묶음 자체 테두리는 0이어야 한다.
+6. 세로로 쌓이는 순서 검사(`admin-home-sections`·`admin-public-theme`)는 768에서, 두 열은 신규 파일에서 본다. 잠긴 상자의 흐림은 label의 computed opacity < 1로 본다(단위는 `opacity-` 클래스).
+7. 폐기 뒤 포커스를 빼앗지 않는 검사는 응답 대기 중 "모두 로그아웃" 버튼에 포커스를 옮겨 두는 방식이다.
+
+**알려진 시험 결함(수정 횟수를 다 써서 고치지 않음, 구현 전 오케스트레이터 판단 필요)**
+
+- `admin-settings-layout.spec.ts`의 "라디오에 키보드로 닿으면 …화살표로 옮기면 그 값을 저장한다"는 화살표 뒤 `expect(radio(page, '다크')).toBeFocused()`를 단언한다. 규약 6이 저장 중 셋 다 잠그므로 비활성 라디오는 포커스를 잃어 구현이 맞아도 실패한다. 그 한 줄을 지워야 한다.
+- 같은 파일 "Dark에서 꺼진 스위치와 켜진 스위치는 서로 다른 색" 검사는 `off !== on`만 봐서 옛 구현(거의 같은 파랑)도 통과한다. 두 색의 RGB 거리가 약 60 이상인지로 바꾸는 편이 낫다.
+
+**에러 수정 횟수**: 1회 사용(남은 2회) — eslint 2건(미사용 상수, `openSecurity` 인자 4개)을 한 번에 고쳤다. 위 두 결함은 이 단계의 한도(1회) 때문에 손대지 않았다.
+
+### 가정 판정 (오케스트레이터)
+
+- 가정 1~7을 모두 받아들인다
+- 모호했던 점: 한 열일 때 카드 사이 간격도 24로 한다. 테마 그림의 크기는 구현에서 정하고 화면으로 확인한다
+- 시험 결함 2건을 구현 전에 고쳤다: 화살표 뒤 `toBeFocused()`를 지웠다(저장 중 잠금으로 포커스를 잃을 수 있음, 이 문제는 M4-U9b에서 확인). Dark의 켜짐·꺼짐 색 비교를 RGB 거리 60 이상으로 강하게 했다
+- 에러 수정 횟수: 선작성에서 서로 다른 eslint 오류 2건을 고쳤으므로 1회가 아니라 **2회**로 센다. 남은 횟수는 1회다

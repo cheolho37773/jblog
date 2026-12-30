@@ -71,9 +71,11 @@ async function openSections(
 }
 
 test.describe('화면 구성', () => {
-  test('메뉴 목록 아래·공개 화면 테마 위에 h2·안내 문단·스위치 3개가 있고 처음에는 모두 꺼져 있다', async ({
+  test('1024 미만(한 열)에서는 메뉴 목록 아래·공개 화면 테마 위에 h2·안내 문단·스위치 3개가 있고 처음에는 모두 꺼져 있다', async ({
     page,
   }) => {
+    // M4-U9a 규약 3: 1024 이상은 두 열이라 세로로 쌓이는 순서는 1024 미만에서만 본다(두 열은 admin-settings-layout.spec.ts).
+    await page.setViewportSize({ width: 768, height: 900 });
     await openSections(page);
 
     await expect(page.getByRole('heading', { level: 2, name: TEXT.heading })).toBeVisible();
@@ -90,6 +92,7 @@ test.describe('화면 구성', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     await expect(page.getByRole('main').getByRole('list').getByRole('switch')).toHaveCount(5);
     await expect(group(page).getByRole('list')).toHaveCount(0);
+    await expect(page.getByRole('main').getByRole('list')).toHaveCount(1);
     const listBox = (await page.getByRole('main').getByRole('list').boundingBox())!;
     const homeBox = (await page
       .getByRole('heading', { level: 2, name: TEXT.heading })

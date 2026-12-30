@@ -33,7 +33,7 @@ const OTHER_SIGNING_DUMMY = 'e2e-dummy-other-signing-0123456789abcdef';
 const POSTS_PATH = '/admin/posts';
 const NEW_POST_LINK = '새 글';
 // 관리자 셸에만 있는 문구. 미인증 응답 HTML에 있으면 안 된다(접근 통제 04 §1.4).
-const SHELL_ONLY_TEXTS = ['로그아웃', '모든 기기에서 로그아웃'];
+const SHELL_ONLY_TEXTS = ['로그아웃', '모든 기기에서 로그아웃', '모두 로그아웃'];
 
 const validToken = () => signAccessJwt(accessClaims(), ADMIN_JWT_ACCESS_DUMMY_FIXTURE);
 
@@ -271,6 +271,13 @@ test.describe('유효한 jb_at으로 관리자 화면', () => {
     await expect(page.getByText('fixture-intruder')).toBeVisible();
     await expect(page.getByText('현재 세션')).toBeVisible();
     await expect(page.getByRole('button', { name: '폐기' })).toHaveCount(1);
+    // M4-U9a 규약 9·12: 새 이름과 순서(활성 세션 → 최근 로그인 기록 → 모든 기기에서 로그아웃).
+    await expect(page.getByRole('button', { name: '모두 로그아웃' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText([
+      '활성 세션',
+      '최근 로그인 기록',
+      '모든 기기에서 로그아웃',
+    ]);
   });
 
   test('토큰은 HTML·document.cookie·localStorage·sessionStorage 어디에도 없다', async ({
