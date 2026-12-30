@@ -63,3 +63,37 @@
   - [ ] `pnpm verify`, E2E, 풀스택 E2E
 
 ## 인계 노트
+
+### ① 테스트 선작성 (test-engineer)
+
+구현은 보지 않고 지시서 규약 1~11을 기준으로 썼다. 선작성 상태 결과: 단위 5,824개 중 새·고친 5개 파일의 76개가 구현이 없어서 실패(나머지 5,748개 통과), E2E(prod)는 새 파일 30개가 모두 실패하고 기존 미디어·이미지 선택 창·프로필·프로젝트·경력·메뉴·axe·규칙 검사 등 472개는 통과했다. `tsc --noEmit` 오류 없음, 새·고친 파일은 prettier·eslint 통과(아직 없는 `AdminSearchField`는 변수 경로 `import()`로 불러 컴파일 오류가 나지 않는다). 풀스택 E2E는 문법·타입만 확인했고 실행은 독립 검증에서 한다.
+
+**파일별 요약**
+
+| 파일 | 내용 |
+|---|---|
+| `src/components/admin/ui/AdminSearchField.spec.tsx` (새, 17개) | 구조(form[role=search]·searchbox 이름·placeholder·className), 300ms·계속 치면 다시 셈·Enter 바로·Enter 뒤 중복 없음·공백 trim·공백만·비우기, `value` 변경 반영·비움·치는 중 늦은 주소가 덮지 않음·trim 값 반영, unmount 뒤 검색 없음 |
+| `src/features/admin-media/lib/media-query.spec.ts` (고침, 37개) | `q` 읽기(trim·빈 값·인코딩)·주소 순서 kind·unused·q·page·빈 q 생략·특수 문자 왕복. 기존 기대값에 `q: ''`를 더함 |
+| `src/lib/media/media-api.manage.spec.ts` (고침) | `listMedia`의 `q`: 한글·`%`·`&`·`#`·공백 왕복, 빈 값·없음이면 쿼리에서 뺌, 다른 조건과 함께 (3개 추가) |
+| `src/features/admin-media/components/MediaLibrary.search.spec.tsx` (새, 44개) | 구조·DOM 순서, Enter·300ms·중복 없음·trim·특수 문자·비우기·1쪽·주소의 q로 열기·뒤로/앞으로·치는 중 덮지 않음·unmount(규약 2·3), 탭·미사용만·쪽·쪽 보정에서 검색어 유지(4), 300ms 안 탭·미사용만 변경(5), 결과 없음 문구·조회 실패·401(6), 삭제 안내 지움·올리기 안내 유지(7), 검색 중 올리기(성공·여러 파일·일부 성공·모두 실패·401·다른 탭)(8), 늦은 응답·불러오는 중 이전 목록(9), 크게 보기 범위·삭제·복사·다운로드(11) |
+| `src/app/admin/(protected)/posts/page.spec.tsx` (고침) | 글 목록 규약 5: 글자를 치고 300ms 전에 탭을 바꾸면 바뀐 탭에 검색어를 더한다 (1개 추가) |
+| `e2e/admin-media-search.spec.ts` (새, 30개) | 주소·요청 q·1쪽·Enter·대소문자·결과 없음·늦은 응답, NFC/NFD 한글·`%&#`·공백, 탭·미사용만과 함께·300ms 안 변경·뒤로/앞으로/새로고침, 크게 보기·삭제·검색 중 올리기(성공·실패), 폭 5개 배치·넘침·터치 44, 포커스 순서, axe |
+| `e2e/fullstack/admin-media.spec.ts` (고침) | 흐름 ③: 실제 서버로 올린 NFD·NFC 한글 이름 파일을 화면 검색 칸으로 찾고, 새로고침·결과 없음·비우기까지 (CI에서만 실행) |
+| `e2e/fixtures/server.ts`·`test/fixture-server.spec.ts` | 픽스처 GET이 `q`를 걸러 준다(앞뒤 공백 제거·대소문자 무시·NFC/NFD 둘 다·`%`·`_` 글자 그대로). `mediaNameMatches` 내보냄. 픽스처 시험 5개 추가(통과) |
+| `test/admin/media-library-harness.tsx` | `FakeLibraryMedia`가 `q`를 거름(`nameMatches`) |
+| `e2e/helpers/media-library.ts` | `mockMediaList`·`pinUploadedOnTop`이 `q`를 거름 |
+
+**실패 수와 이유**: 단위 76개는 "AdminSearchField 모듈 없음", "searchbox '파일 이름 검색' 없음", `q`가 쿼리·주소에 안 실림, 글 목록의 늦게 나가는 검색이 탭을 되돌림(현재 코드의 실제 결함: 예약된 검색이 예전 조건을 쥐고 있어 `/admin/posts?q=…`로 간다)이다. E2E 30개는 검색 칸이 없어서 못 찾거나 시간 초과, `?q=`로 열어도 목록이 걸러지지 않는 것이다. 구현 없이도 통과하는 보호용 검사: 검색어 없는 결과 없음 문구·조회 실패·401(규약 6), 복사·다운로드 링크(규약 11).
+
+**고친 기존 테스트(의미가 바뀐 것)**: `media-query.spec.ts`의 `readMediaQuery`·`mediaHref` 기대값. `MediaQuery`에 `q`가 생겨 `{ kind, unused, page }` 비교가 `{ kind, unused, q: '', page }`로 바뀐다(구현 뒤에 통과). 그 밖의 기존 미디어·글 목록 시험은 바꾸지 않았다.
+
+**구현자가 알아야 할 점·가정**
+- `AdminSearchField`는 `components/admin/ui/AdminSearchField.tsx`의 `AdminSearchField({ label, value, onSearch, className? })` 이름 내보내기. `className`은 form에 붙는다고 가정했다.
+- `value`가 내가 마지막에 보낸(trim한) 값과 같으면 글자를 덮지 않는다(글 목록 `TitleSearch`의 `requested` ref와 같은 방식). 그래서 `"ab "`를 치고 Enter하면 주소가 `ab`여도 칸에는 `ab `가 남는다고 가정했다(단위 시험 1개). 맞지 않으면 알려 달라.
+- 규약 5: 예약된 검색이 나갈 때는 그 시점의 최신 조건(탭·미사용만)을 읽어야 한다(콜백이 예전 `query`를 쥐면 단위 시험이 실패한다).
+- 규약 8: 올리기가 끝나면 같은 탭일 때 `q`를 비우고 1쪽으로 간다(1쪽이어도 검색어가 있으면 주소를 바꾼다). 검색 칸이 비워지는지는 `value`가 `''`로 바뀌는 것으로 본다.
+- E2E 배치: 1024 이상은 탭·"미사용만"·검색 칸(폭 288, 오른쪽 끝이 "이미지 올리기" 버튼의 오른쪽 끝과 같음)이 한 줄, 768은 탭·"미사용만"이 한 줄이고 검색 칸은 아랫줄로 왼쪽 끝이 탭 왼쪽, 오른쪽 끝이 올리기 버튼 오른쪽과 같음, 375·320은 세 줄이다. 검색 칸 터치 영역은 `input` 높이 44 이상으로 본다(오차 ±1.5px). 구현이 다른 기준(예: 칸 안쪽 여백)이면 이 파일의 `layoutOf` 기준만 맞춘다.
+- E2E 포커스 순서는 `AdminTabs`가 탭 2개 모두 Tab으로 닿으므로 이미지 탭 → 문서 탭 → "미사용만" → 검색 칸이다(지시서의 "탭"은 이 둘).
+- 공유 픽스처 서버: 새 E2E는 시험마다 고유 검색 토큰을 이름에 넣어 그 토큰으로만 본다. 문서가 필요한 시험은 서버에 더하지 않고 `mockMediaList`를 쓴다(`admin-media.spec.ts`의 "마지막 쪽 문서 20n+1" 계산을 흔들지 않기 위해). 올리기 시험은 `pinUploadedOnTop`으로 올린 파일을 1쪽 맨 위에 고정한다.
+- 다른 스펙 확인: 미디어 화면을 여는 `admin-media*`·이미지 선택 창·프로필·프로젝트·경력·메뉴 그룹·메뉴 스크롤·재검증 배너·넘침·axe·규칙 검사 스펙을 prod에서 돌려 통과를 확인했다. 풀스택의 경력·프로젝트·프로필·마크다운 스펙은 이 화면의 검색 칸에 의존하지 않아 바꾸지 않았다(독립 검증에서 실행).
+- 기준 이미지는 만지지 않았다. 시각 회귀는 실행하지 않았다.

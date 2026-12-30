@@ -970,6 +970,82 @@ describe('관리자 미디어 흉내 (M3-12c)', () => {
     expect(unused.totalItems).toBe(unused.items.length);
   });
 
+  // M4-U8d: 서버(M4-U8c)와 같이 `q`로 원래 파일 이름의 부분 일치를 걸러 준다.
+  describe('GET q: 파일 이름 검색 (M4-U8d)', () => {
+    const namesOf = (result: MediaList) => result.items.map((item) => item.originalName);
+    const find = (q: string, extra = 'kind=image') =>
+      list(`${extra}&q=${encodeURIComponent(q)}&page=1&size=50`);
+    // 시험 도구의 prefix는 소문자·숫자·하이픈만 받으므로, 대문자·%·한글이 든 이름은 올리기 흉내로 만든다.
+    const uploadNamed = async (name: string) => {
+      const form = new FormData();
+      form.append('file', new Blob(['x'], { type: 'image/png' }), name);
+      form.append('kind', 'image');
+      const res = await fetch(`${base}${MEDIA}`, { method: 'POST', headers: WRITE, body: form });
+      expect(res.status).toBe(201);
+    };
+
+    it('이름의 일부로 찾고 대소문자를 구분하지 않는다', async () => {
+      const mark = `fxq${Date.now().toString(36)}`;
+      await uploadNamed(`${mark}-Hero-Banner.png`);
+
+      expect(namesOf(await find(`${mark}-hero-ban`))).toEqual([`${mark}-Hero-Banner.png`]);
+      expect(namesOf(await find(mark.toUpperCase()))).toEqual([`${mark}-Hero-Banner.png`]);
+      expect(namesOf(await find(`${mark}-zzz-없음`))).toEqual([]);
+    });
+
+    it('앞뒤 공백은 지우고, 빈 q는 거르지 않는다', async () => {
+      const mark = `fxt${Date.now().toString(36)}`;
+      await seed({ prefix: mark, count: 1 });
+
+      expect(namesOf(await find(`  ${mark}  `))).toEqual([`${mark}-01.png`]);
+      const all = await list('kind=image&page=1&size=50');
+      expect(all.totalItems).toBeGreaterThan(0);
+      expect((await find('   ')).totalItems).toBe(all.totalItems);
+      expect((await find('')).totalItems).toBe(all.totalItems);
+    });
+
+    it('%와 _는 글자 그대로 찾는다(모두 맞추는 패턴이 아니다)', async () => {
+      const mark = `fxw${Date.now().toString(36)}`;
+      await uploadNamed(`${mark}-100%_off.png`);
+      await uploadNamed(`${mark}-100xyoff.png`);
+
+      expect(namesOf(await find(`${mark}-100%_off`))).toEqual([`${mark}-100%_off.png`]);
+      expect((await find('%')).items.every((item) => item.originalName.includes('%'))).toBe(true);
+      expect((await find('_')).items.every((item) => item.originalName.includes('_'))).toBe(true);
+    });
+
+    it('검색어가 조합형(NFC)이든 풀린 형태(NFD)든 어느 쪽으로 저장된 이름도 찾는다', async () => {
+      const mark = `fxh${Date.now().toString(36)}`;
+      const nfc = '한글_캐시'.normalize('NFC');
+      const nfd = '한글_캐시'.normalize('NFD');
+      await uploadNamed(`${mark}-nfc-${nfc}.png`);
+      await uploadNamed(`${mark}-nfd-${nfd}.png`);
+
+      expect(namesOf(await find(`${mark}-n`))).toHaveLength(2);
+      for (const q of [nfc, nfd]) {
+        const names = namesOf(await find(q)).filter((name) => name.startsWith(mark));
+        expect(names, `검색어 ${q.length}자`).toHaveLength(2);
+      }
+    });
+
+    it('kind·unused·쪽 이동과 함께 쓴다(totalItems·totalPages는 걸러진 수다)', async () => {
+      const mark = `fxc${Date.now().toString(36)}`;
+      await seed({ prefix: `${mark}-img`, count: 3 });
+      await seed({ prefix: `${mark}-used`, count: 1, usages: USAGES });
+      await seed({ prefix: `${mark}-doc`, count: 2, kind: 'document' });
+
+      const images = await list(`kind=image&q=${mark}&page=1&size=50`);
+      expect(images.totalItems).toBe(4);
+      const unused = await list(`kind=image&unused=true&q=${mark}&page=1&size=50`);
+      expect(unused.totalItems).toBe(3);
+      const documents = await list(`kind=document&q=${mark}&page=1&size=50`);
+      expect(documents.totalItems).toBe(2);
+      const paged = await list(`kind=image&q=${mark}&page=2&size=3`);
+      expect(paged).toMatchObject({ page: 2, size: 3, totalItems: 4, totalPages: 2 });
+      expect(paged.items).toHaveLength(1);
+    });
+  });
+
   it('DELETE: 쿠키 없으면 401, CSRF 헤더 없으면 403', async () => {
     const [id] = (await seed({ prefix: 'fx-auth', count: 1 })).ids;
 

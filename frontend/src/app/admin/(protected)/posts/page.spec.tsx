@@ -447,6 +447,31 @@ describe('탭·검색·페이지와 URL 쿼리', () => {
     expect(partial).toEqual([]);
   });
 
+  // M4-U8d 규약 5: 검색칸을 공용 부품으로 옮겨도 글 목록에서 같게 적용된다.
+  it('검색어를 치고 300ms 전에 탭을 바꾸면 예약된 검색은 바뀐 탭에 검색어를 더하고 탭을 되돌리지 않는다', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await renderList();
+    await rowOf(DRAFT.title);
+    const actor = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+    await actor.type(screen.getByLabelText('제목 검색'), '캐시');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    await actor.click(screen.getByRole('tab', { name: '발행' }));
+    expect(navigations.at(-1)).toBe('/admin/posts?status=published');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 50);
+    });
+
+    expect(navigations.at(-1)).toBe(
+      `/admin/posts?status=published&q=${encodeURIComponent('캐시')}`,
+    );
+    expect(navigations.every((href) => href.includes('status=published'))).toBe(true);
+    expect(screen.getByRole('tab', { name: '발행' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('제목 검색')).toHaveValue('캐시');
+  });
+
   it('20개 넘으면 다음 페이지로 이동하고 URL·API에 page=2가 실린다', async () => {
     respondWithRows(ROWS, 45);
     await renderList();

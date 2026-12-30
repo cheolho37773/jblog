@@ -46,6 +46,7 @@ interface MediaApiModule {
   listMedia(query: {
     kind: 'image' | 'document';
     unused: boolean;
+    q?: string;
     page: number;
     size?: number;
   }): Promise<Record<string, unknown>>;
@@ -134,6 +135,41 @@ describe('listMedia: GET /api/admin/media (규약 3)', () => {
     await listMedia({ kind: 'image', unused: false, page: 3 });
 
     expect(queryOf(http.calls[0]!).get('page')).toBe('3');
+  });
+
+  it('q를 주면 q 쿼리로 보낸다(M4-U8d, 한글·%·&·#·공백이 든 값도 그대로 되읽힌다)', async () => {
+    http.respondWith(() => jsonResponse(200, body));
+    const { listMedia } = await loadMediaApi();
+    const q = '100% 캐시 & #태그';
+
+    await listMedia({ kind: 'image', unused: false, q, page: 1, size: 20 });
+
+    expect(queryOf(http.calls[0]!).getAll('q')).toEqual([q]);
+    expect(queryOf(http.calls[0]!).get('kind')).toBe('image');
+  });
+
+  it('q가 빈 문자열이거나 없으면 쿼리에서 뺀다', async () => {
+    http.respondWith(() => jsonResponse(200, body));
+    const { listMedia } = await loadMediaApi();
+
+    await listMedia({ kind: 'image', unused: false, q: '', page: 1, size: 20 });
+    await listMedia({ kind: 'image', unused: false, page: 1, size: 20 });
+
+    expect(queryOf(http.calls[0]!).has('q')).toBe(false);
+    expect(queryOf(http.calls[1]!).has('q')).toBe(false);
+  });
+
+  it('q와 미사용만·문서·2쪽을 함께 보낸다', async () => {
+    http.respondWith(() => jsonResponse(200, body));
+    const { listMedia } = await loadMediaApi();
+
+    await listMedia({ kind: 'document', unused: true, q: 'report', page: 2, size: 20 });
+
+    const query = queryOf(http.calls[0]!);
+    expect(query.get('kind')).toBe('document');
+    expect(query.get('unused')).toBe('true');
+    expect(query.get('q')).toBe('report');
+    expect(query.get('page')).toBe('2');
   });
 
   it('실패는 MediaApiError(status, code)로 던진다', async () => {

@@ -14,7 +14,7 @@ import {
   accessClaims,
   signAccessJwt,
 } from '../fixtures/admin-auth';
-import { ADMIN_MEDIA_PATH, ADMIN_MEDIA_SEED_PATH } from '../fixtures/server';
+import { ADMIN_MEDIA_PATH, ADMIN_MEDIA_SEED_PATH, mediaNameMatches } from '../fixtures/server';
 import { FIXTURE_API_ORIGIN } from './post';
 
 // M4-U8a ① 선작성: 관리자 미디어 화면(카드·올리기·다운로드·크게 보기) E2E가 같이 쓰는 도구.
@@ -201,7 +201,7 @@ export async function delayUploads(page: Page, delayMs: number) {
 
 /**
  * 지금 보는 목록 요청(GET)만 정해 둔 목록으로 바꾼다. 다른 파일을 끼우지 않고 한 화면을 정확히 시험할 때 쓴다.
- * 서버처럼 `kind`(image·document)와 `unused=true`를 걸러 주므로 탭을 옮겨도 맞는 목록이 나온다. 한 쪽(20개)에 다 담긴다.
+ * 서버처럼 `kind`(image·document)와 `unused=true`, `q`(M4-U8d, 이름 부분 일치)를 걸러 주므로 탭을 옮겨도 맞는 목록이 나온다. 한 쪽(20개)에 다 담긴다.
  * 병렬로 도는 다른 시험이 같은 픽스처 서버에 파일을 더해도 이 화면의 목록은 그대로다.
  */
 export async function mockMediaList(page: Page, items: Partial<MediaItem>[]) {
@@ -225,8 +225,12 @@ export async function mockMediaList(page: Page, items: Partial<MediaItem>[]) {
       const query = new URL(route.request().url()).searchParams;
       const kind = query.get('kind')?.toUpperCase();
       const unusedOnly = query.get('unused') === 'true';
+      const nameQuery = query.get('q') ?? '';
       const shown = full.filter(
-        (item) => (!kind || item.kind === kind) && (!unusedOnly || item.usageCount === 0),
+        (item) =>
+          (!kind || item.kind === kind) &&
+          (!unusedOnly || item.usageCount === 0) &&
+          mediaNameMatches(item.originalName, nameQuery),
       );
       return route.fulfill({
         status: 200,
@@ -264,7 +268,10 @@ export async function pinUploadedOnTop(page: Page) {
       const kind = query.get('kind')?.toUpperCase();
       const body = (await response.json()) as { items: MediaItem[]; page: number };
       if (body.page !== 1) return route.fulfill({ response });
-      const mine = uploaded.filter((item) => !kind || item.kind === kind);
+      const nameQuery = query.get('q') ?? '';
+      const mine = uploaded.filter(
+        (item) => (!kind || item.kind === kind) && mediaNameMatches(item.originalName, nameQuery),
+      );
       const ids = new Set(mine.map((item) => item.id));
       const items = [...mine, ...body.items.filter((item) => !ids.has(item.id))].slice(
         0,

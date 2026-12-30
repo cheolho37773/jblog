@@ -2529,7 +2529,7 @@ async function respondAdminPosts(exchange: Exchange, url: URL) {
 // - 시험 도구 POST /__fixture/admin-media `{ count, prefix, kind?, usages? }`: `<prefix>-01.png`(kind가 'document'면 `.pdf`)…를 count장 더한다
 //   (쪽 넘김 확인용). `usages`(MediaUsageDto[])를 주면 그 파일들에 사용처를 달아 usageCount를 채우고 삭제를 거부(409)하게 한다.
 //   응답 `{ created, ids }`(ids는 만든 순서). 계약에 없다.
-// - M3-12c: GET은 `kind=image|document`·`unused=true`(usageCount 0만)를 걸러 준다. DELETE /api/admin/media/{id}(CSRF 필요):
+// - M3-12c: GET은 `kind=image|document`·`unused=true`(usageCount 0만)를 걸러 준다. M4-U8d: `q`(파일 이름 부분 일치)도 걸러 준다. DELETE /api/admin/media/{id}(CSRF 필요):
 //   없는 id는 404 MEDIA_NOT_FOUND, 사용처가 있으면 409 MEDIA_IN_USE(+usages), 그 밖은 204로 지운다.
 
 type MediaDto = Schemas['MediaDto'];
@@ -2640,6 +2640,19 @@ function uploadStoredMedia(
   return ok(mediaDtoOf(addStoredMedia(store, fileName, { kind })), 201);
 }
 
+/**
+ * 서버(M4-U8c)와 같은 파일 이름 검색: 앞뒤 공백을 빼고, 대소문자를 구분하지 않는 부분 일치다.
+ * `%`·`_`는 글자 그대로 찾는다. 검색어를 조합형(NFC)과 풀린 형태(NFD) 둘 다로 찾으므로 어느 형태로 저장된 이름이든 찾힌다.
+ */
+export function mediaNameMatches(originalName: string, rawQuery: string): boolean {
+  const query = rawQuery.trim();
+  if (query === '') return true;
+  const name = originalName.toLowerCase();
+  return [query.normalize('NFC'), query.normalize('NFD')].some((form) =>
+    name.includes(form.toLowerCase()),
+  );
+}
+
 function listStoredMedia(store: AdminMediaStore, query: URLSearchParams): AdminResult {
   const page = positiveInt(query, { name: 'page', fallback: 1 });
   const size = positiveInt(query, {
@@ -2650,9 +2663,12 @@ function listStoredMedia(store: AdminMediaStore, query: URLSearchParams): AdminR
   if (page === undefined || size === undefined) return fail(INVALID_QUERY);
   const kind = query.get('kind');
   const unusedOnly = query.get('unused') === 'true';
+  const nameQuery = query.get('q') ?? '';
   const matching = store.items.filter(
     (item) =>
-      (kind === null || item.kind === kind.toUpperCase()) && (!unusedOnly || item.usageCount === 0),
+      (kind === null || item.kind === kind.toUpperCase()) &&
+      (!unusedOnly || item.usageCount === 0) &&
+      mediaNameMatches(item.originalName, nameQuery),
   );
   const body: Schemas['MediaListResponseDto'] = {
     items: matching.slice((page - 1) * size, page * size),
