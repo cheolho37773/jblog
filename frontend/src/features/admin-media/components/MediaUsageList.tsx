@@ -2,7 +2,7 @@
 
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { AdminButton } from '@/components/admin/ui/AdminButton';
 import { StatusTag } from '@/components/admin/ui/StatusTag';
 import {
@@ -60,8 +60,10 @@ export function MediaUsageList({ mediaId }: { mediaId: string }) {
 }
 
 function UsagesOfMedia({ mediaId }: { mediaId: string }) {
+  // 삭제 안내와 상세 창이 같은 파일을 함께 보일 수 있다. 캐시를 나눠 쓰면 새로 연 쪽에 옛 목록이 먼저 보이므로 영역마다 따로 조회한다.
+  const areaId = useId();
   const usages = useQuery({
-    queryKey: [...MEDIA_QUERY_KEY, 'usages', mediaId],
+    queryKey: [...MEDIA_QUERY_KEY, 'usages', mediaId, areaId],
     queryFn: () => fetchMediaUsages(mediaId),
     staleTime: 0,
     gcTime: 0,

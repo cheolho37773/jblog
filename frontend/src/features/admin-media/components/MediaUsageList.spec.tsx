@@ -292,6 +292,27 @@ describe('다시 조회 (규약 5)', () => {
     await waitFor(() => expect(usageCalls(FILE_A)).toHaveLength(2));
   });
 
+  it('삭제 안내의 목록이 떠 있어도 새로 연 영역은 응답 전까지 불러오는 중이고, 안내의 목록은 그대로다', async () => {
+    byFile.set(FILE_A, [usageItem('post', { ownerId: '1', title: '옛 제목', postId: 1 })]);
+    const notice = await draw();
+    await usageList();
+    const slow = deferred();
+    http.respondWith(async () => {
+      await slow.gate;
+      return jsonResponse(200, { items: [] });
+    });
+
+    const detail = await draw();
+
+    const inDetail = within(detail.view.container);
+    const inNotice = within(notice.view.container);
+    expect(inDetail.getByRole('status')).toHaveTextContent(TEXT.loading);
+    expect(inDetail.queryByText('옛 제목')).toBeNull();
+    expect(inNotice.getByText('옛 제목')).toBeInTheDocument();
+    slow.release();
+    expect(await inDetail.findByText(TEXT.empty)).toBeInTheDocument();
+  });
+
   it('다른 파일로 옮기면 그 파일을 조회하고, 앞 파일의 목록이 새 파일 옆에 보이지 않는다', async () => {
     byFile.set(FILE_A, [usageItem('project', { ownerId: '5', title: 'A의 프로젝트' })]);
     byFile.set(FILE_B, [usageItem('experience', { ownerId: '8', title: 'B의 회사' })]);
