@@ -244,6 +244,37 @@ export async function mockMediaList(page: Page, items: Partial<MediaItem>[]) {
   return full;
 }
 
+/**
+ * 올린 파일이 목록 1쪽 맨 위에 항상 보이게 한다(진짜 서버 응답에 이 화면이 올려서 받은 파일을 맨 앞에 끼운다).
+ * 공유 픽스처 서버에 병렬 시험이 파일을 20개 넘게 더하면 방금 올린 파일이 1쪽 밖으로 밀려 "카드가 보인다" 확인이 흔들린다.
+ * 올리기 응답은 이 도구가 받아 기록하므로 목록 요청보다 늘 먼저다. 다른 올리기 route는 `route.fallback()`으로 이 도구에 넘긴다.
+ * 서버가 목록을 새로 불러오고 화면이 그것을 그리는 흐름은 그대로다("1쪽에 보인다" 자체는 이 도구를 쓰지 않는 시험이 본다).
+ */
+export async function pinUploadedOnTop(page: Page) {
+  const uploaded: MediaItem[] = [];
+  await page.route(
+    (url) => url.pathname === ADMIN_MEDIA_PATH,
+    async (route) => {
+      const response = await route.fetch();
+      if (route.request().method() === 'POST') {
+        if (response.status() === 201) uploaded.unshift((await response.json()) as MediaItem);
+        return route.fulfill({ response });
+      }
+      const query = new URL(route.request().url()).searchParams;
+      const kind = query.get('kind')?.toUpperCase();
+      const body = (await response.json()) as { items: MediaItem[]; page: number };
+      if (body.page !== 1) return route.fulfill({ response });
+      const mine = uploaded.filter((item) => !kind || item.kind === kind);
+      const ids = new Set(mine.map((item) => item.id));
+      const items = [...mine, ...body.items.filter((item) => !ids.has(item.id))].slice(
+        0,
+        PAGE_SIZE,
+      );
+      return route.fulfill({ response, json: { ...body, items } });
+    },
+  );
+}
+
 export interface DragFile {
   name: string;
   mimeType: string;

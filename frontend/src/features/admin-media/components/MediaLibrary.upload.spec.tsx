@@ -607,6 +607,33 @@ describe('올리는 중 주소가 여러 번 바뀐 뒤의 1쪽 판단 (규약 1
   });
 });
 
+describe('다른 탭을 보고 있을 때 끝나면 (규약 11)', () => {
+  it('다른 탭의 2쪽 이상을 보고 있어도 주소를 옮기지 않는다', async () => {
+    fake.items = [
+      ...numberedImages(2),
+      ...Array.from({ length: 25 }, (_, at) => documentNamed(`doc-${at}.pdf`)),
+    ];
+    const release = holdUploads('a.png');
+    await renderLibrary();
+    await screen.findByRole('heading', { level: 2, name: 'file-01.png' });
+    chooseFiles(imageFile('a.png'));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    fireEvent.click(screen.getByRole('tab', { name: '문서' }));
+    await screen.findByRole('heading', { level: 2, name: 'doc-0.pdf' });
+    fireEvent.click(button('다음'));
+    await waitFor(() => expect(nav.searchParams.get('page')).toBe('2'));
+    expect(nav.searchParams.get('kind')).toBe('document');
+    const before = navigated().length;
+
+    release('a.png');
+    await waitFor(() => expect(politeText()).toContain('1개를 올렸습니다.'));
+    await idle(60);
+
+    expect(navigated().length).toBe(before);
+    expect(nav.searchParams.get('page')).toBe('2');
+  });
+});
+
 describe('같은 틱에 두 번 놓기·고르기 (규약 10)', () => {
   it('첫 묶음만 올리고 두 번째는 받지 않고 "올리는 중입니다"를 알린다', async () => {
     const release = holdUploads('first.png');
@@ -824,5 +851,31 @@ describe('끌어 놓기 (규약 5·12)', () => {
     await idle();
 
     expect(posts()).toHaveLength(0);
+  });
+
+  it('큰 창이 열린 채 끌어 놓는 영역 안(제목)에 놓아도 요청 없이 받지 않고 브라우저가 파일을 열지 않게 막는다', async () => {
+    fake.items = [imageNamed('a.png')];
+    await renderLibrary();
+    fireEvent.click(await screen.findByRole('button', { name: 'a.png 크게 보기' }));
+    await screen.findByRole('dialog', { name: 'a.png' });
+
+    const notPrevented = dropFiles([imageFile('late.png')], titleRow());
+    await idle();
+
+    expect(posts()).toHaveLength(0);
+    expect(notPrevented, '기본 동작을 막는다').toBe(false);
+  });
+
+  it('삭제 확인창이 열린 채 끌어 놓는 영역 안(제목)에 놓아도 요청 없이 받지 않고 기본 동작을 막는다', async () => {
+    fake.items = [imageNamed('a.png')];
+    await renderLibrary();
+    fireEvent.click(await screen.findByRole('button', { name: 'a.png 삭제' }));
+    await screen.findByRole('dialog', { name: '파일을 삭제할까요?' });
+
+    const notPrevented = dropFiles([imageFile('late.png')], titleRow());
+    await idle();
+
+    expect(posts()).toHaveLength(0);
+    expect(notPrevented, '기본 동작을 막는다').toBe(false);
   });
 });

@@ -11,6 +11,7 @@ import {
   failureAlert,
   MESSAGES,
   openMedia,
+  pinUploadedOnTop,
   pdfFile,
   pngFile,
   previewButton,
@@ -104,6 +105,7 @@ test.describe('올리기 버튼과 파일 고르기', () => {
 
   test('문서 탭에서 PDF를 올리면 kind=document로 가고 카드에 "PDF"가 보인다', async ({ page }) => {
     const [name] = namesFor('pdf', 1, 'pdf');
+    await pinUploadedOnTop(page);
     await openMedia(page, '?kind=document');
     const uploads = recordUploads(page);
 
@@ -127,6 +129,7 @@ test.describe('거부와 실패', () => {
       `${base}-invalid.png`,
     ];
     uploadedNames.push(ok);
+    await pinUploadedOnTop(page);
     await openMedia(page);
     const uploads = recordUploads(page);
 
@@ -155,6 +158,7 @@ test.describe('거부와 실패', () => {
     page,
   }) => {
     const [next] = namesFor('next', 1);
+    await pinUploadedOnTop(page);
     await openMedia(page);
     await chooseViaButton(page, [
       { name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('x') },
@@ -175,12 +179,13 @@ test.describe('거부와 실패', () => {
 
   test('503이면 이미지 올리기 실패 문구로 적고 다음 파일은 계속 올린다', async ({ page }) => {
     const [first, second] = namesFor('r503', 2);
+    await pinUploadedOnTop(page);
     await openMedia(page);
     let failed = false;
     await page.route(
       (url) => url.pathname === ADMIN_MEDIA_PATH,
       (route) => {
-        if (route.request().method() !== 'POST' || failed) return route.continue();
+        if (route.request().method() !== 'POST' || failed) return route.fallback();
         failed = true;
         return route.fulfill({
           status: 503,
@@ -371,6 +376,7 @@ test.describe('끝난 뒤 쪽 이동', () => {
 
   test('1쪽에서 올리면 주소를 바꾸지 않는다', async ({ page }) => {
     const [name] = namesFor('page1', 1);
+    await pinUploadedOnTop(page);
     await openMedia(page);
 
     await chooseViaButton(page, [pngFile(name!)]);
@@ -385,6 +391,7 @@ test.describe('끌어 놓기', () => {
     page,
   }) => {
     const [name] = namesFor('drop', 1);
+    await pinUploadedOnTop(page);
     await openMedia(page);
     const uploads = recordUploads(page);
     const title = page.getByRole('heading', { level: 1, name: '미디어' });
@@ -411,6 +418,7 @@ test.describe('끌어 놓기', () => {
     page,
   }) => {
     const [name] = namesFor('shift', 1);
+    await pinUploadedOnTop(page);
     await openMedia(page);
     await chooseViaButton(page, [pngFile(name!)]);
     await expect(cardOf(page, name!)).toBeVisible();
@@ -515,6 +523,7 @@ test.describe('끌어 놓기', () => {
     page,
   }) => {
     const [pdfName] = namesFor('dropdoc', 1, 'pdf');
+    await pinUploadedOnTop(page);
     await openMedia(page, '?kind=document');
     const uploads = recordUploads(page);
     const title = page.getByRole('heading', { level: 1, name: '미디어' });
