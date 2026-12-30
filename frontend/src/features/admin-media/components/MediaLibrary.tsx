@@ -161,6 +161,8 @@ function ListBody({
     );
   }
   if (list.data.items.length === 0) {
+    // 이전 목록이 비어 있던 것이다. 새 조건의 응답이 오기 전에 결과가 없다고 알리지 않는다.
+    if (list.isPlaceholderData) return loading;
     return <p className="text-b4 text-muted">{emptyMessage(unusedOnly, searching)}</p>;
   }
   return (

@@ -840,6 +840,26 @@ describe('늦은 응답 (규약 9)', () => {
     await waitFor(() => expect(titles()).toEqual(['beta-01.png']));
     expect(screen.queryByText(LOADING)).toBeNull();
   });
+
+  it('빈 결과에서 다른 검색으로 바꾸면 응답이 올 때까지 결과 없음 대신 불러오는 중을 보인다', async () => {
+    fake.items = named('beta', 1);
+    await renderLibrary('q=none');
+    await screen.findByText(NO_RESULT);
+    const slow = deferred();
+    http.respondWith(async (call) => {
+      await slow.gate;
+      return fake.handle(call);
+    });
+
+    setText('beta');
+    submit();
+
+    expect(await screen.findByText(LOADING)).toBeInTheDocument();
+    expect(screen.queryByText(NO_RESULT)).toBeNull();
+    slow.release();
+    await waitFor(() => expect(titles()).toEqual(['beta-01.png']));
+    expect(screen.queryByText(LOADING)).toBeNull();
+  });
 });
 
 // ───────────────────────── 검색 결과에서의 동작 (규약 11) ─────────────────────────
