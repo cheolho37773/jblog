@@ -1137,6 +1137,77 @@ describe('관리자 미디어 흉내 (M3-12c)', () => {
     expect(await res.json()).toMatchObject({ kind: 'IMAGE', mimeType: 'image/png' });
   });
 
+  // M4-U8f: 사용처 조회(GET /api/admin/media/{id}/usages) 흉내. 응답 모양은 백엔드 §5.5 "사용처 보기": { items: [{ ownerType, ownerId, title, postId }] }.
+  describe('GET /{id}/usages (M4-U8f)', () => {
+    type UsageList = Schemas['MediaUsageListResponseDto'];
+    const NAMED = [
+      { ownerType: 'experience', ownerId: '8', title: '가나다 주식회사', postId: null },
+      { ownerType: 'post', ownerId: '41', title: '첫 글', postId: 12 },
+      { ownerType: 'profile', ownerId: '1', title: null, postId: null },
+    ];
+    const usagesOf = (id: string, headers: Record<string, string> = ACCESS) =>
+      fetch(`${base}${MEDIA}/${id}/usages`, { headers });
+
+    it('시험 도구가 단 사용처를 준 순서 그대로 { items }로 돌려준다', async () => {
+      const [id] = (await seed({ prefix: 'fx-usg', count: 1, usages: NAMED })).ids;
+
+      const res = await usagesOf(id!);
+
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as UsageList).items).toEqual(NAMED);
+    });
+
+    it('title·postId를 빼고 단 사용처는 null로 돌려준다', async () => {
+      const [id] = (await seed({ prefix: 'fx-usg-min', count: 1, usages: USAGES })).ids;
+
+      const body = (await (await usagesOf(id!)).json()) as UsageList;
+
+      expect(body.items).toEqual([
+        { ownerType: 'post', ownerId: '12', title: null, postId: null },
+        { ownerType: 'post_draft', ownerId: '7', title: null, postId: null },
+      ]);
+    });
+
+    it('사용처가 없으면 빈 배열, 없는 id는 404 MEDIA_NOT_FOUND다', async () => {
+      const [id] = (await seed({ prefix: 'fx-usg-none', count: 1 })).ids;
+
+      expect(await (await usagesOf(id!)).json()).toEqual({ items: [] });
+      const missing = await usagesOf('00000000-0000-4000-8000-ffffffffffff');
+      expect(missing.status).toBe(404);
+      expect(((await missing.json()) as { code: string }).code).toBe('MEDIA_NOT_FOUND');
+    });
+
+    it('쿠키 없으면 401이다(읽기라 CSRF 헤더는 요구하지 않는다)', async () => {
+      const [id] = (await seed({ prefix: 'fx-usg-auth', count: 1, usages: NAMED })).ids;
+
+      expect((await usagesOf(id!, {})).status).toBe(401);
+      expect((await usagesOf(id!, ACCESS)).status).toBe(200);
+    });
+
+    it('삭제 거부(409)의 usages는 예전처럼 ownerType·ownerId만 담는다', async () => {
+      const [id] = (await seed({ prefix: 'fx-usg-409', count: 1, usages: NAMED })).ids;
+
+      const res = await remove(id!);
+
+      expect(res.status).toBe(409);
+      expect(((await res.json()) as { usages: unknown[] }).usages).toEqual(
+        NAMED.map(({ ownerType, ownerId }) => ({ ownerType, ownerId })),
+      );
+    });
+
+    it('시험 도구는 잘못된 title·postId를 400으로 거부한다', async () => {
+      const post = (usages: unknown) =>
+        fetch(`${base}${SEED_PATH}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prefix: 'fx-usg-bad', count: 1, usages }),
+        });
+
+      expect((await post([{ ownerType: 'post', ownerId: '1', title: 5 }])).status).toBe(400);
+      expect((await post([{ ownerType: 'post', ownerId: '1', postId: 'x' }])).status).toBe(400);
+    });
+  });
+
   it('시험 도구는 잘못된 kind·usages를 400으로 거부한다', async () => {
     const post = (body: object) =>
       fetch(`${base}${SEED_PATH}`, {

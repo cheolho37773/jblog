@@ -1,15 +1,30 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MediaListItem } from '@/lib/media/media-api';
-import { polyfillDialog } from '../../../../test/admin/browser-mocks';
+import {
+  installHttpMock,
+  jsonResponse,
+  polyfillDialog,
+} from '../../../../test/admin/browser-mocks';
 import { imageNamed } from '../../../../test/admin/media-library-harness';
 
 /**
  * M4-U8a ① 선작성: 크게 보기 창 MediaPreviewDialog (지시서 규약 14~17).
  * props: { items, initialId, onClose }. items는 지금 쪽의 이미지다. 포커스 복귀·Esc·Tab 순환·폭·비율은
- * jsdom에서 볼 수 없어 E2E가 본다. "열린 동안 목록이 바뀌어도 연 때의 목록" 판정은 MediaLibrary 스펙이 본다.
+ * jsdom에서 볼 수 없어 E2E가 본다. M4-U8f부터 창 안에 사용처 영역(MediaUsageList)이 있어 요청을 받을 가짜 서버와 QueryClient가 필요하다
+ * (여기서는 사용처 없음으로 답한다. 사용처·문서·화살표 키 판정은 MediaPreviewDialog.usages.spec.tsx가 본다). "열린 동안 목록이 바뀌어도 연 때의 목록" 판정은 MediaLibrary 스펙이 본다.
  */
+
+const http = installHttpMock();
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
+  usePathname: () => '/admin/media',
+  useSearchParams: () => new URLSearchParams(),
+  redirect: vi.fn(),
+}));
 
 type Props = { items: MediaListItem[]; initialId: string; onClose: () => void };
 
@@ -39,7 +54,13 @@ let writeText: ReturnType<typeof vi.fn>;
 async function open(props: Partial<Props> = {}) {
   const MediaPreviewDialog = await loadDialog();
   const onClose = vi.fn();
-  render(<MediaPreviewDialog items={ITEMS} initialId={FIRST.id} onClose={onClose} {...props} />);
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <MediaPreviewDialog items={ITEMS} initialId={FIRST.id} onClose={onClose} {...props} />
+    </QueryClientProvider>,
+  );
   return { onClose };
 }
 
@@ -49,6 +70,8 @@ const isDisabled = (element: HTMLElement) =>
   (element as HTMLButtonElement).disabled || element.getAttribute('aria-disabled') === 'true';
 
 beforeEach(() => {
+  http.reset();
+  http.respondWith(() => jsonResponse(200, { items: [] }));
   polyfillDialog();
   writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });

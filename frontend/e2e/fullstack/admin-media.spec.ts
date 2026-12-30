@@ -6,7 +6,7 @@ import { CSRF_HEADERS, loginAsTestAdmin, resetFullstackData, SEED } from './help
 // M4-U8a: 표가 카드 목록으로 바뀌었다(행 → 카드 li). 흐름 ②는 화면에서 실제 PNG를 올리고 카드에서 받는 것까지 본다(CI에서만 실행).
 // M3-12c ① 선작성: 관리자 미디어 화면을 진짜 백엔드(NODE_ENV=test)·PostgreSQL·업로드 저장소와 함께 확인한다 (지시서 HTTP(풀스택 E2E)).
 // 흐름 1건: 이미지 업로드 → 미디어 화면에서 보임·"미사용" → 글 본문에 넣어 저장 → 사용처 "1곳"·미사용만에서 빠짐
-//   → 삭제 409 + 사용처 "글 #<id>" 안내(파일은 남음) → 본문에서 빼고 저장 → 삭제 204 → 목록에서 사라짐.
+//   → 삭제 409 + 사용처 글 제목 링크 안내(파일은 남음, M4-U8f) → 본문에서 빼고 저장 → 삭제 204 → 목록에서 사라짐.
 // fullstack 프로젝트는 worker 1개·직렬이고 테스트마다 reset으로 데이터를 시드만 남긴다.
 
 const MEDIA_UI_PATH = '/admin/media';
@@ -103,7 +103,7 @@ test.beforeEach(async ({ request, context }) => {
   await loginAsTestAdmin(context.request);
 });
 
-test('① 업로드 → 미사용 → 글에 넣으면 1곳 → 삭제 409(글 #id 안내) → 글에서 빼면 삭제 204로 목록에서 사라진다', async ({
+test('① 업로드 → 미사용 → 글에 넣으면 1곳 → 삭제 409(글 제목 사용처 안내) → 글에서 빼면 삭제 204로 목록에서 사라진다', async ({
   page,
   context,
 }) => {
@@ -148,14 +148,17 @@ test('① 업로드 → 미사용 → 글에 넣으면 1곳 → 삭제 409(글 #
   await openMedia(page);
   await expect(row(page)).toBeVisible();
   await confirmDelete(page, CONFLICT);
+  // M4-U8f: 번호("글 #id")가 아니라, alert 아래에 사용처 조회가 준 글 제목을 링크로 보인다.
   const alert = page.getByRole('alert').filter({ hasText: '사용 중인 파일이라' });
-  await expect(alert).toContainText(
+  await expect(alert).toHaveText(
     '사용 중인 파일이라 삭제할 수 없습니다. 아래 사용처에서 먼저 빼 주세요.',
   );
-  await expect(alert.getByRole('link', { name: `글 #${postId}` })).toHaveAttribute(
+  const usages = page.getByRole('list', { name: '사용처', exact: true });
+  await expect(usages.getByRole('link', { name: SEED.draft.title, exact: true })).toHaveAttribute(
     'href',
     `${POSTS_UI_PATH}/${postId}`,
   );
+  await expect(page.getByText(`글 #${postId}`)).toHaveCount(0);
   await expect(row(page)).toBeVisible();
   await expect(row(page).getByText('사용 1곳', { exact: true })).toBeVisible();
 
@@ -308,4 +311,46 @@ test('③ 한글 이름 파일을 올리고 검색 칸에 한글을 치면 이�
   await expect(cardNamed(decomposed)).toBeVisible({ timeout: FLOW_TIMEOUT_MS });
   await expect(cardNamed(composed)).toBeVisible();
   expect(new URL(page.url()).search).toBe('');
+});
+
+// ④ M4-U8f: 실제 서버에서 올린 이미지를 글에 넣고, 상세 창(크게 보기)의 사용처에서 글 제목을 눌러 편집 화면으로 간다.
+// 사용처 이름·글 번호는 실제 백엔드의 GET /api/admin/media/{id}/usages가 준다. 뒤로 가면 미디어 목록 조건이 그대로이고 창은 닫혀 있다.
+test('④ 글에 넣은 이미지의 상세 창에 글 제목이 사용처로 보이고, 눌러 편집 화면으로 갔다가 뒤로 가면 목록 조건이 그대로다', async ({
+  page,
+  context,
+}) => {
+  const media = await uploadImage(context.request);
+  const postId = await postIdByTitle(context.request, SEED.draft.title);
+  await saveBody(page, postId, `본문 ![${IMAGE_NAME}](${media.url})`);
+  await openMedia(page, '?kind=image');
+  await expect(row(page).getByText('사용 1곳', { exact: true })).toBeVisible({
+    timeout: FLOW_TIMEOUT_MS,
+  });
+
+  await row(page)
+    .getByRole('button', { name: `${IMAGE_NAME} 크게 보기`, exact: true })
+    .click();
+
+  const dialog = page.getByRole('dialog', { name: IMAGE_NAME, exact: true });
+  await expect(dialog).toBeVisible();
+  const area = dialog.getByRole('region', { name: '사용처', exact: true });
+  await expect(area.getByRole('listitem')).toHaveText([new RegExp(`^글\\s*${SEED.draft.title}$`)], {
+    timeout: FLOW_TIMEOUT_MS,
+  });
+  await area.getByRole('link', { name: SEED.draft.title, exact: true }).click();
+
+  await expect(page).toHaveURL(new RegExp(`${POSTS_UI_PATH}/${postId}$`), {
+    timeout: FLOW_TIMEOUT_MS,
+  });
+  await expect(sourceEditor(page)).toBeVisible({ timeout: FLOW_TIMEOUT_MS });
+  expect(context.pages(), '새 탭을 열지 않는다').toHaveLength(1);
+
+  await page.goBack();
+
+  await expect(page).toHaveURL(new RegExp(`${MEDIA_UI_PATH}\\?kind=image$`));
+  await expect(page.getByRole('heading', { level: 1, name: '미디어' })).toBeVisible({
+    timeout: FLOW_TIMEOUT_MS,
+  });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(row(page)).toBeVisible();
 });

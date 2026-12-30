@@ -89,3 +89,44 @@
   - [ ] `pnpm verify`, E2E, 풀스택 E2E
 
 ## 인계 노트
+
+### ① 테스트 선작성 (test-engineer)
+
+**새 파일과 개수** (모두 구현 전이라 의도한 이유로 실패)
+
+| 파일 | 개수 | 실패 이유 |
+|---|---|---|
+| `frontend/src/features/admin-media/lib/usage-target.spec.ts` | 12 | 모듈 없음 |
+| `frontend/src/features/admin-media/components/MediaUsageList.spec.tsx` | 16 | 모듈 없음 |
+| `frontend/src/features/admin-media/components/MediaPreviewDialog.usages.spec.tsx` | 17 (13 실패, 4 통과) | region "사용처"·이전/다음 문서·PDF 칸 없음. 통과 4건은 이미지 창 이름 유지·문서 다운로드/복사·문서 1개 등 회귀 보호 |
+| `frontend/src/lib/media/media-api.usages.spec.ts` | 5 | `fetchMediaUsages` 없음 |
+| `frontend/e2e/admin-media-usages.spec.ts` | 26 (25 실패, 1 통과) | 사용처 region 없음. 통과 1건은 375×667 이미지 40%(구현 전엔 영역이 없어 이미지가 다 차지함 — 구현 후 의미가 생김) |
+| `frontend/e2e/fullstack/admin-media.spec.ts` ④ | +1 | 문법·타입만 확인, 실행은 독립 검증 |
+| `frontend/test/fixture-server.spec.ts` (사용처 조회 흉내) | +6 | 통과(가짜 서버 시험) |
+
+**가짜 서버**: `e2e/fixtures/server.ts`(GET `/api/admin/media/:id/usages`, 시험 도구 `usages`의 `title`·`postId` 선택, 409 본문은 `ownerType`·`ownerId`만), `test/admin/media-library-harness.tsx`(`usagesById`·`onUsages`·`usageItem`), `e2e/helpers/media-library.ts`(`mockUsages`·`usageRegion`·`usageSeed`).
+
+**고친 기존 테스트와 이유** (검사 강도는 낮추지 않음)
+- `MediaLibrary.spec.tsx` 삭제 409: "글 #12" 목록을 alert 안에서 보던 것 → alert는 안내 문구만, 그 아래(alert 밖)에 사용처 조회의 이름·링크. 실패·409 아닌 실패·포커스 시험 3건 추가
+- `MediaLibrary.codex-r1.spec.tsx`: "글 #12" 링크 확인 → 사용처 조회의 이름 링크가 보였다가 조건 변경 때 목록째 사라지는지
+- `MediaCardList.spec.tsx`·`MediaLibrary.preview.spec.tsx`·`admin-media-layout.spec.ts`: "문서는 누를 수 없다" → 문서 칸이 "<이름> 상세 보기" 버튼(크기·16:9 그대로)
+- `media-api.manage.spec.ts`: `MediaApiError.usages` 검사 → `usages` 속성이 없음을 확인(더 엄격). `isInUse`는 그대로
+- `media-format.spec.ts`: `usageLabel` 검사 삭제(함수가 없어짐, 대체는 `usage-target.spec.ts`)
+- `MediaPreviewDialog.spec.tsx`: 창 안에 사용처 영역이 생겨 QueryClient·가짜 응답 추가(검사 내용 그대로)
+- `e2e/admin-media.spec.ts` 409, `e2e/fullstack/admin-media.spec.ts` ①: "글 #번호" → 제목 링크
+- 다른 스펙(경력·프로젝트·프로필·이미지 선택 창)은 업로드·목록만 쓰고 사용처 조회를 쓰지 않아 변경 없음
+
+**실행 결과** (구현 전 빌드 `.next` 기준)
+- 단위(`vitest run` 전체): 5833 통과, 60 실패 — 전부 위 새·고친 테스트가 구현 없음 이유로 실패(9개 파일). 나머지 기존 테스트 통과
+- E2E prod(미디어 6개 스펙 + 새 스펙): 기존 127 통과, 실패는 고친 2건(문서 카드·409)뿐
+- 새 `admin-media-usages.spec.ts`: 25 실패(사용처 region 없음, 로그인 이동 1건은 사용처 요청이 없어서)·1 통과
+- tsc·eslint·prettier 통과. 기준 이미지·시각 회귀 변경 없음
+
+**가정·모호한 점**
+- 목록 DOM: `li` 안에 `StatusTag`(종류)와 이름 링크. 이름 텍스트 모양은 `종류 이름`(공백 무시)로 확인
+- 종류 표시: 글=`글`, 작업본=`수정본`, 프로젝트=`프로젝트`, 경력=`경력`(규약 1 표 그대로)
+- 사용처 목록 컴포넌트는 react-query 유무와 무관하게 시험하되 `QueryClientProvider`로 감싼다
+- 다시 시도 뒤 포커스: 창은 "region 안(또는 그 자체)"로 확인. 삭제 안내 쪽 "사용처 영역"은 요소가 지정돼 있지 않아 `body가 아님`만 확인
+- "터치 영역 44"는 사용처 링크 자체의 높이 ≥ 44로 확인(행이 아니라 링크)
+- 규약 7 "이미지 자리 40%"는 세로로 긴 SVG(600×1200)를 써서 이미지 요소 높이 = 자리 높이로 본다
+- 409 후 사용처 조회 횟수는 정확히 1회로 못 박지 않음(목록 무효화로 다시 조회될 수 있음)

@@ -2531,6 +2531,9 @@ async function respondAdminPosts(exchange: Exchange, url: URL) {
 //   응답 `{ created, ids }`(ids는 만든 순서). 계약에 없다.
 // - M3-12c: GET은 `kind=image|document`·`unused=true`(usageCount 0만)를 걸러 준다. M4-U8d: `q`(파일 이름 부분 일치)도 걸러 준다. DELETE /api/admin/media/{id}(CSRF 필요):
 //   없는 id는 404 MEDIA_NOT_FOUND, 사용처가 있으면 409 MEDIA_IN_USE(+usages), 그 밖은 204로 지운다.
+// - M4-U8f: GET /api/admin/media/{id}/usages(백엔드 §5.5 "사용처 보기") → `{ items: [{ ownerType, ownerId, title, postId }] }`.
+//   없는 id는 404 MEDIA_NOT_FOUND, 사용처가 없으면 빈 배열이다. 순서는 시험 도구가 준 그대로다(정렬은 서버의 일이라 흉내 내지 않는다).
+//   시험 도구 `usages`의 `title`·`postId`는 선택(없으면 null)이다. 409 본문의 `usages`는 지금처럼 `ownerType`·`ownerId`만 담는다.
 
 type MediaDto = Schemas['MediaDto'];
 type MediaListItem = Schemas['MediaListItemDto'];
@@ -2549,7 +2552,9 @@ const MEDIA_INVALID: Failure = { status: 400, code: 'MEDIA_INVALID', message: 'I
 
 type MediaUsage = Schemas['MediaUsageDto'];
 type MediaInUseBody = Schemas['MediaInUseErrorDto'];
+type MediaUsageItem = Schemas['MediaUsageItemDto'];
 const MEDIA_ID_PREFIX = `${ADMIN_MEDIA_PATH}/`;
+const MEDIA_USAGES_SUFFIX = '/usages';
 const MEDIA_IN_USE_STATUS = 409;
 const MEDIA_NOT_FOUND: Failure = {
   status: 404,
@@ -2561,7 +2566,7 @@ interface AdminMediaStore {
   /** 최신순(맨 앞이 가장 최근). */
   items: MediaListItem[];
   /** 파일 id → 사용처. 없으면 미사용이다. */
-  usagesById: Map<string, MediaUsage[]>;
+  usagesById: Map<string, MediaUsageItem[]>;
   seq: number;
 }
 
@@ -2573,7 +2578,7 @@ const createAdminMediaStore = (): AdminMediaStore => ({
 
 interface StoredMediaOptions {
   kind?: 'IMAGE' | 'DOCUMENT';
-  usages?: MediaUsage[];
+  usages?: MediaUsageItem[];
   /** 고정 업로드 시각(ISO). 없으면 지금. 시각 회귀가 화면에 나오는 날짜를 고정할 때 쓴다(M3-13b). */
   createdAt?: string;
 }
@@ -2691,7 +2696,8 @@ function deleteStoredMedia(store: AdminMediaStore, id: string): AdminResult {
       message: 'Media is in use',
       path: `${MEDIA_ID_PREFIX}${id}`,
       timestamp: new Date().toISOString(),
-      usages,
+      // 409 본문은 예전 모양 그대로다: 이름은 사용처 조회가 준다.
+      usages: usages.map(({ ownerType, ownerId }) => ({ ownerType, ownerId })),
     };
     return ok(body, MEDIA_IN_USE_STATUS);
   }
@@ -2699,7 +2705,17 @@ function deleteStoredMedia(store: AdminMediaStore, id: string): AdminResult {
   return ok(undefined, 204);
 }
 
-function usagesOf(value: unknown): MediaUsage[] | undefined {
+function listStoredUsages(store: AdminMediaStore, id: string): AdminResult {
+  if (!store.items.some((item) => item.id === id)) return fail(MEDIA_NOT_FOUND);
+  return ok({ items: store.usagesById.get(id) ?? [] });
+}
+
+const isOptionalTitle = (value: unknown): boolean =>
+  value === undefined || value === null || typeof value === 'string';
+const isOptionalPostId = (value: unknown): boolean =>
+  value === undefined || value === null || typeof value === 'number';
+
+function usagesOf(value: unknown): MediaUsageItem[] | undefined {
   if (value === undefined) return [];
   if (!Array.isArray(value)) return undefined;
   const valid = value.every(
@@ -2707,16 +2723,24 @@ function usagesOf(value: unknown): MediaUsage[] | undefined {
       typeof usage === 'object' &&
       usage !== null &&
       typeof (usage as MediaUsage).ownerType === 'string' &&
-      typeof (usage as MediaUsage).ownerId === 'string',
+      typeof (usage as MediaUsage).ownerId === 'string' &&
+      isOptionalTitle((usage as { title?: unknown }).title) &&
+      isOptionalPostId((usage as { postId?: unknown }).postId),
   );
-  return valid ? (value as MediaUsage[]) : undefined;
+  if (!valid) return undefined;
+  return (value as Array<Partial<MediaUsageItem> & MediaUsage>).map((usage) => ({
+    ownerType: usage.ownerType,
+    ownerId: usage.ownerId,
+    title: usage.title ?? null,
+    postId: usage.postId ?? null,
+  }));
 }
 
 interface MediaSeed {
   count: number;
   prefix: string;
   isDocument: boolean;
-  usages: MediaUsage[];
+  usages: MediaUsageItem[];
   createdAt?: string;
 }
 
@@ -2737,7 +2761,8 @@ function readMediaSeed(body: JsonBody): MediaSeed | Failure {
   if (kind !== undefined && kind !== 'image' && kind !== 'document') {
     return invalid('kind must be image or document');
   }
-  if (usages === undefined) return invalid('usages must be [{ ownerType, ownerId }]');
+  if (usages === undefined)
+    return invalid('usages must be [{ ownerType, ownerId, title?, postId? }]');
   if (!isOptionalIsoDate(createdAt)) return invalid('createdAt must be an ISO date string');
   return { count, prefix, isDocument: kind === 'document', usages, createdAt };
 }
@@ -2760,6 +2785,19 @@ function seedStoredMedia(store: AdminMediaStore, body: JsonBody): AdminResult {
   return ok({ created: count, ids }, 201);
 }
 
+/** `/api/admin/media/{id}` 아래: GET `.../usages`(사용처 조회)와 DELETE `{id}`. 그 밖은 404. */
+function respondMediaById(exchange: Exchange, method: string, rest: string) {
+  if (method === 'GET' && rest.endsWith(MEDIA_USAGES_SUFFIX)) {
+    const usagesId = decodeURIComponent(rest.slice(0, -MEDIA_USAGES_SUFFIX.length));
+    return sendAdminResult(exchange, listStoredUsages(exchange.adminMedia, usagesId));
+  }
+  if (method !== 'DELETE') return sendError(exchange, NOT_FOUND);
+  return sendAdminResult(
+    exchange,
+    deleteStoredMedia(exchange.adminMedia, decodeURIComponent(rest)),
+  );
+}
+
 async function respondAdminMedia(exchange: Exchange, url: URL) {
   const { req } = exchange;
   const method = req.method ?? 'GET';
@@ -2773,9 +2811,7 @@ async function respondAdminMedia(exchange: Exchange, url: URL) {
   const accessFailure = adminAccessFailure(req, method);
   if (accessFailure) return sendError(exchange, accessFailure);
   if (url.pathname.startsWith(MEDIA_ID_PREFIX)) {
-    if (method !== 'DELETE') return sendError(exchange, NOT_FOUND);
-    const id = decodeURIComponent(url.pathname.slice(MEDIA_ID_PREFIX.length));
-    return sendAdminResult(exchange, deleteStoredMedia(exchange.adminMedia, id));
+    return respondMediaById(exchange, method, url.pathname.slice(MEDIA_ID_PREFIX.length));
   }
   if (method === 'GET') {
     return sendAdminResult(exchange, listStoredMedia(exchange.adminMedia, url.searchParams));

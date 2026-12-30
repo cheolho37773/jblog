@@ -16,6 +16,7 @@ import {
   imageNamed,
   MEDIA_PATH,
   numberedImages,
+  usageItem,
 } from '../../../../test/admin/media-library-harness';
 import { imageFile, installNodeFormData } from '../../../../test/admin/post-editor-harness';
 
@@ -112,12 +113,82 @@ describe('카드에서 크게 보기 열기 (규약 14)', () => {
     expect(within(dialog).getByText('2 / 3')).toBeInTheDocument();
   });
 
-  it('문서 카드에는 크게 보기가 없다', async () => {
-    fake.items = [documentNamed('resume.pdf')];
+  // M4-U8f 규약 8: 문서 카드도 상세 창을 연다(예전에는 누를 수 없었다). 버튼 이름만 "상세 보기"다.
+  it('문서 카드에는 "크게 보기"가 없고 "상세 보기" 버튼이 그 문서의 창을 연다', async () => {
+    fake.items = [documentNamed('resume.pdf'), documentNamed('paper.pdf')];
     await renderLibrary('kind=document');
 
     await screen.findByRole('heading', { level: 2, name: 'resume.pdf' });
     expect(screen.queryByRole('button', { name: /크게 보기/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'paper.pdf 상세 보기' }));
+
+    const dialog = await dialogNamed('paper.pdf');
+    expect(within(dialog).getByText('2 / 2')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: '이전 문서' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: '이전 이미지' })).toBeNull();
+  });
+
+  it('문서 창의 이전·다음은 지금 쪽의 문서 안에서만 옮기고 이미지는 섞이지 않는다', async () => {
+    fake.items = [
+      imageNamed('photo.png'),
+      documentNamed('a.pdf'),
+      documentNamed('b.pdf'),
+      documentNamed('c.pdf'),
+    ];
+    await renderLibrary('kind=document');
+    fireEvent.click(await screen.findByRole('button', { name: 'b.pdf 상세 보기' }));
+    const dialog = await dialogNamed('b.pdf');
+    expect(within(dialog).getByText('2 / 3')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '다음 문서' }));
+
+    const last = await dialogNamed('c.pdf');
+    expect(within(last).getByText('3 / 3')).toBeInTheDocument();
+    expect(within(last).getByRole('button', { name: '다음 문서' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+
+  it('상세 창은 그 파일의 사용처를 조회해 보여 주고, 카드의 "사용 N곳"은 그대로다(상세의 수가 더 많을 수 있다)', async () => {
+    const item = imageNamed('busy.png', { usageCount: 1 });
+    fake.items = [item];
+    fake.usagesById.set(item.id, [
+      usageItem('post', { ownerId: '1', title: '글 제목', postId: 12 }),
+      usageItem('post_draft', { ownerId: '2', title: '글 제목 수정', postId: 12 }),
+      usageItem('profile'),
+    ]);
+    await renderLibrary();
+
+    fireEvent.click(await openButton('busy.png'));
+
+    const dialog = await dialogNamed('busy.png');
+    const area = within(dialog).getByRole('region', { name: '사용처' });
+    expect(await within(area).findAllByRole('listitem')).toHaveLength(3);
+    expect(await within(area).findByRole('link', { name: '글 제목' })).toHaveAttribute(
+      'href',
+      '/admin/posts/12',
+    );
+    expect(screen.getByText('사용 1곳')).toBeInTheDocument();
+    expect(http.callsTo(`${MEDIA_PATH}/${item.id}/usages`, 'GET')).toHaveLength(1);
+  });
+
+  it('창을 닫았다가 다시 열면 사용처를 새로 조회한다(다른 화면에서 고친 뒤 옛 목록이 남지 않게)', async () => {
+    const item = imageNamed('busy.png', { usageCount: 1 });
+    fake.items = [item];
+    fake.usagesById.set(item.id, [usageItem('project', { ownerId: '5', title: '옛 프로젝트' })]);
+    await renderLibrary();
+    fireEvent.click(await openButton('busy.png'));
+    await screen.findByText('옛 프로젝트');
+    fireEvent.click(within(await dialogNamed('busy.png')).getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fake.usagesById.set(item.id, [usageItem('project', { ownerId: '6', title: '새 프로젝트' })]);
+    fireEvent.click(await openButton('busy.png'));
+
+    expect(await screen.findByText('새 프로젝트')).toBeInTheDocument();
+    expect(http.callsTo(`${MEDIA_PATH}/${item.id}/usages`, 'GET')).toHaveLength(2);
+    await waitFor(() => expect(screen.queryByText('옛 프로젝트')).toBeNull());
   });
 
   it('"닫기"를 누르면 창이 닫힌다', async () => {
