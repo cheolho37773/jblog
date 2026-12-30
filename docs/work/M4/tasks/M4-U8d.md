@@ -97,3 +97,25 @@
 - 공유 픽스처 서버: 새 E2E는 시험마다 고유 검색 토큰을 이름에 넣어 그 토큰으로만 본다. 문서가 필요한 시험은 서버에 더하지 않고 `mockMediaList`를 쓴다(`admin-media.spec.ts`의 "마지막 쪽 문서 20n+1" 계산을 흔들지 않기 위해). 올리기 시험은 `pinUploadedOnTop`으로 올린 파일을 1쪽 맨 위에 고정한다.
 - 다른 스펙 확인: 미디어 화면을 여는 `admin-media*`·이미지 선택 창·프로필·프로젝트·경력·메뉴 그룹·메뉴 스크롤·재검증 배너·넘침·axe·규칙 검사 스펙을 prod에서 돌려 통과를 확인했다. 풀스택의 경력·프로젝트·프로필·마크다운 스펙은 이 화면의 검색 칸에 의존하지 않아 바꾸지 않았다(독립 검증에서 실행).
 - 기준 이미지는 만지지 않았다. 시각 회귀는 실행하지 않았다.
+
+### ② 구현 (frontend-dev)
+
+**바꾼 파일**: `components/admin/ui/AdminSearchField.tsx`(새, 글 목록 `TitleSearch`를 옮김), `features/admin-posts/components/PostList.tsx`(`TitleSearch` 제거·공용 부품 사용·최신 조건), `features/admin-media/components/MediaLibrary.tsx`(검색 칸·q 쿼리 키·결과 없음 문구·`useClearOnConditionChange`에 q), `features/admin-media/lib/media-query.ts`(`q`), `features/admin-media/lib/use-media-navigation.ts`(새), `features/admin-media/lib/use-media-upload-flow.ts`, `lib/media/media-api.ts`(`q`). `MediaLibrary.tsx`는 이동·최신 조건 부분만 새 훅으로 빼고 `sameFilters` 도우미를 더했다.
+
+**규약 5(늦게 나가는 검색)**
+- `AdminSearchField`는 최신 `onSearch`를 ref에 두고 타이머가 끝날 때 그것을 부른다.
+- 글 목록과 미디어는 "가장 나중에 보낸 조건" ref(`latest`)를 두고, `moveTo`가 그 값 위에 바뀐 조건을 얹어 주소를 옮긴다. 주소가 바뀌면 주소의 조건으로 ref를 맞춘다. 그래서 탭을 누른 직후 주소가 아직 바뀌지 않은 동안 타이머가 끝나도 눌린 탭에 검색어가 더해진다.
+- 남는 틈: 탭을 누른 `router.push`가 결국 주소를 바꾸지 못하면(예: 이동 실패) ref가 주소와 달라진 채 남는다. 다음 주소 변경 때 맞춰진다. 이 경우 말고는 못 찾았다.
+- 규약 8: 올리기가 끝날 때 `current()`로 최신 조건을 읽어 같은 탭이고 (1쪽이 아니거나 검색 중이면) `moveTo({ q: '', page: 1 })`. "미사용만"은 `latest`에서 그대로 유지된다.
+- 마지막 쪽 보정 예외는 `sameFilters`(kind·unused·q 모두 같음)일 때만이다.
+
+**판단**: 검색 칸 DOM은 탭 → "미사용만" → 검색 칸 한 개이고 CSS만 다르다(768: 아랫줄 `basis-full`, 1024 이상: `ml-auto w-72`). 새 토큰은 없다.
+
+**검사 결과**: tsc·eslint·prettier 통과. 단위 5,824개 중 5,823개 통과, 1개 실패(아래). E2E(prod) `admin-media*`·`admin-post*`·`admin-axe`·`admin-layout-overflow`·`admin-rule-compliance` 669개 중 667개 통과, 2개 실패(아래). `pnpm verify`는 아래 단위 1개 때문에 실패한다. 시각 회귀·풀스택은 실행하지 않았다.
+
+**테스트가 틀렸다고 보이는 3건(고치지 않았다, test-engineer 확인 필요)**
+1. `AdminSearchField.spec.tsx:129` "앞뒤 공백은 빼고 부른다": `'  a b  '`를 치고 300ms 뒤 검색한 다음 `' c '`를 더 치면 `'a b c'`를 기대한다. 칸 글자는 `'  a b   c '`이므로 trim하면 `'a b   c'`다. 기대값이 맞으려면 검색 뒤 칸 글자를 trim 값으로 바꿔야 하는데, 치는 도중 끝 공백이 사라져 쓰기 나쁘고 같은 파일의 `'ab '` 유지 시험(:227)과도 어긋난다.
+2. `admin-media-search.spec.ts:417` 크게 보기: 목록이 최신순(03, 02, 01)인데 02에서 "다음"을 눌러 03을 기대한다. 실제로는 01로 간다.
+3. `admin-media-search.spec.ts:598` 긴 검색어: `mockMediaList`가 `q`를 거르므로 `가`×120에 일치하는 파일이 없어 카드가 없다. `openFixed`의 카드 대기와 맞지 않는다.
+
+**에러 수정 횟수**: 1회(복잡도 lint → `sameFilters` 분리). 필수 검증은 체크하지 않았다.

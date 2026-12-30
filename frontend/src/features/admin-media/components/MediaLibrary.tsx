@@ -8,7 +8,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import {
   startTransition,
   useCallback,
@@ -19,6 +19,7 @@ import {
 } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Pager } from '@/components/admin/Pager';
+import { AdminSearchField } from '@/components/admin/ui/AdminSearchField';
 import { AdminTabs } from '@/components/admin/ui/AdminTabs';
 import { useCopyFeedback, type CopyStatus } from '@/components/protection/copy-to-clipboard';
 import { cn } from '@/lib/cn';
@@ -34,6 +35,7 @@ import {
 } from '@/lib/media/media-api';
 import { usageLabel } from '../lib/media-format';
 import { mediaHref, MEDIA_PAGE_SIZE, readMediaQuery, type MediaQuery } from '../lib/media-query';
+import { useMediaNavigation } from '../lib/use-media-navigation';
 import { useMediaUploadFlow } from '../lib/use-media-upload-flow';
 import { MediaCardList } from './MediaCardList';
 import { MediaPreviewDialog } from './MediaPreviewDialog';
@@ -46,6 +48,7 @@ const MESSAGES = {
   loading: '미디어 목록을 불러오고 있습니다…',
   loadFailed: '미디어 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
   empty: '업로드한 파일이 없습니다.',
+  emptySearch: '검색 결과가 없습니다.',
   emptyUnused: '사용하지 않는 파일이 없습니다.',
   copied: '주소를 복사했습니다.',
   copyFailed: '주소를 복사하지 못했습니다.',
@@ -125,13 +128,21 @@ function ResultNotice({ copyStatus, deleted }: { copyStatus: CopyStatus; deleted
   );
 }
 
+/** 검색어가 있으면 "미사용만"과 함께여도 검색 결과 없음 문구를 쓴다. */
+function emptyMessage(unusedOnly: boolean, searching: boolean): string {
+  if (searching) return MESSAGES.emptySearch;
+  return unusedOnly ? MESSAGES.emptyUnused : MESSAGES.empty;
+}
+
 function ListBody({
   list,
   unusedOnly,
+  searching,
   cardProps,
 }: {
   list: UseQueryResult<MediaListResponse>;
   unusedOnly: boolean;
+  searching: boolean;
   cardProps: Omit<Parameters<typeof MediaCardList>[0], 'items'>;
 }) {
   const loading = (
@@ -150,9 +161,7 @@ function ListBody({
     );
   }
   if (list.data.items.length === 0) {
-    return (
-      <p className="text-b4 text-muted">{unusedOnly ? MESSAGES.emptyUnused : MESSAGES.empty}</p>
-    );
+    return <p className="text-b4 text-muted">{emptyMessage(unusedOnly, searching)}</p>;
   }
   return (
     <>
@@ -163,8 +172,13 @@ function ListBody({
   );
 }
 
+/** 쪽을 뺀 조건(종류·미사용만·검색어)이 같은가. 검색어가 달라진 이동은 마지막 쪽 보정이 아니다. */
+function sameFilters(a: MediaQuery, b: MediaQuery): boolean {
+  return a.kind === b.kind && a.unused === b.unused && a.q === b.q;
+}
+
 /**
- * 조건(kind·unused·page)이 바뀌면 이전 삭제 안내를 지운다. 버튼뿐 아니라 뒤로·앞으로 가기·주소 직접 입력도 주소만 바뀌므로,
+ * 조건(kind·unused·q·page)이 바뀌면 이전 삭제 안내를 지운다. 버튼뿐 아니라 뒤로·앞으로 가기·주소 직접 입력도 주소만 바뀌므로,
  * 이벤트 핸들러가 아니라 주소에서 읽은 조건을 이전 값과 비교해 맞춘다(렌더 중 state 조정: effect보다 깜빡임이 없다).
  * 예외: 삭제 뒤 마지막 페이지 보정(replace)으로 바뀐 경우만 안내를 유지한다. "새 page가 마지막 쪽이다"만으로는
  * 보정 replace가 반영되기 전 뒤로 가기로 마지막 쪽에 간 일반 이동과 구분되지 않으므로, 보정을 보내기 직전
@@ -174,9 +188,9 @@ function useClearOnConditionChange(query: MediaQuery, clear: () => void) {
   const [seen, setSeen] = useState(query);
   const [correctionPage, setCorrectionPage] = useState<number | null>(null);
   const [replacing, startReplace] = useTransition();
-  if (seen.kind !== query.kind || seen.unused !== query.unused || seen.page !== query.page) {
-    const isCorrection =
-      seen.kind === query.kind && seen.unused === query.unused && query.page === correctionPage;
+  if (!sameFilters(seen, query) || seen.page !== query.page) {
+    // 보정은 쪽만 바꾼다: 검색어가 달라진 이동은 보정이 아니다.
+    const isCorrection = sameFilters(seen, query) && query.page === correctionPage;
     setSeen(query);
     setCorrectionPage(null);
     if (!isCorrection) clear();
@@ -200,7 +214,6 @@ function useClearOnConditionChange(query: MediaQuery, clear: () => void) {
  * 올리기(버튼·끌어 놓기)는 보고 있는 탭의 종류로 올리고, 크게 보기는 지금 쪽의 이미지 안에서 옮긴다.
  */
 export function MediaLibrary() {
-  const router = useRouter();
   const query = readMediaQuery(useSearchParams());
   const queryClient = useQueryClient();
   const copyFeedback = useCopyFeedback();
@@ -213,7 +226,7 @@ export function MediaLibrary() {
   const [unusedChecked, setUnusedChecked] = useOptimistic(query.unused);
 
   const list = useQuery({
-    queryKey: [...MEDIA_QUERY_KEY, query.kind, query.unused, query.page],
+    queryKey: [...MEDIA_QUERY_KEY, query.kind, query.unused, query.q, query.page],
     queryFn: () => listMedia({ ...query, size: MEDIA_PAGE_SIZE }),
     placeholderData: keepPreviousData,
   });
@@ -247,12 +260,10 @@ export function MediaLibrary() {
 
   const replaceWithCorrection = useClearOnConditionChange(query, clearNotices);
 
-  const moveTo = (next: Partial<MediaQuery>) => {
-    router.push(mediaHref({ ...query, page: 1, ...next }));
-  };
+  const { current, moveTo, replaceTo } = useMediaNavigation(query);
 
   const { uploads, uploadHere, drop } = useMediaUploadFlow({
-    query,
+    current,
     moveTo,
     blocked: preview !== null || pendingDelete !== null,
   });
@@ -264,8 +275,8 @@ export function MediaLibrary() {
       : null;
   useEffect(() => {
     if (!hrefOfLastPage || lastPage === undefined) return;
-    replaceWithCorrection(lastPage, () => router.replace(hrefOfLastPage));
-  }, [hrefOfLastPage, lastPage, replaceWithCorrection, router]);
+    replaceWithCorrection(lastPage, () => replaceTo(hrefOfLastPage));
+  }, [hrefOfLastPage, lastPage, replaceWithCorrection, replaceTo]);
 
   function confirmDelete() {
     if (!pendingDelete) return;
@@ -305,7 +316,8 @@ export function MediaLibrary() {
           />
         </div>
 
-        <div className="flex flex-col gap-4 tablet:flex-row tablet:items-center tablet:justify-between">
+        {/* DOM·Tab 순서는 탭 → 미사용만 → 검색 칸. 768은 탭·미사용만이 한 줄, 검색 칸은 아랫줄 전체 폭, 1024 이상은 한 줄. */}
+        <div className="flex flex-col gap-4 tablet:flex-row tablet:flex-wrap tablet:items-center laptop:flex-nowrap">
           <AdminTabs
             label="파일 종류"
             tabs={KIND_TABS}
@@ -326,6 +338,12 @@ export function MediaLibrary() {
             />
             미사용만
           </label>
+          <AdminSearchField
+            label="파일 이름 검색"
+            value={query.q}
+            onSearch={(q) => moveTo({ q })}
+            className="w-full tablet:basis-full laptop:ml-auto laptop:w-72 laptop:basis-auto"
+          />
         </div>
 
         <ResultNotice copyStatus={copyFeedback.status} deleted={deleted} />
@@ -340,6 +358,7 @@ export function MediaLibrary() {
         <ListBody
           list={list}
           unusedOnly={query.unused}
+          searching={query.q !== ''}
           cardProps={{
             isDeleting: (item) => deletingIds.has(item.id),
             onOpen: openPreview,
