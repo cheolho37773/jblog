@@ -365,6 +365,15 @@ const COLOR_TOKENS: ColorExpectation[] = [
     lightFixed: true,
     darkFixed: true,
   },
+  // UI §5.10 꺼진 스위치 (M4-U9a0)
+  {
+    raw: 'switch-off',
+    tailwind: 'color-switch-off',
+    light: '#cfcdca',
+    dark: '#696a75',
+    lightFixed: true,
+    darkFixed: true,
+  },
 ];
 
 // 양 테마 동일한 토큰: 원시 변수 없이 Tailwind 변수에 값을 둔다 (원시 변수를 거쳐도 해석되면 통과).
@@ -1138,6 +1147,13 @@ describe('M1-08 추가 대비', () => {
       );
     });
   }
+
+  // Light는 개발자가 고른 시안의 색(1.59:1)이라 넣지 않는다 (UI §3.3-a, M4-U9a0).
+  it(`dark: 비텍스트 --switch-off on --surface ${AA_NON_TEXT_CONTRAST}:1 이상 (꺼진 스위치)`, () => {
+    expect(
+      contrastRatio(resolvedHex('dark', 'switch-off'), resolvedHex('dark', 'surface')),
+    ).toBeGreaterThanOrEqual(AA_NON_TEXT_CONTRAST);
+  });
 });
 
 // ---------------------------------------------------------------------------
