@@ -131,20 +131,31 @@ export async function listImages(page: number, size?: number): Promise<MediaList
 export interface MediaListQuery {
   kind: MediaKind;
   unused: boolean;
+  /** 파일 이름 검색어. 비면 쿼리에서 뺀다. */
+  q?: string;
   page: number;
   size?: number;
 }
 
-/** 관리자 미디어 화면의 목록. unused가 false면 쿼리에서 뺀다(서버 기본값과 같다). */
+/** 관리자 미디어 화면의 목록. unused가 false·q가 비면 쿼리에서 뺀다(서버 기본값과 같다). */
 export async function listMedia({
   kind,
   unused,
+  q,
   page,
   size,
 }: MediaListQuery): Promise<MediaListResponse> {
   return dataOrThrow(
     await adminApi.GET('/api/admin/media', {
-      params: { query: { kind, page, ...(size ? { size } : {}), ...(unused ? { unused } : {}) } },
+      params: {
+        query: {
+          kind,
+          page,
+          ...(size ? { size } : {}),
+          ...(unused ? { unused } : {}),
+          ...(q ? { q } : {}),
+        },
+      },
     }),
   );
 }

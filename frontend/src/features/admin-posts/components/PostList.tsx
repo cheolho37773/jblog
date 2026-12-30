@@ -7,13 +7,14 @@ import {
   useQueryClient,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import { Plus, Search } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Pager } from '@/components/admin/Pager';
 import { AdminButton } from '@/components/admin/ui/AdminButton';
+import { AdminSearchField } from '@/components/admin/ui/AdminSearchField';
 import { AdminTabs } from '@/components/admin/ui/AdminTabs';
 import type { PostDraft } from '../lib/editor-fields';
 import { failureMessage, isBadRequestFailure, isSignedOutFailure } from '../lib/error-messages';
@@ -31,12 +32,6 @@ import {
 import { unpublishBodyOf, type UnpublishChoice } from '../lib/unpublish-request';
 import { PostListTable, type RowAction } from './PostListTable';
 import { UnpublishDialog } from './UnpublishDialog';
-
-// 제목 검색은 입력이 멈춘 뒤 이 시간에 조회한다(지시서 M3-11 규약 2). Enter(제출)는 바로 조회한다.
-const SEARCH_DEBOUNCE_MS = 300;
-
-// 검색칸 안쪽 왼쪽 장식 아이콘 크기(글자는 pl-11로 아이콘 오른쪽에서 시작한다)
-const SEARCH_ICON_SIZE = 18;
 
 const LIST_QUERY_KEY = ['admin', 'posts', 'list'] as const;
 
@@ -127,60 +122,6 @@ function RowActionDialog({
 
 const STATUS_TABS = LIST_TABS.map(({ status, label }) => ({ value: status, label }));
 
-/** 검색 상자. 입력은 300ms 뒤, 제출은 바로 onSearch를 부른다. 주소가 바뀌면(뒤로 가기) 글자를 맞춘다. */
-function TitleSearch({ query, onSearch }: { query: string; onSearch: (q: string) => void }) {
-  const inputId = useId();
-  const [text, setText] = useState(query);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  // 내가 마지막으로 보낸 검색어. 주소가 그 값으로 바뀐 것은 입력 중인 글자를 덮지 않는다.
-  const requested = useRef(query);
-
-  useEffect(() => {
-    if (query !== requested.current) setText(query);
-    requested.current = query;
-  }, [query]);
-
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  function search(value: string) {
-    clearTimeout(timer.current);
-    requested.current = value.trim();
-    onSearch(value.trim());
-  }
-
-  function handleChange(value: string) {
-    setText(value);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => search(value), SEARCH_DEBOUNCE_MS);
-  }
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    search(text);
-  }
-
-  return (
-    <form role="search" onSubmit={handleSubmit} className="relative laptop:w-72">
-      <label htmlFor={inputId} className="sr-only">
-        제목 검색
-      </label>
-      <Search
-        size={SEARCH_ICON_SIZE}
-        aria-hidden="true"
-        className="text-muted pointer-events-none absolute top-1/2 left-4 -translate-y-1/2"
-      />
-      <input
-        id={inputId}
-        type="search"
-        value={text}
-        placeholder="제목 검색"
-        onChange={(event) => handleChange(event.target.value)}
-        className="text-b4 bg-surface text-body placeholder:text-input-placeholder border-border-strong rounded-admin-control h-[46px] w-full border pr-4 pl-11"
-      />
-    </form>
-  );
-}
-
 /**
  * 응답 페이지가 마지막 페이지를 넘었으면 마지막 페이지 번호를, 아니면 undefined (판정 13).
  * 마지막 페이지의 마지막 행을 삭제·발행·비공개했거나 큰 page로 들어온 경우다. 글이 하나도 없으면(totalPages 0) 보정하지 않는다.
@@ -251,7 +192,19 @@ export function PostList() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: LIST_QUERY_KEY }),
   });
 
-  const moveTo = (next: Partial<ListQuery>) => router.push(listHref({ ...query, ...next }));
+  // 가장 나중에 보낸 조건. 탭을 누른 직후 주소가 아직 따라오기 전에 늦게 나가는 검색이 끝나도 바뀐 탭을 되돌리지 않게 한다.
+  // 주소가 바뀌면(뒤로 가기 포함) 주소를 따른다.
+  const listUrl = listHref(query);
+  const latest = useRef(query);
+  useEffect(() => {
+    latest.current = query;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 주소 문자열이 바뀔 때만 맞춘다
+  }, [listUrl]);
+
+  const moveTo = (next: Partial<ListQuery>) => {
+    latest.current = { ...latest.current, ...next };
+    router.push(listHref(latest.current));
+  };
 
   // 범위를 벗어난 페이지면 다른 조건은 그대로 두고 마지막 페이지로 주소를 바꾼다(기록을 남기지 않는 replace).
   const lastPage = lastPageIfBeyond(list.data);
@@ -305,7 +258,12 @@ export function PostList() {
           value={query.status}
           onChange={(status) => moveTo({ status, page: 1 })}
         />
-        <TitleSearch query={query.q} onSearch={(q) => moveTo({ q, page: 1 })} />
+        <AdminSearchField
+          label="제목 검색"
+          value={query.q}
+          onSearch={(q) => moveTo({ q, page: 1 })}
+          className="laptop:w-72"
+        />
       </div>
 
       {actionError && (

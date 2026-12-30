@@ -241,3 +241,71 @@ test('② 화면에서 실제 PNG를 올리면 카드에 보이고, 카드와 �
   expect(fromDialog.name).toBe(DOWNLOAD_NAME);
   expectWebp(fromDialog.bytes);
 });
+
+// M4-U8d: 실제 서버로 올린 한글 이름 파일(macOS식 풀린 형태 NFD와 조합형 NFC)을 화면의 검색 칸으로 찾는다.
+// 저장된 이름은 바꾸지 않으므로 카드의 이름은 올린 그대로다. 검색은 조합형·풀린 형태 어느 쪽으로 쳐도 찾는다.
+const SEARCH_NAME_STEM = '검색-캐시-설정';
+const SEARCH_OTHER_STEM = '검색-리액트-훅';
+
+async function uploadImageNamed(api: APIRequestContext, name: string): Promise<void> {
+  const response = await api.post(API_MEDIA, {
+    headers: CSRF_HEADERS,
+    multipart: {
+      kind: 'image',
+      file: { name, mimeType: 'image/png', buffer: fs.readFileSync(IMAGE_FILE) },
+    },
+  });
+  expect(response.status(), `${name} 업로드`).toBe(CREATED);
+}
+
+test('③ 한글 이름 파일을 올리고 검색 칸에 한글을 치면 이름의 부분으로 찾고, 지우면 전체 목록으로 돌아온다', async ({
+  page,
+  context,
+}) => {
+  const decomposed = `${SEARCH_NAME_STEM}.png`.normalize('NFD');
+  const composed = `${SEARCH_OTHER_STEM}.png`.normalize('NFC');
+  expect(decomposed).not.toBe(decomposed.normalize('NFC'));
+  await uploadImageNamed(context.request, decomposed);
+  await uploadImageNamed(context.request, composed);
+  const cardNamed = (name: string) =>
+    page
+      .getByRole('list', { name: '미디어 목록', exact: true })
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('heading', { level: 2, name, exact: true }) });
+  await openMedia(page);
+  await expect(cardNamed(decomposed)).toBeVisible({ timeout: FLOW_TIMEOUT_MS });
+  await expect(cardNamed(composed)).toBeVisible();
+  const field = page.getByRole('searchbox', { name: '파일 이름 검색', exact: true });
+
+  // 조합형으로 친 검색어가 풀린 형태로 저장된 이름을 찾는다.
+  await field.fill('캐시'.normalize('NFC'));
+  await field.press('Enter');
+  await expect(cardNamed(decomposed)).toBeVisible({ timeout: FLOW_TIMEOUT_MS });
+  await expect(cardNamed(composed)).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.get('q')?.normalize('NFC')).toBe('캐시');
+
+  // 새로고침해도 주소의 검색어가 검색 칸과 목록에 그대로 있다.
+  await page.reload();
+  await expect(field).toHaveValue(/캐시/);
+  await expect(cardNamed(decomposed)).toBeVisible({ timeout: FLOW_TIMEOUT_MS });
+
+  // 풀린 형태로 친 검색어가 조합형으로 저장된 이름을 찾는다.
+  await field.fill('리액트'.normalize('NFD'));
+  await field.press('Enter');
+  await expect(cardNamed(composed)).toBeVisible({ timeout: FLOW_TIMEOUT_MS });
+  await expect(cardNamed(decomposed)).toHaveCount(0);
+
+  // 맞는 이름이 없으면 결과 없음 문구.
+  await field.fill('없는-이름-zzz');
+  await field.press('Enter');
+  await expect(page.getByText('검색 결과가 없습니다.', { exact: true })).toBeVisible({
+    timeout: FLOW_TIMEOUT_MS,
+  });
+
+  // 비우면 두 파일이 모두 돌아온다.
+  await field.fill('');
+  await field.press('Enter');
+  await expect(cardNamed(decomposed)).toBeVisible({ timeout: FLOW_TIMEOUT_MS });
+  await expect(cardNamed(composed)).toBeVisible();
+  expect(new URL(page.url()).search).toBe('');
+});

@@ -9,6 +9,19 @@ export const MEDIA_PATH = '/api/admin/media';
 export const ORIGIN = 'http://localhost:3000';
 const PAGE_SIZE = 20;
 
+/**
+ * 서버(M4-U8c)와 같은 파일 이름 검색: 앞뒤 공백을 빼고 대소문자를 구분하지 않는 부분 일치.
+ * 검색어를 조합형(NFC)과 풀린 형태(NFD) 둘 다로 찾는다. 빈 검색어는 거르지 않는다.
+ */
+export function nameMatches(originalName: string, rawQuery: string): boolean {
+  const query = rawQuery.trim();
+  if (query === '') return true;
+  const name = originalName.toLowerCase();
+  return [query.normalize('NFC'), query.normalize('NFD')].some((form) =>
+    name.includes(form.toLowerCase()),
+  );
+}
+
 export type Reply = (call: RecordedCall) => Response | Promise<Response>;
 
 export const imageNamed = (name: string, overrides: Partial<MediaListItem> = {}) =>
@@ -49,7 +62,7 @@ export function uploadOf(call: RecordedCall): {
 }
 
 /**
- * 미디어 API 가짜: GET(kind·unused·page·size)·DELETE(기본 204)·POST(올리면 맨 앞에 더하고 201).
+ * 미디어 API 가짜: GET(kind·unused·q·page·size)·DELETE(기본 204)·POST(올리면 맨 앞에 더하고 201).
  * onUpload로 올리기 응답을 바꾼다(실패·지연). 요청 기록은 installHttpMock이 한다.
  */
 export class FakeLibraryMedia {
@@ -103,8 +116,12 @@ export class FakeLibraryMedia {
     const unusedOnly = query.get('unused') === 'true';
     const page = Number(query.get('page') ?? 1);
     const size = Number(query.get('size') ?? PAGE_SIZE);
+    const nameQuery = query.get('q') ?? '';
     const matching = this.items.filter(
-      (item) => item.kind === kind && (!unusedOnly || item.usageCount === 0),
+      (item) =>
+        item.kind === kind &&
+        (!unusedOnly || item.usageCount === 0) &&
+        nameMatches(item.originalName, nameQuery),
     );
     return jsonResponse(200, {
       items: matching.slice((page - 1) * size, page * size),

@@ -409,6 +409,17 @@ describe('탭·검색·페이지와 URL 쿼리', () => {
     expect(screen.getByLabelText('제목 검색')).toHaveValue('캐시');
   });
 
+  it('뒤로 간 다음 탭을 바꾸면 돌아온 주소의 조건에 더한다(떠난 검색어가 되살아나지 않는다)', async () => {
+    await renderList('q=%EC%BA%90%EC%8B%9C');
+    await rowOf(DRAFT.title);
+
+    nav.searchParams = new URLSearchParams();
+    await act(async () => rerenderPage());
+    await userEvent.click(screen.getByRole('tab', { name: '발행' }));
+
+    expect(navigations.at(-1)).toBe('/admin/posts?status=published');
+  });
+
   it('제목 검색은 제출(Enter)하면 바로 q로 조회하고 URL에 담는다', async () => {
     await renderList();
     await rowOf(DRAFT.title);
@@ -445,6 +456,61 @@ describe('탭·검색·페이지와 URL 쿼리', () => {
       .map((call) => queryOf(call).get('q'))
       .filter((q) => q !== null && q !== '디바운스');
     expect(partial).toEqual([]);
+  });
+
+  // M4-U8d 규약 5: 검색칸을 공용 부품으로 옮겨도 글 목록에서 같게 적용된다.
+  it('검색어를 치고 300ms 전에 탭을 바꾸면 예약된 검색은 바뀐 탭에 검색어를 더하고 탭을 되돌리지 않는다', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await renderList();
+    await rowOf(DRAFT.title);
+    const actor = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+    await actor.type(screen.getByLabelText('제목 검색'), '캐시');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    await actor.click(screen.getByRole('tab', { name: '발행' }));
+    expect(navigations.at(-1)).toBe('/admin/posts?status=published');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 50);
+    });
+
+    expect(navigations.at(-1)).toBe(
+      `/admin/posts?status=published&q=${encodeURIComponent('캐시')}`,
+    );
+    expect(navigations.every((href) => href.includes('status=published'))).toBe(true);
+    expect(screen.getByRole('tab', { name: '발행' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('제목 검색')).toHaveValue('캐시');
+  });
+
+  it('탭을 누른 직후 주소가 바뀌기 전에 타이머가 끝나도 눌린 탭에 검색어를 더한다', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await renderList();
+    await rowOf(DRAFT.title);
+    const actor = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+    await actor.type(screen.getByLabelText('제목 검색'), '캐시');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    // 이동은 기록만 하고 주소(searchParams)에는 반영하지 않는다.
+    const record = (href: unknown) => void navigations.push(String(href));
+    nav.router.push.mockImplementation(record);
+    nav.router.replace.mockImplementation(record);
+    for (const method of ['pushState', 'replaceState'] as const) {
+      vi.spyOn(window.history, method).mockImplementation((_state, _title, url) => {
+        if (url !== undefined && url !== null) record(url);
+      });
+    }
+    await actor.click(screen.getByRole('tab', { name: '발행' }));
+    expect(navigations.at(-1)).toBe('/admin/posts?status=published');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 50);
+    });
+
+    expect(navigations.at(-1)).toBe(
+      `/admin/posts?status=published&q=${encodeURIComponent('캐시')}`,
+    );
   });
 
   it('20개 넘으면 다음 페이지로 이동하고 URL·API에 page=2가 실린다', async () => {
