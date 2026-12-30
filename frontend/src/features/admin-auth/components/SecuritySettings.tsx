@@ -1,8 +1,10 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Button } from '@/components/ui/Button';
+import { LogOut } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { AdminButton } from '@/components/admin/ui/AdminButton';
+import { AdminCard } from '@/components/admin/ui/AdminCard';
 import { adminApi } from '@/lib/api/client';
 import { logoutAndLeave } from '@/lib/auth/logout';
 import { CSRF_HEADERS } from '@/lib/auth/refresh-session';
@@ -41,11 +43,20 @@ async function revokeSession(sessionId: string): Promise<void> {
   if (response.status !== HTTP_NO_CONTENT) throw new AdminRequestError(response.status);
 }
 
+/** 포커스를 가진 요소가 없거나 body뿐이면 포커스가 갈 곳을 잃은 것이다(누른 버튼이 사라진 뒤). */
+function isFocusLost(): boolean {
+  const active = document.activeElement;
+  return active === null || active === document.body;
+}
+
 function isSignedOutError(error: unknown): boolean {
   return error instanceof AdminRequestError && error.isSignedOut;
 }
 
-/** 보안 설정 화면 (지시서 M3-10 규약 11): 최근 로그인 기록, 활성 세션 폐기, 모든 기기 로그아웃. */
+/**
+ * 보안 설정 화면 (지시서 M3-10 규약 11, M4-U9a 규약 8~13): 활성 세션 폐기, 최근 로그인 기록, 모든 기기 로그아웃.
+ * 폐기를 확인해 목록이 다시 그려졌을 때 누른 버튼이 사라지고 포커스가 갈 곳을 잃었으면 제목 "활성 세션"으로 옮긴다.
+ */
 export function SecuritySettings() {
   const queryClient = useQueryClient();
   const overview = useQuery({
@@ -54,6 +65,9 @@ export function SecuritySettings() {
   });
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const sessionsTitleRef = useRef<HTMLHeadingElement>(null);
+  // 폐기가 끝나 목록을 다시 불러오는 중인지. 다시 그려진 뒤에 포커스를 확인하려고 표시해 둔다.
+  const checkFocusAfterRefresh = useRef(false);
 
   const refreshOverview = () =>
     queryClient.invalidateQueries({ queryKey: adminQueryKeys.securityOverview });
@@ -65,8 +79,19 @@ export function SecuritySettings() {
     onError: (error) => {
       if (!isSignedOutError(error)) setActionError(MESSAGES.revokeFailed);
     },
-    onSettled: refreshOverview,
+    onSettled: () => {
+      checkFocusAfterRefresh.current = true;
+      return refreshOverview();
+    },
   });
+
+  // 다시 불러오기가 끝나 목록이 그려진 뒤에만 본다. 확인창이 닫히며 포커스를 돌려주는 일은 그보다 먼저 끝난다.
+  // 사용자가 그사이 다른 곳으로 옮겼거나 버튼이 남아 포커스가 거기 있으면(실패 등) 손대지 않는다.
+  useEffect(() => {
+    if (!checkFocusAfterRefresh.current || overview.isFetching) return;
+    checkFocusAfterRefresh.current = false;
+    if (isFocusLost()) sessionsTitleRef.current?.focus();
+  }, [overview.data, overview.isFetching]);
 
   async function logoutAllDevices() {
     setActionError(null);
@@ -84,10 +109,10 @@ export function SecuritySettings() {
   const loadFailed = overview.isError && !isSignedOutError(overview.error);
 
   return (
-    <div className="flex flex-col gap-10">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-h1 text-strong">보안 설정</h1>
-        <p className="text-b4 text-muted">최근 로그인 기록과 로그인된 기기를 확인합니다.</p>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-admin-title text-strong">보안 설정</h1>
+        <p className="text-b5 text-muted">최근 로그인 기록과 로그인된 기기를 확인합니다.</p>
       </div>
 
       {actionError && (
@@ -108,34 +133,49 @@ export function SecuritySettings() {
 
       {overview.data && (
         <>
-          <section aria-labelledby="login-audits-title" className="flex flex-col gap-4">
-            <h2 id="login-audits-title" className="text-h3 text-strong">
-              최근 로그인 기록
-            </h2>
-            <LoginAuditTable audits={overview.data.loginAudits} />
-          </section>
-
-          <section aria-labelledby="sessions-title" className="flex flex-col gap-4">
-            <h2 id="sessions-title" className="text-h3 text-strong">
+          <AdminCard aria-labelledby="sessions-title" className="flex flex-col gap-3">
+            <h2
+              id="sessions-title"
+              ref={sessionsTitleRef}
+              tabIndex={-1}
+              className="text-b4-medium text-strong"
+            >
               활성 세션
             </h2>
             <SessionList
               sessions={overview.data.sessions}
               onRevoke={(sessionId) => setPendingConfirm({ kind: 'revoke', sessionId })}
             />
+          </AdminCard>
+
+          <section aria-labelledby="login-audits-title" className="flex flex-col gap-3">
+            <h2 id="login-audits-title" className="text-b4-medium text-strong">
+              최근 로그인 기록
+            </h2>
+            <LoginAuditTable audits={overview.data.loginAudits} />
           </section>
         </>
       )}
 
-      <section aria-labelledby="logout-all-title" className="flex flex-col items-start gap-4">
-        <h2 id="logout-all-title" className="text-h3 text-strong">
-          모든 기기
-        </h2>
-        <p className="text-b5 text-body">이 기기를 포함한 모든 세션을 끝냅니다.</p>
-        <Button variant="outline" onClick={() => setPendingConfirm({ kind: 'logout-all' })}>
-          모든 기기에서 로그아웃
-        </Button>
-      </section>
+      <AdminCard
+        aria-labelledby="logout-all-title"
+        className="flex flex-wrap items-center justify-between gap-4"
+      >
+        <div className="flex flex-col gap-1">
+          <h2 id="logout-all-title" className="text-b4-medium text-strong">
+            모든 기기에서 로그아웃
+          </h2>
+          <p className="text-b5 text-muted">이 기기를 포함한 모든 세션을 끝냅니다.</p>
+        </div>
+        <AdminButton
+          variant="danger"
+          icon={LogOut}
+          className="shrink-0"
+          onClick={() => setPendingConfirm({ kind: 'logout-all' })}
+        >
+          모두 로그아웃
+        </AdminButton>
+      </AdminCard>
 
       {pendingConfirm && (
         <ConfirmDialog

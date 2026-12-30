@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Cpu, LayoutGrid, User, type LucideIcon } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { Switch } from '@/components/ui/Switch';
 import {
@@ -13,13 +14,21 @@ import {
 } from '../lib/site-settings-api';
 import { mergeChangedField } from '../lib/site-settings-cache';
 import { Notices, type Notice } from '@/components/admin/Notices';
+import { AdminCard } from '@/components/admin/ui/AdminCard';
 
 const GROUP_LABEL = 'Home 포트폴리오 섹션';
 
-const SECTIONS: ReadonlyArray<{ key: HomeSectionKey; label: string; name: string }> = [
-  { key: 'showHomeProfile', label: '프로필 소개', name: '프로필 소개 표시' },
-  { key: 'showHomeTechStacks', label: '기술 로고', name: '기술 로고 표시' },
-  { key: 'showHomeProjects', label: '대표 프로젝트', name: '대표 프로젝트 표시' },
+const ROW_ICON_SIZE = 20;
+
+const SECTIONS: ReadonlyArray<{
+  key: HomeSectionKey;
+  label: string;
+  name: string;
+  icon: LucideIcon;
+}> = [
+  { key: 'showHomeProfile', label: '프로필 소개', name: '프로필 소개 표시', icon: User },
+  { key: 'showHomeTechStacks', label: '기술 로고', name: '기술 로고 표시', icon: Cpu },
+  { key: 'showHomeProjects', label: '대표 프로젝트', name: '대표 프로젝트 표시', icon: LayoutGrid },
 ];
 
 type Section = (typeof SECTIONS)[number];
@@ -93,9 +102,9 @@ export function HomeSectionSettings() {
   }
 
   return (
-    <section className="flex max-w-2xl flex-col gap-4">
-      <h2 className="text-h4 text-strong">{GROUP_LABEL}</h2>
-      <p id={descriptionId} className="text-b4 text-muted">
+    <AdminCard className="flex flex-col gap-4">
+      <h2 className="text-b4-medium text-strong">{GROUP_LABEL}</h2>
+      <p id={descriptionId} className="text-b5 text-muted">
         {MESSAGES.description}
       </p>
       <Notices notice={notice} />
@@ -105,7 +114,7 @@ export function HomeSectionSettings() {
         savingKeys={savingKeys}
         onToggle={toggle}
       />
-    </section>
+    </AdminCard>
   );
 }
 
@@ -122,7 +131,7 @@ function Body({
 }) {
   if (settings.isPending) {
     return (
-      <p aria-live="polite" className="text-b4 text-muted">
+      <p aria-live="polite" className="text-b5 text-muted">
         {MESSAGES.loading}
       </p>
     );
@@ -130,7 +139,7 @@ function Body({
   if (settings.isError) {
     if (settings.error instanceof SiteSettingsApiError && settings.error.isSignedOut) return null;
     return (
-      <p role="alert" className="text-b4 text-danger">
+      <p role="alert" className="text-b5 text-danger">
         {MESSAGES.loadFailed}
       </p>
     );
@@ -141,13 +150,19 @@ function Body({
       role="group"
       aria-label={GROUP_LABEL}
       aria-describedby={descriptionId}
-      className="border-border divide-border flex flex-col divide-y rounded-lg border"
+      className="flex flex-col"
     >
       {SECTIONS.map((section) => {
         const checked = isShown(current, section.key);
+        const Icon = section.icon;
         return (
-          <div key={section.key} className="flex items-center justify-between gap-4 px-4 py-3">
-            <span className="text-b4-medium text-strong">{section.label}</span>
+          // 줄 사이에만 선을 긋는다(마지막 줄 아래는 없음). 스위치가 줄의 직계 자식이라 한 줄이 한 요소다.
+          <div
+            key={section.key}
+            className="border-admin-line flex items-center gap-3 border-b py-3 last:border-b-0"
+          >
+            <Icon size={ROW_ICON_SIZE} aria-hidden="true" className="text-muted shrink-0" />
+            <span className="text-b4-medium text-strong min-w-0 flex-1">{section.label}</span>
             <Switch
               label={section.name}
               checked={checked}
