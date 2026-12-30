@@ -1658,6 +1658,55 @@
         ],
         "type": "object"
       },
+      "MediaUsageItemDto": {
+        "properties": {
+          "ownerId": {
+            "description": "소유 대상 ID (글 ID, 작업본 ID 등)",
+            "type": "string"
+          },
+          "ownerType": {
+            "enum": [
+              "post",
+              "post_draft",
+              "project",
+              "experience",
+              "profile"
+            ],
+            "type": "string"
+          },
+          "postId": {
+            "description": "글·작업본이 속한 글 ID",
+            "nullable": true,
+            "type": "integer"
+          },
+          "title": {
+            "description": "글·작업본·프로젝트는 제목, 경력은 회사 이름, 프로필·대상 없음은 null",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ownerType",
+          "ownerId",
+          "title",
+          "postId"
+        ],
+        "type": "object"
+      },
+      "MediaUsageListResponseDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MediaUsageItemDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "PostConflictErrorDto": {
         "properties": {
           "code": {
@@ -4339,6 +4388,73 @@
           }
         ],
         "summary": "미디어 삭제 (사용 중이면 409)",
+        "tags": [
+          "admin-media"
+        ]
+      }
+    },
+    "/api/admin/media/{id}/usages": {
+      "get": {
+        "operationId": "MediaController_listUsages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaUsageListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "경로 id 검증 실패 (VALIDATION_FAILED)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "MEDIA_NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "jb_at": []
+          }
+        ],
+        "summary": "미디어 사용처 목록 (이름 포함, 삭제 거부 때와 같은 범위)",
         "tags": [
           "admin-media"
         ]

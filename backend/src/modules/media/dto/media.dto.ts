@@ -106,6 +106,24 @@ export class MediaUsageDto {
   ownerId!: string;
 }
 
+// 사용처 보기 항목(백엔드 §5.5). 대상이 없어졌거나 이름이 없는 종류(프로필)는 title·postId가 null이다.
+export class MediaUsageItemDto extends MediaUsageDto {
+  @ApiProperty({
+    type: 'string',
+    nullable: true,
+    description: '글·작업본·프로젝트는 제목, 경력은 회사 이름, 프로필·대상 없음은 null',
+  })
+  title!: string | null;
+
+  @ApiProperty({ type: 'integer', nullable: true, description: '글·작업본이 속한 글 ID' })
+  postId!: number | null;
+}
+
+export class MediaUsageListResponseDto {
+  @ApiProperty({ type: [MediaUsageItemDto] })
+  items!: MediaUsageItemDto[];
+}
+
 // MEDIA_IN_USE 409 본문. 어디서 쓰는지 사용처 목록을 함께 준다(백엔드 §5.5).
 export class MediaInUseErrorDto extends ErrorResponseDto {
   @ApiProperty({ type: [MediaUsageDto] })
