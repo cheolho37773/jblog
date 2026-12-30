@@ -44,6 +44,7 @@
   --admin-canvas: #f3f2f1;
   --admin-active: #e5e3e1;
   --admin-line: #ebeae8;
+  --switch-off: #cfcdca;
   --status-success-bg: #e4f5ea;
   --status-success-text: #17633a;
   --status-warning-bg: #fdf0d5;
@@ -91,6 +92,7 @@
   --admin-canvas: #12141f;
   --admin-active: #242535;
   --admin-line: #242535;
+  --switch-off: #696a75;
   --status-success-bg: #17362a;
   --status-success-text: #8fe0b0;
   --status-warning-bg: #3b2e14;
@@ -134,6 +136,7 @@
   --color-admin-canvas: var(--admin-canvas);
   --color-admin-active: var(--admin-active);
   --color-admin-line: var(--admin-line);
+  --color-switch-off: var(--switch-off);
   --color-status-success-bg: var(--status-success-bg);
   --color-status-success-text: var(--status-success-text);
   --color-status-warning-bg: var(--status-warning-bg);
