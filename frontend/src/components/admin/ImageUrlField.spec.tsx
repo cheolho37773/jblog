@@ -32,6 +32,7 @@ type Props = {
   clearLabel: string;
   hideLegend?: boolean;
   placeholderClassName?: string;
+  previewBeside?: boolean;
 };
 
 async function loadField(): Promise<ComponentType<Props>> {
@@ -291,5 +292,59 @@ describe('hideLegend·placeholderClassName (M4-U7 규약 12)', () => {
     expect(document.querySelector('[class*="border-dashed"]')).toBeNull();
     expect(screen.getByRole('img', { name: '로고 미리보기' })).toBeInTheDocument();
     expect(screen.queryByText('비어 있습니다')).toBeNull();
+  });
+});
+
+describe('previewBeside (M4-U8b)', () => {
+  /** 두 요소의 가장 가까운 공통 조상. */
+  function commonAncestor(a: Element, b: Element): Element {
+    let node: Element | null = a;
+    while (node && !node.contains(b)) node = node.parentElement;
+    return node!;
+  }
+
+  it('주지 않으면 지금과 같다: 미리보기와 버튼의 공통 조상이 묶음(fieldset) 자체다', async () => {
+    await draw({ value: 'https://example.com/a.png' });
+
+    const group = screen.getByRole('group', { name: '로고' });
+    const image = screen.getByRole('img', { name: '로고 미리보기' });
+    const pick = screen.getByRole('button', { name: '이미지 선택' });
+    expect(commonAncestor(image, pick)).toBe(group);
+  });
+
+  it('주면 미리보기를 왼쪽, 나머지(버튼·주소 입력)를 오른쪽 한 덩어리에 둔다', async () => {
+    await draw({ value: 'https://example.com/a.png', previewBeside: true });
+
+    const group = screen.getByRole('group', { name: '로고' });
+    const image = screen.getByRole('img', { name: '로고 미리보기' });
+    const pick = screen.getByRole('button', { name: '이미지 선택' });
+    const input = screen.getByRole('textbox', { name: '로고 URL' });
+    const row = commonAncestor(image, pick);
+    expect(row).not.toBe(group);
+    expect(row.className).toMatch(/flex|grid/);
+    expect(row.contains(input)).toBe(true);
+    expect(image.compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(image.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(image.contains(pick)).toBe(false);
+  });
+
+  it('값이 없으면 빈 자리(점선 상자)가 왼쪽에, 안내는 오른쪽에 온다', async () => {
+    await draw({ value: '', previewBeside: true, placeholderClassName: 'size-22 rounded-full' });
+
+    const box = document.querySelector('[class*="border-dashed"]')!;
+    const pick = screen.getByRole('button', { name: '이미지 선택' });
+    expect(box).toHaveClass('size-22', 'rounded-full');
+    expect(box.compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(commonAncestor(box, pick)).not.toBe(screen.getByRole('group', { name: '로고' }));
+    expect(screen.getByText('비어 있습니다')).toBeInTheDocument();
+  });
+
+  it('주어도 기능은 그대로다: 입력·지우기·이미지 선택 창', async () => {
+    const onChange = await draw({ value: 'https://example.com/a.png', previewBeside: true });
+
+    fireEvent.click(screen.getByRole('button', { name: '로고 지우기' }));
+    expect(onChange).toHaveBeenCalledWith('');
+    fireEvent.click(screen.getByRole('button', { name: '이미지 선택' }));
+    expect(await screen.findByRole('dialog', { name: '이미지 선택' })).toBeInTheDocument();
   });
 });

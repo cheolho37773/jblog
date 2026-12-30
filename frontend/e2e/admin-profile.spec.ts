@@ -29,11 +29,10 @@ import {
 const UI_PATH = '/admin/profile';
 const BLOCKING_IMPACTS = ['serious', 'critical'];
 const SIZE_TOLERANCE = 2;
-const AVATAR_SIZE = 80;
-const FORM_MAX_WIDTH = 672;
+const AVATAR_SIZE = 88;
+const TWO_FIELD_MIN_INNER_WIDTH = 480;
 const TEN_MB = 10 * 1024 * 1024;
 const COVER_PNG = fs.readFileSync(path.join(__dirname, 'fixtures', 'assets', 'cover-indigo.png'));
-const TWO_COLUMN_WIDTHS = [768, 1024, 1440];
 
 const TEXT = {
   loadFailed: '프로필을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
@@ -87,10 +86,16 @@ test.beforeEach(async ({ context, baseURL }) => {
 const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true });
 const saveButton = (page: Page) => page.getByRole('button', { name: /^저장( 중…)?$/ });
 // AdminShell의 캐시 갱신 실패 배너도 빈 polite·alert 영역을 갖는다. 프로필 화면(main 안의 section)의 안내만 고른다.
-const polite = (page: Page) => page.locator('main section [aria-live="polite"]');
-const screenAlerts = (page: Page) => page.locator('main section').getByRole('alert');
+// M4-U8b: 배너의 라이브 영역은 div, 이 화면의 안내(Notices)는 p다. 배너의 빈 alert는 걸러 낸다.
+const polite = (page: Page) => page.locator('main p[aria-live="polite"]');
+const screenAlerts = (page: Page) => page.locator('main p[role="alert"]:not(:empty)');
 const group = (page: Page, name: string) => page.getByRole('group', { name });
-const linkUrl = (page: Page, n: number) => page.getByRole('textbox', { name: `${n}번째 링크 URL` });
+// M4-U8b: 이름이 "N번째 링크 URL" → "N번째 링크 주소"로 바뀌었다(보이는 라벨 "주소").
+const linkUrl = (page: Page, n: number) =>
+  page.getByRole('textbox', { name: `${n}번째 링크 주소` });
+// 아바타 카드의 미리보기만(Home 소개 영역 미리보기의 그림과 섞이지 않게).
+const avatarImage = (page: Page) =>
+  group(page, '아바타').getByRole('img', { name: '아바타 미리보기' });
 const linkKind = (page: Page, n: number) =>
   page.getByRole('combobox', { name: `${n}번째 링크 종류` });
 const linkRemove = (page: Page, n: number) =>
@@ -157,7 +162,7 @@ test.describe('메뉴·불러오기', () => {
     await expect(saveButton(page)).toHaveCount(1);
   });
 
-  test('필드 순서와 도움말: 이름·직함·Hero 헤드라인·소개문·Bio·이메일 순이고 도움말이 보인다', async ({
+  test('필드 순서와 도움말(규약 3): 아바타 URL·이름·직함·이메일·헤드라인·소개문·Bio·소셜 링크·이력서 URL 순이고 도움말이 보인다', async ({
     page,
   }) => {
     await mockProfileApi(page, base());
@@ -166,19 +171,22 @@ test.describe('메뉴·불러오기', () => {
 
     // 스크롤하면 좌표가 뒤섞이므로 화면 좌표 대신 문서(DOM) 순서로 본다.
     const labels = await page
-      .locator('main section')
+      .locator('main')
       .getByRole('textbox')
       .evaluateAll((elements) =>
         elements.map((element) => (element as HTMLInputElement).labels?.[0]?.textContent?.trim()),
       );
-    expect(labels.slice(0, 8)).toEqual([
+    expect(labels).toEqual([
+      '아바타 URL',
       '이름',
       '직함',
+      '이메일',
       'Hero 헤드라인',
       '소개문',
       'Bio',
-      '이메일',
-      '아바타 URL',
+      '1번째 링크 주소',
+      '2번째 링크 주소',
+      '3번째 링크 주소',
       '이력서 URL',
     ]);
     for (const help of [TEXT.headlineHelp, TEXT.introHelp, TEXT.bioHelp, TEXT.resumeHelp]) {
@@ -272,7 +280,8 @@ test.describe('검사·저장', () => {
     await field(page, '아바타 URL').fill('ftp://example.com/a.png');
     await saveButton(page).click();
 
-    await expect(field(page, '직함')).toBeFocused();
+    // M4-U8b 규약 7: 첫 오류는 화면 순서(아바타 URL → 이름 → 직함 → 이메일 …)를 따른다.
+    await expect(field(page, '아바타 URL')).toBeFocused();
     for (const [name, message] of [
       ['직함', TEXT.title],
       ['이메일', TEXT.email],
@@ -283,9 +292,11 @@ test.describe('검사·저장', () => {
       await expect(page.getByText(message, { exact: true })).toBeVisible();
       const described = await input.getAttribute('aria-describedby');
       expect(described, `${name} aria-describedby`).toBeTruthy();
-      const messageBox = await boxOf(page.getByText(message, { exact: true }));
+      // boxOf는 요소마다 스크롤하므로 두 위치의 기준이 달라진다. 입력칸으로 한 번만 스크롤하고 함께 잰다.
       const inputBox = await boxOf(input);
-      expect(messageBox.y).toBeGreaterThanOrEqual(inputBox.y + inputBox.height - SIZE_TOLERANCE);
+      const messageBox = await page.getByText(message, { exact: true }).boundingBox();
+      expect(messageBox, `${name} 오류 문구 위치`).not.toBeNull();
+      expect(messageBox!.y).toBeGreaterThanOrEqual(inputBox.y + inputBox.height - SIZE_TOLERANCE);
     }
     expect(api.saves()).toEqual([]);
 
@@ -293,6 +304,10 @@ test.describe('검사·저장', () => {
     await expect(field(page, '직함')).not.toHaveAttribute('aria-invalid', 'true');
     await expect(page.getByText(TEXT.title, { exact: true })).toHaveCount(0);
     await expect(field(page, '이메일')).toHaveAttribute('aria-invalid', 'true');
+
+    await field(page, '아바타 URL').fill('');
+    await saveButton(page).click();
+    await expect(field(page, '이메일')).toBeFocused();
   });
 
   test('앞뒤 공백은 빼고 전체를 PUT한다(바뀐 필드가 하나여도 전체)', async ({ page }) => {
@@ -499,17 +514,21 @@ test.describe('이탈 경고', () => {
 });
 
 test.describe('아바타', () => {
-  test('값이 없으면 안내만, 있으면 80px 원형 미리보기를 보인다', async ({ page }) => {
+  test('값이 없으면 안내와 점선 원만, 있으면 88px 원형 미리보기를 보인다', async ({ page }) => {
     await mockProfileApi(page, base());
     await openProfile(page);
     const avatar = group(page, '아바타');
 
     await expect(avatar.getByText(TEXT.avatarEmpty)).toBeVisible();
-    await expect(page.getByRole('img', { name: '아바타 미리보기' })).toHaveCount(0);
+    await expect(avatarImage(page)).toHaveCount(0);
+    // 규약 4: 값이 없으면 같은 크기(88)의 점선 원이 자리를 잡는다.
+    const empty = await boxOf(avatar.locator('[class*="border-dashed"]'));
+    expect(Math.abs(empty.width - AVATAR_SIZE)).toBeLessThanOrEqual(SIZE_TOLERANCE);
+    expect(Math.abs(empty.height - AVATAR_SIZE)).toBeLessThanOrEqual(SIZE_TOLERANCE);
     await expect(avatar.getByRole('button', { name: '아바타 지우기' })).toBeDisabled();
     await field(page, '아바타 URL').fill(FIXED_AVATAR_URL);
 
-    const preview = page.getByRole('img', { name: '아바타 미리보기' });
+    const preview = avatarImage(page);
     await expect(preview).toBeVisible();
     await expect
       .poll(() =>
@@ -541,11 +560,11 @@ test.describe('아바타', () => {
     const input = field(page, '아바타 URL');
     await input.click();
     await page.keyboard.type('https:/', { delay: 5 });
-    await expect(page.getByRole('img', { name: '아바타 미리보기' })).toHaveCount(0);
+    await expect(avatarImage(page)).toHaveCount(0);
     await input.fill('javascript:alert(1)');
-    await expect(page.getByRole('img', { name: '아바타 미리보기' })).toHaveCount(0);
+    await expect(avatarImage(page)).toHaveCount(0);
     await input.fill('/uploads/');
-    await expect(page.getByRole('img', { name: '아바타 미리보기' })).toHaveCount(0);
+    await expect(avatarImage(page)).toHaveCount(0);
 
     await expect(page.getByRole('heading', { level: 1, name: '프로필' })).toBeVisible();
     expect(errors).toEqual([]);
@@ -559,7 +578,7 @@ test.describe('아바타', () => {
     await group(page, '아바타').getByRole('button', { name: '아바타 지우기' }).click();
 
     await expect(field(page, '아바타 URL')).toHaveValue('');
-    await expect(page.getByRole('img', { name: '아바타 미리보기' })).toHaveCount(0);
+    await expect(avatarImage(page)).toHaveCount(0);
     // M4-U7 규약 12: 지운 뒤 꺼진 버튼에 포커스가 남지 않고 "이미지 선택"으로 간다.
     await expect(group(page, '아바타').getByRole('button', { name: '이미지 선택' })).toBeFocused();
     await saveButton(page).click();
@@ -590,7 +609,7 @@ test.describe('아바타', () => {
 
     await expect(dialog).toBeHidden();
     await expect(field(page, '아바타 URL')).toHaveValue(/^\/uploads\//);
-    await expect(page.getByRole('img', { name: '아바타 미리보기' })).toBeVisible();
+    await expect(avatarImage(page)).toBeVisible();
   });
 });
 
@@ -600,7 +619,7 @@ test.describe('이력서·PDF 올리기', () => {
     await openProfile(page);
     const resume = group(page, '이력서');
     await expect(resume.getByRole('link', { name: /^이력서 열기/ })).toHaveCount(0);
-    await expect(resume.getByRole('button', { name: '이력서 지우기' })).toBeDisabled();
+    await expect(resume.getByRole('button', { name: '이력서 지우기' })).toHaveCount(0);
 
     await field(page, '이력서 URL').fill('https://drive.example.com/resume');
 
@@ -617,6 +636,8 @@ test.describe('이력서·PDF 올리기', () => {
 
     await resume.getByRole('button', { name: '이력서 지우기' }).click();
     await expect(field(page, '이력서 URL')).toHaveValue('');
+    // 규약 6: 지운 뒤 포커스는 "PDF 올리기"로 간다.
+    await expect(resume.getByRole('button', { name: 'PDF 올리기' })).toBeFocused();
     await saveButton(page).click();
     await expect(polite(page)).toHaveText(TEXT.saved);
     expect(api.saves()[1]!.body).toMatchObject({ resumeUrl: null });
@@ -757,7 +778,7 @@ test.describe('이력서·PDF 올리기', () => {
 });
 
 test.describe('소셜 링크', () => {
-  test('줄마다 종류·URL·삭제가 있고 "링크 추가"는 GitHub·빈 주소 줄을 더하며 포커스가 새 줄 종류로 간다', async ({
+  test('줄마다 종류·주소·삭제가 있고 "링크 추가"는 GitHub·빈 주소 줄을 더하며 포커스가 새 줄 종류로 간다', async ({
     page,
   }) => {
     await mockProfileApi(page, base());
@@ -815,7 +836,7 @@ test.describe('소셜 링크', () => {
     await expect(linkRemove(page, 1)).toBeFocused();
     await linkRemove(page, 1).click();
 
-    await expect(page.getByRole('textbox', { name: /번째 링크 URL/ })).toHaveCount(0);
+    await expect(page.getByRole('textbox', { name: /번째 링크 주소/ })).toHaveCount(0);
     await expect(group(page, '소셜 링크').getByRole('button', { name: '링크 추가' })).toBeFocused();
   });
 
@@ -882,7 +903,8 @@ test.describe('접근성 (Light·Dark)', () => {
       await field(page, '아바타 URL').fill('ftp://example.com/a.png');
       await linkUrl(page, 1).fill('');
       await saveButton(page).click();
-      await expect(field(page, '이름')).toBeFocused();
+      // 첫 오류는 화면 순서: 아바타 URL이 먼저다(M4-U8b 규약 7).
+      await expect(field(page, '아바타 URL')).toBeFocused();
       await expect(page.getByText(TEXT.link, { exact: true })).toBeVisible();
       const withErrors = await new AxeBuilder({ page }).analyze();
 
@@ -901,9 +923,11 @@ test.describe('접근성 (Light·Dark)', () => {
   }
 });
 
-test.describe('배치', () => {
+test.describe('배치 (넘침·이름/직함 열 수)', () => {
   for (const width of [375, 768, 1024, 1440, 1920]) {
-    test(`${width}px: 페이지가 가로로 넘치지 않고 폼은 최대 폭을 넘지 않는다`, async ({ page }) => {
+    test(`${width}px: 페이지가 가로로 넘치지 않고 소셜 링크 줄이 화면 안에 있다`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width, height: 900 });
       await mockProfileApi(page, { ...FIXED_PROFILE });
       await openProfile(page);
@@ -920,41 +944,62 @@ test.describe('배치', () => {
       }));
 
       expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth);
-      const bio = await boxOf(field(page, 'Bio'));
-      expect(bio.width).toBeLessThanOrEqual(FORM_MAX_WIDTH + SIZE_TOLERANCE);
-      expect(bio.x + bio.width).toBeLessThanOrEqual(width + SIZE_TOLERANCE);
-      for (const control of [linkKind(page, 1), linkUrl(page, 1), linkRemove(page, 1)]) {
+      // M4-U8b 규약 2: 폼 최대 폭(max-w-2xl)은 없다. 어느 입력도 화면 밖으로 나가지 않는다.
+      for (const control of [
+        field(page, 'Bio'),
+        linkKind(page, 1),
+        linkUrl(page, 1),
+        linkRemove(page, 1),
+      ]) {
         const box = await boxOf(control);
-        expect(box.x + box.width, '소셜 링크 줄이 화면 안에 있다').toBeLessThanOrEqual(
+        expect(box.x + box.width, '입력이 화면 안에 있다').toBeLessThanOrEqual(
           width + SIZE_TOLERANCE,
         );
       }
     });
   }
 
-  test('375px: 이름과 직함은 한 열(위아래)이다', async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 900 });
-    await mockProfileApi(page, base());
-    await openProfile(page);
-
-    const name = await boxOf(field(page, '이름'));
-    const title = await boxOf(field(page, '직함'));
-
-    expect(title.y).toBeGreaterThan(name.y + name.height - SIZE_TOLERANCE);
-    expect(Math.abs(title.x - name.x)).toBeLessThanOrEqual(SIZE_TOLERANCE);
-  });
-
-  for (const width of TWO_COLUMN_WIDTHS) {
-    test(`${width}px: 이름과 직함은 두 열(나란히)이다`, async ({ page }) => {
+  for (const width of [375, 768, 1024, 1440, 1920]) {
+    test(`${width}px: 이름·직함은 "기본 정보" 카드 안쪽 폭이 480 이상일 때만 나란히 놓인다`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width, height: 900 });
       await mockProfileApi(page, base());
       await openProfile(page);
 
+      const inner = await page.evaluate((labels) => {
+        const input = [...document.querySelectorAll('input')].find(
+          (element) => element.labels?.[0]?.textContent?.trim() === labels,
+        )!;
+        const heading = [...document.querySelectorAll('h2')].find(
+          (element) => element.textContent?.trim() === '기본 정보',
+        )!;
+        let card: HTMLElement | null = input.parentElement;
+        while (card && !card.contains(heading)) card = card.parentElement;
+        const style = getComputedStyle(card!);
+        const edge = (name: string) => parseFloat(style.getPropertyValue(name)) || 0;
+        return (
+          card!.getBoundingClientRect().width -
+          edge('padding-left') -
+          edge('padding-right') -
+          edge('border-left-width') -
+          edge('border-right-width')
+        );
+      }, '이름');
+      test.skip(
+        Math.abs(inner - TWO_FIELD_MIN_INNER_WIDTH) <= SIZE_TOLERANCE,
+        '경계값은 반올림 때문에 판정하지 않는다',
+      );
       const name = await boxOf(field(page, '이름'));
       const title = await boxOf(field(page, '직함'));
 
-      expect(title.x).toBeGreaterThan(name.x + name.width - SIZE_TOLERANCE);
-      expect(Math.abs(title.y - name.y)).toBeLessThanOrEqual(SIZE_TOLERANCE);
+      if (inner >= TWO_FIELD_MIN_INNER_WIDTH) {
+        expect(title.x).toBeGreaterThan(name.x + name.width - SIZE_TOLERANCE);
+        expect(Math.abs(title.y - name.y)).toBeLessThanOrEqual(SIZE_TOLERANCE);
+      } else {
+        expect(title.y).toBeGreaterThan(name.y + name.height - SIZE_TOLERANCE);
+        expect(Math.abs(title.x - name.x)).toBeLessThanOrEqual(SIZE_TOLERANCE);
+      }
     });
   }
 });
@@ -966,45 +1011,59 @@ test.describe('키보드 (독립 검증 보충. 한국어 입력기 조합 중 E
       const element = document.activeElement as HTMLElement | null;
       if (!element) return '';
       const labelled = (element as HTMLInputElement).labels?.[0]?.textContent?.trim();
-      return labelled || element.getAttribute('aria-label') || element.textContent?.trim() || '';
+      return element.getAttribute('aria-label') || labelled || element.textContent?.trim() || '';
     });
 
-  test('Tab만으로 모든 조작 요소를 화면 순서대로 지나 "저장"에 닿는다(비활성 버튼은 건너뛴다)', async ({
+  test('Tab만으로 모든 조작 요소를 화면 순서대로 지나고, 미리보기에는 닿지 않는다(비활성 버튼은 건너뛴다)', async ({
     page,
   }) => {
-    await mockProfileApi(page, base());
+    await mockProfileApi(page, base({ avatarUrl: FIXED_AVATAR_URL, resumeUrl: null }));
     await openProfile(page);
-    await field(page, '이름').focus();
+    // 제목(h1)에서 시작해 다음 조작 요소부터 센다.
+    await page.getByRole('heading', { level: 1, name: '프로필' }).evaluate((element) => {
+      element.tabIndex = -1;
+      element.focus();
+    });
 
-    const visited = [await focusedName(page)];
-    for (let step = 0; step < 40 && visited.at(-1) !== '저장'; step += 1) {
+    const visited: string[] = [];
+    const inPreview: boolean[] = [];
+    for (let step = 0; step < 60 && visited.at(-1) !== '이력서 URL'; step += 1) {
       await page.keyboard.press('Tab');
       visited.push(await focusedName(page));
+      inPreview.push(
+        await page.evaluate(
+          () => document.activeElement?.closest('[data-testid="profile-preview"]') !== null,
+        ),
+      );
     }
 
-    expect(visited).toEqual([
+    expect(inPreview.every((inside) => !inside)).toBe(true);
+    // "저장"은 제목 줄 오른쪽에 있다. DOM에서 어디에 놓이든 정확히 한 번 지나야 한다.
+    expect(visited.filter((name) => name === '저장')).toHaveLength(1);
+    expect(visited.filter((name) => name !== '저장')).toEqual([
+      // 아바타 카드: 미리보기 → 버튼 → 주소 입력 (M4-U7 규약 12). 아바타가 있으므로 "아바타 지우기"도 지난다.
+      '이미지 선택',
+      '아바타 지우기',
+      '아바타 URL',
       '이름',
       '직함',
+      '이메일',
       'Hero 헤드라인',
       '소개문',
       'Bio',
-      '이메일',
-      // M4-U7 규약 12: 이미지 칸은 미리보기 → 버튼 → 주소 입력 순서다(아바타가 비어 "아바타 지우기"는 꺼져 건너뛴다).
-      '이미지 선택',
-      '아바타 URL',
-      '이력서 URL',
-      'PDF 올리기',
       '1번째 링크 종류',
-      '1번째 링크 URL',
+      '1번째 링크 주소',
       '1번째 링크 삭제',
       '2번째 링크 종류',
-      '2번째 링크 URL',
+      '2번째 링크 주소',
       '2번째 링크 삭제',
       '3번째 링크 종류',
-      '3번째 링크 URL',
+      '3번째 링크 주소',
       '3번째 링크 삭제',
       '링크 추가',
-      '저장',
+      // 오른쪽 열: 이력서 카드("PDF 올리기" → "이력서 URL")
+      'PDF 올리기',
+      '이력서 URL',
     ]);
   });
 

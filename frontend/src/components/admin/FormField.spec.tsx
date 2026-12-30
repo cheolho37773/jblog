@@ -21,6 +21,7 @@ type Props = {
   hideLabel?: boolean;
   describedBy?: string;
   prefix?: string;
+  labelPrefix?: string;
 };
 
 async function loadField(): Promise<ComponentType<Props>> {
@@ -204,5 +205,48 @@ describe("type='date'", () => {
     expect(input).toHaveAccessibleDescription(
       /연\.월만 보입니다\..*종료일 오류|종료일 오류.*연\.월만 보입니다\./,
     );
+  });
+});
+
+describe('labelPrefix (M4-U8b)', () => {
+  it('주지 않으면 지금과 같다: 이름은 라벨 글자 그대로이고 sr-only 조각이 없다', async () => {
+    await draw({ label: '주소' });
+
+    expect(screen.getByRole('textbox', { name: '주소' })).toBeInTheDocument();
+    expect(document.querySelector('label .sr-only')).toBeNull();
+    expect(document.querySelector('label')?.textContent).toBe('주소');
+  });
+
+  it('주면 라벨 앞에 스크린리더만 읽는 글자를 붙이고, 보이는 글자는 라벨 그대로다', async () => {
+    await draw({ label: '주소', labelPrefix: '1번째 링크 ' });
+
+    expect(screen.getByRole('textbox', { name: '1번째 링크 주소' })).toBeInTheDocument();
+    const label = document.querySelector('label')!;
+    const hidden = label.querySelector('.sr-only')!;
+    expect(hidden.textContent?.trim()).toBe('1번째 링크');
+    // 보이는 글자: sr-only 조각을 뺀 나머지가 "주소"이고 라벨 안에서 prefix가 앞선다.
+    expect(label.textContent?.replace(hidden.textContent ?? '', '').trim()).toBe('주소');
+    expect(label.firstElementChild).toBe(hidden);
+  });
+
+  it('hideLabel과 함께 써도 이름은 prefix + 라벨이다', async () => {
+    await draw({ label: '주소', labelPrefix: '2번째 링크 ', hideLabel: true });
+
+    expect(screen.getByRole('textbox', { name: '2번째 링크 주소' })).toBeInTheDocument();
+  });
+
+  it('다른 동작(오류·도움말 연결·입력)은 그대로다', async () => {
+    const onChange = await draw({
+      label: '주소',
+      labelPrefix: '1번째 링크 ',
+      error: '주소 오류',
+      help: '도움말',
+    });
+
+    const input = screen.getByRole('textbox', { name: '1번째 링크 주소' });
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription(/주소 오류/);
+    fireEvent.change(input, { target: { value: 'x' } });
+    expect(onChange).toHaveBeenCalledWith('x');
   });
 });

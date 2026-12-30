@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { PORTFOLIO_SECTION_CLASS } from '@/components/layout/portfolio-section-class';
 import type { components } from '@/generated/api-types';
 import { cn } from '@/lib/cn';
-import { parseHeadline } from '../lib/headline';
+import { parseHeadline } from '@/lib/headline';
 
 type ProfileDto = components['schemas']['ProfileDto'];
 

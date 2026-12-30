@@ -33,7 +33,7 @@ import {
 
 /**
  * M4-08b ① 선작성: 관리자 프로필 화면 ProfileManager — 소셜 링크 (지시서 동작 규약 13·14).
- * - group "소셜 링크". 줄마다 선택 상자 "<n>번째 링크 종류"(GitHub·LinkedIn·X·YouTube·웹사이트), 입력 "<n>번째 링크 URL", 버튼 "<n>번째 링크 삭제".
+ * - group "소셜 링크". 줄마다 선택 상자 "<n>번째 링크 종류"(GitHub·LinkedIn·X·YouTube·웹사이트), 입력 "<n>번째 링크 주소", 버튼 "<n>번째 링크 삭제".
  * - "링크 추가"(새 줄은 GitHub·빈 주소)는 10개면 잠기고 안내를 보인다. 같은 종류 여러 개 가능. 순서 바꾸기 버튼 없음.
  * - 포커스: 추가 → 새 줄의 종류, 삭제 → 그 자리에 온 줄의 삭제 버튼(없으면 마지막 줄, 줄이 없으면 "링크 추가").
  * - 삭제해도 다른 줄의 값·오류가 섞이지 않는다.
@@ -82,9 +82,9 @@ const putCalls = () => http.callsTo(PROFILE_PATH, 'PUT');
 const kind = (n: number) =>
   screen.getByRole('combobox', { name: `${n}번째 링크 종류` }) as HTMLSelectElement;
 const urlOf = (n: number) =>
-  screen.getByRole('textbox', { name: `${n}번째 링크 URL` }) as HTMLInputElement;
+  screen.getByRole('textbox', { name: `${n}번째 링크 주소` }) as HTMLInputElement;
 const removeButton = (n: number) => button(`${n}번째 링크 삭제`);
-const rowCount = () => screen.queryAllByRole('textbox', { name: /^\d+번째 링크 URL$/ }).length;
+const rowCount = () => screen.queryAllByRole('textbox', { name: /^\d+번째 링크 주소$/ }).length;
 const addLinks = (count: number) => {
   for (let index = 0; index < count; index += 1) click(button('링크 추가'));
 };
