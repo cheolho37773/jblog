@@ -17,10 +17,11 @@ import {
   type RecordedCall,
 } from '../../../../test/admin/browser-mocks';
 import {
-  mediaItem,
-  politeText,
-  type MediaListItem,
-} from '../../../../test/admin/post-editor-harness';
+  documentNamed,
+  imageNamed,
+  numberedImages,
+} from '../../../../test/admin/media-library-harness';
+import { politeText, type MediaListItem } from '../../../../test/admin/post-editor-harness';
 
 /**
  * M3-12c ① 선작성: 관리자 미디어 화면 MediaLibrary (지시서 동작 규약 1~10, 필수 검증 성공·거부).
@@ -77,25 +78,6 @@ const confirmDescription = (name: string) => `"${name}"을(를) 삭제합니다.
 type Usage = { ownerType: string; ownerId: string };
 
 // ───────────────────────── 가짜 미디어 API ─────────────────────────
-
-const ownedDocument = (name: string, overrides: Partial<MediaListItem> = {}) =>
-  mediaItem({
-    originalName: name,
-    kind: 'DOCUMENT',
-    mimeType: 'application/pdf',
-    url: `/uploads/2026/12/${name}`,
-    width: null,
-    height: null,
-    ...overrides,
-  });
-
-const imageNamed = (name: string, overrides: Partial<MediaListItem> = {}) =>
-  mediaItem({ originalName: name, ...overrides });
-
-const numberedImages = (count: number) =>
-  Array.from({ length: count }, (_, index) =>
-    imageNamed(`file-${String(index + 1).padStart(2, '0')}.png`),
-  );
 
 type Reply = (call: RecordedCall) => Response | Promise<Response>;
 
@@ -207,7 +189,9 @@ const listCalls = () =>
 const deleteCalls = () => http.calls.filter((call) => call.method === 'DELETE');
 const lastListQuery = () => new URL(listCalls().at(-1)!.path, ORIGIN).searchParams;
 
-const rowOf = (name: string) => screen.getByText(name).closest('tr') as HTMLElement;
+/** 파일 이름(h2)이 있는 카드(li). M4-U8a부터 표 행 대신 카드다. */
+const cardOf = (name: string) => screen.getByText(name).closest('li') as HTMLElement;
+const mediaList = () => screen.getByRole('list', { name: '미디어 목록' });
 const button = (name: string) => screen.getByRole('button', { name });
 const isDisabled = (element: HTMLElement) =>
   (element as HTMLButtonElement).disabled || element.getAttribute('aria-disabled') === 'true';
@@ -295,7 +279,7 @@ describe('제목·탭·필터 구조 (규약 2·3)', () => {
 
   it('?kind=document&unused=true&page=2면 그 조건으로 조회하고 문서 탭·미사용만 체크로 보인다', async () => {
     fake.items = Array.from({ length: 25 }, (_, index) =>
-      ownedDocument(`doc-${String(index + 1).padStart(2, '0')}.pdf`),
+      documentNamed(`doc-${String(index + 1).padStart(2, '0')}.pdf`),
     );
     await renderLibrary('kind=document&unused=true&page=2');
     await listLoaded('doc-21.pdf');
@@ -324,7 +308,7 @@ describe('제목·탭·필터 구조 (규약 2·3)', () => {
   });
 
   it('주소가 바뀌면(뒤로 가기) 바뀐 조건으로 다시 조회한다', async () => {
-    fake.items = [imageNamed('a.png'), ownedDocument('doc-a.pdf')];
+    fake.items = [imageNamed('a.png'), documentNamed('doc-a.pdf')];
     await renderLibrary();
     await listLoaded('a.png');
 
@@ -379,7 +363,7 @@ describe('탭·필터·페이지 이동은 URL로 한다 (규약 3)', () => {
 
   it('미사용만을 바꾸면 1쪽으로 가고 문서 탭은 유지한다', async () => {
     fake.items = Array.from({ length: 45 }, (_, index) =>
-      ownedDocument(`doc-${String(index + 1).padStart(2, '0')}.pdf`),
+      documentNamed(`doc-${String(index + 1).padStart(2, '0')}.pdf`),
     );
     await renderLibrary('kind=document&page=3');
     await listLoaded('doc-41.pdf');
@@ -425,7 +409,7 @@ describe('탭·필터·페이지 이동은 URL로 한다 (규약 3)', () => {
 
   it('page가 마지막 쪽을 넘으면 다른 조건은 둔 채 마지막 쪽 주소로 replace한다', async () => {
     fake.items = Array.from({ length: 25 }, (_, index) =>
-      ownedDocument(`doc-${String(index + 1).padStart(2, '0')}.pdf`),
+      documentNamed(`doc-${String(index + 1).padStart(2, '0')}.pdf`),
     );
     await renderLibrary('kind=document&unused=true&page=9');
 
@@ -451,62 +435,85 @@ describe('탭·필터·페이지 이동은 URL로 한다 (규약 3)', () => {
   });
 });
 
-// ───────────────────────── 표 (규약 4·5·10) ─────────────────────────
+// ───────────────────────── 카드 목록 (M4-U8a 규약 1~4) ─────────────────────────
 
-describe('목록 표 (규약 4·5)', () => {
-  it('열 머리: 미리보기·파일 이름·크기·사용처·업로드일·작업', async () => {
+describe('제목 줄 (M4-U8a 규약 1)', () => {
+  it('h1 아래에 끌어 놓기 안내가 있고 이미지 탭에는 주 버튼 "이미지 올리기"가 있다', async () => {
     fake.items = [imageNamed('a.png')];
     await renderLibrary();
     await listLoaded('a.png');
 
-    expect(screen.getAllByRole('columnheader').map((head) => head.textContent?.trim())).toEqual([
-      '미리보기',
-      '파일 이름',
-      '크기',
-      '사용처',
-      '업로드일',
-      '작업',
-    ]);
+    expect(screen.getByText('파일을 이 화면에 끌어 놓아도 올라갑니다.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '이미지 올리기' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'PDF 올리기' })).toBeNull();
   });
 
-  it('이미지 행: 썸네일(alt="" lazy)·이름·크기·"미사용"·업로드일·작업 버튼', async () => {
+  it('문서 탭에는 "PDF 올리기"가 있다', async () => {
+    fake.items = [documentNamed('doc.pdf')];
+    await renderLibrary('kind=document');
+    await listLoaded('doc.pdf');
+
+    expect(screen.getByRole('button', { name: 'PDF 올리기' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '이미지 올리기' })).toBeNull();
+  });
+});
+
+describe('목록 카드 (M4-U8a 규약 3·4)', () => {
+  it('표가 아니라 "미디어 목록" 목록이다(열 머리·행이 없다)', async () => {
+    fake.items = [imageNamed('a.png')];
+    await renderLibrary();
+    await listLoaded('a.png');
+
+    expect(mediaList().tagName).toBe('UL');
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryAllByRole('columnheader')).toHaveLength(0);
+    expect(screen.queryAllByRole('row')).toHaveLength(0);
+  });
+
+  it('이미지 카드: 미리보기(alt="" lazy)·이름 h2·"가로 × 세로 · 크기 · 올린 날짜"·"미사용"·작업 버튼', async () => {
     const item = imageNamed('photo.png', { sizeBytes: 2048, usageCount: 0 });
     fake.items = [item];
     await renderLibrary();
     await listLoaded('photo.png');
 
-    const row = rowOf('photo.png');
-    const thumbnail = row.querySelector('img');
+    const card = cardOf('photo.png');
+    const thumbnail = card.querySelector('img');
     expect(thumbnail).not.toBeNull();
     expect(thumbnail).toHaveAttribute('alt', '');
     expect(thumbnail).toHaveAttribute('loading', 'lazy');
     expect(thumbnail).toHaveAttribute('src', item.url);
-    expect(within(row).getByText('2.0 KB')).toBeInTheDocument();
-    expect(within(row).getByText('미사용')).toBeInTheDocument();
-    expect(within(row).getByText(formatDateTime(item.createdAt))).toBeInTheDocument();
-    expect(within(row).getByRole('button', { name: 'photo.png 주소 복사' })).toBeInTheDocument();
-    expect(within(row).getByRole('button', { name: 'photo.png 삭제' })).toBeInTheDocument();
+    expect(within(card).getByRole('heading', { level: 2, name: 'photo.png' })).toBeInTheDocument();
+    expect(card.textContent).toContain(`640 × 480 · 2.0 KB · ${formatDateTime(item.createdAt)}`);
+    expect(within(card).getByText('미사용')).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: 'photo.png 다운로드' })).toHaveAttribute(
+      'href',
+      item.url,
+    );
+    expect(within(card).getByRole('button', { name: 'photo.png 주소 복사' })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'photo.png 삭제' })).toBeInTheDocument();
   });
 
-  it('사용처 수가 있으면 "<n>곳"으로 보인다', async () => {
+  it('사용처가 있으면 "사용 <n>곳"으로 보인다', async () => {
     fake.items = [imageNamed('used.png', { usageCount: 3 })];
     await renderLibrary();
     await listLoaded('used.png');
 
-    const row = rowOf('used.png');
-    expect(within(row).getByText('3곳')).toBeInTheDocument();
-    expect(within(row).queryByText('미사용')).toBeNull();
+    const card = cardOf('used.png');
+    expect(within(card).getByText('사용 3곳')).toBeInTheDocument();
+    expect(within(card).queryByText('미사용')).toBeNull();
   });
 
-  it('문서 행: 썸네일 대신 형식 표시 "PDF"가 있고 크기는 MB 단위도 쓴다', async () => {
-    fake.items = [ownedDocument('resume.pdf', { sizeBytes: 2.5 * 1024 * 1024 })];
+  it('문서 카드: 미리보기 칸에 "PDF"가 있고 이미지·크게 보기 버튼은 없다. 크기는 MB 단위도 쓰고 가로·세로는 없다', async () => {
+    fake.items = [documentNamed('resume.pdf', { sizeBytes: 2.5 * 1024 * 1024 })];
     await renderLibrary('kind=document');
     await listLoaded('resume.pdf');
 
-    const row = rowOf('resume.pdf');
-    expect(within(row).getByText('PDF')).toBeInTheDocument();
-    expect(row.querySelector('img')).toBeNull();
-    expect(within(row).getByText('2.5 MB')).toBeInTheDocument();
+    const card = cardOf('resume.pdf');
+    expect(within(card).getByText('PDF')).toBeInTheDocument();
+    expect(card.querySelector('img')).toBeNull();
+    expect(within(card).queryByRole('button', { name: 'resume.pdf 크게 보기' })).toBeNull();
+    expect(card.textContent).toContain('2.5 MB');
+    expect(card.textContent).not.toContain('×');
   });
 
   it('목록은 API가 준 순서(최신순)대로 그린다', async () => {
@@ -514,13 +521,10 @@ describe('목록 표 (규약 4·5)', () => {
     await renderLibrary();
     await listLoaded('newest.png');
 
-    const names = screen
-      .getAllByRole('row')
-      .slice(1)
-      .map((row) => row.textContent ?? '');
-    expect(names[0]).toContain('newest.png');
-    expect(names[1]).toContain('older.png');
-    expect(names[2]).toContain('oldest.png');
+    const names = within(mediaList())
+      .getAllByRole('listitem')
+      .map((card) => within(card).getByRole('heading', { level: 2 }).textContent);
+    expect(names).toEqual(['newest.png', 'older.png', 'oldest.png']);
   });
 });
 
@@ -560,7 +564,7 @@ describe('상태 문구 (규약 6)', () => {
     await renderLibrary();
 
     expect(await screen.findByText(TEXT.empty)).toBeInTheDocument();
-    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('list', { name: '미디어 목록' })).toBeNull();
   });
 
   it('미사용만인데 비었으면 "사용하지 않는 파일이 없습니다."', async () => {
@@ -868,7 +872,7 @@ describe('삭제 결과 (규약 9)', () => {
   });
 
   it('조건(탭)을 바꾸면 이전 삭제 실패 안내를 지운다', async () => {
-    fake.items = [imageNamed('err.png'), ownedDocument('doc.pdf')];
+    fake.items = [imageNamed('err.png'), documentNamed('doc.pdf')];
     fake.onDelete = () => errorResponse(500, 'INTERNAL_ERROR');
     await renderLibrary();
     await listLoaded('err.png');

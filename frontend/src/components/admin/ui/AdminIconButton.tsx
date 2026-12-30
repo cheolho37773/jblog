@@ -40,17 +40,35 @@ export function AdminIconButton({
   );
 }
 
-type AdminIconLinkProps = { label: string; icon: LucideIcon; href: string; className?: string };
+type AdminIconLinkProps = {
+  label: string;
+  icon: LucideIcon;
+  href: string;
+  className?: string;
+  /** 주면 페이지 이동 대신 이 이름으로 파일을 받는 일반 <a download>로 그린다. */
+  download?: string;
+};
 
-export function AdminIconLink({ label, icon: Icon, href, className }: AdminIconLinkProps) {
+export function AdminIconLink({
+  label,
+  icon: Icon,
+  href,
+  className,
+  download,
+}: AdminIconLinkProps) {
+  const classes = cn(ICON_BUTTON_CLASSES, className);
+  const icon = <Icon size={ICON_SIZE} aria-hidden="true" />;
+  // 파일 받기는 앱 안 이동이 아니므로 Next Link(미리 불러오기·클라이언트 이동)를 쓰지 않는다.
+  if (download !== undefined) {
+    return (
+      <a href={href} download={download} aria-label={label} title={label} className={classes}>
+        {icon}
+      </a>
+    );
+  }
   return (
-    <Link
-      href={href}
-      aria-label={label}
-      title={label}
-      className={cn(ICON_BUTTON_CLASSES, className)}
-    >
-      <Icon size={ICON_SIZE} aria-hidden="true" />
+    <Link href={href} aria-label={label} title={label} className={classes}>
+      {icon}
     </Link>
   );
 }

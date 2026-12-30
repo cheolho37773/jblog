@@ -1481,9 +1481,50 @@ function handleSearchCalls({ res, searchCalls }: Exchange, query: URLSearchParam
   sendJson(res, { status: 200, body, cacheControl: CACHE_CONTROL.internal });
 }
 
+// 문서 흉내(M4-U8a): 시험 도구·업로드가 만든 문서의 주소 `document-<n>.pdf`는 아주 작은 PDF 하나로 답한다(내용은 같다).
+const DOCUMENT_FILE_PATTERN = /^document-\d+\.pdf$/;
+const FIXTURE_PDF = Buffer.from(
+  '%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n' +
+    '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n',
+);
+
+// GIF 흉내(M4-U8a 검증): 다운로드 시험이 "저장된 파일이 GIF"인 경우를 실제 파일로 받도록 `anim-<n>.gif`는 1x1 GIF 하나로 답한다.
+// (page.route로 만든 응답은 `<a download>`가 취소되어 쓸 수 없다.)
+const GIF_FILE_PATTERN = /^anim-\d+\.gif$/;
+const FIXTURE_GIF = Buffer.from(
+  'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+  'base64',
+);
+
+function handleFixtureGif(exchange: Exchange) {
+  const { req, res } = exchange;
+  res.writeHead(200, {
+    'Content-Type': 'image/gif',
+    'Content-Length': FIXTURE_GIF.length,
+    'Cache-Control': CACHE_CONTROL.upload,
+  });
+  res.end(req.method === 'HEAD' ? undefined : FIXTURE_GIF);
+}
+
+function handleFixturePdf(exchange: Exchange) {
+  const { req, res } = exchange;
+  res.writeHead(200, {
+    'Content-Type': 'application/pdf',
+    'Content-Length': FIXTURE_PDF.length,
+    'Cache-Control': CACHE_CONTROL.upload,
+  });
+  res.end(req.method === 'HEAD' ? undefined : FIXTURE_PDF);
+}
+
 function handleUpload(exchange: Exchange, pathname: string) {
   const { req, res } = exchange;
   const file = path.basename(pathname);
+  if (pathname.startsWith(UPLOADS_PREFIX) && DOCUMENT_FILE_PATTERN.test(file)) {
+    return handleFixturePdf(exchange);
+  }
+  if (pathname.startsWith(UPLOADS_PREFIX) && GIF_FILE_PATTERN.test(file)) {
+    return handleFixtureGif(exchange);
+  }
   const isKnown =
     pathname.startsWith(UPLOADS_PREFIX) && (COVER_FILES as readonly string[]).includes(file);
   const filePath = path.join(ASSETS_DIR, file);
@@ -2482,6 +2523,7 @@ async function respondAdminPosts(exchange: Exchange, url: URL) {
 // 이미지 선택 창 E2E용 흉내. 계약은 backend/openapi.json의 POST·GET /api/admin/media와 같다.
 // - POST(multipart `file`·`kind=image`): 파일이 있으면 201 MediaDto. 파일 이름에 `too-large`가 들어가면 413 MEDIA_TOO_LARGE,
 //   `invalid`면 400 MEDIA_INVALID(서버 판정 거부 흉내). 파일 내용은 보지 않는다. 응답 url은 픽스처가 서빙하는 커버 이미지 중 하나다.
+//   M4-U8a: `kind=document`로 올리면 DOCUMENT(application/pdf, 가로·세로 없음)로 더하고 url은 `document-<n>.pdf`(작은 PDF로 답한다)다.
 // - GET(?kind=image&page&size): 서버 메모리 목록(최신순). 병렬 테스트가 함께 올리므로 테스트는 자기 파일 이름으로 찾는다.
 // - 인증은 다른 관리자 경로처럼 jb_at이 "있는지"만 보고, GET이 아니면 CSRF 헤더를 요구한다.
 // - 시험 도구 POST /__fixture/admin-media `{ count, prefix, kind?, usages? }`: `<prefix>-01.png`(kind가 'document'면 `.pdf`)…를 count장 더한다
@@ -2581,11 +2623,21 @@ function uploadedFileName(contentType: string | undefined, raw: Buffer): string 
   return name === undefined || name === '' ? undefined : name;
 }
 
-function uploadStoredMedia(store: AdminMediaStore, fileName: string | undefined): AdminResult {
+/** multipart 본문의 `kind` 필드(image·document). 없거나 다른 값이면 이미지로 본다. */
+function uploadedKind(raw: Buffer): 'IMAGE' | 'DOCUMENT' {
+  const kind = /name="kind"\r\n\r\n([^\r]*)/.exec(raw.toString('utf8'))?.[1];
+  return kind === 'document' ? 'DOCUMENT' : 'IMAGE';
+}
+
+function uploadStoredMedia(
+  store: AdminMediaStore,
+  fileName: string | undefined,
+  kind: 'IMAGE' | 'DOCUMENT' = 'IMAGE',
+): AdminResult {
   if (fileName === undefined) return fail(MEDIA_INVALID);
   if (fileName.includes(MEDIA_TOO_LARGE_MARK)) return fail(MEDIA_TOO_LARGE);
   if (fileName.includes(MEDIA_INVALID_MARK)) return fail(MEDIA_INVALID);
-  return ok(mediaDtoOf(addStoredMedia(store, fileName)), 201);
+  return ok(mediaDtoOf(addStoredMedia(store, fileName, { kind })), 201);
 }
 
 function listStoredMedia(store: AdminMediaStore, query: URLSearchParams): AdminResult {
@@ -2715,7 +2767,10 @@ async function respondAdminMedia(exchange: Exchange, url: URL) {
   if (method !== 'POST') return sendError(exchange, NOT_FOUND);
   const raw = await readRawBody(req);
   const fileName = uploadedFileName(req.headers['content-type'], raw);
-  return sendAdminResult(exchange, uploadStoredMedia(exchange.adminMedia, fileName));
+  return sendAdminResult(
+    exchange,
+    uploadStoredMedia(exchange.adminMedia, fileName, uploadedKind(raw)),
+  );
 }
 
 /** 관리자 이미지 경로(및 시험 도구)면 처리하고 true. 본문을 읽어야 해서 응답은 비동기로 보낸다. */

@@ -1009,6 +1009,58 @@ describe('관리자 미디어 흉내 (M3-12c)', () => {
     expect((await remove(id!)).status).toBe(404);
   });
 
+  // M4-U8a: 미디어 화면이 PDF를 올리고 받는 흐름을 픽스처로 시험할 수 있어야 한다(계약: POST kind=document → 201 DOCUMENT).
+  const upload = (name: string, kind: 'image' | 'document', type: string) => {
+    const form = new FormData();
+    form.append('file', new Blob(['x'], { type }), name);
+    form.append('kind', kind);
+    return fetch(`${base}${MEDIA}`, { method: 'POST', headers: WRITE, body: form });
+  };
+
+  it('POST kind=document: 문서(DOCUMENT·application/pdf·가로세로 없음)로 더하고 주소는 실제로 PDF로 열린다', async () => {
+    const res = await upload('fx-upload.pdf', 'document', 'application/pdf');
+
+    expect(res.status).toBe(201);
+    const dto = (await res.json()) as Schemas['MediaDto'];
+    expect(dto).toMatchObject({
+      kind: 'DOCUMENT',
+      mimeType: 'application/pdf',
+      originalName: 'fx-upload.pdf',
+      width: null,
+      height: null,
+    });
+    expect(dto.url).toMatch(/^\/uploads\/fixtures\/document-\d+\.pdf$/);
+    const listed = await list('kind=document&page=1&size=50');
+    expect(listed.items.map((item) => item.id)).toContain(dto.id);
+    const file = await get(dto.url, ACCESS);
+    expect(file.status).toBe(200);
+    expect(file.headers.get('content-type')).toBe('application/pdf');
+    expect(
+      Buffer.from(await file.arrayBuffer())
+        .subarray(0, 5)
+        .toString(),
+    ).toBe('%PDF-');
+  });
+
+  it('/uploads/fixtures/anim-<n>.gif는 실제 GIF 파일로 열린다(GIF 다운로드 시험용)', async () => {
+    const file = await get('/uploads/fixtures/anim-1.gif', ACCESS);
+
+    expect(file.status).toBe(200);
+    expect(file.headers.get('content-type')).toBe('image/gif');
+    expect(
+      Buffer.from(await file.arrayBuffer())
+        .subarray(0, 6)
+        .toString('latin1'),
+    ).toBe('GIF89a');
+  });
+
+  it('POST kind=image는 이전처럼 이미지다', async () => {
+    const res = await upload('fx-upload.png', 'image', 'image/png');
+
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ kind: 'IMAGE', mimeType: 'image/png' });
+  });
+
   it('시험 도구는 잘못된 kind·usages를 400으로 거부한다', async () => {
     const post = (body: object) =>
       fetch(`${base}${SEED_PATH}`, {

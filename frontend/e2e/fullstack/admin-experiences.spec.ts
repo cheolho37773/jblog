@@ -270,14 +270,17 @@ test('③ 로고로 쓴 이미지의 사용처가 미디어 화면에 "1곳"으�
   await expect(page.getByRole('heading', { level: 1, name: '미디어' })).toBeVisible({
     timeout: FLOW_TIMEOUT_MS,
   });
-  const row = page.getByRole('row').filter({ hasText: imageName });
-  await expect(row.getByText('1곳')).toBeVisible({ timeout: FLOW_TIMEOUT_MS });
-  await row.getByRole('button', { name: `${imageName} 삭제` }).click();
+  const card = page
+    .getByRole('list', { name: '미디어 목록', exact: true })
+    .getByRole('listitem')
+    .filter({ hasText: imageName });
+  await expect(card.getByText('1곳')).toBeVisible({ timeout: FLOW_TIMEOUT_MS });
+  await card.getByRole('button', { name: `${imageName} 삭제` }).click();
   const confirm = page.getByRole('dialog').last();
   await confirm.getByRole('button', { name: '확인' }).click();
   const alert = page.getByRole('alert').filter({ hasText: '사용 중인 파일이라' });
   await expect(alert).toContainText('경력');
-  await expect(row).toBeVisible();
+  await expect(card).toBeVisible();
   const stored = await context.request.get(API_ADMIN_EXPERIENCES);
   const [experience] = (await stored.json()) as Array<{ logoUrl: string | null }>;
   expect(experience!.logoUrl).toMatch(UPLOAD_URL_PATTERN);

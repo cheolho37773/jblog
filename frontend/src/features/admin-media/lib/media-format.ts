@@ -1,4 +1,4 @@
-import type { MediaUsage } from '@/lib/media/media-api';
+import type { MediaListItem, MediaUsage } from '@/lib/media/media-api';
 
 const KB = 1024;
 const MB = KB * KB;
@@ -26,4 +26,13 @@ export function usageLabel(usage: MediaUsage): { text: string; href?: string } {
     return { text: `글 #${usage.ownerId}`, href: `/admin/posts/${usage.ownerId}` };
   }
   return { text: OWNER_LABELS[usage.ownerType] };
+}
+
+type MetaSource = Pick<MediaListItem, 'width' | 'height' | 'sizeBytes'>;
+
+/** "가로 × 세로 · 크기". 문서처럼 가로·세로가 없으면 크기만 쓴다. */
+export function sizeSummary({ width, height, sizeBytes }: MetaSource): string {
+  const bytes = formatBytes(sizeBytes);
+  if (width === null || height === null) return bytes;
+  return `${width} × ${height} · ${bytes}`;
 }

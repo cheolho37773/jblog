@@ -287,8 +287,11 @@ test('③ 썸네일·본문 이미지의 사용처가 미디어 화면에 "1곳"
 
   await page.goto(MEDIA_UI_PATH);
   for (const name of names) {
-    const row = page.getByRole('row').filter({ hasText: name });
-    await expect(row.getByText('1곳')).toBeVisible({ timeout: FLOW_TIMEOUT_MS });
+    const card = page
+      .getByRole('list', { name: '미디어 목록', exact: true })
+      .getByRole('listitem')
+      .filter({ hasText: name });
+    await expect(card.getByText('1곳')).toBeVisible({ timeout: FLOW_TIMEOUT_MS });
   }
   await page.getByRole('button', { name: `${names[1]!} 삭제` }).click();
   await page.getByRole('dialog').last().getByRole('button', { name: '확인' }).click();

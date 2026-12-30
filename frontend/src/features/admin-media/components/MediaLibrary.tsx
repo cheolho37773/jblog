@@ -19,7 +19,8 @@ import {
 } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Pager } from '@/components/admin/Pager';
-import { useCopyFeedback } from '@/components/protection/copy-to-clipboard';
+import { AdminTabs } from '@/components/admin/ui/AdminTabs';
+import { useCopyFeedback, type CopyStatus } from '@/components/protection/copy-to-clipboard';
 import { cn } from '@/lib/cn';
 import {
   deleteMedia,
@@ -33,7 +34,11 @@ import {
 } from '@/lib/media/media-api';
 import { usageLabel } from '../lib/media-format';
 import { mediaHref, MEDIA_PAGE_SIZE, readMediaQuery, type MediaQuery } from '../lib/media-query';
-import { MediaTable } from './MediaTable';
+import { useMediaUploadFlow } from '../lib/use-media-upload-flow';
+import { MediaCardList } from './MediaCardList';
+import { MediaPreviewDialog } from './MediaPreviewDialog';
+import { MediaUploadButton } from './MediaUploadButton';
+import { UploadFailures, UploadStatus } from './MediaUploadNotices';
 
 const HTTP_NOT_FOUND = 404;
 
@@ -50,10 +55,13 @@ const MESSAGES = {
   deleteFailed: '파일을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.',
 } as const;
 
-const KIND_TABS: ReadonlyArray<{ kind: MediaKind; label: string }> = [
-  { kind: 'image', label: '이미지' },
-  { kind: 'document', label: '문서' },
+const KIND_TABS: ReadonlyArray<{ value: MediaKind; label: string }> = [
+  { value: 'image', label: '이미지' },
+  { value: 'document', label: '문서' },
 ];
+
+/** 크게 보기를 연 때의 이미지 목록과 처음 보일 파일. */
+type PreviewTarget = { items: MediaListItem[]; initialId: string };
 
 /** 삭제가 실패했을 때 화면에 보일 안내. 사용처는 409일 때만 있다. */
 type DeleteFailure = { text: string; usages: MediaUsage[] };
@@ -68,37 +76,6 @@ function deleteFailureOf(error: unknown): DeleteFailure | undefined {
     return { text: MESSAGES.alreadyDeleted, usages: [] };
   }
   return { text: MESSAGES.deleteFailed, usages: [] };
-}
-
-function KindTabs({
-  current,
-  onSelect,
-}: {
-  current: MediaKind;
-  onSelect: (kind: MediaKind) => void;
-}) {
-  return (
-    <div role="tablist" aria-label="파일 종류" className="flex gap-1 overflow-x-auto">
-      {KIND_TABS.map((tab) => {
-        const selected = tab.kind === current;
-        return (
-          <button
-            key={tab.kind}
-            type="button"
-            role="tab"
-            aria-selected={selected}
-            onClick={() => onSelect(tab.kind)}
-            className={cn(
-              'text-b5-medium min-h-11 shrink-0 rounded-md px-4',
-              selected ? 'bg-primary-soft text-primary-text' : 'text-body hover:text-primary-text',
-            )}
-          >
-            {tab.label}
-          </button>
-        );
-      })}
-    </div>
-  );
 }
 
 function DeleteFailureNotice({ failure }: { failure: DeleteFailure }) {
@@ -136,14 +113,26 @@ function lastPageIfBeyond(list: MediaListResponse | undefined): number | undefin
   return list.totalPages;
 }
 
+/** 주소 복사·삭제 결과 안내. 영역은 내용이 생기기 전에도 있어야 보조기기가 변화를 알린다. */
+function ResultNotice({ copyStatus, deleted }: { copyStatus: CopyStatus; deleted: boolean }) {
+  const copyMessage = { idle: '', copied: MESSAGES.copied, failed: MESSAGES.copyFailed }[
+    copyStatus
+  ];
+  return (
+    <p aria-live="polite" className="text-b5 text-muted empty:hidden">
+      {copyMessage || (deleted ? MESSAGES.deleted : '')}
+    </p>
+  );
+}
+
 function ListBody({
   list,
   unusedOnly,
-  tableProps,
+  cardProps,
 }: {
   list: UseQueryResult<MediaListResponse>;
   unusedOnly: boolean;
-  tableProps: Omit<Parameters<typeof MediaTable>[0], 'items'>;
+  cardProps: Omit<Parameters<typeof MediaCardList>[0], 'items'>;
 }) {
   const loading = (
     <p role="status" aria-live="polite" className="text-b4 text-muted">
@@ -169,7 +158,7 @@ function ListBody({
     <>
       {/* 쪽을 옮기는 중에는 이전 목록을 둔 채 불러오는 중임을 함께 알린다. */}
       {list.isPlaceholderData && loading}
-      <MediaTable items={list.data.items} {...tableProps} />
+      <MediaCardList items={list.data.items} {...cardProps} />
     </>
   );
 }
@@ -206,8 +195,9 @@ function useClearOnConditionChange(query: MediaQuery, clear: () => void) {
 }
 
 /**
- * 관리자 미디어 화면 (지시서 M3-12c, 프론트 §7.2). 조건은 URL 쿼리가 원천이다: 탭·필터·페이지를 바꾸면 주소를 바꾸고,
+ * 관리자 미디어 화면 (지시서 M3-12c·M4-U8a, 프론트 §7.2). 조건은 URL 쿼리가 원천이다: 탭·필터·페이지를 바꾸면 주소를 바꾸고,
  * 주소가 바뀌면 그 조건으로 다시 조회한다. 삭제는 확인창을 거쳐 보내며, 사용 중인지는 서버가 판정한다(§5.5).
+ * 올리기(버튼·끌어 놓기)는 보고 있는 탭의 종류로 올리고, 크게 보기는 지금 쪽의 이미지 안에서 옮긴다.
  */
 export function MediaLibrary() {
   const router = useRouter();
@@ -215,6 +205,7 @@ export function MediaLibrary() {
   const queryClient = useQueryClient();
   const copyFeedback = useCopyFeedback();
   const [pendingDelete, setPendingDelete] = useState<MediaListItem | null>(null);
+  const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(new Set());
   const [deleted, setDeleted] = useState(false);
   const [failure, setFailure] = useState<DeleteFailure | null>(null);
@@ -260,6 +251,12 @@ export function MediaLibrary() {
     router.push(mediaHref({ ...query, page: 1, ...next }));
   };
 
+  const { uploads, uploadHere, drop } = useMediaUploadFlow({
+    query,
+    moveTo,
+    blocked: preview !== null || pendingDelete !== null,
+  });
+
   // 범위를 벗어난 페이지면 다른 조건은 그대로 두고 마지막 페이지로 주소를 바꾼다(기록을 남기지 않는 replace).
   const hrefOfLastPage =
     lastPage !== undefined && query.page > lastPage
@@ -278,55 +275,94 @@ export function MediaLibrary() {
     removal.mutate(item);
   }
 
-  const copyMessage = { idle: '', copied: MESSAGES.copied, failed: MESSAGES.copyFailed }[
-    copyFeedback.status
-  ];
+  // 열 때의 이미지 목록을 복사해 둔다: 열려 있는 동안 목록이 새로 불러와져도 창의 "n / 전체"와 이동 범위는 그대로다.
+  function openPreview(item: MediaListItem) {
+    const images = (list.data?.items ?? []).filter((candidate) => candidate.kind === 'IMAGE');
+    setPreview({ items: images, initialId: item.id });
+  }
 
   return (
-    <section className="flex flex-col gap-6">
-      <h1 className="text-h1 text-strong">미디어</h1>
-
-      <div className="flex flex-col gap-4 tablet:flex-row tablet:items-center tablet:justify-between">
-        <KindTabs current={query.kind} onSelect={(kind) => moveTo({ kind })} />
-        <label className="text-b5 text-body flex min-h-11 items-center gap-2">
-          <input
-            type="checkbox"
-            checked={unusedChecked}
-            onChange={(event) => {
-              const unused = event.target.checked;
-              startTransition(() => {
-                setUnusedChecked(unused);
-                moveTo({ unused });
-              });
-            }}
+    <section>
+      {/* 큰 창·확인창은 이 영역 밖에 그린다: 창 안에서 일어난 이벤트가 React 트리를 따라 올라와 끌어 놓기로 처리되지 않게 한다. */}
+      <div
+        {...drop.dropProps}
+        className={cn(
+          // 안쪽 여백만큼 바깥으로 넓혀, 평소 배치는 그대로 두고 끄는 동안의 테두리가 글자에 붙지 않게 한다.
+          '-m-3 flex flex-col gap-6 rounded-lg p-3',
+          drop.dragging &&
+            'bg-primary-soft outline-primary outline-2 outline-dashed outline-offset-0',
+        )}
+      >
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex min-w-0 flex-col gap-1">
+            <h1 className="text-admin-title text-strong">미디어</h1>
+            <p className="text-b5 text-muted">파일을 이 화면에 끌어 놓아도 올라갑니다.</p>
+          </div>
+          <MediaUploadButton
+            kind={query.kind}
+            isUploading={uploads.isUploading}
+            onFiles={uploadHere}
           />
-          미사용만
-        </label>
+        </div>
+
+        <div className="flex flex-col gap-4 tablet:flex-row tablet:items-center tablet:justify-between">
+          <AdminTabs
+            label="파일 종류"
+            tabs={KIND_TABS}
+            value={query.kind}
+            onChange={(kind) => moveTo({ kind })}
+          />
+          <label className="text-b5 text-body flex min-h-11 items-center gap-2">
+            <input
+              type="checkbox"
+              checked={unusedChecked}
+              onChange={(event) => {
+                const unused = event.target.checked;
+                startTransition(() => {
+                  setUnusedChecked(unused);
+                  moveTo({ unused });
+                });
+              }}
+            />
+            미사용만
+          </label>
+        </div>
+
+        <ResultNotice copyStatus={copyFeedback.status} deleted={deleted} />
+        <UploadStatus
+          progress={uploads.progress}
+          uploadedCount={uploads.uploadedCount}
+          busyNotice={uploads.busyNotice}
+        />
+        <UploadFailures failures={uploads.failures} onDismiss={uploads.dismissFailures} />
+        {failure && <DeleteFailureNotice failure={failure} />}
+
+        <ListBody
+          list={list}
+          unusedOnly={query.unused}
+          cardProps={{
+            isDeleting: (item) => deletingIds.has(item.id),
+            onOpen: openPreview,
+            onCopy: (item) => void copyFeedback.copy(item.url),
+            onDelete: setPendingDelete,
+          }}
+        />
+        {list.data && (
+          <Pager
+            page={query.page}
+            totalPages={list.data.totalPages}
+            onMove={(page) => moveTo({ page })}
+          />
+        )}
       </div>
 
-      {/* 안내 영역은 내용이 생기기 전에도 있어야 보조기기가 변화를 알린다. */}
-      <p aria-live="polite" className="text-b5 text-muted empty:hidden">
-        {copyMessage || (deleted ? MESSAGES.deleted : '')}
-      </p>
-      {failure && <DeleteFailureNotice failure={failure} />}
-
-      <ListBody
-        list={list}
-        unusedOnly={query.unused}
-        tableProps={{
-          isDeleting: (item) => deletingIds.has(item.id),
-          onCopy: (item) => void copyFeedback.copy(item.url),
-          onDelete: setPendingDelete,
-        }}
-      />
-      {list.data && (
-        <Pager
-          page={query.page}
-          totalPages={list.data.totalPages}
-          onMove={(page) => moveTo({ page })}
+      {preview && (
+        <MediaPreviewDialog
+          items={preview.items}
+          initialId={preview.initialId}
+          onClose={() => setPreview(null)}
         />
       )}
-
       {pendingDelete && (
         <ConfirmDialog
           title="파일을 삭제할까요?"

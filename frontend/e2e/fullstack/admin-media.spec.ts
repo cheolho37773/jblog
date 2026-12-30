@@ -3,6 +3,7 @@ import path from 'node:path';
 import { expect, test, type APIRequestContext, type Page, type Response } from '@playwright/test';
 import { CSRF_HEADERS, loginAsTestAdmin, resetFullstackData, SEED } from './helpers';
 
+// M4-U8a: 표가 카드 목록으로 바뀌었다(행 → 카드 li). 흐름 ②는 화면에서 실제 PNG를 올리고 카드에서 받는 것까지 본다(CI에서만 실행).
 // M3-12c ① 선작성: 관리자 미디어 화면을 진짜 백엔드(NODE_ENV=test)·PostgreSQL·업로드 저장소와 함께 확인한다 (지시서 HTTP(풀스택 E2E)).
 // 흐름 1건: 이미지 업로드 → 미디어 화면에서 보임·"미사용" → 글 본문에 넣어 저장 → 사용처 "1곳"·미사용만에서 빠짐
 //   → 삭제 409 + 사용처 "글 #<id>" 안내(파일은 남음) → 본문에서 빼고 저장 → 삭제 204 → 목록에서 사라짐.
@@ -22,7 +23,12 @@ const IMAGE_FILE = path.join(__dirname, '..', 'fixtures', 'assets', 'cover-indig
 const UPLOAD_URL_PATTERN = /^\/uploads\/.+\.webp$/;
 
 const sourceEditor = (page: Page) => page.locator('.cm-content');
-const row = (page: Page) => page.getByRole('row').filter({ hasText: IMAGE_NAME });
+/** 파일 이름(h2)이 있는 카드(li). 표 행 대신이다. */
+const row = (page: Page) =>
+  page
+    .getByRole('list', { name: '미디어 목록', exact: true })
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { level: 2, name: IMAGE_NAME, exact: true }) });
 const confirmDialog = (page: Page) => page.getByRole('dialog', { name: '파일을 삭제할까요?' });
 
 const isApi = (response: Response, expected: { method: string; path: string; status: number }) =>
@@ -107,7 +113,7 @@ test('① 업로드 → 미사용 → 글에 넣으면 1곳 → 삭제 409(글 #
   // 올린 이미지가 미디어 화면에 보이고 아직 어디에도 쓰이지 않았다.
   await openMedia(page);
   await expect(row(page)).toBeVisible({ timeout: FLOW_TIMEOUT_MS });
-  await expect(row(page).getByText('미사용')).toBeVisible();
+  await expect(row(page).getByText('미사용', { exact: true })).toBeVisible();
   await expect
     .poll(
       () =>
@@ -122,11 +128,16 @@ test('① 업로드 → 미사용 → 글에 넣으면 1곳 → 삭제 409(글 #
   await row(page)
     .getByRole('button', { name: `${IMAGE_NAME} 주소 복사` })
     .waitFor();
+  await row(page)
+    .getByRole('link', { name: `${IMAGE_NAME} 다운로드` })
+    .waitFor();
 
   // 글 본문에 넣어 저장하면 사용처가 1곳이 되고 미사용만 목록에서 빠진다.
   await saveBody(page, postId, `본문 ![${IMAGE_NAME}](${media.url})`);
   await openMedia(page);
-  await expect(row(page).getByText('1곳')).toBeVisible({ timeout: FLOW_TIMEOUT_MS });
+  await expect(row(page).getByText('사용 1곳', { exact: true })).toBeVisible({
+    timeout: FLOW_TIMEOUT_MS,
+  });
   await openMedia(page, '?unused=true');
   await expect(page.getByText('사용하지 않는 파일이 없습니다.')).toBeVisible({
     timeout: FLOW_TIMEOUT_MS,
@@ -146,7 +157,7 @@ test('① 업로드 → 미사용 → 글에 넣으면 1곳 → 삭제 409(글 #
     `${POSTS_UI_PATH}/${postId}`,
   );
   await expect(row(page)).toBeVisible();
-  await expect(row(page).getByText('1곳')).toBeVisible();
+  await expect(row(page).getByText('사용 1곳', { exact: true })).toBeVisible();
 
   // 본문에서 빼고 저장하면 삭제가 통과(204)하고 목록에서 사라진다.
   await saveBody(page, postId, '이미지를 뺀 본문');
@@ -160,4 +171,73 @@ test('① 업로드 → 미사용 → 글에 넣으면 1곳 → 삭제 409(글 #
   const list = await context.request.get(`${API_MEDIA}?kind=image&page=1&size=20`);
   expect(list.status()).toBe(OK);
   expect(((await list.json()) as { totalItems: number }).totalItems).toBe(0);
+});
+
+// ② 화면에서 실제 PNG를 올려(버튼) 카드에 보이고, 카드·크게 보기 창의 다운로드가 "저장된 WebP"를 받는지 본다.
+// 백엔드는 올린 이미지를 WebP로 바꿔 저장한다(원본은 남기지 않는다). 다운로드 이름은 원래 이름에서 확장자만 .webp로 바뀐다.
+const UPLOAD_NAME = 'fs-m8a-upload.PNG';
+const DOWNLOAD_NAME = 'fs-m8a-upload.webp';
+const RIFF = 'RIFF';
+const WEBP = 'WEBP';
+const RIFF_FORMAT_OFFSET = 8;
+
+async function savedBytes(page: Page, click: () => Promise<void>) {
+  const [download] = await Promise.all([page.waitForEvent('download'), click()]);
+  return { name: download.suggestedFilename(), bytes: fs.readFileSync((await download.path())!) };
+}
+
+function expectWebp(bytes: Buffer) {
+  expect(bytes.subarray(0, RIFF.length).toString('latin1'), 'RIFF 머리').toBe(RIFF);
+  expect(
+    bytes.subarray(RIFF_FORMAT_OFFSET, RIFF_FORMAT_OFFSET + WEBP.length).toString('latin1'),
+    'WEBP 형식',
+  ).toBe(WEBP);
+}
+
+test('② 화면에서 실제 PNG를 올리면 카드에 보이고, 카드와 크게 보기 창의 다운로드는 저장된 WebP를 .webp 이름으로 준다', async ({
+  page,
+}) => {
+  await openMedia(page);
+  const uploaded = page.waitForResponse(
+    (response) => isApi(response, { method: 'POST', path: API_MEDIA, status: CREATED }),
+    { timeout: FLOW_TIMEOUT_MS },
+  );
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: '이미지 올리기', exact: true }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: UPLOAD_NAME,
+    mimeType: 'image/png',
+    buffer: fs.readFileSync(IMAGE_FILE),
+  });
+
+  const media = (await (await uploaded).json()) as { url: string; originalName: string };
+  expect(media.url).toMatch(UPLOAD_URL_PATTERN);
+  const card = page
+    .getByRole('list', { name: '미디어 목록', exact: true })
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { level: 2, name: UPLOAD_NAME, exact: true }) });
+  await expect(card).toBeVisible({ timeout: FLOW_TIMEOUT_MS });
+  await expect(
+    page.locator('[aria-live="polite"]', { hasText: '1개를 올렸습니다.' }),
+  ).toBeVisible();
+  await expect(card.getByText('미사용', { exact: true })).toBeVisible();
+  await expect(card).toContainText(/\d+ × \d+ · .+ · \d{4}\. \d{1,2}\. \d{1,2}\./);
+
+  const link = card.getByRole('link', { name: `${UPLOAD_NAME} 다운로드`, exact: true });
+  await expect(link).toHaveAttribute('href', media.url);
+  await expect(link).toHaveAttribute('download', DOWNLOAD_NAME);
+  const fromCard = await savedBytes(page, () => link.click());
+  expect(fromCard.name).toBe(DOWNLOAD_NAME);
+  expectWebp(fromCard.bytes);
+
+  await card.getByRole('button', { name: `${UPLOAD_NAME} 크게 보기`, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: UPLOAD_NAME, exact: true });
+  await expect(dialog).toBeVisible();
+  const fromDialog = await savedBytes(page, () =>
+    dialog.getByRole('link', { name: '다운로드', exact: true }).click(),
+  );
+  expect(fromDialog.name).toBe(DOWNLOAD_NAME);
+  expectWebp(fromDialog.bytes);
 });
