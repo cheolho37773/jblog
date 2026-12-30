@@ -70,6 +70,8 @@ export function useMediaUploads({ onUploaded }: UseMediaUploadsOptions) {
         if (!mountedRef.current) return;
         setProgress(null);
         setBusyNotice(false);
+        // 401이면 로그인으로 보내는 중이다: 성공·실패 안내도 주소 이동도 하지 않는다.
+        if (result.signedOut) return;
         setFailures(result.failures);
         setUploadedCount(result.uploaded);
         if (result.uploaded > 0) onUploadedRef.current(kind);
@@ -100,7 +102,7 @@ type UploadPlan = {
 /** 파일을 한 번에 하나씩 올린다. 검사에 걸린 파일은 요청 없이 실패로 적는다. 401이면 남은 파일을 보내지 않고 멈춘다. */
 async function uploadInOrder(
   plan: UploadPlan,
-): Promise<{ uploaded: number; failures: UploadFailure[] }> {
+): Promise<{ uploaded: number; failures: UploadFailure[]; signedOut: boolean }> {
   const { files, kind, upload, shouldContinue, onPosition } = plan;
   const rules = UPLOAD_KIND_RULES[kind];
   const failures: UploadFailure[] = [];
@@ -118,9 +120,9 @@ async function uploadInOrder(
       uploaded += 1;
     } catch (error) {
       const reason = rules.failureMessage(error);
-      if (reason === null) break;
+      if (reason === null) return { uploaded, failures, signedOut: true };
       failures.push({ name: file.name, reason });
     }
   }
-  return { uploaded, failures };
+  return { uploaded, failures, signedOut: false };
 }

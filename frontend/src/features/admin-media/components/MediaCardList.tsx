@@ -32,7 +32,8 @@ function ImagePreview({ item, onOpen }: { item: MediaListItem; onOpen: () => voi
       type="button"
       aria-label={`${item.originalName} 크게 보기`}
       onClick={onOpen}
-      className={`${PREVIEW_CLASS} overflow-hidden`}
+      // 카드가 overflow-hidden이라 바깥 포커스 선이 잘리므로 안쪽으로 그린다.
+      className={`${PREVIEW_CLASS} overflow-hidden focus-visible:-outline-offset-2!`}
     >
       {failed ? (
         <BrokenImage />

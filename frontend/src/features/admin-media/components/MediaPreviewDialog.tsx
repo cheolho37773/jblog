@@ -49,9 +49,11 @@ function StepButton({
   label,
   icon,
   enabled,
+  className,
   onStep,
 }: {
   label: string;
+  className: string;
   icon: typeof ChevronLeft;
   enabled: boolean;
   onStep: () => void;
@@ -61,7 +63,7 @@ function StepButton({
       label={label}
       icon={icon}
       // 이미지 칸이 폭을 다 차지해도 버튼이 눌려 44보다 좁아지지 않게 한다.
-      className="shrink-0"
+      className={`shrink-0 ${className}`}
       aria-disabled={!enabled}
       onClick={() => {
         if (enabled) onStep();
@@ -131,8 +133,10 @@ export function MediaPreviewDialog({ items, initialId, onClose }: MediaPreviewDi
           <h2 id={titleId} className="text-h4 text-strong line-clamp-2 wrap-anywhere">
             {item.originalName}
           </h2>
-          <p className="text-b5 text-muted">{sizeSummary(item)}</p>
-          <p className="text-b5 text-muted">{`${index + 1} / ${items.length}`}</p>
+          <p className="text-b5 text-muted">
+            {`${sizeSummary(item)} · `}
+            <span>{`${index + 1} / ${items.length}`}</span>
+          </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <AdminIconLink
@@ -150,16 +154,18 @@ export function MediaPreviewDialog({ items, initialId, onClose }: MediaPreviewDi
         </div>
       </div>
       <CopyNotice status={copyFeedback.status} />
-      <div className="flex min-h-0 grow items-center justify-between gap-1 p-3">
+      {/* 768 미만: 이미지가 폭을 다 쓰고 이전·다음은 아래 한 줄. 768 이상: 이미지 양옆. DOM은 이전 → 이미지 → 다음 하나이고 배치만 CSS가 바꾼다. */}
+      <div className="grid min-h-0 grow grid-cols-2 grid-rows-[minmax(0,1fr)_auto] gap-1 p-3 tablet:grid-cols-[auto_minmax(0,1fr)_auto] tablet:grid-rows-[minmax(0,1fr)]">
         {showSteps && (
           <StepButton
             label="이전 이미지"
             icon={ChevronLeft}
             enabled={hasPrevious}
+            className="row-start-2 justify-self-end tablet:col-start-1 tablet:row-start-1 tablet:justify-self-auto"
             onStep={() => moveBy(-1)}
           />
         )}
-        <div className="flex size-full min-h-0 min-w-0 items-center justify-center">
+        <div className="col-span-2 row-start-1 flex size-full min-h-0 min-w-0 items-center justify-center tablet:col-span-1 tablet:col-start-2">
           <PreviewImage key={item.id} item={item} />
         </div>
         {showSteps && (
@@ -167,6 +173,7 @@ export function MediaPreviewDialog({ items, initialId, onClose }: MediaPreviewDi
             label="다음 이미지"
             icon={ChevronRight}
             enabled={hasNext}
+            className="row-start-2 justify-self-start tablet:col-start-3 tablet:row-start-1 tablet:justify-self-auto"
             onStep={() => moveBy(1)}
           />
         )}
