@@ -32,7 +32,8 @@ export function ProjectWorkRow({ saved, saving, dirty, uploading, onSave }: Proj
       aria-label="프로젝트 작업"
       className="border-admin-line rounded-lg border px-4 py-3"
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      {/* 바깥 줄은 바꾸지 않는다: 왼쪽 묶음이 줄어들며 그 안에서 줄을 바꿔 "저장"이 늘 오른쪽에 있다. */}
+      <div className="flex items-center justify-between gap-x-4">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
           <AdminIconLink label="프로젝트 목록으로" icon={ArrowLeft} href={LIST_PATH} />
           <h1 className="text-h4 text-strong">{saved ? EDIT_TITLE : NEW_TITLE}</h1>
@@ -46,7 +47,13 @@ export function ProjectWorkRow({ saved, saving, dirty, uploading, onSave }: Proj
             {saveStatusText(saving, dirty)}
           </p>
         </div>
-        <AdminButton variant="primary" icon={Check} disabled={saving || uploading} onClick={onSave}>
+        <AdminButton
+          variant="primary"
+          icon={Check}
+          className="shrink-0"
+          disabled={saving || uploading}
+          onClick={onSave}
+        >
           저장
         </AdminButton>
       </div>

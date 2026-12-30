@@ -46,12 +46,12 @@ export function ChosenTechList({ techs, lookupLogo, onMove, onRemove }: ChosenTe
   return (
     <ol aria-label="고른 기술" className="flex flex-col gap-2">
       {techs.map(({ id, name, iconKey, deleted }, index) => (
-        // 오른쪽 열이 288까지 좁아지면 버튼 묶음이 아래 줄로 내려가 긴 이름이 잘리지 않는다.
+        // 이름이 들어갈 때는 한 줄이고, 이름이 길어 안 들어갈 때만 버튼 묶음이 아래 줄로 내려간다.
         <li
           key={id}
           className="border-admin-line rounded-admin-control flex flex-wrap items-center gap-x-1 gap-y-0 border py-1 pl-3"
         >
-          <div className="flex min-w-32 flex-1 items-center gap-2">
+          <div className="flex min-h-11 min-w-0 flex-auto items-center gap-2">
             <Logo logo={lookupLogo(iconKey)} />
             <div className="min-w-0">
               <p className="text-b5-medium text-strong wrap-anywhere">{name}</p>
