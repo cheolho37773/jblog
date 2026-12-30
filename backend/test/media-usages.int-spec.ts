@@ -344,6 +344,18 @@ describe('미디어 사용처 조회 GET /api/admin/media/:id/usages (실제 Pos
         { ownerType: 'post', ownerId: 'not-a-number', title: null, postId: null },
       ]);
     });
+
+    it.each(['1.5', '-99999999999', '-1', '1e3', '0x10', ' 7', ''])(
+      '정수 표기가 아닌 ownerId(%j)도 500 없이 null 로 나온다',
+      async (ownerId) => {
+        const media = await newMedia();
+        await trackOnly(media.id, 'post', ownerId);
+
+        expect(await fetchUsages(media.id)).toEqual([
+          { ownerType: 'post', ownerId, title: null, postId: null },
+        ]);
+      },
+    );
   });
 
   describe('순서 (규약 8)', () => {
