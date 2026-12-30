@@ -13,7 +13,7 @@ import {
 } from '../../../../test/admin/list-table-checks';
 import type { AdminTechStack } from '../lib/tech-stack-api';
 import { TECH_STACK_SCOPE_VIEWS } from '../lib/tech-stack-scope-view';
-import type { TechLogoLookup } from '../lib/use-tech-icon-lookup';
+import type { TechLogoLookup } from '@/lib/tech-icons/use-tech-icon-lookup';
 import { TechStackTable } from './TechStackTable';
 
 /**

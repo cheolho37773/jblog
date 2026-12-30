@@ -256,19 +256,20 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
     {
       key: 'projects',
       name: '프로젝트',
-      // M4-10b: 이 화면만 page.route로 고정 목록(공개·비공개·Featured, 썸네일 있음 2개·없음 2개, 긴 제목)을 준다.
+      // M4-10b: 이 화면만 page.route로 고정 목록(공개·비공개·Featured, 썸네일 있음 2개·없음 2개, 긴 제목)을 준다. M4-U7: 카드 목록.
       open: async ({ page, context, baseURL }) => {
         await signIn(context, baseURL);
         await mockProjectApi(page, FIXED_PROJECTS);
         await page.goto('/admin/projects');
         await expect(page.getByRole('heading', { level: 1, name: '프로젝트' })).toBeVisible();
-        const table = page.getByRole('table');
+        // M4-U7: 표가 아니라 카드 목록(ol "프로젝트 목록")이다.
+        const list = page.getByRole('list', { name: '프로젝트 목록' });
         await expect(
-          table.getByRole('link', { name: FIXED_PROJECT_DETAIL.title, exact: true }),
+          list.getByRole('link', { name: FIXED_PROJECT_DETAIL.title, exact: true }),
         ).toBeVisible();
-        const thumbnails = table.locator('tbody td:nth-child(2) img');
+        const thumbnails = list.locator('img');
         await expect(thumbnails).toHaveCount(2);
-        await expect(table.getByText('썸네일 없음')).toHaveCount(2);
+        await expect(list.getByText('썸네일 없음')).toHaveCount(2);
         await expectImagesLoaded(thumbnails);
         await settle(page);
       },
@@ -288,12 +289,27 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
           FIXED_PROJECT_DETAIL.title,
         );
         const techStacks = page.getByRole('group', { name: '기술스택' });
-        await expect(techStacks.getByRole('checkbox')).toHaveCount(
-          FIXED_PROJECT_TECH_STACKS.length,
-        );
+        // M4-U7: 체크박스는 "기술 추가"를 누를 때만 보인다. 처음 상태(접힘)로 찍는다.
+        await expect(
+          techStacks.getByRole('button', { name: '기술 추가', exact: true }),
+        ).toHaveAttribute('aria-expanded', 'false');
         await expect(
           techStacks.getByRole('list', { name: '고른 기술' }).getByRole('listitem'),
         ).toHaveCount(FIXED_PROJECT_DETAIL.techStacks.length);
+        // 고른 기술 줄의 로고(서버 액션 조회)까지 그려진 뒤에 찍는다: 줄마다 버튼 밖 그림이 하나 있다.
+        await expect
+          .poll(() =>
+            techStacks
+              .getByRole('list', { name: '고른 기술' })
+              .getByRole('listitem')
+              .evaluateAll(
+                (items) =>
+                  items.filter((item) =>
+                    [...item.querySelectorAll('svg')].some((svg) => !svg.closest('button')),
+                  ).length,
+              ),
+          )
+          .toBe(FIXED_PROJECT_DETAIL.techStacks.length);
         const preview = page.getByRole('img', { name: '썸네일 미리보기' });
         await expect(preview).toBeVisible();
         await expectImagesLoaded(preview);

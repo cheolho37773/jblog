@@ -560,6 +560,8 @@ test.describe('아바타', () => {
 
     await expect(field(page, '아바타 URL')).toHaveValue('');
     await expect(page.getByRole('img', { name: '아바타 미리보기' })).toHaveCount(0);
+    // M4-U7 규약 12: 지운 뒤 꺼진 버튼에 포커스가 남지 않고 "이미지 선택"으로 간다.
+    await expect(group(page, '아바타').getByRole('button', { name: '이미지 선택' })).toBeFocused();
     await saveButton(page).click();
     await expect(polite(page)).toHaveText(TEXT.saved);
     expect(api.saves()[0]!.body).toMatchObject({ avatarUrl: null });
@@ -987,8 +989,9 @@ test.describe('키보드 (독립 검증 보충. 한국어 입력기 조합 중 E
       '소개문',
       'Bio',
       '이메일',
-      '아바타 URL',
+      // M4-U7 규약 12: 이미지 칸은 미리보기 → 버튼 → 주소 입력 순서다(아바타가 비어 "아바타 지우기"는 꺼져 건너뛴다).
       '이미지 선택',
+      '아바타 URL',
       '이력서 URL',
       'PDF 올리기',
       '1번째 링크 종류',

@@ -1,4 +1,5 @@
 // M4-10b 관리자 프로젝트 화면(ProjectManager·ProjectEditor) 컴포넌트 테스트 도구.
+// M4-U7: 목록은 표가 아니라 카드 목록(ol "프로젝트 목록"), 공개·Featured는 스위치, 기술 체크박스는 "기술 추가"로 펼친다.
 // - 상태를 가진 가짜 프로젝트 API(FakeProjects: 목록·상세·생성·편집·순서·삭제·고를 수 있는 기술스택)와 미디어 API를 한 fetch 모의에 함께 건다.
 // - 화면 요소를 찾는 이름·문구는 지시서 M4-10b 동작 규약이 정한 글자 그대로 한곳에 모았다.
 // - 요청을 붙잡을 때는 시간 지연이 아니라 deferred()의 문을 테스트가 연다.
@@ -59,7 +60,8 @@ export const TEXT = {
   slugDescription: '이전 주소는 더 이상 열리지 않습니다.',
   leaveTitle: '저장하지 않고 나갈까요?',
   leaveDescription: '저장하지 않은 변경이 사라집니다.',
-  slugHelp: '비우면 제목으로 만듭니다.',
+  slugHelpEdit: '/projects/ 뒤에 붙습니다.',
+  slugHelpNew: '/projects/ 뒤에 붙습니다. 비우면 제목으로 만듭니다.',
   thumbnailEmpty: '공개하려면 썸네일이 필요합니다.',
   featuredHelp: 'Home의 대표 프로젝트에 앞에서부터 4개까지 보입니다.',
   endedOnHelp: '비우면 진행 중으로 보입니다. 시작일도 비우면 기간을 보이지 않습니다.',
@@ -345,28 +347,32 @@ export async function renderEditor(client: QueryClient, projectId: number | 'new
   return renderWith(client, <loaded.ProjectEditor projectId={projectId} />);
 }
 
-/** 편집 화면을 열고 폼과 기술스택 목록이 그려질 때까지 기다린다. */
+/**
+ * 편집 화면을 열고 폼과 기술스택 목록이 그려질 때까지 기다린다. 끝났을 때 "기술 추가"는 접힌 처음 상태다.
+ * 목록이 그려졌는지는 접힌 동안 체크박스가 없으므로 한 번 펴서 확인하고 다시 접는다.
+ */
 export async function openEditor(client: QueryClient, projectId: number | 'new') {
   const view = await renderEditor(client, projectId);
   await sourceInput();
+  fireEvent.click(techToggle());
   await screen.findByRole('checkbox', { name: 'NestJS' });
+  fireEvent.click(techToggle());
   return view;
 }
 
-// ───────────────────────── 목록 요소 ─────────────────────────
+// ───────────────────────── 목록 요소 (M4-U7: 카드 목록) ─────────────────────────
 
-export const table = () => screen.getByRole('table');
-const dataRows = () => within(table()).getAllByRole('row').slice(1);
-const TITLE_CELL = 2;
-/** 표의 줄마다 제목(제목 칸의 링크 글자). */
+export const projectList = () => screen.getByRole('list', { name: '프로젝트 목록' });
+export const queryProjectList = () => screen.queryByRole('list', { name: '프로젝트 목록' });
+const cardItems = () => within(projectList()).getAllByRole('listitem');
+/** 카드마다 제목(h2 안의 링크 글자). 서버 순서 그대로다. */
 export const rowNames = () =>
-  dataRows().map((row) =>
-    within(within(row).getAllByRole('cell')[TITLE_CELL]!).getByRole('link').textContent?.trim(),
-  );
-export const cellsOfRow = (name: string) => {
+  cardItems().map((item) => within(item).getByRole('heading', { level: 2 }).textContent?.trim());
+/** 그 제목의 카드(li). */
+export const cardOf = (name: string) => {
   const index = rowNames().indexOf(name);
-  if (index < 0) throw new Error(`표에 "${name}" 줄이 없다: ${rowNames().join(' | ')}`);
-  return within(dataRows()[index]!).getAllByRole('cell');
+  if (index < 0) throw new Error(`카드 목록에 "${name}"이 없다: ${rowNames().join(' | ')}`);
+  return cardItems()[index]!;
 };
 
 // ───────────────────────── 편집 화면 요소 ─────────────────────────
@@ -384,8 +390,14 @@ export type TextFieldName =
 
 /** 라벨 글자가 정확히 같은 입력("주소"는 "GitHub 주소"와 구분된다). */
 export const field = (name: TextFieldName) => screen.getByLabelText(name) as HTMLInputElement;
+/** 기술스택 체크박스(펼친 "기술 추가" 자리에만 있다). */
 export const checkbox = (name: string) =>
   screen.getByRole('checkbox', { name }) as HTMLInputElement;
+/** "공개"·"Featured" 스위치. */
+export const switchOf = (name: '공개' | 'Featured') =>
+  screen.getByRole('switch', { name }) as HTMLButtonElement;
+export const isOn = (element: HTMLElement) => element.getAttribute('aria-checked') === 'true';
+export const toggle = (name: '공개' | 'Featured') => fireEvent.click(switchOf(name));
 export const saveButton = () => button('저장');
 export const save = () => fireEvent.click(saveButton());
 export const type = (name: TextFieldName, value: string) => typeInto(field(name), value);
@@ -397,6 +409,47 @@ export function fillRequired(values: { title?: string; summary?: string } = {}) 
 }
 
 export const techGroup = () => screen.getByRole('group', { name: '기술스택' });
+/** "기술 추가" 버튼(펼침 상태는 aria-expanded). */
+export const techToggle = () =>
+  within(techGroup()).getByRole('button', { name: '기술 추가' }) as HTMLButtonElement;
+export const isTechPickerOpen = () => techToggle().getAttribute('aria-expanded') === 'true';
+/** 접혀 있으면 "기술 추가"를 눌러 체크박스 목록을 편다(이미 펴져 있으면 그대로). */
+export function openTechPicker() {
+  if (!isTechPickerOpen()) fireEvent.click(techToggle());
+  expect(isTechPickerOpen()).toBe(true);
+}
+/** 체크박스를 눌러 기술을 고르거나 뺀다(접혀 있으면 먼저 편다). */
+export function pickTech(name: string) {
+  openTechPicker();
+  fireEvent.click(checkbox(name));
+}
+
+/** 편집 화면 맨 위 작업 줄(링크·h1·상태·저장 안내·저장 버튼). */
+export const workRow = () => screen.getByRole('group', { name: '프로젝트 작업' });
+/** 오른쪽 열(공개 설정·썸네일·기간과 링크·기술스택 카드). */
+export const sidePanel = () => screen.getByRole('complementary', { name: '프로젝트 설정' });
+/** 카드 제목(h2)으로 그 카드 전체(AdminCard의 테두리 클래스)를 찾는다. */
+export function panelCard(title: string): HTMLElement {
+  const found = screen
+    .getByRole('heading', { level: 2, name: title })
+    .closest<HTMLElement>('.border-admin-line');
+  if (!found) throw new Error(`"${title}" 카드를 찾지 못했다`);
+  return found;
+}
+const STATE_TEXTS = ['공개', '비공개'];
+/** 작업 줄의 상태 표시 글자. 같은 글자의 버튼·링크·저장 안내는 뺀다. */
+export function workRowStates(): string[] {
+  const ownText = (element: Element) =>
+    [...element.childNodes]
+      .filter((node) => node.nodeType === Node.TEXT_NODE)
+      .map((node) => node.textContent ?? '')
+      .join('')
+      .trim();
+  return [...workRow().querySelectorAll('*')]
+    .filter((element) => !element.closest('button, a, [aria-live], h1'))
+    .map(ownText)
+    .filter((text) => STATE_TEXTS.includes(text));
+}
 /** "고른 기술" 목록의 이름을 순서대로. 목록이 없으면 빈 배열이다. */
 export function chosenTechs(): string[] {
   const list = within(techGroup()).queryByRole('list', { name: '고른 기술' });
@@ -415,8 +468,8 @@ export async function formSnapshot() {
     title: field('제목').value,
     summary: field('한 줄 요약').value,
     contentMd: (await sourceInput()).value,
-    isPublished: checkbox('공개').checked,
-    isFeatured: checkbox('Featured').checked,
+    isPublished: isOn(switchOf('공개')),
+    isFeatured: isOn(switchOf('Featured')),
     slug: field('주소').value,
     thumbnailUrl: field('썸네일 URL').value,
     startedOn: field('시작일').value,

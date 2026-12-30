@@ -15,7 +15,7 @@ type Reply = Result | { ok: false; reason: string };
 const lookupAction = vi.hoisted(() => vi.fn());
 
 vi.mock('server-only', () => ({}));
-vi.mock('../actions/tech-icon-actions', () => ({
+vi.mock('./tech-icon-actions', () => ({
   lookupTechIconsAction: (keys: string[]) => lookupAction(keys),
 }));
 

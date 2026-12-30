@@ -32,16 +32,21 @@ import {
   formSnapshot,
   hold,
   installProjectApis,
+  isTechPickerOpen,
   newClient,
   openEditor,
+  openTechPicker,
+  pickTech,
   projectPath,
   renderEditor,
   saveButton,
   saveCalls,
   sleep,
+  switchOf,
   techCalls,
   techGroup,
   techOption,
+  techToggle,
   type,
   waitForCalls,
 } from '../../../../test/admin/projects-harness';
@@ -87,6 +92,14 @@ vi.mock('@/lib/markdown-editor/render-preview', async () => {
   };
 });
 
+vi.mock('server-only', () => ({}));
+// 고른 기술 줄의 로고 조회(서버 액션). 지정하지 않은 테스트에서는 조회가 실패해 로고 자리가 빈다.
+const iconLookup = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/tech-icons/tech-icon-actions', () => ({
+  searchTechIconsAction: vi.fn(),
+  lookupTechIconsAction: (keys: string[]) => iconLookup(keys),
+}));
+
 let server: FakeProjects;
 let media: FakeMediaApi;
 let client: QueryClient;
@@ -95,6 +108,7 @@ let restoreFormData: () => void;
 
 beforeEach(async () => {
   vi.resetModules();
+  iconLookup.mockReset();
   http.reset();
   Object.values(nav).forEach((mock) => mock.mockClear());
   installFakeBroadcastChannel();
@@ -134,7 +148,7 @@ describe('화면·불러오기 (규약 9)', () => {
     await openEditor(client, 'new');
 
     expect(heading('새 프로젝트')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '목록으로' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '프로젝트 목록으로' })).toHaveAttribute(
       'href',
       '/admin/projects',
     );
@@ -205,8 +219,8 @@ describe('필드 (규약 10~12·14)', () => {
       field('제목'),
       field('한 줄 요약'),
       await sourceInput(),
-      checkbox('공개'),
-      checkbox('Featured'),
+      switchOf('공개'),
+      switchOf('Featured'),
       field('주소'),
       thumbnailGroup(),
       field('시작일'),
@@ -268,16 +282,19 @@ describe('필드 (규약 10~12·14)', () => {
     expect(await sourceInput()).toHaveValue('');
   });
 
-  it('주소 앞에 "/projects/"를 보인다. "비우면 제목으로 만듭니다."는 새 프로젝트에만 있다', async () => {
+  it('주소 앞에 "/projects/" 글자를 두지 않고 안내로 바꾼다. "비우면 제목으로 만듭니다."는 새 프로젝트에만 있다 (M4-U7 규약 8)', async () => {
     const view = await openEditor(client, 'new');
-    expect(screen.getByText('/projects/')).toBeInTheDocument();
-    expect(describedBy(field('주소'))).toContain(TEXT.slugHelp);
+    expect(screen.queryByText('/projects/', { exact: true })).toBeNull();
+    expect(describedBy(field('주소'))).toContain(TEXT.slugHelpNew);
+    expect(field('주소').parentElement!.textContent).not.toContain('/projects/ ');
     view.unmount();
 
     await openEditor(client, 1);
 
-    expect(screen.getByText('/projects/')).toBeInTheDocument();
-    expect(screen.queryByText(TEXT.slugHelp)).toBeNull();
+    expect(screen.queryByText('/projects/', { exact: true })).toBeNull();
+    expect(describedBy(field('주소'))).toContain(TEXT.slugHelpEdit);
+    expect(screen.queryByText(TEXT.slugHelpNew)).toBeNull();
+    expect(screen.queryByText(/비우면 제목으로 만듭니다/)).toBeNull();
   });
 
   it('본문 도구 모음·미리보기 탭이 글 에디터와 같다', async () => {
@@ -327,6 +344,7 @@ describe('기술스택 (규약 15)', () => {
 
   it('scope=PROJECT 목록을 서버 순서의 체크박스로 보이고 도움말이 있다', async () => {
     await openEditor(client, 'new');
+    openTechPicker();
 
     expect(techCalls(http).map((call) => call.path)).toEqual([`${TECH_PATH}?scope=PROJECT`]);
     expect(optionNames()).toEqual(['NestJS', 'TypeScript', 'Docker', 'PostgreSQL']);
@@ -336,17 +354,17 @@ describe('기술스택 (규약 15)', () => {
   it('켜면 고른 순서대로 맨 뒤에 더하고, 끄면 뺀다', async () => {
     await openEditor(client, 'new');
 
-    fireEvent.click(checkbox('Docker'));
-    fireEvent.click(checkbox('NestJS'));
-    fireEvent.click(checkbox('TypeScript'));
+    pickTech('Docker');
+    pickTech('NestJS');
+    pickTech('TypeScript');
     expect(chosenTechs()).toEqual(['Docker', 'NestJS', 'TypeScript']);
     expect(within(techGroup()).getByRole('list', { name: '고른 기술' }).tagName).toBe('OL');
 
-    fireEvent.click(checkbox('Docker'));
+    pickTech('Docker');
 
     expect(chosenTechs()).toEqual(['NestJS', 'TypeScript']);
     expect(checkbox('Docker')).not.toBeChecked();
-    fireEvent.click(checkbox('Docker'));
+    pickTech('Docker');
     expect(chosenTechs()).toEqual(['NestJS', 'TypeScript', 'Docker']);
   });
 
@@ -388,7 +406,7 @@ describe('기술스택 (규약 15)', () => {
 
   it('방금 고른 기술이 목록에서 사라져도 이름이 남아 뺄 수 있다', async () => {
     await openEditor(client, 'new');
-    fireEvent.click(checkbox('Docker'));
+    pickTech('Docker');
     server.tech = server.tech.filter((tech) => tech.name !== 'Docker');
 
     await act(async () => {
@@ -407,18 +425,18 @@ describe('기술스택 (규약 15)', () => {
       ...Array.from({ length: 21 }, (_, index) => techOption(100 + index, `기술 ${index + 1}`)),
     ];
     await openEditor(client, 'new');
-    for (let index = 1; index <= 19; index += 1) fireEvent.click(checkbox(`기술 ${index}`));
+    for (let index = 1; index <= 19; index += 1) pickTech(`기술 ${index}`);
     expect(checkbox('기술 21')).toBeEnabled();
     expect(screen.queryByText(TEXT.techLimit)).toBeNull();
 
-    fireEvent.click(checkbox('기술 20'));
+    pickTech('기술 20');
 
     expect(chosenTechs()).toHaveLength(20);
     expect(screen.getByText(TEXT.techLimit)).toBeInTheDocument();
     expect(checkbox('기술 21')).toBeDisabled();
     expect(checkbox('NestJS')).toBeDisabled();
     expect(checkbox('기술 1')).toBeEnabled();
-    fireEvent.click(checkbox('기술 1'));
+    pickTech('기술 1');
     expect(checkbox('기술 21')).toBeEnabled();
   });
 
@@ -455,6 +473,7 @@ describe('기술스택 (규약 15)', () => {
     fireEvent.click(button('NestJS 빼기'));
 
     expect(chosenTechs()).toEqual(['PostgreSQL', 'TypeScript']);
+    openTechPicker();
     expect(checkbox('NestJS')).not.toBeChecked();
     expect(checkbox('PostgreSQL')).toBeChecked();
     fireEvent.click(saveButton());
@@ -462,7 +481,7 @@ describe('기술스택 (규약 15)', () => {
     expect(JSON.parse(saveCalls(http)[0]!.body!)).toEqual({ techStackIds: [13, 11] });
   });
 
-  it('빼면 포커스는 같은 자리의 "빼기", 없으면 마지막 줄의 "빼기", 고른 것이 없으면 첫 체크박스로 간다', async () => {
+  it('빼면 포커스는 같은 자리의 "빼기", 없으면 마지막 줄의 "빼기", 고른 것이 없으면 "기술 추가" 버튼으로 간다 (M4-U7 규약 11)', async () => {
     await openEditor(client, 1);
     const removeByFocus = (name: string) => {
       button(`${name} 빼기`).focus();
@@ -475,11 +494,23 @@ describe('기술스택 (규약 15)', () => {
     await waitFor(() => expect(button('NestJS 빼기')).toHaveFocus());
     removeByFocus('NestJS');
 
-    await waitFor(() => expect(checkbox('NestJS')).toHaveFocus());
+    await waitFor(() => expect(techToggle()).toHaveFocus());
     expect(chosenTechs()).toEqual([]);
   });
 
-  it('고른 것도 체크박스도 없으면 포커스는 "기술스택" 묶음으로 간다', async () => {
+  it('펴 둔 채로 빼도 고른 것이 없으면 포커스는 첫 체크박스가 아니라 "기술 추가" 버튼이다', async () => {
+    await openEditor(client, 1);
+    openTechPicker();
+    for (const name of ['PostgreSQL', 'NestJS']) fireEvent.click(button(`${name} 빼기`));
+    button('TypeScript 빼기').focus();
+
+    fireEvent.click(button('TypeScript 빼기'));
+
+    await waitFor(() => expect(techToggle()).toHaveFocus());
+    expect(isTechPickerOpen()).toBe(true);
+  });
+
+  it('고른 것이 없고 체크박스 목록도 없어도 포커스는 "기술 추가" 버튼으로 간다', async () => {
     server.items = server.items.map((item) =>
       item.id === 1 ? { ...item, techStacks: item.techStacks.slice(0, 1) } : item,
     );
@@ -489,7 +520,7 @@ describe('기술스택 (규약 15)', () => {
 
     fireEvent.click(button('PostgreSQL 빼기'));
 
-    await waitFor(() => expect(techGroup()).toHaveFocus());
+    await waitFor(() => expect(techToggle()).toHaveFocus());
   });
 
   it('불러온 목록에 없는 고른 기술에만 "삭제된 기술"을 보인다', async () => {

@@ -30,6 +30,8 @@ type Props = {
   previewClassName: string;
   emptyText: string;
   clearLabel: string;
+  hideLegend?: boolean;
+  placeholderClassName?: string;
 };
 
 async function loadField(): Promise<ComponentType<Props>> {
@@ -186,5 +188,108 @@ describe('이미지 선택', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+// ───────────────────────── M4-U7 규약 12: 새 모양 ─────────────────────────
+
+const before = (first: Element, second: Element) =>
+  Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+const svgClassOf = (element: Element) => element.querySelector('svg')?.getAttribute('class') ?? '';
+
+describe('순서·버튼 모양 (M4-U7 규약 12)', () => {
+  it('미리보기 → 버튼("이미지 선택"·지우기) → 주소 입력 순서다', async () => {
+    await draw({ value: 'https://example.com/a.png' });
+
+    const preview = screen.getByRole('img', { name: '로고 미리보기' });
+    const pick = screen.getByRole('button', { name: '이미지 선택' });
+    const clear = screen.getByRole('button', { name: '로고 지우기' });
+    const input = screen.getByRole('textbox', { name: '로고 URL' });
+    expect(before(preview, pick)).toBe(true);
+    expect(before(pick, clear)).toBe(true);
+    expect(before(clear, input)).toBe(true);
+  });
+
+  it('값이 없을 때도 안내(emptyText) → 버튼 → 입력 순서다', async () => {
+    await draw({ value: '' });
+
+    expect(
+      before(
+        screen.getByText('비어 있습니다'),
+        screen.getByRole('button', { name: '이미지 선택' }),
+      ),
+    ).toBe(true);
+    expect(
+      before(
+        screen.getByRole('button', { name: '로고 지우기' }),
+        screen.getByRole('textbox', { name: '로고 URL' }),
+      ),
+    ).toBe(true);
+  });
+
+  it('"이미지 선택"은 Image 아이콘이 있는 보조 버튼이고, 지우기는 글자만 있는 text 버튼이다(보이는 글자 "지우기")', async () => {
+    await draw({ value: 'https://example.com/a.png' });
+
+    const pick = screen.getByRole('button', { name: '이미지 선택' });
+    const clear = screen.getByRole('button', { name: '로고 지우기' });
+    expect(svgClassOf(pick)).toContain('lucide-image');
+    expect(pick).toHaveClass('bg-surface', 'border-border-strong');
+    expect(pick).toHaveClass('rounded-admin-control');
+    expect(clear).toHaveTextContent(/^지우기$/);
+    expect(clear).toHaveClass('bg-transparent');
+    expect(clear.querySelector('svg')).toBeNull();
+  });
+
+  it('지운 뒤 포커스는 "이미지 선택" 버튼으로 간다(꺼진 지우기에 남지 않는다)', async () => {
+    await draw({ value: 'https://example.com/a.png' });
+    const clear = screen.getByRole('button', { name: '로고 지우기' });
+    clear.focus();
+
+    fireEvent.click(clear);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '이미지 선택' })).toHaveFocus());
+  });
+});
+
+describe('hideLegend·placeholderClassName (M4-U7 규약 12)', () => {
+  it('hideLegend를 안 주면 범례가 화면에 보인다', async () => {
+    await draw();
+
+    expect(screen.getByText('로고', { selector: 'legend' })).not.toHaveClass('sr-only');
+  });
+
+  it('hideLegend이면 범례를 스크린리더만 읽고 group 이름은 그대로 범례다', async () => {
+    await draw({ hideLegend: true });
+
+    expect(screen.getByText('로고', { selector: 'legend' })).toHaveClass('sr-only');
+    expect(screen.getByRole('group', { name: '로고' })).toBeInTheDocument();
+  });
+
+  it('placeholderClassName을 주면 값이 없을 때 그 클래스의 점선 상자를 안내 글자 위에 그린다', async () => {
+    await draw({ value: '', placeholderClassName: 'aspect-video w-full' });
+
+    const box = document.querySelector('[class*="border-dashed"]')!;
+    expect(box, '점선 상자').not.toBeNull();
+    expect(box).toHaveClass('aspect-video', 'w-full');
+    expect(
+      before(box, screen.getByText('비어 있습니다')) ||
+        box.contains(screen.getByText('비어 있습니다')),
+    ).toBe(true);
+    expect(screen.getByText('비어 있습니다')).toBeInTheDocument();
+  });
+
+  it('placeholderClassName을 안 주면 점선 상자가 없다(프로필·경력 모양 그대로)', async () => {
+    await draw({ value: '' });
+
+    expect(document.querySelector('[class*="border-dashed"]')).toBeNull();
+    expect(screen.getByText('비어 있습니다')).toBeInTheDocument();
+  });
+
+  it('값이 있으면 placeholderClassName을 줘도 점선 상자 없이 미리보기만 그린다', async () => {
+    await draw({ value: 'https://example.com/a.png', placeholderClassName: 'aspect-video w-full' });
+
+    expect(document.querySelector('[class*="border-dashed"]')).toBeNull();
+    expect(screen.getByRole('img', { name: '로고 미리보기' })).toBeInTheDocument();
+    expect(screen.queryByText('비어 있습니다')).toBeNull();
   });
 });

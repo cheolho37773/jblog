@@ -22,7 +22,7 @@ import {
   bodyOf,
   button,
   callsTo,
-  cellsOfRow,
+  cardOf,
   confirmIn,
   deleteCalls,
   hold,
@@ -35,16 +35,17 @@ import {
   openManager,
   orderCalls,
   politeText,
+  projectList,
   projectPath,
+  queryProjectList,
   renderManager,
   rowNames,
   sleep,
-  table,
   waitForCalls,
 } from '../../../../test/admin/projects-harness';
 
 /**
- * M4-10b ① 선작성: 관리자 프로젝트 목록 ProjectManager (지시서 동작 규약 1~8).
+ * M4-10b ① 선작성: 관리자 프로젝트 목록 ProjectManager (지시서 동작 규약 1~8). M4-U7: 표가 카드 목록(ol)이 된다(규약 1~4).
  * 순서 응답과 다른 변경이 겹치는 경우는 ProjectManager.overlap.spec.tsx가 본다.
  */
 
@@ -80,15 +81,15 @@ afterEach(() => {
   client.clear();
 });
 
-describe('제목·표 구조 (규약 1~3)', () => {
-  it('h1 "프로젝트", 링크 "새 프로젝트"(/admin/projects/new), 표 위 고정 안내가 있다', async () => {
+describe('제목 줄·카드 목록 구조 (M4-U7 규약 1~3)', () => {
+  it('h1 "프로젝트"(text-admin-title), 안내 한 줄, 주 버튼 링크 "새 프로젝트"(/admin/projects/new)가 있다', async () => {
     await openManager(client);
 
-    expect(screen.getByRole('heading', { level: 1, name: '프로젝트' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '새 프로젝트' })).toHaveAttribute(
-      'href',
-      '/admin/projects/new',
-    );
+    const heading = screen.getByRole('heading', { level: 1, name: '프로젝트' });
+    expect(heading).toHaveClass('text-admin-title');
+    const link = screen.getByRole('link', { name: '새 프로젝트' });
+    expect(link).toHaveAttribute('href', '/admin/projects/new');
+    expect(link.querySelector('svg')).not.toBeNull();
     expect(screen.getByText(TEXT.guide)).toBeInTheDocument();
   });
 
@@ -99,59 +100,81 @@ describe('제목·표 구조 (규약 1~3)', () => {
     expect(http.calls[0]!.credentials).toBe('include');
   });
 
-  it('열 머리는 순서·썸네일·제목·상태·수정일·작업이고 서버 순서 그대로 전체를 보인다', async () => {
+  it('표가 아니라 ol "프로젝트 목록"이고 프로젝트마다 li 하나, 서버 순서 그대로 전체를 보인다', async () => {
     server.items = [...server.items].reverse();
     await openManager(client);
 
-    expect(
-      within(table())
-        .getAllByRole('columnheader')
-        .map((head) => head.textContent?.trim()),
-    ).toEqual(['순서', '썸네일', '제목', '상태', '수정일', '작업']);
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(projectList().tagName).toBe('OL');
+    expect(within(projectList()).getAllByRole('listitem')).toHaveLength(ROW_NAMES.length);
     expect(rowNames()).toEqual([...ROW_NAMES].reverse());
   });
 
-  it('제목 칸은 편집 화면 링크와 한 줄 요약, 수정일은 글 목록과 같은 형식이다', async () => {
+  it('제목은 h2 안의 링크(이름 = 제목, 편집 화면 주소)이고 그 아래 한 줄 요약이 있다', async () => {
     await openManager(client);
 
-    const cells = cellsOfRow('Beta');
-    expect(within(cells[2]!).getByRole('link', { name: 'Beta' })).toHaveAttribute(
+    const card = cardOf('Beta');
+    const heading = within(card).getByRole('heading', { level: 2 });
+    expect(within(heading).getByRole('link', { name: 'Beta' })).toHaveAttribute(
       'href',
       '/admin/projects/2',
     );
-    expect(within(cells[2]!).getByText('Beta 요약')).toBeInTheDocument();
-    expect(normalized(cells[4]!)).toBe(
-      normalized(textOf(formatDateTime(server.items[1]!.updatedAt))),
-    );
+    expect(within(card).getByText('Beta 요약')).toBeInTheDocument();
+    expect(
+      heading.compareDocumentPosition(within(card).getByText('Beta 요약')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
-  it('줄마다 "<제목> 위로 이동·아래로 이동·삭제" 버튼과 "<제목> 편집" 링크가 있다', async () => {
+  it('카드마다 "<제목> 위로 이동·아래로 이동·삭제" 버튼과 "<제목> 편집" 링크가 있다', async () => {
     await openManager(client);
 
     for (const [index, name] of ROW_NAMES.entries()) {
       for (const label of ['위로 이동', '아래로 이동', '삭제']) {
-        expect(button(`${name} ${label}`)).toBeInTheDocument();
+        expect(within(cardOf(name)).getByRole('button', { name: `${name} ${label}` })).toBe(
+          button(`${name} ${label}`),
+        );
       }
-      expect(screen.getByRole('link', { name: `${name} 편집` })).toHaveAttribute(
+      expect(within(cardOf(name)).getByRole('link', { name: `${name} 편집` })).toHaveAttribute(
         'href',
         `/admin/projects/${index + 1}`,
       );
     }
   });
 
-  it('순서 버튼은 글자 없는 아이콘 버튼이고 순서 번호는 넣지 않는다 (M4-U5 규약 11, UI §5.10)', async () => {
+  it('작업 줄: 왼쪽에 순서 번호와 글자 없는 위·아래 아이콘 버튼, 오른쪽에 편집(Pencil)·삭제(Trash2) 아이콘이 있다', async () => {
     await openManager(client);
 
     for (const [index, name] of ROW_NAMES.entries()) {
+      const card = cardOf(name);
+      expect(within(card).getByText(String(index + 1), { exact: true }), '순서 번호').toBeVisible();
       for (const label of ['위로 이동', '아래로 이동']) {
         const control = button(`${name} ${label}`);
         expect(control.textContent?.trim(), `${name} ${label}`).toBe('');
         expect(control.querySelector('svg')).not.toBeNull();
       }
-      const orderCell = button(`${name} 위로 이동`).closest('td')!;
-      expect(orderCell.textContent?.trim(), '순서 번호 없음').toBe('');
-      expect(within(orderCell).queryByText(String(index + 1), { exact: true })).toBeNull();
+      const edit = within(card).getByRole('link', { name: `${name} 편집` });
+      expect(edit.querySelector('svg')!.getAttribute('class')).toContain('lucide-pencil');
+      expect(button(`${name} 삭제`).querySelector('svg')!.getAttribute('class')).toContain(
+        'lucide-trash-2',
+      );
+      expect(edit.textContent?.trim()).toBe('');
+      const order = button(`${name} 위로 이동`);
+      expect(
+        order.compareDocumentPosition(edit) & Node.DOCUMENT_POSITION_FOLLOWING,
+        '순서 버튼이 편집 링크보다 앞',
+      ).toBeTruthy();
     }
+  });
+
+  it('수정일은 보이지 않는다(고른 시안에 없다)', async () => {
+    await openManager(client);
+
+    expect(projectList().querySelector('time')).toBeNull();
+    for (const item of server.items) {
+      expect(projectList()).not.toHaveTextContent(formatDateTime(item.updatedAt));
+    }
+    expect(projectList()).not.toHaveTextContent(/수정일|\d{4}[.\-/]\s?\d{1,2}[.\-/]\s?\d{1,2}/);
   });
 
   it('목록에서 공개·Featured를 바꾸는 스위치·체크박스는 없고 처음에는 확인창도 없다', async () => {
@@ -163,24 +186,35 @@ describe('제목·표 구조 (규약 1~3)', () => {
   });
 });
 
-/** 표시 문자열의 공백 종류(좁은 공백 등)를 맞춰 비교하려고 요소로 감싼다. */
-function textOf(text: string): HTMLElement {
-  const element = document.createElement('span');
-  element.textContent = text;
-  return element;
-}
-
-describe('썸네일·상태 칸 (규약 4·5)', () => {
-  it('썸네일이 있으면 alt=""인 16:9 object-cover 이미지, 없으면 "썸네일 없음"이다', async () => {
+describe('썸네일·상태 (M4-U7 규약 3)', () => {
+  it('썸네일이 있으면 alt=""인 object-cover 이미지가 카드 위에 있고, 없으면 "썸네일 없음"을 스크린리더가 읽는 점선 상자다', async () => {
     await openManager(client);
 
-    const image = cellsOfRow('Alpha')[1]!.querySelector('img')!;
+    const image = cardOf('Alpha').querySelector('img')!;
     expect(image).toHaveAttribute('src', THUMBNAIL_URL);
     expect(image).toHaveAttribute('alt', '');
     expect(image).toHaveClass('object-cover');
-    expect(cellsOfRow('Alpha')[1]).not.toHaveTextContent(TEXT.noThumbnail);
-    expect(cellsOfRow('Beta')[1]!.querySelector('img')).toBeNull();
-    expect(cellsOfRow('Beta')[1]).toHaveTextContent(TEXT.noThumbnail);
+    expect(cardOf('Alpha')).not.toHaveTextContent(TEXT.noThumbnail);
+
+    const empty = cardOf('Beta');
+    expect(empty.querySelector('img')).toBeNull();
+    const label = within(empty).getByText(TEXT.noThumbnail);
+    expect(label).toHaveClass('sr-only');
+    const box = label.closest('[class*="border-dashed"]')!;
+    expect(box, '점선 상자').not.toBeNull();
+    expect(box.querySelector('svg')!.getAttribute('class')).toContain('lucide-image-off');
+    expect(box.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('썸네일은 카드 안에서 상태·제목보다 앞(위)에 있다', async () => {
+    await openManager(client);
+
+    const card = cardOf('Alpha');
+    const heading = within(card).getByRole('heading', { level: 2 });
+    expect(
+      card.querySelector('img')!.compareDocumentPosition(heading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it.each([
@@ -188,14 +222,38 @@ describe('썸네일·상태 칸 (규약 4·5)', () => {
     ['Beta', ['비공개']],
     ['Gamma', ['공개']],
     ['Delta', ['비공개', 'Featured']],
-  ])('%s의 상태 칸은 %j다', async (name, badges) => {
+  ])('%s의 상태 표시는 %j다', async (name, badges) => {
     await openManager(client);
 
-    const cell = cellsOfRow(name)[3]!;
+    const card = cardOf(name);
     for (const badge of badges) {
-      expect(within(cell).getByText(badge, { exact: true })).toBeInTheDocument();
+      expect(within(card).getByText(badge, { exact: true })).toBeInTheDocument();
     }
-    expect(cell.textContent?.replace(/\s/g, '')).toBe(badges.join(''));
+    for (const other of ['공개', '비공개', 'Featured'].filter((text) => !badges.includes(text))) {
+      expect(within(card).queryByText(other, { exact: true }), other).toBeNull();
+    }
+  });
+
+  it('상태 → 제목 → 요약 순서이고, "공개"는 success·"비공개"는 neutral·"Featured"는 warning(점 없음)이다', async () => {
+    await openManager(client);
+
+    const card = cardOf('Alpha');
+    const published = within(card).getByText('공개', { exact: true });
+    const featured = within(card).getByText('Featured', { exact: true });
+    const heading = within(card).getByRole('heading', { level: 2 });
+    expect(published.className).toContain('bg-status-success-bg');
+    expect(featured.className).toContain('bg-status-warning-bg');
+    expect(featured.querySelector('[aria-hidden="true"]'), 'Featured는 점 없음').toBeNull();
+    expect(published.querySelector('[aria-hidden="true"]'), '공개는 점 있음').not.toBeNull();
+    expect(within(cardOf('Beta')).getByText('비공개', { exact: true }).className).toContain(
+      'bg-status-neutral-bg',
+    );
+    for (const [before, after] of [
+      [published, heading],
+      [heading, within(card).getByText('Alpha 요약')],
+    ] as const) {
+      expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 });
 
@@ -207,12 +265,12 @@ describe('상태 문구 (규약 6)', () => {
     expect(screen.getByRole('status')).toHaveTextContent(TEXT.loading);
   });
 
-  it('실패(500)는 role="alert"로 안내하고 표는 없다', async () => {
+  it('실패(500)는 role="alert"로 안내하고 목록은 없다', async () => {
     server.on.list = () => errorResponse(500, 'INTERNAL_ERROR');
     await renderManager(client);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(TEXT.loadFailed);
-    expect(screen.queryByRole('table')).toBeNull();
+    expect(queryProjectList()).toBeNull();
   });
 
   it('0개면 "프로젝트가 없습니다."와 "새 프로젝트" 링크를 보인다', async () => {
@@ -220,7 +278,7 @@ describe('상태 문구 (규약 6)', () => {
     await renderManager(client);
 
     expect(await screen.findByText(TEXT.empty)).toBeInTheDocument();
-    expect(screen.queryByRole('table')).toBeNull();
+    expect(queryProjectList()).toBeNull();
     expect(screen.getByRole('link', { name: '새 프로젝트' })).toBeInTheDocument();
   });
 

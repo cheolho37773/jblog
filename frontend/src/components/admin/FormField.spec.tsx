@@ -109,34 +109,57 @@ describe('text(기본)', () => {
   });
 });
 
-// M4-10b ③: 주소 입력 앞의 "/projects/"에 쓰려고 더한 선택 속성.
-describe('prefix', () => {
-  it('주지 않으면 묶음은 라벨·입력·오류·도움말뿐이다(감싸는 요소가 없다)', async () => {
+// M4-U7 규약 12: 주소 앞 글자(prefix)는 없어졌다. 안내(help)로 바뀌었고 쓰는 곳이 없다.
+describe('prefix 제거 (M4-U7 규약 12)', () => {
+  it('묶음은 라벨·입력·오류·도움말뿐이다(입력을 감싸는 요소가 없다)', async () => {
     await draw({ help: '도움말', error: '틀렸습니다' });
 
     const group = screen.getByRole('textbox', { name: '이름' }).parentElement!;
     expect([...group.children].map((child) => child.tagName)).toEqual(['LABEL', 'INPUT', 'P', 'P']);
   });
 
-  it('주면 입력 앞에 보이되 값·이름·설명에는 들어가지 않는다', async () => {
-    const onChange = await draw({
-      prefix: '/projects/',
-      value: 'my',
-      help: '도움말',
-      error: '틀림',
-    });
+  it('prefix를 넘겨도 화면에 글자가 생기지 않는다', async () => {
+    await draw({ prefix: '/projects/', value: 'my' });
 
-    const input = screen.getByRole('textbox', { name: '이름' });
-    const prefix = screen.getByText('/projects/');
-    expect(prefix.nextElementSibling).toBe(input);
-    expect(prefix).toHaveAttribute('aria-hidden', 'true');
-    expect(input).toHaveValue('my');
-    expect(input).toHaveAttribute('id', 'f');
-    expect(input).toHaveAttribute('aria-invalid', 'true');
-    expect(input.getAttribute('aria-describedby')!.split(' ')).toHaveLength(2);
-    expect(input).not.toHaveAccessibleDescription(/projects/);
-    fireEvent.change(input, { target: { value: 'next' } });
-    expect(onChange).toHaveBeenCalledWith('next');
+    expect(screen.queryByText('/projects/')).toBeNull();
+    expect(screen.getByRole('textbox', { name: '이름' })).toHaveValue('my');
+  });
+});
+
+// M4-U7 규약 12, UI §5.10 입력칸: surface 배경, 1px border-strong, 높이 46 이상, rounded-admin-control.
+// 계산된 색·높이는 e2e/admin-projects-layout.spec.ts가 본다. 여기서는 그 토큰 클래스가 붙는지 본다.
+describe('입력칸 모양 (M4-U7 규약 12)', () => {
+  it.each([
+    ['한 줄 입력', {}],
+    ['날짜 입력', { type: 'date' as const }],
+    ['textarea', { rows: 3 }],
+  ])('%s: surface 배경·border-strong 테두리·둥근 admin-control 모양이다', async (_name, extra) => {
+    await draw(extra);
+
+    const input = screen.getByLabelText('이름');
+    expect(input).toHaveClass(
+      'bg-surface',
+      'border',
+      'border-border-strong',
+      'rounded-admin-control',
+    );
+    expect(input).not.toHaveClass('rounded-md');
+    expect(input).not.toHaveClass('bg-input-bg');
+    expect(input).not.toHaveClass('border-danger');
+  });
+
+  it('오류가 있으면 테두리가 danger다(border-strong이 아니다)', async () => {
+    await draw({ error: '틀렸습니다' });
+
+    const input = screen.getByLabelText('이름');
+    expect(input).toHaveClass('border-danger');
+    expect(input).not.toHaveClass('border-border-strong');
+  });
+
+  it('한 줄 입력은 높이 46 이상을 클래스로 보장한다(min-h-11.5 또는 min-h-[46px])', async () => {
+    await draw();
+
+    expect(screen.getByLabelText('이름').className).toMatch(/min-h-(11\.5|\[46px\])/);
   });
 });
 
