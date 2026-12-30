@@ -177,7 +177,23 @@ async function openMedia({ page, context, request, baseURL }: AdminScreenContext
   // M4-U8a: 표가 카드 목록으로 바뀌었다.
   await expect(page.getByRole('list', { name: '미디어 목록', exact: true })).toBeVisible();
   await loadAllImages(page);
+  await repaintAll(page);
   await settle(page);
+}
+
+/**
+ * 이미지가 도착할 때마다 그 부분만 덧그리면 둥근 모서리의 가장자리 색이 도착 순서에 따라 1~2단계 달라진다(1440·1920에서 최대 약 100픽셀).
+ * 다 불러온 뒤 한 번 숨겼다 보여 화면 전체를 새로 그리면 캡처가 매번 같다.
+ */
+async function repaintAll(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const painted = () =>
+      new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    document.body.style.visibility = 'hidden';
+    await painted();
+    document.body.style.visibility = '';
+    await painted();
+  });
 }
 
 /**
