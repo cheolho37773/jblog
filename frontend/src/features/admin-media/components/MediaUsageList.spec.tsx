@@ -261,6 +261,37 @@ describe('다시 조회 (규약 5)', () => {
     await waitFor(() => expect(screen.queryByText('옛 프로젝트')).toBeNull());
   });
 
+  it('다시 열었을 때 응답이 오기 전에는 옛 목록이 아니라 불러오는 중을 보인다', async () => {
+    byFile.set(FILE_A, [usageItem('post', { ownerId: '1', title: '옛 제목', postId: 1 })]);
+    const { view } = await draw();
+    await usageList();
+    view.unmount();
+    // 안 쓰는 캐시는 다음 타이머에서 지워진다.
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+    const slow = deferred();
+    http.respondWith(async () => {
+      await slow.gate;
+      return jsonResponse(200, { items: [] });
+    });
+
+    await draw();
+
+    expect(screen.getByRole('status')).toHaveTextContent(TEXT.loading);
+    expect(screen.queryByText('옛 제목')).toBeNull();
+    slow.release();
+    expect(await screen.findByText(TEXT.empty)).toBeInTheDocument();
+  });
+
+  it('같은 파일의 목록이 이미 보이는 채로(삭제 안내) 상세 창을 열어도 새로 조회한다', async () => {
+    await draw();
+    await screen.findByText(TEXT.empty);
+    expect(usageCalls(FILE_A)).toHaveLength(1);
+
+    await draw();
+
+    await waitFor(() => expect(usageCalls(FILE_A)).toHaveLength(2));
+  });
+
   it('다른 파일로 옮기면 그 파일을 조회하고, 앞 파일의 목록이 새 파일 옆에 보이지 않는다', async () => {
     byFile.set(FILE_A, [usageItem('project', { ownerId: '5', title: 'A의 프로젝트' })]);
     byFile.set(FILE_B, [usageItem('experience', { ownerId: '8', title: 'B의 회사' })]);

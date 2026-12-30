@@ -76,6 +76,14 @@ describe('usageTargetOf: 다섯 종류의 종류 표시·이름·이동 주소 (
     );
   });
 
+  it('프로젝트 ownerId는 주소에 넣기 전에 인코딩한다', async () => {
+    const { usageTargetOf } = await load();
+
+    expect(
+      usageTargetOf({ ownerType: 'project', ownerId: '../a?b', title: 'p', postId: null }).href,
+    ).toBe('/admin/projects/..%2Fa%3Fb');
+  });
+
   it('프로필은 title이 와도 이름은 "프로필"이고 종류 표시가 없다', async () => {
     const { usageTargetOf } = await load();
 
