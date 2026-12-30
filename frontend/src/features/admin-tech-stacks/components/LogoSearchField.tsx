@@ -3,7 +3,7 @@ import { Input } from '@/components/ui/Input';
 import type { TechIconOption } from '@/lib/tech-icons/tech-icon';
 import type { LogoSearchState } from '../lib/use-tech-icon-search';
 import { MESSAGES } from '../lib/tech-stack-messages';
-import { TechLogo } from './TechLogo';
+import { TechLogo } from '@/components/admin/TechLogo';
 
 type LogoSearchFieldProps = {
   value: string;

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TechIconOption } from '@/lib/tech-icons/tech-icon';
-import { searchTechIconsAction } from '../actions/tech-icon-actions';
+import { searchTechIconsAction } from '@/lib/tech-icons/tech-icon-actions';
 
 /** 입력이 멈춘 뒤 이만큼 기다렸다가 검색한다(한 글자마다 서버를 부르지 않기 위해서다). */
 export const SEARCH_DEBOUNCE_MS = 300;

@@ -3,6 +3,7 @@
 import { ChevronDown } from 'lucide-react';
 import { useId, useState } from 'react';
 import { AdminButton } from '@/components/admin/ui/AdminButton';
+import { PanelCard } from '@/components/admin/ui/PanelCard';
 import { cn } from '@/lib/cn';
 import type { EditorFields } from '../lib/editor-fields';
 import {
@@ -10,7 +11,6 @@ import {
   INLINE_ACTION_CLASS,
   InstantLabel,
   LABEL_CLASS,
-  PanelCard,
   REFLECT_ON_PUBLISH,
   TextField,
   type InstantControls,

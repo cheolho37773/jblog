@@ -2,7 +2,8 @@
 
 import { X } from 'lucide-react';
 import { useId, useState, type KeyboardEvent } from 'react';
-import { INPUT_CLASS, LABEL_CLASS } from './panel-fields';
+import { ADMIN_INPUT_CLASS } from '@/components/admin/ui/input-class';
+import { LABEL_CLASS } from './panel-fields';
 
 // 태그 입력 (지시서 M3-11 규약 10): 이름을 쓰고 Enter·쉼표로 추가, 같은 이름은 한 번만, 칩의 버튼으로 삭제.
 const TAG_SEPARATOR = ',';
@@ -96,7 +97,7 @@ export function TagInput({
         onChange={(event) => handleChange(event.target.value)}
         onKeyDown={handleKeyDown}
         onBlur={() => commit(text)}
-        className={INPUT_CLASS}
+        className={ADMIN_INPUT_CLASS}
       />
     </div>
   );

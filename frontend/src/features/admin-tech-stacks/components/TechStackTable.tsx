@@ -13,8 +13,8 @@ import { Switch } from '@/components/ui/Switch';
 import type { AdminTechStack } from '../lib/tech-stack-api';
 import { slugWithoutLogo } from '../lib/tech-stack-messages';
 import type { TechStackScopeView } from '../lib/tech-stack-scope-view';
-import type { TechLogoLookup } from '../lib/use-tech-icon-lookup';
-import { TechLogo } from './TechLogo';
+import type { TechLogoLookup } from '@/lib/tech-icons/use-tech-icon-lookup';
+import { TechLogo } from '@/components/admin/TechLogo';
 
 const PLACEHOLDER_ICON_SIZE = 24;
 
