@@ -25,8 +25,9 @@ export function AdminSearchField({ label, value, onSearch, className }: AdminSea
   const inputId = useId();
   const [text, setText] = useState(value);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  // 내가 마지막으로 보낸 검색어. 주소가 그 값으로 바뀐 것은 입력 중인 글자를 덮지 않는다.
-  const requested = useRef(value);
+  // 보냈지만 아직 주소에 반영되지 않은 검색어(보낸 순서). 주소가 이 값으로 바뀐 것은 입력 중인 글자를 덮지 않는다.
+  const sent = useRef<string[]>([]);
+  const appliedValue = useRef(value);
   // 예약된 타이머는 예전 렌더의 콜백을 쥐므로, 나갈 때는 항상 최신 콜백을 부른다(바꾼 탭을 되돌리지 않게).
   const onSearchRef = useRef(onSearch);
   useEffect(() => {
@@ -34,8 +35,17 @@ export function AdminSearchField({ label, value, onSearch, className }: AdminSea
   });
 
   useEffect(() => {
-    if (value !== requested.current) setText(value);
-    requested.current = value;
+    if (value === appliedValue.current) return;
+    appliedValue.current = value;
+    const sentIndex = sent.current.indexOf(value);
+    if (sentIndex >= 0) {
+      sent.current = sent.current.slice(sentIndex + 1);
+      return;
+    }
+    // 뒤로 가기처럼 바깥에서 바뀌었다. 예약된 검색이 나가면 그 이동을 되돌리므로 함께 취소한다.
+    clearTimeout(timer.current);
+    sent.current = [];
+    setText(value);
   }, [value]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -43,7 +53,7 @@ export function AdminSearchField({ label, value, onSearch, className }: AdminSea
   function search(raw: string) {
     clearTimeout(timer.current);
     const trimmed = raw.trim();
-    requested.current = trimmed;
+    sent.current.push(trimmed);
     onSearchRef.current(trimmed);
   }
 
