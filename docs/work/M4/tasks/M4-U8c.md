@@ -54,3 +54,24 @@
   - [ ] `contract:check`, `pnpm verify`, 통합 테스트, E2E·풀스택(CI)
 
 ## 인계 노트
+
+### ① 테스트 선작성 (test-engineer)
+
+- 파일
+  - `backend/test/media-search.int-spec.ts` — 통합 31개(실제 PostgreSQL, `createMediaHarness`·`seedMedia`)
+  - `backend/test/openapi-media-search.e2e-spec.ts` — 계약 5개(openapi.json·생성 타입)
+- 통합 31개 구성: 부분 일치 6(앞·가운데·확장자, 대소문자, 한글, 가운데 공백, 앞뒤 공백, 한 글자, 결과 없음) · 특수 문자 4(`%`·`_`·`\`·섞임, 와일드카드라면 걸릴 이름을 함께 시드) · NFC/NFD 5 · 실제 업로드 2(한글 이름, `photo.png`→`.webp` 저장 후 `png`로 찾기) · 함께 쓰기 6(정렬·totalItems, page·size, kind 2종, unused, usageCount) · 경로·UUID·MIME 미검색 1 · 거부 2 · 회귀 5(생략·빈 값·공백뿐 3, 빈 q+kind·page, 응답 형식)
+- 실행 결과(구현 전)
+  - 통합: 31개 중 28 실패·3 통과. 실패 27개는 모르는 쿼리 `q`로 `400`(기대 200), 1개(`q` 두 번)는 400이지만 메시지가 값 검증이 아니라 `should not exist`라서 실패. 이슈 없이 의도한 이유
+  - 계약: 5개 중 3 실패(openapi에 `q` 없음, 설명 없음, 생성 타입에 `q?: string` 없음)·2 통과(기존 쿼리 유지)
+  - 기존 `media-unused-filter`·`media-list-delete` 통합과 `openapi-media-unused` 계약 테스트는 통과
+- 지금도 통과하는 새 테스트와 이유
+  - NFC≠NFD 시드 확인: 구현과 무관한 문자열 단언
+  - 비로그인 `q=photo` 401: 가드가 쿼리 검증보다 먼저
+  - `q` 생략은 기존과 같음: 쿼리가 없으면 현재 동작 그대로(회귀 고정용)
+  - 계약의 기존 쿼리 유지 2개: 회귀 고정용
+- 가정
+  - `\`가 든 이름은 업로드 경로(`cleanOriginalName`이 `\`·`/`로 자름)로는 만들 수 없어 DB에 직접 시드
+  - `q` 두 번의 400 메시지는 `\bq\b`를 포함하고 `should not exist`가 아니어야 한다(앞 작업과 같은 방식)
+  - NFD "가"→"각" 허용은 `toContain`으로만 확인(나오지 않아도 되는 쪽은 단언 안 함)
+  - 필수 검증 체크박스는 체크하지 않았다(독립 검증 단계에서 체크)
