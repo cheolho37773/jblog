@@ -26,7 +26,7 @@
 | 5 | `postId` | 글은 그 글, 작업본은 속한 글의 ID(정수). 프로젝트·경력·프로필은 `null` |
 | 6 | 없어진 대상 | 기록만 남고 대상 행이 없으면 항목은 그대로 두고 `title`·`postId`를 `null`로 준다. 500이 나지 않는다 |
 | 7 | 구분 | 글과 그 작업본이 모두 쓰면 두 항목이다 |
-| 8 | 순서 | `post` → `post_draft` → `project` → `experience` → `profile`. 같은 종류는 이름순(한국어 정렬, `null`은 뒤), 같으면 `ownerId` 순. 몇 번을 불러도 같다 |
+| 8 | 순서 | `post` → `post_draft` → `project` → `experience` → `profile`. 같은 종류는 이름순(한국어 정렬, `null`은 뒤), 같으면 `ownerId` 문자열 순(삭제 거부 목록과 같다). 몇 번을 불러도 같다 |
 | 9 | 거부 | 없는 미디어 `404 MEDIA_NOT_FOUND`, UUID가 아니면 `400 VALIDATION_FAILED`, 비로그인 401 |
 | 10 | 부작용 없음 | 미디어·사용처·글을 바꾸지 않고 행을 잠그지 않는다. 캐시 갱신 이벤트도 없다 |
 | 11 | 조회 수 | 이름은 종류마다 한 번에 묶어 조회한다(항목마다 조회하지 않는다) |
@@ -72,3 +72,9 @@
   - "ownerId 순"은 문자열 비교로 가정(같은 이름 테스트는 문자열 정렬과 비교)
   - 안전장치 작업본은 DB에 직접 넣음(API로는 추적 기록 없이 만들 수 없음)
   - 경로 오류 코드는 `MEDIA_NOT_FOUND`·`VALIDATION_FAILED`·`UNAUTHORIZED`, 계약 operationId는 구현이 정한 값을 문서에서 읽어 확인
+
+#### ①에 대한 오케스트레이터 판정
+
+- 같은 이름의 `ownerId`는 문자열 순으로 비교한다(기존 `findAllUsages`와 같다)
+- 작업본의 `ownerId`는 작업본 UUID, `postId`는 속한 글 ID가 맞다
+- 숫자가 아닌 `ownerId`를 가진 기록도 규약 6에 넣는다(500 없이 `title`·`postId`가 `null`)
