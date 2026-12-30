@@ -176,10 +176,28 @@ async function openMedia({ page, context, request, baseURL }: AdminScreenContext
   await expect(page.getByRole('heading', { level: 1, name: '미디어' })).toBeVisible();
   // M4-U8a: 표가 카드 목록으로 바뀌었다.
   await expect(page.getByRole('list', { name: '미디어 목록', exact: true })).toBeVisible();
-  await page.evaluate(() =>
-    Promise.all([...document.images].map((image) => image.decode().catch(() => undefined))),
-  );
+  await loadAllImages(page);
   await settle(page);
+}
+
+/**
+ * 카드 이미지는 loading="lazy"라 화면 밖(한 열로 길게 늘어선 폭)의 그림은 가까이 가기 전에는 불러오지 않는다.
+ * 시각 회귀는 전체 페이지를 찍으므로 하나씩 화면 가운데로 가져와 실제로 불러온 뒤 맨 위로 돌아온다(decode만 기다리면 끝나지 않는다).
+ */
+async function loadAllImages(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    for (const image of document.images) {
+      image.scrollIntoView({ block: 'center' });
+      await image.decode().catch(() => undefined);
+    }
+    // 안쪽 스크롤 영역이 있어도 모두 맨 위로 되돌린다.
+    for (const element of document.querySelectorAll('*'))
+      if (element.scrollTop > 0) element.scrollTop = 0;
+    window.scrollTo(0, 0);
+  });
+  await expect
+    .poll(() => page.evaluate(() => [...document.images].filter((image) => !image.complete).length))
+    .toBe(0);
 }
 
 let uniqueSeq = 0;

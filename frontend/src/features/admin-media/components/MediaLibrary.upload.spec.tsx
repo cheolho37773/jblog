@@ -436,6 +436,32 @@ describe('401이면 중단한다 (규약 9)', () => {
   });
 });
 
+describe('앞 파일이 성공한 뒤 401 (규약 9)', () => {
+  it('성공한 파일이 있어도 안내·1쪽 이동 없이 로그인으로 가고, 남은 파일은 보내지 않는다', async () => {
+    fake.items = numberedImages(25);
+    http.respondWith((call) => {
+      if (call.path.startsWith(REFRESH_PATH)) return errorResponse(401, 'UNAUTHORIZED');
+      if (call.method === 'POST' && uploadOf(call).name === 'b.png') {
+        return errorResponse(401, 'UNAUTHORIZED');
+      }
+      return fake.handle(call);
+    });
+    await renderLibrary('page=2');
+    await screen.findByRole('heading', { level: 2, name: 'file-21.png' });
+
+    chooseFiles(imageFile('a.png'), imageFile('b.png'), imageFile('c.png'));
+
+    await waitFor(() =>
+      expect(location.visits.some((visit) => visit.startsWith('/admin/login'))).toBe(true),
+    );
+    await idle(60);
+    expect(postNames()).toEqual(['a.png', 'b.png']);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(politeText()).not.toContain('올렸습니다');
+    expect(navigated()).toEqual([]);
+  });
+});
+
 // ───────────────────────── 올리는 중 (규약 10) ─────────────────────────
 
 describe('올리는 동안 (규약 10)', () => {
@@ -527,6 +553,90 @@ describe('올리는 동안 (규약 10)', () => {
     release('a.png');
     await waitFor(() => expect(politeText()).toContain('1개를 올렸습니다.'));
     expect(unload()).toBe(false);
+  });
+});
+
+describe('올리는 중 주소가 여러 번 바뀐 뒤의 1쪽 판단 (규약 10·11)', () => {
+  const documentTab = () => screen.getByRole('tab', { name: '문서' });
+  const imageTab = () => screen.getByRole('tab', { name: '이미지' });
+  const selected = (tab: HTMLElement) => expect(tab).toHaveAttribute('aria-selected', 'true');
+
+  it('처음 주소가 아니라 끝났을 때의 주소로 판단한다: 마지막에 이미지 2쪽이면 1쪽으로 옮긴다', async () => {
+    fake.items = numberedImages(45);
+    const release = holdUploads('a.png');
+    await renderLibrary();
+    await screen.findByRole('heading', { level: 2, name: 'file-01.png' });
+    chooseFiles(imageFile('a.png'));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+
+    fireEvent.click(button('다음'));
+    await waitFor(() => selected(imageTab()));
+    fireEvent.click(documentTab());
+    await waitFor(() => selected(documentTab()));
+    fireEvent.click(imageTab());
+    await waitFor(() => selected(imageTab()));
+    fireEvent.click(await screen.findByRole('button', { name: '다음' }));
+    await waitFor(() => expect(nav.searchParams.get('page')).toBe('2'));
+    const before = navigated().length;
+
+    release('a.png');
+
+    await waitFor(() => expect(navigated().length).toBe(before + 1));
+    expect(navigated().at(-1)).toBe('/admin/media');
+  });
+
+  it('마지막에 이미 같은 탭의 1쪽이면 더 옮기지 않는다(처음 주소가 2쪽이었어도)', async () => {
+    fake.items = numberedImages(45);
+    const release = holdUploads('a.png');
+    await renderLibrary('page=2');
+    await screen.findByRole('heading', { level: 2, name: 'file-21.png' });
+    chooseFiles(imageFile('a.png'));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    fireEvent.click(documentTab());
+    await waitFor(() => selected(documentTab()));
+    fireEvent.click(imageTab());
+    await waitFor(() => selected(imageTab()));
+    expect(nav.searchParams.get('page')).toBeNull();
+    const before = navigated().length;
+
+    release('a.png');
+    await waitFor(() => expect(politeText()).toContain('1개를 올렸습니다.'));
+    await idle(60);
+
+    expect(navigated().length).toBe(before);
+  });
+});
+
+describe('같은 틱에 두 번 놓기·고르기 (규약 10)', () => {
+  it('첫 묶음만 올리고 두 번째는 받지 않고 "올리는 중입니다"를 알린다', async () => {
+    const release = holdUploads('first.png');
+    await renderLibrary();
+
+    act(() => {
+      dropFiles([imageFile('first.png')]);
+      dropFiles([imageFile('second.png')]);
+    });
+
+    expect(await screen.findByText(BUSY_NOTICE)).toBeInTheDocument();
+    release('first.png');
+    await waitFor(() => expect(politeText()).toContain('1개를 올렸습니다.'));
+    await idle(60);
+    expect(postNames()).toEqual(['first.png']);
+  });
+
+  it('고르기 두 번이 같은 틱이어도 첫 묶음만 올린다', async () => {
+    const release = holdUploads('first.png');
+    await renderLibrary();
+
+    act(() => {
+      chooseFiles(imageFile('first.png'));
+      chooseFiles(imageFile('second.png'));
+    });
+
+    release('first.png');
+    await waitFor(() => expect(politeText()).toContain('1개를 올렸습니다.'));
+    await idle(60);
+    expect(postNames()).toEqual(['first.png']);
   });
 });
 

@@ -1488,6 +1488,24 @@ const FIXTURE_PDF = Buffer.from(
     '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n',
 );
 
+// GIF 흉내(M4-U8a 검증): 다운로드 시험이 "저장된 파일이 GIF"인 경우를 실제 파일로 받도록 `anim-<n>.gif`는 1x1 GIF 하나로 답한다.
+// (page.route로 만든 응답은 `<a download>`가 취소되어 쓸 수 없다.)
+const GIF_FILE_PATTERN = /^anim-\d+\.gif$/;
+const FIXTURE_GIF = Buffer.from(
+  'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+  'base64',
+);
+
+function handleFixtureGif(exchange: Exchange) {
+  const { req, res } = exchange;
+  res.writeHead(200, {
+    'Content-Type': 'image/gif',
+    'Content-Length': FIXTURE_GIF.length,
+    'Cache-Control': CACHE_CONTROL.upload,
+  });
+  res.end(req.method === 'HEAD' ? undefined : FIXTURE_GIF);
+}
+
 function handleFixturePdf(exchange: Exchange) {
   const { req, res } = exchange;
   res.writeHead(200, {
@@ -1503,6 +1521,9 @@ function handleUpload(exchange: Exchange, pathname: string) {
   const file = path.basename(pathname);
   if (pathname.startsWith(UPLOADS_PREFIX) && DOCUMENT_FILE_PATTERN.test(file)) {
     return handleFixturePdf(exchange);
+  }
+  if (pathname.startsWith(UPLOADS_PREFIX) && GIF_FILE_PATTERN.test(file)) {
+    return handleFixtureGif(exchange);
   }
   const isKnown =
     pathname.startsWith(UPLOADS_PREFIX) && (COVER_FILES as readonly string[]).includes(file);

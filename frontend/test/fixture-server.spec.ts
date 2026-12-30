@@ -1042,6 +1042,18 @@ describe('관리자 미디어 흉내 (M3-12c)', () => {
     ).toBe('%PDF-');
   });
 
+  it('/uploads/fixtures/anim-<n>.gif는 실제 GIF 파일로 열린다(GIF 다운로드 시험용)', async () => {
+    const file = await get('/uploads/fixtures/anim-1.gif', ACCESS);
+
+    expect(file.status).toBe(200);
+    expect(file.headers.get('content-type')).toBe('image/gif');
+    expect(
+      Buffer.from(await file.arrayBuffer())
+        .subarray(0, 6)
+        .toString('latin1'),
+    ).toBe('GIF89a');
+  });
+
   it('POST kind=image는 이전처럼 이미지다', async () => {
     const res = await upload('fx-upload.png', 'image', 'image/png');
 

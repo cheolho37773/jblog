@@ -488,18 +488,27 @@ test.describe('삭제', () => {
     context,
     request,
   }) => {
-    const before = await fetchMediaList(context, `kind=document&page=1&size=${PAGE_SIZE}`);
-    // 새 파일을 더한 뒤 전체 개수가 20n+1이 되게 맞춘다(마지막 쪽에 파일이 정확히 하나).
-    const toAdd = ((((1 - before.totalItems) % PAGE_SIZE) + PAGE_SIZE) % PAGE_SIZE) + PAGE_SIZE;
-    expect(toAdd).toBeLessThanOrEqual(MAX_SEED_COUNT);
-    await seedMedia(request, { prefix: uniqueName('last'), count: toAdd, kind: 'document' });
-    const total = before.totalItems + toAdd;
-    const lastPage = Math.ceil(total / PAGE_SIZE);
-    const last = await fetchMediaList(context, `kind=document&page=${lastPage}&size=${PAGE_SIZE}`);
-    expect(last.items).toHaveLength(1);
-    const lonely = last.items[0]!.originalName;
-    await openMedia(page, `?kind=document&page=${lastPage}`);
-    await expect(rowOf(page, lonely)).toBeVisible();
+    // 같은 픽스처 서버에 다른 시험(PDF 올리기·이력서 올리기)이 병렬로 문서를 더할 수 있다. 그러면 "마지막 쪽에 정확히 하나"가
+    // 깨지므로, 화면에 마지막 쪽 카드가 하나만 보이는 것까지 확인될 때까지 맞추기를 다시 한다(삭제 직전의 틈만 남는다).
+    let lonely = '';
+    let lastPage = 1;
+    await expect(async () => {
+      const before = await fetchMediaList(context, `kind=document&page=1&size=${PAGE_SIZE}`);
+      // 새 파일을 더한 뒤 전체 개수가 20n+1이 되게 맞춘다(마지막 쪽에 파일이 정확히 하나).
+      const toAdd = ((((1 - before.totalItems) % PAGE_SIZE) + PAGE_SIZE) % PAGE_SIZE) + PAGE_SIZE;
+      expect(toAdd).toBeLessThanOrEqual(MAX_SEED_COUNT);
+      await seedMedia(request, { prefix: uniqueName('last'), count: toAdd, kind: 'document' });
+      lastPage = Math.ceil((before.totalItems + toAdd) / PAGE_SIZE);
+      const last = await fetchMediaList(
+        context,
+        `kind=document&page=${lastPage}&size=${PAGE_SIZE}`,
+      );
+      expect(last.items).toHaveLength(1);
+      lonely = last.items[0]!.originalName;
+      await openMedia(page, `?kind=document&page=${lastPage}`);
+      await expect(rowOf(page, lonely)).toBeVisible({ timeout: 2_000 });
+      await expect(allCards(page)).toHaveCount(1, { timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
 
     await deleteViaUi(page, lonely);
 

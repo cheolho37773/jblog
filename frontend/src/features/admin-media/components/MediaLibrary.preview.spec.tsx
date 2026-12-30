@@ -202,6 +202,43 @@ describe('열려 있는 동안 목록이 바뀌어도 연 때의 목록으로 �
   });
 });
 
+describe('삭제된 이미지 (규약 15)', () => {
+  it('열려 있는 동안 다른 곳에서 지워져 목록에서 빠져도 큰 창은 연 때의 목록 그대로 유지된다', async () => {
+    fake.items = [imageNamed('a.png'), imageNamed('b.png'), imageNamed('c.png')];
+    await renderLibrary();
+    fireEvent.click(await openButton('b.png'));
+    const dialog = await dialogNamed('b.png');
+
+    fake.items = fake.items.filter((item) => item.originalName !== 'b.png');
+    await act(async () => {
+      await client.invalidateQueries();
+    });
+    await waitFor(() => expect(cardTitles()).not.toContain('b.png'));
+
+    expect(await dialogNamed('b.png')).toBe(dialog);
+    expect(within(dialog).getByText('2 / 3')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: '다음 이미지' }));
+    expect(within(await dialogNamed('c.png')).getByText('3 / 3')).toBeInTheDocument();
+  });
+
+  it('지운 뒤에는 그 카드가 없고 다른 이미지의 크게 보기는 지운 파일 없이 "n / 전체"를 센다', async () => {
+    fake.items = [imageNamed('a.png'), imageNamed('b.png'), imageNamed('c.png')];
+    await renderLibrary();
+    fireEvent.click(await screen.findByRole('button', { name: 'b.png 삭제' }));
+    const confirm = await screen.findByRole('dialog', { name: '파일을 삭제할까요?' });
+    fireEvent.click(within(confirm).getByRole('button', { name: '확인' }));
+    await waitFor(() => expect(cardTitles()).toEqual(['a.png', 'c.png']));
+    expect(screen.queryByRole('button', { name: 'b.png 크게 보기' })).toBeNull();
+
+    fireEvent.click(await openButton('a.png'));
+
+    const dialog = await dialogNamed('a.png');
+    expect(within(dialog).getByText('1 / 2')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: '다음 이미지' }));
+    expect(await dialogNamed('c.png')).toBeInTheDocument();
+  });
+});
+
 describe('주소 복사는 창 안에서 알린다 (규약 17)', () => {
   it('창의 "주소 복사"는 지금 보는 파일의 주소를 복사하고 안내를 창 안에 둔다', async () => {
     fake.items = [

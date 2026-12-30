@@ -92,12 +92,14 @@ test.describe('올리기 버튼과 파일 고르기', () => {
     expect(gate.maxInFlight, '동시에 보내지 않는다').toBe(1);
     await expect(uploadButton(page)).not.toHaveAttribute('aria-disabled', 'true');
     await expect(failureAlert(page)).toHaveCount(0);
-    // 가장 최근에 올린 것이 위: 내 파일만 골라 보면 올린 순서의 반대다
+    // 가장 최근에 올린 것이 위: 내 파일만 골라 보면 올린 순서의 반대다.
+    // 병렬로 도는 다른 시험이 파일을 20개 넘게 더하면 오래된 것은 1쪽 밖으로 밀릴 수 있으므로, 보이는 것의 순서만 본다(가장 최근 것은 반드시 보인다).
     await expect(cardOf(page, names[2]!)).toBeVisible();
     const shown = (await cards(page).getByRole('heading', { level: 2 }).allInnerTexts()).filter(
       (name) => names.includes(name),
     );
-    expect(shown).toEqual([...names].reverse());
+    expect(shown[0]).toBe(names[2]);
+    expect(shown).toEqual([...names].reverse().filter((name) => shown.includes(name)));
   });
 
   test('문서 탭에서 PDF를 올리면 kind=document로 가고 카드에 "PDF"가 보인다', async ({ page }) => {
@@ -222,6 +224,35 @@ test.describe('거부와 실패', () => {
   });
 });
 
+test.describe('앞 파일이 성공한 뒤 401', () => {
+  test('성공한 파일이 있어도 안내·1쪽 이동 없이 로그인으로 가고 남은 파일은 보내지 않는다', async ({
+    page,
+    request,
+  }) => {
+    const names = namesFor('r401after', 3);
+    await seedMedia(request, { prefix: uniqueName('fill'), count: 25 });
+    await openMedia(page, '?page=2');
+    const uploads = recordUploads(page);
+    await page.route(
+      (url) => url.pathname === ADMIN_MEDIA_PATH,
+      (route) =>
+        route.request().method() === 'POST' && route.request().postData()?.includes(names[1]!)
+          ? route.fulfill({
+              status: 401,
+              contentType: 'application/json',
+              body: JSON.stringify({ statusCode: 401, code: 'UNAUTHORIZED', message: 'x' }),
+            })
+          : route.continue(),
+    );
+
+    await chooseViaButton(page, names.map(pngFile));
+
+    await page.waitForURL((url) => url.pathname.startsWith('/admin/login'));
+    expect(uploads.map((upload) => upload.name)).toEqual([names[0], names[1]]);
+    expect(new URL(page.url()).searchParams.get('next') ?? '').not.toContain('page=1');
+  });
+});
+
 test.describe('올리는 동안', () => {
   test('끌어 놓은 파일은 받지 않고 "올리는 중입니다. 끝난 뒤 다시 올려 주세요."를 알린다', async ({
     page,
@@ -256,7 +287,9 @@ test.describe('올리는 동안', () => {
     await expect(button).toHaveAttribute('aria-disabled', 'true');
     let chooserOpened = false;
     page.on('filechooser', () => (chooserOpened = true));
-    await button.click();
+    // aria-disabled 요소는 Playwright 기본 click이 "활성이 될 때까지" 기다리므로 force로 지금 누른다(올리는 중에 누르는 것이 시험 대상이다).
+    await button.click({ force: true });
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
     await page.waitForTimeout(NO_REQUEST_WAIT_MS / 2);
 
     expect(chooserOpened).toBe(false);
@@ -296,6 +329,8 @@ test.describe('올리는 동안', () => {
     const dialog = await warned;
     expect(dialog.type()).toBe('beforeunload');
     await dialog.dismiss();
+    expect(page.isClosed(), '경고에서 머물면 화면은 그대로다').toBe(false);
+    await expect(progressRegion(page).filter({ hasText: '1개를 올렸습니다.' })).toBeVisible();
   });
 
   test('끝난 뒤에는 창을 닫아도 경고가 없다', async ({ page }) => {
@@ -309,7 +344,10 @@ test.describe('올리는 동안', () => {
       void dialog.dismiss();
     });
 
+    // runBeforeUnload 닫기는 바로 끝나지 않으므로 닫힘 이벤트를 기다린다. 경고가 떴다면 위 핸들러가 머물러서 닫히지 않아 시간 초과로 실패한다.
+    const closed = page.waitForEvent('close', { timeout: 5_000 });
     await page.close({ runBeforeUnload: true });
+    await closed;
 
     expect(page.isClosed()).toBe(true);
     expect(dialogs).toEqual([]);
@@ -357,7 +395,8 @@ test.describe('끌어 놓기', () => {
     await dispatchDrag(title, 'dragover', { files });
     expect(await dropZoneLook(page), '끄는 동안 표시').not.toBe(before);
     await dispatchDrag(title, 'dragleave', { files });
-    expect(await dropZoneLook(page), '벗어나면 되돌아온다').toBe(before);
+    // 배경색은 전환(transition) 중에 서서히 돌아오므로 끝날 때까지 기다린다.
+    await expect.poll(() => dropZoneLook(page), { message: '벗어나면 되돌아온다' }).toBe(before);
 
     await dispatchDrag(title, 'dragenter', { files });
     const notPrevented = await dispatchDrag(title, 'drop', { files });
@@ -366,6 +405,42 @@ test.describe('끌어 놓기', () => {
     await expect(cardOf(page, name!)).toBeVisible();
     expect(uploads).toEqual([{ name, kind: 'image' }]);
     await expect.poll(() => dropZoneLook(page)).toBe(before);
+  });
+
+  test('끌기 전후·끄는 동안 제목·탭·카드의 자리가 움직이지 않고 문서가 길어지지 않는다', async ({
+    page,
+  }) => {
+    const [name] = namesFor('shift', 1);
+    await openMedia(page);
+    await chooseViaButton(page, [pngFile(name!)]);
+    await expect(cardOf(page, name!)).toBeVisible();
+    const title = page.getByRole('heading', { level: 1, name: '미디어' });
+    const measure = () =>
+      page.evaluate(() => {
+        const boxes = [
+          ...document.querySelectorAll('h1, [role="tablist"], main ul > li, main button'),
+        ]
+          .slice(0, 12)
+          .map((element) => {
+            const { x, y, width, height } = element.getBoundingClientRect();
+            return [x, y, width, height].map((value) => Math.round(value * 100) / 100);
+          });
+        return {
+          boxes,
+          scroll: [document.documentElement.scrollWidth, document.documentElement.scrollHeight],
+        };
+      });
+    const before = await measure();
+    const files = [pngFile('shift-probe.png')];
+
+    await dispatchDrag(title, 'dragenter', { files });
+    await dispatchDrag(title, 'dragover', { files });
+    const during = await measure();
+    await dispatchDrag(title, 'dragleave', { files });
+    const after = await measure();
+
+    expect(during, '끄는 동안 배치 이동 0').toEqual(before);
+    expect(after, '벗어난 뒤 배치 이동 0').toEqual(before);
   });
 
   test('파일이 아닌 것(글자)을 끌면 표시도 업로드도 없고 기본 동작도 막지 않는다', async ({

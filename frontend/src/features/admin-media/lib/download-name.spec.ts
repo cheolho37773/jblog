@@ -23,6 +23,9 @@ describe('downloadNameOf (규약 13)', () => {
     ['a.b.png', WEBP_URL, 'a.b.webp'],
     ['이름', WEBP_URL, '이름.webp'],
     ['내 사진 (1).PNG', WEBP_URL, '내 사진 (1).webp'],
+    ['한글 이름 #1 100%.JPG', WEBP_URL, '한글 이름 #1 100%.webp'],
+    ['a%20b#c.png', WEBP_URL, 'a%20b#c.webp'],
+    ['한글 #제목', WEBP_URL, '한글 #제목.webp'],
   ])('이미지 "%s" + %s → "%s"', async (originalName, url, expected) => {
     const downloadNameOf = await load();
 

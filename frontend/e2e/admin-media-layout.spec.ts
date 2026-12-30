@@ -23,8 +23,8 @@ import {
   cards,
   expectImageLoaded,
   mediaList,
+  mockMediaList,
   openMedia,
-  seedMedia,
   signIn,
   uniqueName,
 } from './helpers/media-library';
@@ -52,7 +52,6 @@ const INFO_COLORS = { light: ['#e5ecff', '#2c47c4'], dark: ['#262f58', '#adbcff'
 type TestFixtures = {
   page: Page;
   context: BrowserContext;
-  request: Parameters<typeof seedMedia>[0];
   baseURL: string | undefined;
 };
 
@@ -64,33 +63,43 @@ interface Names {
 }
 
 /**
- * 목록 앞쪽(최신순)이 [긴 이름, 사용 중, 짧은 이름 ×7]이 되도록 만든다.
+ * 목록 앞쪽(최신순)이 [긴 이름, 사용 중, 짧은 이름 ×7]이 되도록 정해 둔 목록(page.route)을 준다.
+ * 병렬로 도는 다른 시험이 같은 픽스처 서버에 파일을 더해 한 쪽(20개) 밖으로 밀리는 일이 없게 서버 목록을 쓰지 않는다.
  * 긴 이름이 맨 앞이라 열이 둘 이상인 폭에서는 짧은 이름 카드와 같은 줄에 놓여 "같은 줄 높이 같음"을 의미 있게 본다.
  */
-async function seedNames(request: TestFixtures['request']): Promise<Names> {
+async function mockNames(page: Page): Promise<Names> {
   const label = uniqueName('lay');
-  await seedMedia(request, { prefix: label, count: SHORT_COUNT });
-  await seedMedia(request, {
-    prefix: `${label}-used`,
-    count: 1,
-    usages: [{ ownerType: 'post', ownerId: '1' }],
-  });
-  await seedMedia(request, { prefix: `${label}-${LONG_RUN}`, count: 1 });
-  await seedMedia(request, { prefix: `${label}-docs`, count: 1, kind: 'document' });
-  return {
+  const names: Names = {
     short: (index) => `${label}-${String(index).padStart(2, '0')}.png`,
     used: `${label}-used-01.png`,
     long: `${label}-${LONG_RUN}-01.png`,
     documents: `${label}-docs-01.pdf`,
   };
+  const shorts = Array.from({ length: SHORT_COUNT }, (_, at) => ({
+    originalName: names.short(SHORT_COUNT - at),
+  }));
+  await mockMediaList(page, [
+    { originalName: names.long },
+    { originalName: names.used, usageCount: 1 },
+    ...shorts,
+    {
+      originalName: names.documents,
+      kind: 'DOCUMENT',
+      mimeType: 'application/pdf',
+      url: '/uploads/fixtures/document-1.pdf',
+      width: null,
+      height: null,
+    },
+  ]);
+  return names;
 }
 
 async function open(
-  { page, context, request, baseURL }: TestFixtures,
+  { page, context, baseURL }: TestFixtures,
   { size, theme = LIGHT, search = '' }: { size: Size; theme?: Theme; search?: string },
 ): Promise<Names> {
   await signIn(context, baseURL!);
-  const names = await seedNames(request);
+  const names = await mockNames(page);
   await pinTheme(page, theme);
   await freezeColorTransitions(page);
   await page.setViewportSize({ width: size.width, height: size.height });
@@ -139,10 +148,9 @@ for (const size of SIZES) {
     test('제목 줄(규약 1): h1 text-admin-title과 안내, 주 버튼 "이미지 올리기"(Upload)가 같은 줄 오른쪽에 있다', async ({
       page,
       context,
-      request,
       baseURL,
     }) => {
-      await open({ page, context, request, baseURL }, { size });
+      await open({ page, context, baseURL }, { size });
 
       const heading = page.getByRole('heading', { level: 1, name: '미디어', exact: true });
       await expectStyles(
@@ -183,10 +191,9 @@ for (const size of SIZES) {
     test('열 배치(규약 2): 열 최소 폭 300·간격 20, 300이 안 되는 폭은 한 열이고 넘치지 않는다', async ({
       page,
       context,
-      request,
       baseURL,
     }) => {
-      await open({ page, context, request, baseURL }, { size });
+      await open({ page, context, baseURL }, { size });
 
       const grid = await rectOf(mediaList(page));
       const rects = await rectsOfCards(page);
@@ -231,10 +238,9 @@ for (const size of SIZES) {
     test('카드(규약 3): 1px admin-line·radius 12, 위 16:9 미리보기는 카드 폭 전체, 아래에 이름 → 메타 → 작업 줄(사용처 왼쪽, 아이콘 오른쪽)', async ({
       page,
       context,
-      request,
       baseURL,
     }) => {
-      const names = await open({ page, context, request, baseURL }, { size });
+      const names = await open({ page, context, baseURL }, { size });
       const card = cardOf(page, names.used);
 
       await expectStyles(
@@ -283,10 +289,9 @@ for (const size of SIZES) {
     test('사용처 표시(규약 3): "사용 N곳"은 info·"미사용"은 neutral, 높이 26에 점이 없다', async ({
       page,
       context,
-      request,
       baseURL,
     }) => {
-      const names = await open({ page, context, request, baseURL }, { size });
+      const names = await open({ page, context, baseURL }, { size });
       const used = cardOf(page, names.used).getByText('사용 1곳', { exact: true });
       const unused = cardOf(page, names.short(1)).getByText('미사용', { exact: true });
 
@@ -316,10 +321,9 @@ for (const size of SIZES) {
     test('같은 줄의 카드는 높이가 같고 작업 줄은 카드 바닥에 맞는다(긴 이름 카드와 짧은 이름 카드)', async ({
       page,
       context,
-      request,
       baseURL,
     }) => {
-      const names = await open({ page, context, request, baseURL }, { size });
+      const names = await open({ page, context, baseURL }, { size });
 
       const rects = await rectsOfCards(page);
       const rows = rowsOf(rects);
@@ -354,10 +358,9 @@ for (const size of SIZES) {
     test('긴 파일 이름은 줄바꿈하고 카드·화면 밖으로 넘치지 않는다', async ({
       page,
       context,
-      request,
       baseURL,
     }) => {
-      const names = await open({ page, context, request, baseURL }, { size });
+      const names = await open({ page, context, baseURL }, { size });
       const card = cardOf(page, names.long);
 
       const heading = await rectOf(card.getByRole('heading', { level: 2 }));
@@ -374,13 +377,9 @@ for (const size of SIZES) {
     test('문서 카드(규약 3): 같은 16:9 칸에 FileText와 "PDF", 가로·세로 없는 메타', async ({
       page,
       context,
-      request,
       baseURL,
     }) => {
-      const names = await open(
-        { page, context, request, baseURL },
-        { size, search: '?kind=document' },
-      );
+      const names = await open({ page, context, baseURL }, { size, search: '?kind=document' });
       const card = cardOf(page, names.documents);
 
       await expect(card).toBeVisible();
@@ -404,10 +403,9 @@ for (const size of SIZES) {
     test('터치 영역 44(규약 18): 탭·미사용만·올리기·카드의 아이콘 버튼', async ({
       page,
       context,
-      request,
       baseURL,
     }) => {
-      const names = await open({ page, context, request, baseURL }, { size });
+      const names = await open({ page, context, baseURL }, { size });
       const card = cardOf(page, names.used);
 
       const targets = {
@@ -434,10 +432,9 @@ test.describe('관리자 미디어 카드 색', () => {
   test('1440 Dark: 카드 선·배경, 제목, 사용처 색이 Dark 토큰이다', async ({
     page,
     context,
-    request,
     baseURL,
   }) => {
-    const names = await open({ page, context, request, baseURL }, { size: DESKTOP, theme: DARK });
+    const names = await open({ page, context, baseURL }, { size: DESKTOP, theme: DARK });
     const card = cardOf(page, names.used);
 
     await expectStyles(
@@ -466,10 +463,9 @@ test.describe('관리자 미디어 카드 접근성', () => {
     test(`axe ${sizeLabel(size)}: 카드 목록에 serious·critical 위반이 없다`, async ({
       page,
       context,
-      request,
       baseURL,
     }) => {
-      await open({ page, context, request, baseURL }, { size });
+      await open({ page, context, baseURL }, { size });
 
       const result = await new AxeBuilder({ page }).analyze();
 

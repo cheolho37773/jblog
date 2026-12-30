@@ -199,7 +199,11 @@ export async function delayUploads(page: Page, delayMs: number) {
   return state;
 }
 
-/** 지금 보는 목록 요청(GET)만 정해 둔 목록으로 바꾼다. 다른 파일을 끼우지 않고 한 화면을 정확히 시험할 때 쓴다. */
+/**
+ * 지금 보는 목록 요청(GET)만 정해 둔 목록으로 바꾼다. 다른 파일을 끼우지 않고 한 화면을 정확히 시험할 때 쓴다.
+ * 서버처럼 `kind`(image·document)와 `unused=true`를 걸러 주므로 탭을 옮겨도 맞는 목록이 나온다. 한 쪽(20개)에 다 담긴다.
+ * 병렬로 도는 다른 시험이 같은 픽스처 서버에 파일을 더해도 이 화면의 목록은 그대로다.
+ */
 export async function mockMediaList(page: Page, items: Partial<MediaItem>[]) {
   const full = items.map((item, index) => ({
     id: `00000000-0000-4000-8000-${String(900 + index).padStart(12, '0')}`,
@@ -216,20 +220,26 @@ export async function mockMediaList(page: Page, items: Partial<MediaItem>[]) {
   }));
   await page.route(
     (url) => url.pathname === ADMIN_MEDIA_PATH,
-    (route) =>
-      route.request().method() === 'GET'
-        ? route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({
-              items: full,
-              page: 1,
-              size: PAGE_SIZE,
-              totalItems: full.length,
-              totalPages: 1,
-            }),
-          })
-        : route.continue(),
+    (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const query = new URL(route.request().url()).searchParams;
+      const kind = query.get('kind')?.toUpperCase();
+      const unusedOnly = query.get('unused') === 'true';
+      const shown = full.filter(
+        (item) => (!kind || item.kind === kind) && (!unusedOnly || item.usageCount === 0),
+      );
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: shown,
+          page: 1,
+          size: PAGE_SIZE,
+          totalItems: shown.length,
+          totalPages: 1,
+        }),
+      });
+    },
   );
   return full;
 }

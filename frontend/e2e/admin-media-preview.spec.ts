@@ -9,6 +9,7 @@ import {
   bottom,
 } from './helpers/admin-table-layout';
 import {
+  cardOf,
   expectImageLoaded,
   type MediaItem,
   MESSAGES,
@@ -32,9 +33,12 @@ const SLOW_IMAGE_MS = 1_200;
 const FILL_RATIO = 0.8;
 const TAB_PRESSES = 14;
 const RATIO_TOLERANCE = 0.01;
+const STACKED_BELOW = 768;
+const STACKED_IMAGE_RATIO = 0.8;
 const LONG_NAME = `${'y'.repeat(120)}.png`;
 const VIEWPORTS = {
   desktop: { width: 1440, height: 900 },
+  tablet: { width: 768, height: 1024 },
   phone: { width: 375, height: 800 },
   narrow: { width: 320, height: 640 },
 } as const;
@@ -174,12 +178,51 @@ test.describe('열기와 구조 (규약 14)', () => {
     }
   });
 
-  test('이미지가 하나면 이전·다음 버튼을 그리지 않는다', async ({ page }) => {
+  test('이미지가 하나면 이전·다음 버튼을 그리지 않고 화살표 키도 아무 일이 없다', async ({
+    page,
+  }) => {
     const dialog = await openPreview(page, 'beta.png', [BETA]);
 
     await expect(inDialog(dialog).previous).toHaveCount(0);
     await expect(inDialog(dialog).next).toHaveCount(0);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowLeft');
+    await expect(dialogOf(page, 'beta.png')).toBeVisible();
+    await expect(dialog.getByText('1 / 1', { exact: true })).toBeVisible();
   });
+
+  for (const [label, viewport] of Object.entries(VIEWPORTS)) {
+    const stacked = viewport.width < STACKED_BELOW;
+    test(`${label}(${viewport.width}px): 이전·다음은 ${stacked ? '이미지 아래 한 줄이고 이미지가 창 폭을 쓴다' : '이미지 양옆에 있다'}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      const dialog = await openPreview(page, 'beta.png');
+      const image = dialog.locator('img');
+      await expectImageLoaded(image);
+      const { previous, next } = inDialog(dialog);
+
+      const [box, shown, back, forward] = [
+        await rectOf(dialog),
+        await rectOf(image),
+        await rectOf(previous),
+        await rectOf(next),
+      ];
+
+      if (stacked) {
+        expect(back.y, '이전은 이미지 아래').toBeGreaterThanOrEqual(bottom(shown) - PX);
+        expect(forward.y, '다음은 이미지 아래').toBeGreaterThanOrEqual(bottom(shown) - PX);
+        expect(Math.abs(back.y - forward.y), '한 줄').toBeLessThanOrEqual(PX);
+        expect(back.x, '이전이 왼쪽').toBeLessThan(forward.x);
+        expect(shown.width / box.width, '이미지가 창 폭을 쓴다').toBeGreaterThanOrEqual(
+          STACKED_IMAGE_RATIO,
+        );
+      } else {
+        expect(right(back), '이전은 이미지 왼쪽').toBeLessThanOrEqual(shown.x + PX);
+        expect(forward.x, '다음은 이미지 오른쪽').toBeGreaterThanOrEqual(right(shown) - PX);
+      }
+    });
+  }
 });
 
 test.describe('이전·다음·키보드 (규약 15·17)', () => {
@@ -255,6 +298,59 @@ test.describe('이전·다음·키보드 (규약 15·17)', () => {
     for (let press = 0; press < TAB_PRESSES; press += 1) {
       await page.keyboard.press('Shift+Tab');
       expect(await focusIsInside(dialog), `Shift+Tab ${press + 1}번째`).toBe(true);
+    }
+  });
+});
+
+test.describe('포커스 선 (규약 18)', () => {
+  /** Tab만으로 대상에 포커스를 옮긴다(:focus-visible은 키보드 이동에서만 확실히 켜진다). */
+  async function tabTo(page: Page, target: Locator) {
+    for (let press = 0; press < 60; press += 1) {
+      if (await target.evaluate((element) => element === document.activeElement)) return;
+      await page.keyboard.press('Tab');
+    }
+    throw new Error('Tab으로 대상에 닿지 못했다');
+  }
+
+  /** 포커스 선의 바깥 가장자리 사각형(윤곽선 폭·간격 포함)과 그 선이 그려지는지. */
+  const outlineOf = (control: Locator) =>
+    control.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const { x, y, width, height } = element.getBoundingClientRect();
+      const grow = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+      return {
+        drawn: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0,
+        left: x - grow,
+        top: y - grow,
+        right: x + width + grow,
+        bottom: y + height + grow,
+      };
+    });
+
+  test('카드의 크게 보기 버튼에 키보드로 닿으면 포커스 선이 보이고 카드 밖으로 잘리지 않는다', async ({
+    page,
+  }) => {
+    await mockMediaList(page, [ALPHA, BETA]);
+    await openMedia(page);
+    const button = previewButton(page, 'alpha.JPG');
+    await tabTo(page, button);
+
+    const outline = await outlineOf(button);
+    const card = await rectOf(cardOf(page, 'alpha.JPG'));
+
+    expect(outline.drawn, '포커스 선이 그려진다').toBe(true);
+    expect(outline.left, '카드 왼쪽 안').toBeGreaterThanOrEqual(card.x - 0.5);
+    expect(outline.top, '카드 위쪽 안').toBeGreaterThanOrEqual(card.y - 0.5);
+    expect(outline.right, '카드 오른쪽 안').toBeLessThanOrEqual(right(card) + 0.5);
+  });
+
+  test('크게 보기 창의 버튼도 키보드로 닿으면 포커스 선이 보인다', async ({ page }) => {
+    const dialog = await openPreview(page, 'beta.png');
+    const { next, close } = inDialog(dialog);
+
+    for (const control of [next, close]) {
+      await tabTo(page, control);
+      expect((await outlineOf(control)).drawn).toBe(true);
     }
   });
 });
