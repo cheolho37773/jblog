@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { accessClaims, signAccessJwt } from '../../../../e2e/fixtures/admin-auth';
+import { accessClaims, signAccessJwt } from '../../../e2e/fixtures/admin-auth';
 
 /**
  * M4-08a ① 선작성: 로고 검색·조회 서버 액션 searchTechIconsAction·lookupTechIconsAction (지시서 동작 규약 14).

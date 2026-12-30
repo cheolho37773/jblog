@@ -3,14 +3,9 @@
 import { Image as ImageIcon, ImagePlus } from 'lucide-react';
 import { useContext, useId } from 'react';
 import { AdminButton } from '@/components/admin/ui/AdminButton';
+import { PanelCard } from '@/components/admin/ui/PanelCard';
 import { MAX_EXCERPT_LENGTH, type EditorFields } from '../lib/editor-fields';
-import {
-  HINT_CLASS,
-  LockedContext,
-  PanelCard,
-  REFLECT_ON_PUBLISH,
-  TextField,
-} from './panel-fields';
+import { HINT_CLASS, LockedContext, REFLECT_ON_PUBLISH, TextField } from './panel-fields';
 
 // 커버와 요약 카드 (지시서 M4-U6 규약 13).
 

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { pickTech, setSwitch } from '../helpers/project-editor';
 import { CSRF_HEADERS, loginAsTestAdmin, resetFullstackData, runBackendJobs } from './helpers';
 
 // M4-10b ① 선작성: 관리자 프로젝트 화면을 진짜 백엔드(NODE_ENV=test)·PostgreSQL·업로드 저장소와 함께 확인한다.
@@ -94,6 +95,7 @@ const source = (page: Page) => page.locator('.cm-content');
 const picker = (page: Page) => page.getByRole('dialog', { name: '이미지 선택' });
 const cards = (page: Page) => page.locator('ul[aria-label="프로젝트"]');
 const cardTitles = (page: Page) => cards(page).locator('h2').allTextContents();
+const projectList = (page: Page) => page.getByRole('list', { name: '프로젝트 목록' });
 const saveButton = (page: Page) => page.getByRole('button', { name: '저장', exact: true });
 
 async function setSource(page: Page, text: string) {
@@ -129,8 +131,9 @@ async function addViaScreen(
   await field(page, '썸네일 URL').fill(DUMMY_THUMBNAIL);
   await field(page, '역할').fill('Fs Backend');
   await field(page, '시작일').fill('2025-03-01');
-  await page.getByRole('checkbox', { name: '공개', exact: true }).check();
-  for (const tech of techs) await page.getByRole('checkbox', { name: tech, exact: true }).check();
+  await setSwitch(page, '공개', true);
+  // M4-U7: 체크박스는 "기술 추가"를 펼쳐야 보인다. 준 순서대로 고른다.
+  for (const tech of techs) await pickTech(page, tech);
   await setSource(page, contentMd);
   await save(page, TEXT.created);
   await expect(page).toHaveURL((url) => /^\/admin\/projects\/\d+$/.test(url.pathname));
@@ -161,7 +164,7 @@ async function expectStatus(page: Page, slug: string, status: number) {
 
 async function openList(page: Page) {
   await page.goto(LIST_UI_PATH);
-  await expect(page.getByRole('table')).toBeVisible({ timeout: FLOW_TIMEOUT_MS });
+  await expect(projectList(page)).toBeVisible({ timeout: FLOW_TIMEOUT_MS });
 }
 
 test('① 화면에서 만들어 공개한 프로젝트가 /projects에 순서·앞 3개 기술로, 상세에 본문까지 보인다', async ({
@@ -176,7 +179,7 @@ test('① 화면에서 만들어 공개한 프로젝트가 /projects에 순서·
 
   await openList(page);
   await page.getByRole('button', { name: `${SECOND.title} 위로 이동` }).click();
-  await expect(page.getByRole('table').locator('tbody tr td:nth-child(3) a')).toHaveText([
+  await expect(projectList(page).getByRole('heading', { level: 2 })).toHaveText([
     SECOND.title,
     FIRST.title,
   ]);
@@ -234,7 +237,7 @@ test('② 편집·주소 변경(이전 주소 404)·비공개·삭제가 공개 
 
   await page.goto(editPath);
   await expect(source(page)).toBeVisible();
-  await page.getByRole('checkbox', { name: '공개', exact: true }).uncheck();
+  await setSwitch(page, '공개', false);
   await save(page, TEXT.saved);
   await runBackendJobs(request);
   await expectStatus(page, RENAMED_SLUG, 404);
@@ -242,7 +245,7 @@ test('② 편집·주소 변경(이전 주소 404)·비공개·삭제가 공개 
 
   await page.goto(editPath);
   await expect(source(page)).toBeVisible();
-  await page.getByRole('checkbox', { name: '공개', exact: true }).check();
+  await setSwitch(page, '공개', true);
   await save(page, TEXT.saved);
   await runBackendJobs(request);
   await expectStatus(page, RENAMED_SLUG, 200);

@@ -60,7 +60,7 @@ const actions = vi.hoisted(() => ({
   search: vi.fn<(query: string) => Promise<unknown>>(),
   lookup: vi.fn<(keys: string[]) => Promise<unknown>>(),
 }));
-vi.mock('../actions/tech-icon-actions', () => ({
+vi.mock('@/lib/tech-icons/tech-icon-actions', () => ({
   searchTechIconsAction: (query: string) => actions.search(query),
   lookupTechIconsAction: (keys: string[]) => actions.lookup(keys),
 }));
@@ -847,7 +847,7 @@ describe('순서 변경 성공 뒤 목록 무효화 (규약 17, Codex r1-1)', ()
   });
 });
 
-// 로고 조회 나누기(200·201개 경계, 일부·전부 실패)는 lib/use-tech-icon-lookup.spec.tsx에서 훅으로 본다.
+// 로고 조회 나누기(200·201개 경계, 일부·전부 실패)는 src/lib/tech-icons/use-tech-icon-lookup.spec.tsx에서 훅으로 본다.
 
 // ───────────────────────── Home 노출 스위치 (규약 8) ─────────────────────────
 

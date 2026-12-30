@@ -21,7 +21,7 @@ import {
 } from '../lib/tech-stack-messages';
 import { useDialogSession } from '@/components/admin/use-dialog-session';
 import { TECH_STACK_SCOPE_VIEWS } from '../lib/tech-stack-scope-view';
-import { useTechIconLookup } from '../lib/use-tech-icon-lookup';
+import { useTechIconLookup } from '@/lib/tech-icons/use-tech-icon-lookup';
 import { useTechStackCommands } from '../lib/use-tech-stack-commands';
 import { useTechStackOrder } from '../lib/use-tech-stack-order';
 import { TechStackFormDialog, type TechStackSaveRequest } from './TechStackFormDialog';

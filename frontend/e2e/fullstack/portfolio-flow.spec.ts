@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { pickTech, setSwitch } from '../helpers/project-editor';
 import { CSRF_HEADERS, loginAsTestAdmin, resetFullstackData, runBackendJobs } from './helpers';
 
 // M4-11 규약 5: 포트폴리오 통합 시나리오 1개(빈 DB → 관리자 화면 입력 → Home 섹션 켜기 → 공개 화면 전부 확인).
@@ -171,9 +172,9 @@ async function inputProject(page: Page) {
   await fieldByLabel('주소').fill(PROJECT.slug);
   await fieldByLabel('썸네일 URL').fill(DUMMY_THUMBNAIL);
   await fieldByLabel('시작일').fill('2025-03-01');
-  await page.getByRole('checkbox', { name: '공개', exact: true }).check();
-  await page.getByRole('checkbox', { name: 'Featured', exact: true }).check();
-  await page.getByRole('checkbox', { name: PROJECT_TECH.name, exact: true }).check();
+  await setSwitch(page, '공개', true);
+  await setSwitch(page, 'Featured', true);
+  await pickTech(page, PROJECT_TECH.name);
   await source.click();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.insertText(PROJECT.body);

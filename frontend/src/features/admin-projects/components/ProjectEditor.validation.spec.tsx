@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   installFakeBroadcastChannel,
@@ -19,7 +19,6 @@ import {
   FakeProjects,
   TEXT,
   alertTexts,
-  checkbox,
   expectFieldError,
   expectNoFieldError,
   field,
@@ -30,6 +29,7 @@ import {
   openEditor,
   save,
   saveCalls,
+  toggle,
   type,
   waitForCalls,
   type TextFieldName,
@@ -75,6 +75,14 @@ vi.mock('@/lib/markdown-editor/render-preview', async () => {
   };
 });
 
+vi.mock('server-only', () => ({}));
+// 고른 기술 줄의 로고 조회(서버 액션). 지정하지 않은 테스트에서는 조회가 실패해 로고 자리가 빈다.
+const iconLookup = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/tech-icons/tech-icon-actions', () => ({
+  searchTechIconsAction: vi.fn(),
+  lookupTechIconsAction: (keys: string[]) => iconLookup(keys),
+}));
+
 let server: FakeProjects;
 let media: FakeMediaApi;
 let client: QueryClient;
@@ -83,6 +91,7 @@ let restoreFormData: () => void;
 
 beforeEach(async () => {
   vi.resetModules();
+  iconLookup.mockReset();
   http.reset();
   Object.values(nav).forEach((mock) => mock.mockClear());
   installFakeBroadcastChannel();
@@ -218,13 +227,13 @@ describe('오류 지우기 (규약 17)', () => {
   it('공개인데 썸네일이 없으면 썸네일 필드 오류이고, 공개를 끄면 그 오류도 지워져 저장된다', async () => {
     await openEditor(client, 'new');
     fillRequired();
-    fireEvent.click(checkbox('공개'));
+    toggle('공개');
     save();
     await waitFor(() => expectFieldError('썸네일 URL', TEXT.thumbnailRequired));
     expect(field('썸네일 URL')).toHaveFocus();
     expect(saveCalls(http)).toEqual([]);
 
-    fireEvent.click(checkbox('공개'));
+    toggle('공개');
 
     expectNoFieldError('썸네일 URL');
     save();
@@ -237,7 +246,7 @@ describe('오류 지우기 (규약 17)', () => {
     save();
     await waitFor(() => expectFieldError('썸네일 URL', TEXT.media));
 
-    fireEvent.click(checkbox('공개'));
+    toggle('공개');
 
     expectFieldError('썸네일 URL', TEXT.media);
   });

@@ -3,8 +3,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import type { TechIconOption } from '@/lib/tech-icons/tech-icon';
-import { lookupTechIconsAction } from '../actions/tech-icon-actions';
-import { MAX_LOOKUP_KEYS } from '../actions/tech-icon-result';
+import { lookupTechIconsAction } from './tech-icon-actions';
+import { MAX_LOOKUP_KEYS } from './tech-icon-result';
 
 const ICON_QUERY_KEY = ['admin', 'tech-icons'] as const;
 

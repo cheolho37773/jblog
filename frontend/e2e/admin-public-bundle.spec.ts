@@ -121,7 +121,9 @@ test('관리자 프로젝트 목록 화면은 CodeMirror 청크를 받지 않는
   const scripts = collectScripts(page);
 
   await page.goto('/admin/projects');
-  await expect(page.getByRole('table').getByRole('row')).toHaveCount(FIXED_PROJECTS.length + 1);
+  await expect(page.getByRole('list', { name: '프로젝트 목록' }).getByRole('listitem')).toHaveCount(
+    FIXED_PROJECTS.length,
+  );
   await page.waitForLoadState('networkidle');
 
   const loaded = await scripts();

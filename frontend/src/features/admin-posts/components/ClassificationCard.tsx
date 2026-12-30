@@ -2,17 +2,17 @@
 
 import { useContext, useEffect, useId, useRef, type RefObject } from 'react';
 import { AdminButton } from '@/components/admin/ui/AdminButton';
+import { ADMIN_INPUT_CLASS } from '@/components/admin/ui/input-class';
+import { PanelCard } from '@/components/admin/ui/PanelCard';
 import { Switch } from '@/components/ui/Switch';
 import { formatDateTime } from '@/lib/format-date-time';
 import type { AdminCategory, AdminPost, EditorFields } from '../lib/editor-fields';
 import {
   HINT_CLASS,
   INLINE_ACTION_CLASS,
-  INPUT_CLASS,
   InstantLabel,
   LABEL_CLASS,
   LockedContext,
-  PanelCard,
   type InstantControls,
 } from './panel-fields';
 import { TagInput } from './TagInput';
@@ -78,7 +78,7 @@ function CategorySelect({
         disabled={locked}
         aria-describedby={selectedInactive ? hintId : undefined}
         onChange={(event) => onChange(event.target.value ? Number(event.target.value) : null)}
-        className={INPUT_CLASS}
+        className={ADMIN_INPUT_CLASS}
       >
         <option value="">카테고리 없음</option>
         {categories.map((category) => (

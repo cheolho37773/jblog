@@ -49,7 +49,7 @@ vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
-vi.mock('../actions/tech-icon-actions', () => ({
+vi.mock('@/lib/tech-icons/tech-icon-actions', () => ({
   searchTechIconsAction: () =>
     Promise.resolve({
       ok: true,

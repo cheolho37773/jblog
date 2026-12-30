@@ -43,6 +43,7 @@ import {
   newClient,
   normalized,
   openEditor,
+  pickTech,
   politeText,
   pressShortcut,
   projectPath,
@@ -51,6 +52,7 @@ import {
   saveCalls,
   sleep,
   techCalls,
+  toggle,
   type,
   updateCalls,
   waitForCalls,
@@ -97,6 +99,14 @@ vi.mock('@/lib/markdown-editor/render-preview', async () => {
   };
 });
 
+vi.mock('server-only', () => ({}));
+// 고른 기술 줄의 로고 조회(서버 액션). 지정하지 않은 테스트에서는 조회가 실패해 로고 자리가 빈다.
+const iconLookup = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/tech-icons/tech-icon-actions', () => ({
+  searchTechIconsAction: vi.fn(),
+  lookupTechIconsAction: (keys: string[]) => iconLookup(keys),
+}));
+
 let server: FakeProjects;
 let media: FakeMediaApi;
 let client: QueryClient;
@@ -105,6 +115,7 @@ let restoreFormData: () => void;
 
 beforeEach(async () => {
   vi.resetModules();
+  iconLookup.mockReset();
   http.reset();
   Object.values(nav).forEach((mock) => mock.mockClear());
   installFakeBroadcastChannel();
@@ -144,8 +155,8 @@ describe('새 프로젝트 저장 (규약 18·20·21)', () => {
   it('전체를 CSRF와 함께 POST로 보내고 비운 선택 필드는 뺀다', async () => {
     await openEditor(client, 'new');
     fillRequired({ title: ' 새 제목 ', summary: '새 요약' });
-    fireEvent.click(checkbox('Docker'));
-    fireEvent.click(checkbox('NestJS'));
+    pickTech('Docker');
+    pickTech('NestJS');
     type('시작일', '2025-03-01');
 
     save();
@@ -282,7 +293,7 @@ describe('편집 저장 (규약 18·20·21)', () => {
     type('제목', 'Alpha 2');
     type('종료일', '');
     type('데모 주소', '');
-    fireEvent.click(checkbox('Featured'));
+    toggle('Featured');
 
     save();
 
@@ -415,7 +426,7 @@ describe('요청 중 (규약 20)', () => {
 
     type('제목', 'Alpha 3');
     await setSource('요청 중 고친 본문');
-    fireEvent.click(checkbox('Docker'));
+    pickTech('Docker');
     await update.release();
 
     await waitFor(() => expect(politeText()).toContain(TEXT.saved));
@@ -517,14 +528,14 @@ describe('저장 실패 (규약 22): 입력은 항상 그대로다', () => {
     type('제목', '고친 제목');
     type('한 줄 요약', '고친 요약');
     await setSource('고친 본문');
-    fireEvent.click(checkbox('Featured'));
+    toggle('Featured');
     type('썸네일 URL', '/uploads/new.png');
     type('시작일', '2024-01-01');
     type('종료일', '2024-02-01');
     type('역할', '고친 역할');
     type('GitHub 주소', 'https://git.example.com/new');
     type('데모 주소', 'https://demo.example.com/new');
-    fireEvent.click(checkbox('Docker'));
+    pickTech('Docker');
     fireEvent.click(button('NestJS 위로 이동'));
   }
 
@@ -581,7 +592,7 @@ describe('저장 실패 (규약 22): 입력은 항상 그대로다', () => {
         : server.normalReply('update')(call);
     };
     type('제목', 'Alpha 2');
-    fireEvent.click(checkbox('Docker'));
+    pickTech('Docker');
     save();
     await waitFor(() => expect(alertTexts()).toContain(TEXT.badRequest));
     await waitFor(() => expect(chosenRow('PostgreSQL')).toHaveTextContent(TEXT.techDeleted));

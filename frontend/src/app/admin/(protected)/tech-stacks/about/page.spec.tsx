@@ -18,7 +18,7 @@ import {
 const http = installHttpMock();
 
 vi.mock('server-only', () => ({}));
-vi.mock('@/features/admin-tech-stacks/actions/tech-icon-actions', () => ({
+vi.mock('@/lib/tech-icons/tech-icon-actions', () => ({
   searchTechIconsAction: () => Promise.resolve({ ok: true, icons: [] }),
   lookupTechIconsAction: () => Promise.resolve({ ok: true, icons: [] }),
 }));

@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useId, type ReactNode } from 'react';
-import { AdminCard } from '@/components/admin/ui/AdminCard';
+import { ADMIN_INPUT_CLASS } from '@/components/admin/ui/input-class';
 
 // 발행 설정 카드들이 함께 쓰는 입력칸·안내·잠금 상태 (UI §5.10 입력칸·카드).
 
@@ -9,10 +9,6 @@ export const REFLECT_ON_PUBLISH = '수정사항 발행 시 반영';
 const INSTANT_LABEL = '즉시 반영';
 const TEXTAREA_ROWS = 3;
 
-// :read-only는 select에도 맞는다(select는 편집 불가 요소). 그러면 카테고리 select의 글자가 흐려져 Light 대비가 4.5 밑이 되므로
-// 읽기 전용 표시(opacity)는 input·textarea에만 건다.
-export const INPUT_CLASS =
-  'text-b4 bg-surface text-body placeholder:text-input-placeholder border-border-strong rounded-admin-control min-h-11.5 w-full border px-3.5 py-2 not-[select]:read-only:opacity-70';
 export const LABEL_CLASS = 'text-b5-medium text-strong';
 // 글자 버튼의 안쪽 여백(16)만큼 밖으로 당겨, 줄이 바뀌어도 버튼 글자가 다른 글자와 같은 끝에 맞는다.
 export const INLINE_ACTION_CLASS = '-mx-4';
@@ -39,16 +35,6 @@ export function InstantLabel() {
   return <span className="text-b5-medium text-primary-text">{INSTANT_LABEL}</span>;
 }
 
-export function PanelCard({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    // 오른쪽 열은 288까지 좁아지므로 안쪽 여백을 넓은 화면에서도 20으로 둔다.
-    <AdminCard className="tablet:p-5 flex flex-col gap-4">
-      <h2 className="text-b4-medium text-strong">{title}</h2>
-      {children}
-    </AdminCard>
-  );
-}
-
 export function TextField({
   label,
   value,
@@ -71,7 +57,7 @@ export function TextField({
     value,
     maxLength,
     readOnly: locked,
-    className: INPUT_CLASS,
+    className: ADMIN_INPUT_CLASS,
   };
   return (
     <div className="flex flex-col gap-2">

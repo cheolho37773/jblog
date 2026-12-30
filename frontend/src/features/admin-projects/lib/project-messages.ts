@@ -46,7 +46,8 @@ export const LEAVE_CONFIRM = {
 
 export const FIELD_HELP = {
   featured: 'Home의 대표 프로젝트에 앞에서부터 4개까지 보입니다.',
-  slug: '비우면 제목으로 만듭니다.',
+  slug: '/projects/ 뒤에 붙습니다.',
+  slugNew: '/projects/ 뒤에 붙습니다. 비우면 제목으로 만듭니다.',
   thumbnailEmpty: '공개하려면 썸네일이 필요합니다.',
   endedOn: '비우면 진행 중으로 보입니다. 시작일도 비우면 기간을 보이지 않습니다.',
 } as const;

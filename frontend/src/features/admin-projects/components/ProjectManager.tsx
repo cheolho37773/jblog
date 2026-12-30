@@ -1,12 +1,13 @@
 'use client';
 
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Notices } from '@/components/admin/Notices';
 import { useDialogSession } from '@/components/admin/use-dialog-session';
 import { useNotice } from '@/components/admin/use-notice';
-import { Button } from '@/components/ui/Button';
+import { AdminButton } from '@/components/admin/ui/AdminButton';
 import {
   PROJECT_LIST_QUERY_KEY,
   ProjectApiError,
@@ -20,14 +21,15 @@ import {
 } from '../lib/project-messages';
 import { useProjectDelete } from '../lib/use-project-delete';
 import { useProjectOrder } from '../lib/use-project-order';
-import { ProjectTable, type ProjectRowHandlers } from './ProjectTable';
+import type { ProjectCardHandlers } from './ProjectCard';
+import { ProjectCardList } from './ProjectCardList';
 
 function ListBody({
   list,
   rowHandlers,
 }: {
   list: UseQueryResult<AdminProjectListItem[]>;
-  rowHandlers: ProjectRowHandlers;
+  rowHandlers: ProjectCardHandlers;
 }) {
   if (list.isPending) {
     return (
@@ -46,19 +48,19 @@ function ListBody({
     );
   }
   if (list.data.length === 0) return <p className="text-b4 text-muted">{LIST_MESSAGES.empty}</p>;
-  return <ProjectTable projects={list.data} {...rowHandlers} />;
+  return <ProjectCardList projects={list.data} {...rowHandlers} />;
 }
 
 /**
  * 관리자 프로젝트 목록 (지시서 M4-10b 규약 1~8, 프론트 §7.2). 순서와 삭제를 맡고, 추가·편집은 따로 있는 화면으로 간다.
- * 요청 결과는 표 위 안내(`Notices`) 하나로 알리며, 다음 동작을 시작할 때 지운다.
+ * 요청 결과는 목록 위 안내(`Notices`) 하나로 알리며, 다음 동작을 시작할 때 지운다.
  */
 export function ProjectManager() {
   const { notice, notify } = useNotice();
   const { dialog: deleteTarget, show, trackOpen } = useDialogSession<AdminProjectListItem>();
   const list = useQuery({ queryKey: PROJECT_LIST_QUERY_KEY, queryFn: fetchAdminProjects });
   const {
-    containerRef: tableContainerRef,
+    containerRef: listContainerRef,
     locked: orderLocked,
     move: moveProject,
   } = useProjectOrder(list.data, notify);
@@ -71,18 +73,20 @@ export function ProjectManager() {
 
   return (
     <section className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-h1 text-strong">프로젝트</h1>
-        <Button asChild variant="primary" className="px-4 py-2">
+      {/* 줄을 바꾸지 않는다: 안내가 길어도 주 버튼은 좁은 화면에서 오른쪽에 남고, 안내 글자가 줄을 바꾼다. */}
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="text-admin-title text-strong">프로젝트</h1>
+          <p className="text-b5 text-muted">{LIST_MESSAGES.pageGuide}</p>
+        </div>
+        <AdminButton asChild variant="primary" icon={Plus} className="shrink-0">
           <Link href="/admin/projects/new">새 프로젝트</Link>
-        </Button>
+        </AdminButton>
       </div>
-
-      <p className="text-b5 text-muted">{LIST_MESSAGES.pageGuide}</p>
 
       <Notices notice={notice} />
 
-      <div ref={tableContainerRef}>
+      <div ref={listContainerRef}>
         <ListBody
           list={list}
           rowHandlers={{ orderLocked, onMove: moveProject, onDelete: askDelete }}

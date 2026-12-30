@@ -183,6 +183,15 @@ describe('아바타 (규약 10)', () => {
     expect(isDisabled(button('아바타 지우기'))).toBe(true);
   });
 
+  it('"아바타 지우기" 뒤 포커스는 "이미지 선택"으로 간다 (M4-U7 규약 12)', async () => {
+    server.profile = makeProfile({ avatarUrl: AVATAR_URL });
+    await openManager(client);
+
+    click(button('아바타 지우기'));
+
+    await waitFor(() => expect(button('이미지 선택')).toHaveFocus());
+  });
+
   it('지운 뒤 저장하면 avatarUrl이 null로 나간다', async () => {
     server.profile = makeProfile({ avatarUrl: AVATAR_URL });
     await openManager(client);

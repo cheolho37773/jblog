@@ -5,6 +5,14 @@ import { expect, test, type Page } from '@playwright/test';
 import { signIn } from './helpers/admin';
 import { clickMenu, menuLink } from './helpers/admin-nav';
 import {
+  openTechPicker,
+  pickTech,
+  setSwitch,
+  switchOf,
+  techGroup,
+  techToggle,
+} from './helpers/project-editor';
+import {
   FIXED_PROJECTS,
   FIXED_PROJECT_DETAIL,
   FIXED_THUMBNAIL_URL,
@@ -21,6 +29,7 @@ import { FIXED_PROJECT_TECH_STACKS, mockTechStackApi } from './helpers/tech-stac
 import { freezeColorTransitions, pinTheme, THEMES } from './helpers/theme';
 
 // M4-10b ① 선작성: 관리자 프로젝트 목록·추가·편집 화면 (prod 프로젝트, 픽스처 API).
+// M4-U7: 목록은 카드(ol "프로젝트 목록"), 공개·Featured는 스위치, 기술은 "기술 추가"를 펼쳐 고른다. 배치·색은 admin-projects-layout.spec.ts가 본다.
 // 관리자 프로젝트 API는 helpers/projects-mock.ts, 기술스택은 tech-stacks-mock.ts가 테스트마다 흉내 내므로 병렬로 돌려도 안전하다.
 // 이미지 올리기(POST /api/admin/media)는 픽스처 서버가 받는다(/uploads/fixtures/ 주소를 돌려준다).
 // 본문은 실제 CodeMirror에 입력한다(컴포넌트 테스트는 textarea 모의다). 늦은 응답은 hold()로 붙잡는다(시간 지연 없음).
@@ -36,7 +45,7 @@ const DESKTOP = { width: 1440, height: 900 };
 const LAPTOP_MIN = 1024;
 const RATIO_16_9 = 16 / 9;
 const RATIO_TOLERANCE = 0.05;
-const SIDE_WIDTH = 320;
+const SIDE_MIN_WIDTH = 288;
 const SIZE_TOLERANCE = 2;
 const SUMMARY_MAX = 60;
 const COVER_PNG = fs.readFileSync(path.join(__dirname, 'fixtures', 'assets', 'cover-indigo.png'));
@@ -70,8 +79,10 @@ test.beforeEach(async ({ context, baseURL }) => {
 // ───────────────────────── 요소·동작 ─────────────────────────
 
 const main = (page: Page) => page.getByRole('main');
-const table = (page: Page) => page.getByRole('table');
-const rowLinks = (page: Page) => table(page).locator('tbody tr td:nth-child(3) a');
+const projectList = (page: Page) => page.getByRole('list', { name: '프로젝트 목록' });
+/** 카드마다 제목(h2) 안의 링크. */
+const rowLinks = (page: Page) =>
+  projectList(page).getByRole('heading', { level: 2 }).getByRole('link');
 const polite = (page: Page, text: string) =>
   main(page).locator('[aria-live="polite"]').filter({ hasText: text });
 const alertWith = (page: Page, text: string) => page.getByRole('alert').filter({ hasText: text });
@@ -95,14 +106,18 @@ async function mockApis(
 async function openList(page: Page) {
   await page.goto(LIST_PATH);
   await expect(page.getByRole('heading', { level: 1, name: '프로젝트' })).toBeVisible();
-  await expect(table(page)).toBeVisible();
+  await expect(projectList(page)).toBeVisible();
 }
 
 /** 편집 화면을 열고 본문 입력과 기술스택이 그려질 때까지 기다린다. */
 async function openEditor(page: Page, target: string = EDIT_PATH) {
   await page.goto(target);
   await expect(source(page)).toBeVisible();
+  // 기술 목록이 그려졌는지는 펴 봐야 안다(접힌 동안 체크박스는 화면에 없다). 확인한 뒤 처음처럼 다시 접는다.
+  await openTechPicker(page);
   await expect(page.getByRole('checkbox', { name: 'Docker', exact: true })).toBeVisible();
+  await techToggle(page).click();
+  await expect(techToggle(page)).toHaveAttribute('aria-expanded', 'false');
 }
 
 /** 실제 CodeMirror의 본문 전체를 한 줄 text로 바꾼다. */
@@ -191,12 +206,12 @@ test.describe('목록 (규약 1~8)', () => {
     await mockApis(page);
     await openList(page);
 
-    const image = table(page).locator('tbody td:nth-child(2) img').first();
+    const image = projectList(page).locator('img').first();
     await expect(image).toHaveAttribute('src', FIXED_THUMBNAIL_URL);
     const box = (await image.boundingBox())!;
     expect(Math.abs(box.width / box.height - RATIO_16_9)).toBeLessThan(RATIO_TOLERANCE);
     expect(await image.evaluate((element) => getComputedStyle(element).objectFit)).toBe('cover');
-    await expect(table(page).getByText('썸네일 없음')).toHaveCount(2);
+    await expect(projectList(page).getByText('썸네일 없음')).toHaveCount(2);
   });
 
   test('키보드로 순서를 바꾸면 요청이 한 번 가고 새로고침해도 그 순서다. 포커스가 남는다', async ({
@@ -288,8 +303,8 @@ test.describe('추가 (규약 9~22)', () => {
     await page.keyboard.press('ControlOrMeta+End');
     await page.keyboard.press('Enter');
     await page.keyboard.type('마지막 줄');
-    await page.getByRole('checkbox', { name: 'Docker', exact: true }).check();
-    await page.getByRole('checkbox', { name: 'Java', exact: true }).check();
+    await pickTech(page, 'Docker');
+    await pickTech(page, 'Java');
     await page.getByRole('button', { name: 'Java 위로 이동' }).click();
     await expect(polite(page, TEXT.unsaved)).toBeVisible();
 
@@ -332,7 +347,7 @@ test.describe('추가 (규약 9~22)', () => {
     await fillRequired(page, '뒤로 와도 남는 제목');
     await saveButton(page).click();
     await expect(polite(page, TEXT.created)).toBeVisible();
-    await page.getByRole('link', { name: '목록으로' }).click();
+    await page.getByRole('link', { name: '프로젝트 목록으로' }).click();
     await page.waitForURL(pathIs(LIST_PATH));
     await expect(rowLinks(page).last()).toHaveText('뒤로 와도 남는 제목');
 
@@ -353,12 +368,12 @@ test.describe('추가 (규약 9~22)', () => {
     await fillRequired(page, '방금 만든 것');
     await saveButton(page).click();
     await expect(polite(page, TEXT.created)).toBeVisible();
-    await page.getByRole('link', { name: '목록으로' }).click();
+    await page.getByRole('link', { name: '프로젝트 목록으로' }).click();
 
     await rowLinks(page).last().click();
     await page.waitForURL(pathIs(`${LIST_PATH}/5`));
     await expect(field(page, '제목')).toHaveValue('방금 만든 것');
-    await page.getByRole('link', { name: '목록으로' }).click();
+    await page.getByRole('link', { name: '프로젝트 목록으로' }).click();
     await page.waitForURL(pathIs(LIST_PATH));
     await page.getByRole('link', { name: '새 프로젝트' }).click();
 
@@ -432,10 +447,16 @@ test.describe('편집 (규약 9~22)', () => {
     const group = page.getByRole('group', { name: '썸네일' });
 
     await group.getByRole('button', { name: '이미지 선택' }).click();
+    // 픽스처 서버는 업로드마다 표지를 돌려 준다. 원래 썸네일과 우연히 같은 차례가 올 수 있어(#303)
+    // "바뀌었다"가 아니라 "업로드 응답의 주소가 들어갔다"를 본다. 선택 창이 닫힌 뒤(고른 뒤)에 비교한다.
+    const uploaded = page.waitForResponse(
+      (response) => response.url().endsWith(MEDIA_PATH) && response.request().method() === 'POST',
+    );
     await uploadInPicker(page, 'm410b-thumbnail.png');
+    const { url: uploadedUrl } = (await (await uploaded).json()) as { url: string };
     await expect(picker(page)).toBeHidden();
-    await expect(field(page, '썸네일 URL')).not.toHaveValue(FIXED_THUMBNAIL_URL);
-    await expect(field(page, '썸네일 URL')).toHaveValue(/^\/uploads\//);
+    expect(uploadedUrl).toMatch(/^\/uploads\//);
+    await expect(field(page, '썸네일 URL')).toHaveValue(uploadedUrl);
     const preview = page.getByRole('img', { name: '썸네일 미리보기' });
     const box = (await preview.boundingBox())!;
     expect(Math.abs(box.width / box.height - RATIO_16_9)).toBeLessThan(RATIO_TOLERANCE);
@@ -445,7 +466,7 @@ test.describe('편집 (규약 9~22)', () => {
     await expect(page.getByText(TEXT.thumbnailRequired)).toBeVisible();
     await expect(field(page, '썸네일 URL')).toBeFocused();
     expect(api.changes()).toEqual([]);
-    await page.getByRole('checkbox', { name: '공개', exact: true }).uncheck();
+    await setSwitch(page, '공개', false);
     await expect(page.getByText(TEXT.thumbnailRequired)).toHaveCount(0);
     await saveButton(page).click();
 
@@ -512,6 +533,8 @@ test.describe('편집 (규약 9~22)', () => {
     const api = await mockApis(page);
     await openEditor(page);
     await expect(chosen(page)).toHaveCount(4);
+    // 체크박스 확인용으로 먼저 펴 둔다(빼기 전에 펴야 포커스가 "빼기"에 남는다).
+    await openTechPicker(page);
 
     await page.getByRole('button', { name: 'Spring Boot 빼기' }).focus();
     await page.keyboard.press('Enter');
@@ -524,6 +547,77 @@ test.describe('편집 (규약 9~22)', () => {
     await saveButton(page).click();
     await expect(polite(page, TEXT.saved)).toBeVisible();
     expect(api.changes()[0]!.body).toEqual({ techStackIds: [102, 104, 103] });
+  });
+
+  test('고른 기술을 모두 빼면 포커스가 "기술 추가" 버튼으로 간다', async ({ page }) => {
+    const api = await mockApis(page);
+    await openEditor(page);
+    await expect(chosen(page)).toHaveCount(4);
+
+    for (let left = 4; left > 0; left -= 1) {
+      await page
+        .getByRole('list', { name: '고른 기술' })
+        .getByRole('button', { name: /빼기$/ })
+        .last()
+        .focus();
+      await page.keyboard.press('Enter');
+      await expect(chosen(page)).toHaveCount(left - 1);
+    }
+
+    await expect(techToggle(page)).toBeFocused();
+    await saveButton(page).click();
+    await expect(polite(page, TEXT.saved)).toBeVisible();
+    expect(api.changes()[0]!.body).toEqual({ techStackIds: [] });
+  });
+
+  test('"기술 추가"는 키보드로 열고 닫는다: 처음에는 접혀 체크박스가 없고, 고른 뒤에도 접지 않는다', async ({
+    page,
+  }) => {
+    const api = await mockApis(page);
+    await openEditor(page, NEW_PATH);
+    const docker = page.getByRole('checkbox', { name: 'Docker', exact: true });
+    await expect(techToggle(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(techGroup(page).getByRole('checkbox')).toHaveCount(0);
+
+    await techToggle(page).focus();
+    await page.keyboard.press('Enter');
+
+    await expect(techToggle(page)).toHaveAttribute('aria-expanded', 'true');
+    await expect(docker).toBeVisible();
+    await docker.check();
+    await expect(techToggle(page)).toHaveAttribute('aria-expanded', 'true');
+    await expect(chosen(page)).toHaveCount(1);
+    await techToggle(page).focus();
+    await page.keyboard.press('Space');
+    await expect(techToggle(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(docker).toBeHidden();
+    await expect(chosen(page)).toHaveCount(1);
+    expect(api.changes()).toEqual([]);
+  });
+
+  test('공개·Featured 스위치는 저장 전에는 요청이 없고 작업 줄 상태도 그대로이며, 저장하면 바뀐 값만 간다', async ({
+    page,
+  }) => {
+    const api = await mockApis(page);
+    await openEditor(page);
+    const states = page.getByRole('group', { name: '프로젝트 작업' });
+
+    await setSwitch(page, 'Featured', false);
+    await setSwitch(page, '공개', false);
+
+    await expect(states.getByText('공개', { exact: true })).toBeVisible();
+    await expect(states.getByText('비공개', { exact: true })).toHaveCount(0);
+    expect(api.changes()).toEqual([]);
+    await saveButton(page).click();
+
+    await expect(polite(page, TEXT.saved)).toBeVisible();
+    await expect(states.getByText('비공개', { exact: true })).toBeVisible();
+    expect(api.changes().map((call) => call.body)).toEqual([
+      { isPublished: false, isFeatured: false },
+    ]);
+    await setSwitch(page, '공개', true);
+    await expect(switchOf(page, '공개')).toHaveAttribute('aria-checked', 'true');
+    expect(api.changes()).toHaveLength(1);
   });
 
   test('저장 중에 더 고친 입력이 남고, 두 번 눌러도 요청은 1개다', async ({ page }) => {
@@ -652,7 +746,7 @@ test.describe('떠나기 (규약 26)', () => {
 
     await expect(source(page)).toBeVisible();
     expect(native).toEqual(['beforeunload']);
-    await page.getByRole('link', { name: '목록으로' }).click();
+    await page.getByRole('link', { name: '프로젝트 목록으로' }).click();
     await page.waitForURL(pathIs(LIST_PATH));
     expect(native).toEqual(['beforeunload']);
   });
@@ -689,7 +783,7 @@ test.describe('떠나기 (규약 26)', () => {
 
     const [opened] = await Promise.all([
       context.waitForEvent('page'),
-      page.getByRole('link', { name: '목록으로' }).click({ modifiers: ['ControlOrMeta'] }),
+      page.getByRole('link', { name: '프로젝트 목록으로' }).click({ modifiers: ['ControlOrMeta'] }),
     ]);
 
     await opened.close();
@@ -702,7 +796,7 @@ test.describe('떠나기 (규약 26)', () => {
 
 test.describe('접근성·반응형 (고정 목록·상세)', () => {
   for (const theme of THEMES) {
-    test(`axe(${theme}): 목록·삭제 확인창·추가(오류)·편집·주소 확인창·떠나기 확인창에 serious·critical 위반이 없다`, async ({
+    test(`axe(${theme}): 목록·삭제 확인창·추가(오류)·편집·기술 추가 펼침·주소 확인창·떠나기 확인창에 serious·critical 위반이 없다`, async ({
       page,
     }) => {
       await pinTheme(page, theme);
@@ -729,12 +823,14 @@ test.describe('접근성·반응형 (고정 목록·상세)', () => {
       await check('추가 오류');
       await openEditor(page);
       await check('편집');
+      await openTechPicker(page);
+      await check('기술 추가 펼침');
       await field(page, '주소').fill('alpha-2');
       await saveButton(page).click();
       await expect(dialogOf(page, TEXT.slugTitle)).toBeVisible();
       await check('주소 확인창');
       await dialogOf(page, TEXT.slugTitle).getByRole('button', { name: '취소' }).click();
-      await page.getByRole('link', { name: '목록으로' }).click();
+      await page.getByRole('link', { name: '프로젝트 목록으로' }).click();
       await expect(dialogOf(page, TEXT.leaveTitle)).toBeVisible();
       await check('떠나기 확인창');
 
@@ -743,6 +839,7 @@ test.describe('접근성·반응형 (고정 목록·상세)', () => {
         '삭제 확인창': [],
         '추가 오류': [],
         편집: [],
+        '기술 추가 펼침': [],
         '주소 확인창': [],
         '떠나기 확인창': [],
       });
@@ -773,7 +870,12 @@ test.describe('접근성·반응형 (고정 목록·상세)', () => {
         return;
       }
       expect(slug.x, '설정은 본문 오른쪽').toBeGreaterThan(body.x + body.width - 1);
-      expect(slug.width).toBeLessThanOrEqual(SIDE_WIDTH + SIZE_TOLERANCE);
+      // 오른쪽 열은 28%(최소 288)다(M4-U7 규약 6). 정확한 폭은 admin-projects-layout.spec.ts가 본다.
+      const side = (await page
+        .getByRole('complementary', { name: '프로젝트 설정' })
+        .boundingBox())!;
+      expect(side.width).toBeGreaterThanOrEqual(SIDE_MIN_WIDTH - SIZE_TOLERANCE);
+      expect(slug.x + slug.width).toBeLessThanOrEqual(side.x + side.width + SIZE_TOLERANCE);
     });
   }
 });

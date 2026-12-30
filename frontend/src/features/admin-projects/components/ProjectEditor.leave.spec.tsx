@@ -41,6 +41,7 @@ import {
   saveCalls,
   sleep,
   type,
+  workRow,
   updateCalls,
   waitForCalls,
 } from '../../../../test/admin/projects-harness';
@@ -48,7 +49,7 @@ import {
 /**
  * M4-10b ① 선작성: 이미지 업로드 중 잠금·단축키·떠나기 확인 (지시서 동작 규약 24~26).
  * 업로드·저장 응답은 테스트가 문을 열 때까지 오지 않는다(시간 지연을 쓰지 않는다).
- * 관리자 메뉴 링크·실제 이동·브라우저 경고창은 prod E2E가 본다. 여기서는 화면 안 "목록으로" 링크로 본다.
+ * 관리자 메뉴 링크·실제 이동·브라우저 경고창은 prod E2E가 본다. 여기서는 화면 안 "프로젝트 목록으로" 링크로 본다.
  */
 
 const http = installHttpMock();
@@ -86,6 +87,14 @@ vi.mock('@/lib/markdown-editor/render-preview', async () => {
   };
 });
 
+vi.mock('server-only', () => ({}));
+// 고른 기술 줄의 로고 조회(서버 액션). 지정하지 않은 테스트에서는 조회가 실패해 로고 자리가 빈다.
+const iconLookup = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/tech-icons/tech-icon-actions', () => ({
+  searchTechIconsAction: vi.fn(),
+  lookupTechIconsAction: (keys: string[]) => iconLookup(keys),
+}));
+
 let server: FakeProjects;
 let media: FakeMediaApi;
 let client: QueryClient;
@@ -94,6 +103,7 @@ let restoreFormData: () => void;
 
 beforeEach(async () => {
   vi.resetModules();
+  iconLookup.mockReset();
   http.reset();
   Object.values(nav).forEach((mock) => mock.mockClear());
   installFakeBroadcastChannel();
@@ -133,7 +143,7 @@ const swallow = (event: Event) => event.preventDefault();
 beforeEach(() => window.addEventListener('click', swallow));
 afterEach(() => window.removeEventListener('click', swallow));
 
-const listLink = () => screen.getByRole('link', { name: '목록으로' });
+const listLink = () => screen.getByRole('link', { name: '프로젝트 목록으로' });
 
 /**
  * 저장이 끝나 이탈 보호까지 풀릴 때를 기다린다. 저장 안내는 이탈 보호(effect)가 풀리기 직전에 먼저 그려질 수 있어,
@@ -153,6 +163,9 @@ describe('이미지 업로드 중 (규약 24)', () => {
 
     expect(saveButton()).toBeDisabled();
     expect(screen.getByText(TEXT.uploadPending)).toBeInTheDocument();
+    // M4-U7 규약 5: 업로드 중 안내는 작업 줄 안에 있고 저장 버튼도 그 안이다.
+    expect(workRow()).toContainElement(screen.getByText(TEXT.uploadPending));
+    expect(workRow()).toContainElement(saveButton());
     save();
     expect(pressShortcut('s')).toBe(true);
     await sleep(30);
