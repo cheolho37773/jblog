@@ -295,8 +295,13 @@ test('③ 썸네일·본문 이미지의 사용처가 미디어 화면에 "1곳"
   }
   await page.getByRole('button', { name: `${names[1]!} 삭제` }).click();
   await page.getByRole('dialog').last().getByRole('button', { name: '확인' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: '사용 중인 파일이라' })).toContainText(
-    '프로젝트',
+  await expect(page.getByRole('alert').filter({ hasText: '사용 중인 파일이라' })).toBeVisible();
+  // 사용처의 종류·이름·이동은 안내 문구 아래의 사용처 영역이 보인다(M4-U8f 규약 13).
+  const usages = page.getByRole('region', { name: '사용처' });
+  await expect(usages).toContainText('프로젝트', { timeout: FLOW_TIMEOUT_MS });
+  await expect(usages.getByRole('link', { name: 'Fs 이미지 프로젝트' })).toHaveAttribute(
+    'href',
+    /^\/admin\/projects\/.+/,
   );
 
   const listed = await context.request.get(API_ADMIN_PROJECTS);

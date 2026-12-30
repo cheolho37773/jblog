@@ -368,3 +368,89 @@ describe('다시 시도 (규약 4·6)', () => {
     await waitFor(() => expect(usageCalls(FILE_A)).toHaveLength(3));
   });
 });
+
+describe('다시 시도의 상태·포커스 회귀 (M4-U8f ③ 보완)', () => {
+  it('다시 시도 중에 다른 파일로 옮기면 앞 파일의 실패·다시 시도 상태가 새 파일에 남지 않는다', async () => {
+    const gateA = deferred();
+    let attemptA = 0;
+    byFile.set(FILE_B, [usageItem('experience', { ownerId: '8', title: 'B의 회사' })]);
+    http.respondWith(async (call) => {
+      const id = /\/media\/([^/]+)\/usages/.exec(call.path)![1]!;
+      if (id === FILE_A) {
+        attemptA += 1;
+        if (attemptA === 1) return errorResponse(500, 'INTERNAL_ERROR');
+        await gateA.gate;
+        return errorResponse(500, 'INTERNAL_ERROR');
+      }
+      return jsonResponse(200, { items: byFile.get(id) });
+    });
+    const { show } = await draw(FILE_A);
+    fireEvent.click(await screen.findByRole('button', { name: TEXT.retry }));
+    await waitFor(() => expect(usageCalls(FILE_A)).toHaveLength(2));
+
+    await show(FILE_B);
+
+    expect(await screen.findByText('B의 회사')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: TEXT.retry })).toBeNull();
+    await act(async () => {
+      gateA.release();
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('B의 회사')).toBeInTheDocument();
+  });
+
+  it('다시 시도 결과가 404여도 버튼에 있던 포커스를 사용처 영역으로 옮긴다(body로 잃지 않는다)', async () => {
+    let attempt = 0;
+    http.respondWith(() => {
+      attempt += 1;
+      return attempt === 1
+        ? errorResponse(500, 'INTERNAL_ERROR')
+        : errorResponse(404, 'MEDIA_NOT_FOUND');
+    });
+    const { view } = await draw();
+    const retry = await screen.findByRole('button', { name: TEXT.retry });
+    retry.focus();
+    expect(document.activeElement).toBe(retry);
+
+    fireEvent.click(retry);
+
+    expect(await screen.findByText(TEXT.notFound)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: TEXT.retry })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(view.container.firstElementChild));
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('다시 시도가 또 실패하고 포커스를 다른 곳으로 옮긴 뒤 재조회가 성공해도 포커스를 빼앗지 않는다', async () => {
+    let ok = false;
+    http.respondWith(() =>
+      ok
+        ? jsonResponse(200, { items: [usageItem('project', { ownerId: '5', title: 'jblog' })] })
+        : errorResponse(500, 'INTERNAL_ERROR'),
+    );
+    await draw();
+    const retry = await screen.findByRole('button', { name: TEXT.retry });
+    retry.focus();
+    fireEvent.click(retry);
+    await waitFor(() => expect(usageCalls(FILE_A)).toHaveLength(2));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: TEXT.retry })).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      ),
+    );
+    const elsewhere = document.createElement('input');
+    document.body.append(elsewhere);
+    elsewhere.focus();
+
+    ok = true;
+    await act(async () => {
+      await client.refetchQueries();
+    });
+
+    expect(await screen.findByText('jblog')).toBeInTheDocument();
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+});
