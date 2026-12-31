@@ -73,8 +73,8 @@ vi.mock('@/components/markdown-editor/MarkdownSourceInput', async () => {
 });
 
 // 미리보기 컨테이너(Prose)가 next/font를 부른다. Vitest에서는 Next 컴파일러가 없어 모의한다.
-vi.mock('next/font/google', async () =>
-  (await import('../../../../test/admin/post-editor-harness')).nextFontGoogleMock(),
+vi.mock('next/font/local', async () =>
+  (await import('../../../../test/admin/post-editor-harness')).nextFontLocalMock(),
 );
 
 const preview = vi.hoisted(() => ({ renderPreview: vi.fn() }));

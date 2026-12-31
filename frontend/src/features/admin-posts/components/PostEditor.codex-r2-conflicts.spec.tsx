@@ -58,8 +58,8 @@ vi.mock('@/components/markdown-editor/MarkdownSourceInput', async () => {
   };
 });
 
-vi.mock('next/font/google', async () =>
-  (await import('../../../../test/admin/post-editor-harness')).nextFontGoogleMock(),
+vi.mock('next/font/local', async () =>
+  (await import('../../../../test/admin/post-editor-harness')).nextFontLocalMock(),
 );
 
 const preview = vi.hoisted(() => ({ renderPreview: vi.fn() }));
