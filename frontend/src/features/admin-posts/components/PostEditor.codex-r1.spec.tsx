@@ -12,10 +12,12 @@ import {
   adminPost,
   advance,
   callsOf,
+  chooseEditorAction,
   confirmDialog,
   FakePostApi,
   flush,
   installDesktopMatchMedia,
+  openSeoFields,
   politeText,
   postDraft,
   postPath,
@@ -61,7 +63,7 @@ vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
 }));
 
-vi.mock('./MarkdownSourceInput', async () => {
+vi.mock('@/components/markdown-editor/MarkdownSourceInput', async () => {
   const harness = await import('../../../../test/admin/post-editor-harness');
   return {
     MarkdownSourceInput: harness.MockMarkdownSourceInput,
@@ -69,12 +71,12 @@ vi.mock('./MarkdownSourceInput', async () => {
   };
 });
 
-vi.mock('next/font/google', async () =>
-  (await import('../../../../test/admin/post-editor-harness')).nextFontGoogleMock(),
+vi.mock('next/font/local', async () =>
+  (await import('../../../../test/admin/post-editor-harness')).nextFontLocalMock(),
 );
 
 const preview = vi.hoisted(() => ({ renderPreview: vi.fn() }));
-vi.mock('../actions/render-preview', () => ({
+vi.mock('@/lib/markdown-editor/render-preview', () => ({
   renderPreview: (markdown: string) => preview.renderPreview(markdown),
   MAX_PREVIEW_CHARS: 200_000,
 }));
@@ -148,18 +150,12 @@ function holdNext(method: string, path: string, reply?: (call: RecordedCall) => 
   };
 }
 
-/** 내용 편집 컨트롤 전부(제목·본문·PublishPanel 입력·커버 없음·툴바). */
+/** 내용 편집 컨트롤 전부(제목·본문·PublishPanel 입력(SEO 칸은 펴 둔 상태)·커버 지우기·툴바). */
 function contentControls(): HTMLElement[] {
-  const named = (role: 'textbox' | 'combobox' | 'checkbox') => screen.queryAllByRole(role);
+  const named = (role: 'textbox' | 'combobox' | 'switch') => screen.queryAllByRole(role);
   const toolbar = TOOLBAR_BUTTONS.map((name) => button(name));
-  const coverNone = screen.queryAllByRole('button', { name: '커버 없음' });
-  return [
-    ...named('textbox'),
-    ...named('combobox'),
-    ...named('checkbox'),
-    ...coverNone,
-    ...toolbar,
-  ];
+  const coverNone = screen.queryAllByRole('button', { name: '커버 지우기' });
+  return [...named('textbox'), ...named('combobox'), ...named('switch'), ...coverNone, ...toolbar];
 }
 
 const describeControl = (element: HTMLElement) =>
@@ -205,6 +201,7 @@ describe('판정 8: 발행·수정사항 발행·작업본 폐기 중 편집 잠
     api.install(http);
     const release = holdNext('POST', postPath(POST_ID, '/publish'));
     await openEditor('서버 제목');
+    openSeoFields();
 
     await user().click(button('발행'));
     await confirmDialog();
@@ -213,6 +210,8 @@ describe('판정 8: 발행·수정사항 발행·작업본 폐기 중 편집 잠
     );
 
     await waitFor(() => expect(politeText()).toContain(PUBLISHING_TEXT));
+    expect(screen.getByRole('textbox', { name: 'SEO 제목' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Featured' })).toBeInTheDocument();
     expectAllLocked();
     await user().type(titleInput(), ' 잠금 중 입력');
     await setSource('잠금 중 본문');
@@ -258,7 +257,7 @@ describe('판정 8: 발행·수정사항 발행·작업본 폐기 중 편집 잠
     // 저장되지 않은 변경을 만든 뒤 폐기한다(폐기는 먼저 저장하지 않는다). 잠금 중 Ctrl+S가 이 변경을 보내면 안 된다.
     await setSource('폐기할 본문');
 
-    await user().click(button('작업본 폐기'));
+    chooseEditorAction('작업본 폐기');
     await confirmDialog();
     await waitFor(() =>
       expect(callsOf(http, 'DELETE', postPath(POST_ID, '/draft'))).toHaveLength(1),

@@ -6,6 +6,7 @@ import { MdCheckbox } from './MdCheckbox';
 import { MdImage } from './MdImage';
 import { MdLink } from './MdLink';
 import { markdownToSafeHast } from './processor';
+import { TableScroll } from './TableScroll';
 
 export interface RenderOptions {
   /**
@@ -32,6 +33,12 @@ export async function renderMarkdown(
     Fragment,
     jsx,
     jsxs,
-    components: { pre: CodeBlock, img: MdImage, a: SiteLink, input: MdCheckbox },
+    components: {
+      pre: CodeBlock,
+      img: MdImage,
+      a: SiteLink,
+      input: MdCheckbox,
+      table: TableScroll,
+    },
   });
 }

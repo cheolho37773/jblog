@@ -23,6 +23,7 @@ import {
 } from '../../../../test/admin/editor-env';
 import {
   adminPost,
+  type AdminPostDetail,
   advance,
   beforeUnloadBlocked,
   callsOf,
@@ -31,6 +32,7 @@ import {
   FakePostApi,
   flush,
   injectConflict,
+  isEditorActionDisabled,
   politeText,
   postDraft,
   postPath,
@@ -38,7 +40,6 @@ import {
   saveCalls,
   scheduledPost,
   slugReservedResponse,
-  type AdminPostDetail,
 } from '../../../../test/admin/post-editor-harness';
 import { formatDateTime } from '@/lib/format-date-time';
 
@@ -58,7 +59,7 @@ vi.mock('next/navigation', async () =>
   (await import('../../../../test/admin/editor-env')).nextNavigationMock(),
 );
 
-vi.mock('./MarkdownSourceInput', async () => {
+vi.mock('@/components/markdown-editor/MarkdownSourceInput', async () => {
   const harness = await import('../../../../test/admin/post-editor-harness');
   return {
     MarkdownSourceInput: harness.MockMarkdownSourceInput,
@@ -66,11 +67,11 @@ vi.mock('./MarkdownSourceInput', async () => {
   };
 });
 
-vi.mock('next/font/google', async () =>
-  (await import('../../../../test/admin/post-editor-harness')).nextFontGoogleMock(),
+vi.mock('next/font/local', async () =>
+  (await import('../../../../test/admin/post-editor-harness')).nextFontLocalMock(),
 );
 
-vi.mock('../actions/render-preview', () => ({
+vi.mock('@/lib/markdown-editor/render-preview', () => ({
   renderPreview: async () => ({ ok: true, node: null }),
   MAX_PREVIEW_CHARS: 200_000,
 }));
@@ -98,7 +99,7 @@ function setup(
   api.install(http);
 }
 
-const featuredBox = () => screen.getByRole('checkbox', { name: 'Featured' });
+const featuredBox = () => screen.getByRole('switch', { name: 'Featured' });
 const panel = () => screen.getByRole('complementary', { name: '발행 설정' });
 const bodyOf = (call: Parameters<typeof bodyJsonOf>[0]) => bodyJsonOf(call);
 
@@ -150,12 +151,13 @@ afterEach(() => {
 // ───────────────────────── Featured (규약 4) ─────────────────────────
 
 describe('Featured (발행 글)', () => {
-  it('체크박스가 켜져 있고 "즉시 반영" 라벨과 다른 글 해제 힌트가 보인다', async () => {
+  it('스위치를 쓸 수 있고 "즉시 반영" 라벨과 다른 글 해제 힌트가 보이며 aria-describedby로 이어진다', async () => {
     setup();
     await openEditor('서버 제목');
 
     expect(featuredBox()).toBeEnabled();
     expect(screen.getByText('다른 글의 Featured는 해제됩니다.')).toBeInTheDocument();
+    expect(featuredBox()).toHaveAccessibleDescription(/다른 글의 Featured는 해제됩니다\./);
     expect(within(panel()).getAllByText(/즉시 반영/).length).toBeGreaterThanOrEqual(1);
   });
 
@@ -685,7 +687,7 @@ describe('예약 시각 변경', () => {
 // ───────────────────────── 직렬화 (규약 2) ─────────────────────────
 
 describe('요청 직렬화', () => {
-  it('Featured 요청 중에는 체크박스·다른 즉시 반영·발행·폐기·비공개 버튼이 비활성이고 저장 요청이 나가지 않는다', async () => {
+  it('Featured 요청 중에는 스위치·다른 즉시 반영·발행·폐기·비공개 버튼이 비활성이고 저장 요청이 나가지 않는다', async () => {
     const draft = postDraft({ version: 2, baseVersion: 3 });
     setup(publishedPost({ version: 3 }), draft);
     const pending = deferred();
@@ -698,8 +700,9 @@ describe('요청 직렬화', () => {
 
     expect(callsOf(http, 'PATCH', FEATURED)).toHaveLength(1);
     expect(featuredBox()).toBeDisabled();
-    for (const name of ['주소 변경', '비공개로 전환', '수정사항 발행', '작업본 폐기']) {
-      expect(button(name)).toBeDisabled();
+    for (const name of ['주소 변경', '수정사항 발행']) expect(button(name)).toBeDisabled();
+    for (const name of ['작업본 폐기', '비공개로 전환']) {
+      expect(isEditorActionDisabled(name), name).toBe(true);
     }
     await user().click(button('임시저장'));
     await advance(AUTOSAVE_MS);

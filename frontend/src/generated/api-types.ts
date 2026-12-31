@@ -59,6 +59,59 @@ export interface paths {
         patch: operations["AdminCategoriesController_update"];
         trace?: never;
     };
+    "/api/admin/experiences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 경력 목록 (공개와 같은 순서) */
+        get: operations["AdminExperiencesController_list"];
+        put?: never;
+        /** 경력 생성 (맨 뒤에 추가) */
+        post: operations["AdminExperiencesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/experiences/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 경력 순서 변경 (모든 id를 원하는 순서로) */
+        patch: operations["AdminExperiencesController_reorder"];
+        trace?: never;
+    };
+    "/api/admin/experiences/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 경력 삭제 */
+        delete: operations["AdminExperiencesController_remove"];
+        options?: never;
+        head?: never;
+        /** 경력 수정 (보낸 필드만) */
+        patch: operations["AdminExperiencesController_update"];
+        trace?: never;
+    };
     "/api/admin/media": {
         parameters: {
             query?: never;
@@ -89,6 +142,23 @@ export interface paths {
         post?: never;
         /** 미디어 삭제 (사용 중이면 409) */
         delete: operations["MediaController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/media/{id}/usages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 미디어 사용처 목록 (이름 포함, 삭제 거부 때와 같은 범위) */
+        get: operations["MediaController_listUsages"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -251,6 +321,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 프로필 조회 (아직 입력 전이면 404, 화면은 빈 폼) */
+        get: operations["AdminProfileController_get"];
+        /** 프로필 전체 교체 (없으면 만든다) */
+        put: operations["AdminProfileController_replace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 프로젝트 목록 (비공개 포함, sortOrder·id 순) */
+        get: operations["AdminProjectsController_list"];
+        put?: never;
+        /** 프로젝트 생성 (맨 뒤에 추가) */
+        post: operations["AdminProjectsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/projects/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 프로젝트 순서 변경 (모든 id를 원하는 순서로) */
+        patch: operations["AdminProjectsController_reorder"];
+        trace?: never;
+    };
+    "/api/admin/projects/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 프로젝트 상세 (원문·기술스택 포함) */
+        get: operations["AdminProjectsController_detail"];
+        put?: never;
+        post?: never;
+        /** 프로젝트 삭제 */
+        delete: operations["AdminProjectsController_remove"];
+        options?: never;
+        head?: never;
+        /** 프로젝트 수정 (보낸 필드만, techStackIds를 보내면 연결 전체 교체) */
+        patch: operations["AdminProjectsController_update"];
+        trace?: never;
+    };
     "/api/admin/revalidate/all": {
         parameters: {
             query?: never;
@@ -377,15 +519,68 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 공개 화면 테마 (공개 조회와 같은 형식) */
+        /** 공개 화면 테마와 Home 섹션 표시 설정 (공개 조회와 같은 형식) */
         get: operations["AdminSiteSettingsController_get"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** 공개 화면 테마 변경 (행이 없으면 만든다, 같은 값이면 이벤트 없음) */
+        /** 사이트 설정 변경: 보낸 필드만 바꾼다, 빈 요청은 400 (행이 없으면 만든다, 모두 같은 값이면 이벤트 없음) */
         patch: operations["AdminSiteSettingsController_update"];
+        trace?: never;
+    };
+    "/api/admin/tech-stacks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 기술스택 목록 (?scope 목록만, 생략하면 ABOUT. sortOrder·id 순, 연결된 프로젝트 수 포함) */
+        get: operations["AdminTechStacksController_list"];
+        put?: never;
+        /** 기술스택 생성 (맨 뒤에 추가) */
+        post: operations["AdminTechStacksController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/tech-stacks/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 기술스택 순서 변경 (그 목록의 모든 id를 원하는 순서로) */
+        patch: operations["AdminTechStacksController_reorder"];
+        trace?: never;
+    };
+    "/api/admin/tech-stacks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 기술스택 삭제 (프로젝트 연결도 함께 지워진다) */
+        delete: operations["AdminTechStacksController_remove"];
+        options?: never;
+        head?: never;
+        /** 기술스택 수정 (보낸 필드만) */
+        patch: operations["AdminTechStacksController_update"];
         trace?: never;
     };
     "/api/auth/github": {
@@ -490,6 +685,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/experiences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 경력 목록 (sortOrder, startedOn 내림차순, id 순, 없으면 빈 배열) */
+        get: operations["PortfolioController_experiences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -556,6 +768,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 프로필 (행이 없으면 404 PROFILE_NOT_FOUND) */
+        get: operations["PortfolioController_profile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 공개 프로젝트 목록 (sortOrder·id 순, 기술스택은 앞 3개까지) */
+        get: operations["PortfolioController_projects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 공개 프로젝트 상세 (메타만, 원문 없음) */
+        get: operations["PortfolioController_project"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/search": {
         parameters: {
             query?: never;
@@ -597,7 +860,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 공개 화면 테마 (LIGHT·DARK·SYSTEM, 설정이 없으면 SYSTEM) */
+        /** 공개 화면 테마(LIGHT·DARK·SYSTEM)와 Home 섹션 표시 설정. 설정이 없으면 SYSTEM·모두 꺼짐 */
         get: operations["SiteSettingsController_get"];
         put?: never;
         post?: never;
@@ -624,6 +887,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tech-stacks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 기술스택 목록 (sortOrder·id 순, 없으면 빈 배열) */
+        get: operations["PortfolioController_techStacks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/posts/{slug}": {
         parameters: {
             query?: never;
@@ -633,6 +913,23 @@ export interface paths {
         };
         /** 글 원문 조회 (내부 전용) */
         get: operations["InternalPostsController_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/projects/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 프로젝트 원문 조회 (내부 전용) */
+        get: operations["InternalProjectsController_detail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -676,6 +973,22 @@ export interface components {
             slug: string;
             /** @description 목록 순서(작을수록 앞) */
             sortOrder: number;
+        };
+        AdminExperienceDto: {
+            company: string;
+            description: string;
+            /**
+             * Format: date
+             * @description null이면 현재 진행 중(Present)
+             */
+            endedOn: string | null;
+            id: number;
+            logoUrl: string | null;
+            role: string;
+            /** @description 목록 순서(작을수록 앞) */
+            sortOrder: number;
+            /** Format: date */
+            startedOn: string;
         };
         AdminPostDetailDto: {
             draft: components["schemas"]["PostDraftDto"] | null;
@@ -732,6 +1045,87 @@ export interface components {
             updatedAt: string;
             /** @description 낙관적 잠금 버전 */
             version: number;
+        };
+        AdminProfileDto: {
+            avatarUrl: string | null;
+            bio: string;
+            /** @example dev@example.com */
+            email: string;
+            /** @description `**강조**`와 줄바꿈을 쓸 수 있다 */
+            headline: string;
+            intro: string;
+            /** @example 홍길동 */
+            name: string;
+            resumeUrl: string | null;
+            socialLinks: components["schemas"]["SocialLinkDto"][];
+            /** @example Backend Developer */
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AdminProjectDto: {
+            contentMd: string | null;
+            demoUrl: string | null;
+            /** Format: date */
+            endedOn: string | null;
+            githubUrl: string | null;
+            id: number;
+            isFeatured: boolean;
+            isPublished: boolean;
+            role: string | null;
+            slug: string;
+            /** @description 목록 순서(작을수록 앞) */
+            sortOrder: number;
+            /** Format: date */
+            startedOn: string | null;
+            summary: string;
+            /** @description 관리자가 고른 순서 */
+            techStacks: components["schemas"]["AdminProjectTechStackDto"][];
+            thumbnailUrl: string | null;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AdminProjectListItemDto: {
+            id: number;
+            isFeatured: boolean;
+            isPublished: boolean;
+            slug: string;
+            /** @description 목록 순서(작을수록 앞) */
+            sortOrder: number;
+            summary: string;
+            thumbnailUrl: string | null;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AdminProjectTechStackDto: {
+            iconKey: string;
+            id: number;
+            name: string;
+            slug: string;
+        };
+        AdminTechStackDto: {
+            /** @description Language / Framework / DB / Infra 같은 묶음 */
+            category: string | null;
+            /**
+             * @description simple-icons slug
+             * @example typescript
+             */
+            iconKey: string;
+            id: number;
+            /** @example TypeScript */
+            name: string;
+            /** @description 연결된 프로젝트 수(공개 여부와 무관) */
+            projectCount: number;
+            /** @enum {string} */
+            scope: "ABOUT" | "PROJECT";
+            /** @description 홈의 "EXPERIENCE WITH"에 보일지 */
+            showOnHome: boolean;
+            /** @example typescript */
+            slug: string;
+            /** @description 목록 순서(작을수록 앞) */
+            sortOrder: number;
         };
         CategoryOrderOutdatedErrorDto: {
             categories: components["schemas"]["AdminCategoryDto"][];
@@ -805,6 +1199,19 @@ export interface components {
              */
             slug?: string;
         };
+        CreateExperienceDto: {
+            company: string;
+            description: string;
+            /**
+             * Format: date
+             * @description null이면 현재(Present)
+             */
+            endedOn?: string | null;
+            logoUrl?: string | null;
+            role: string;
+            /** Format: date */
+            startedOn: string;
+        };
         CreatePostDto: {
             /** @description `null` = 비우기(PATCH) / 없음(생성·작업본) */
             categoryId?: number | null;
@@ -825,9 +1232,78 @@ export interface components {
             tags: string[];
             title: string;
         };
+        CreateProjectDto: {
+            contentMd?: string | null;
+            demoUrl?: string | null;
+            /**
+             * Format: date
+             * @description null이면 진행 중
+             */
+            endedOn?: string | null;
+            githubUrl?: string | null;
+            /** @default false */
+            isFeatured: boolean;
+            /** @default false */
+            isPublished: boolean;
+            role?: string | null;
+            /** @description 없으면 제목으로 만들고(남는 글자가 없으면 project-<id>), 겹치면 -2, -3을 붙인다. 직접 적은 slug가 겹치면 409 PROJECT_SLUG_TAKEN */
+            slug?: string;
+            /** Format: date */
+            startedOn?: string | null;
+            /** @description 카드용 한 줄 설명 */
+            summary: string;
+            /** @description 프로젝트에 연결할 기술스택 id. 배열 순서 = 카드에 보이는 순서(앞 3개). 중복 불가 */
+            techStackIds?: number[];
+            /** @description 공개(isPublished)하려면 필수. 없으면 422 THUMBNAIL_REQUIRED */
+            thumbnailUrl?: string | null;
+            /** @example 개인 블로그 */
+            title: string;
+        };
+        CreateTechStackDto: {
+            category?: string | null;
+            /**
+             * @description simple-icons slug
+             * @example typescript
+             */
+            iconKey: string;
+            /** @description 겹치면 409 TECH_STACK_NAME_TAKEN */
+            name: string;
+            /** @enum {string} */
+            scope?: "ABOUT" | "PROJECT";
+            /** @description 없으면 ABOUT은 true, PROJECT는 false. PROJECT에 true를 보내면 400 VALIDATION_FAILED */
+            showOnHome?: boolean;
+            /** @description 없으면 이름으로 만들고(남는 글자가 없으면 tech-<id>), 겹치면 -2, -3을 붙인다. 직접 적은 slug가 겹치면 409 TECH_STACK_SLUG_TAKEN */
+            slug?: string;
+        };
         ErrorResponseDto: {
             /** @example SERVICE_UNAVAILABLE */
             code: string;
+            message: string;
+            /** @example /api/health */
+            path: string;
+            /** @example 503 */
+            statusCode: number;
+            /** Format: date-time */
+            timestamp: string;
+        };
+        ExperienceDto: {
+            company: string;
+            description: string;
+            /**
+             * Format: date
+             * @description null이면 현재 진행 중(Present)
+             */
+            endedOn: string | null;
+            id: number;
+            logoUrl: string | null;
+            role: string;
+            /** Format: date */
+            startedOn: string;
+        };
+        ExperienceOrderOutdatedErrorDto: {
+            /** @example SERVICE_UNAVAILABLE */
+            code: string;
+            items: components["schemas"]["AdminExperienceDto"][];
             message: string;
             /** @example /api/health */
             path: string;
@@ -917,6 +1393,33 @@ export interface components {
             prev: components["schemas"]["PostLinkDto"] | null;
             related: components["schemas"]["PostSummaryDto"][];
         };
+        InternalProjectDetailDto: {
+            contentMd: string | null;
+            demoUrl: string | null;
+            /**
+             * Format: date
+             * @description null이면 진행 중
+             */
+            endedOn: string | null;
+            githubUrl: string | null;
+            isFeatured: boolean;
+            role: string | null;
+            slug: string;
+            /** Format: date */
+            startedOn: string | null;
+            /** @description 카드용 한 줄 설명(최대 60자) */
+            summary: string;
+            /** @description 목록(카드)에서는 고른 순서의 앞 3개까지, 상세에서는 전부 */
+            techStacks: components["schemas"]["ProjectTechStackDto"][];
+            /** @description 공개 프로젝트는 항상 썸네일이 있다 */
+            thumbnailUrl: string;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        InternalProjectDto: {
+            project: components["schemas"]["InternalProjectDetailDto"];
+        };
         LoginAuditDto: {
             /** Format: date-time */
             createdAt: string;
@@ -1002,6 +1505,19 @@ export interface components {
             ownerId: string;
             /** @enum {string} */
             ownerType: "post" | "post_draft" | "project" | "experience" | "profile";
+        };
+        MediaUsageItemDto: {
+            /** @description 소유 대상 ID (글 ID, 작업본 ID 등) */
+            ownerId: string;
+            /** @enum {string} */
+            ownerType: "post" | "post_draft" | "project" | "experience" | "profile";
+            /** @description 글·작업본이 속한 글 ID */
+            postId: number | null;
+            /** @description 글·작업본·프로젝트는 제목, 경력은 회사 이름, 프로필·대상 없음은 null */
+            title: string | null;
+        };
+        MediaUsageListResponseDto: {
+            items: components["schemas"]["MediaUsageItemDto"][];
         };
         PostConflictErrorDto: {
             /** @example SERVICE_UNAVAILABLE */
@@ -1105,6 +1621,80 @@ export interface components {
             /** @example 0 */
             viewCount: number;
         };
+        ProfileDto: {
+            avatarUrl: string | null;
+            bio: string;
+            /** @example dev@example.com */
+            email: string;
+            /** @description `**강조**`와 줄바꿈을 쓸 수 있다 */
+            headline: string;
+            intro: string;
+            /** @example 홍길동 */
+            name: string;
+            resumeUrl: string | null;
+            socialLinks: components["schemas"]["SocialLinkDto"][];
+            /** @example Backend Developer */
+            title: string;
+        };
+        ProjectDetailDto: {
+            demoUrl: string | null;
+            /**
+             * Format: date
+             * @description null이면 진행 중
+             */
+            endedOn: string | null;
+            githubUrl: string | null;
+            isFeatured: boolean;
+            role: string | null;
+            slug: string;
+            /** Format: date */
+            startedOn: string | null;
+            /** @description 카드용 한 줄 설명(최대 60자) */
+            summary: string;
+            /** @description 목록(카드)에서는 고른 순서의 앞 3개까지, 상세에서는 전부 */
+            techStacks: components["schemas"]["ProjectTechStackDto"][];
+            /** @description 공개 프로젝트는 항상 썸네일이 있다 */
+            thumbnailUrl: string;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ProjectOrderOutdatedErrorDto: {
+            /** @example SERVICE_UNAVAILABLE */
+            code: string;
+            items: components["schemas"]["AdminProjectListItemDto"][];
+            message: string;
+            /** @example /api/health */
+            path: string;
+            /** @example 503 */
+            statusCode: number;
+            /** Format: date-time */
+            timestamp: string;
+        };
+        ProjectSummaryDto: {
+            /**
+             * Format: date
+             * @description null이면 진행 중
+             */
+            endedOn: string | null;
+            isFeatured: boolean;
+            role: string | null;
+            slug: string;
+            /** Format: date */
+            startedOn: string | null;
+            /** @description 카드용 한 줄 설명(최대 60자) */
+            summary: string;
+            /** @description 목록(카드)에서는 고른 순서의 앞 3개까지, 상세에서는 전부 */
+            techStacks: components["schemas"]["ProjectTechStackDto"][];
+            /** @description 공개 프로젝트는 항상 썸네일이 있다 */
+            thumbnailUrl: string;
+            title: string;
+        };
+        ProjectTechStackDto: {
+            iconKey: string;
+            name: string;
+            slug: string;
+        };
         PublishDraftDto: {
             confirmedPostVersion?: number;
             /** Format: uuid */
@@ -1122,6 +1712,10 @@ export interface components {
         };
         ReorderCategoriesDto: {
             /** @description 모든 카테고리 id를 원하는 순서로 한 번씩. 서버의 카테고리 집합과 다르면 409 CATEGORY_ORDER_OUTDATED */
+            ids: number[];
+        };
+        ReorderIdsDto: {
+            /** @description 모든 id를 원하는 순서로 한 번씩. 서버의 집합과 다르면 409 *_ORDER_OUTDATED */
             ids: number[];
         };
         RevalidateEventDto: {
@@ -1221,6 +1815,12 @@ export interface components {
              * @enum {string}
              */
             publicTheme: "LIGHT" | "DARK" | "SYSTEM";
+            /** @description Home 프로필 소개 섹션 표시. 설정이 없으면 false */
+            showHomeProfile: boolean;
+            /** @description Home 대표 프로젝트 섹션 표시. 설정이 없으면 false */
+            showHomeProjects: boolean;
+            /** @description Home 기술 로고 섹션 표시. 설정이 없으면 false */
+            showHomeTechStacks: boolean;
         };
         SlugReservedErrorDto: {
             /** @example SERVICE_UNAVAILABLE */
@@ -1240,6 +1840,12 @@ export interface components {
             /** Format: date-time */
             timestamp: string;
         };
+        SocialLinkDto: {
+            /** @enum {string} */
+            type: "github" | "linkedin" | "x" | "youtube" | "website";
+            /** @example https://github.com/example */
+            url: string;
+        };
         TagRefDto: {
             /** @example NestJS */
             name: string;
@@ -1256,6 +1862,37 @@ export interface components {
             postCount: number;
             /** @example nestjs */
             slug: string;
+        };
+        TechStackDto: {
+            /** @description Language / Framework / DB / Infra 같은 묶음 */
+            category: string | null;
+            /**
+             * @description simple-icons slug
+             * @example typescript
+             */
+            iconKey: string;
+            /** @example TypeScript */
+            name: string;
+            /** @example typescript */
+            slug: string;
+        };
+        TechStackOrderDto: {
+            /** @description 모든 id를 원하는 순서로 한 번씩. 서버의 집합과 다르면 409 *_ORDER_OUTDATED */
+            ids: number[];
+            /** @enum {string} */
+            scope?: "ABOUT" | "PROJECT";
+        };
+        TechStackOrderOutdatedErrorDto: {
+            /** @example SERVICE_UNAVAILABLE */
+            code: string;
+            items: components["schemas"]["AdminTechStackDto"][];
+            message: string;
+            /** @example /api/health */
+            path: string;
+            /** @example 503 */
+            statusCode: number;
+            /** Format: date-time */
+            timestamp: string;
         };
         UnpublishPostDto: {
             /** @description force 확인 시점에 본 공개본 version */
@@ -1303,16 +1940,73 @@ export interface components {
             tags?: string[];
             title?: string;
         };
+        UpdateExperienceDto: {
+            company?: string;
+            description?: string;
+            /** Format: date */
+            endedOn?: string | null;
+            logoUrl?: string | null;
+            role?: string;
+            /** Format: date */
+            startedOn?: string;
+        };
+        UpdateProfileDto: {
+            avatarUrl: string | null;
+            bio: string;
+            /** Format: email */
+            email: string;
+            /** @description `**강조**`와 줄바꿈을 쓸 수 있다 */
+            headline: string;
+            intro: string;
+            name: string;
+            resumeUrl: string | null;
+            socialLinks: components["schemas"]["SocialLinkDto"][];
+            title: string;
+        };
+        UpdateProjectDto: {
+            contentMd?: string | null;
+            demoUrl?: string | null;
+            /** Format: date */
+            endedOn?: string | null;
+            githubUrl?: string | null;
+            isFeatured?: boolean;
+            isPublished?: boolean;
+            role?: string | null;
+            /** @description 다른 프로젝트와 겹치면 409 PROJECT_SLUG_TAKEN */
+            slug?: string;
+            /** Format: date */
+            startedOn?: string | null;
+            summary?: string;
+            /** @description 프로젝트에 연결할 기술스택 id. 배열 순서 = 카드에 보이는 순서(앞 3개). 중복 불가 */
+            techStackIds?: number[];
+            /** @description 공개 중인 프로젝트를 null로 비우면 422 THUMBNAIL_REQUIRED */
+            thumbnailUrl?: string | null;
+            title?: string;
+        };
         UpdateSiteMenuDto: {
             /** @description 필수 불리언. 문자열·숫자는 변환 없이 400 */
             isActive: boolean;
         };
         UpdateSiteSettingsDto: {
             /**
-             * @description 필수. 대소문자까지 정확히 일치해야 하며 변환하지 않는다
+             * @description 대소문자까지 정확히 일치해야 하며 변환하지 않는다. 생략하면 바꾸지 않는다
              * @enum {string}
              */
-            publicTheme: "LIGHT" | "DARK" | "SYSTEM";
+            publicTheme?: "LIGHT" | "DARK" | "SYSTEM";
+            /** @description Home 프로필 소개 섹션 표시. 불리언만 받고 변환하지 않는다 */
+            showHomeProfile?: boolean;
+            /** @description Home 대표 프로젝트 섹션 표시. 불리언만 받고 변환하지 않는다 */
+            showHomeProjects?: boolean;
+            /** @description Home 기술 로고 섹션 표시. 불리언만 받고 변환하지 않는다 */
+            showHomeTechStacks?: boolean;
+        };
+        UpdateTechStackDto: {
+            category?: string | null;
+            iconKey?: string;
+            name?: string;
+            /** @description PROJECT 기술에 true를 보내면 400 VALIDATION_FAILED */
+            showOnHome?: boolean;
+            slug?: string;
         };
         UploadMediaDto: {
             /** Format: binary */
@@ -1637,6 +2331,280 @@ export interface operations {
             };
         };
     };
+    AdminExperiencesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminExperienceDto"][];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminExperiencesController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateExperienceDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminExperienceDto"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminExperiencesController_reorder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderIdsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminExperienceDto"][];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description EXPERIENCE_ORDER_OUTDATED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperienceOrderOutdatedErrorDto"];
+                };
+            };
+        };
+    };
+    AdminExperiencesController_remove: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description EXPERIENCE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminExperiencesController_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateExperienceDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminExperienceDto"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description EXPERIENCE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
     MediaController_list: {
         parameters: {
             query?: {
@@ -1645,6 +2613,8 @@ export interface operations {
                 kind?: "image" | "document";
                 /** @description true면 사용처 0건만 */
                 unused?: boolean;
+                /** @description 원래 파일 이름 검색어 */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -1814,6 +2784,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MediaInUseErrorDto"];
+                };
+            };
+        };
+    };
+    MediaController_listUsages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaUsageListResponseDto"];
+                };
+            };
+            /** @description 경로 id 검증 실패 (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description MEDIA_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
                 };
             };
         };
@@ -2696,6 +3714,463 @@ export interface operations {
             };
         };
     };
+    AdminProfileController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProfileDto"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description PROFILE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminProfileController_replace: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProfileDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProfileDto"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminProjectsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProjectListItemDto"][];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminProjectsController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProjectDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProjectDto"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description PROJECT_SLUG_TAKEN */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description THUMBNAIL_REQUIRED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminProjectsController_reorder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderIdsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProjectListItemDto"][];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description PROJECT_ORDER_OUTDATED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOrderOutdatedErrorDto"];
+                };
+            };
+        };
+    };
+    AdminProjectsController_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProjectDto"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description PROJECT_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminProjectsController_remove: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description PROJECT_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminProjectsController_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProjectDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProjectDto"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description PROJECT_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description PROJECT_SLUG_TAKEN */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description THUMBNAIL_REQUIRED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
     RevalidateController_revalidateAll: {
         parameters: {
             query?: never;
@@ -3128,6 +4603,300 @@ export interface operations {
             };
         };
     };
+    AdminTechStacksController_list: {
+        parameters: {
+            query?: {
+                scope?: "ABOUT" | "PROJECT";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTechStackDto"][];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminTechStacksController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTechStackDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTechStackDto"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description TECH_STACK_NAME_TAKEN · TECH_STACK_SLUG_TAKEN */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminTechStacksController_reorder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TechStackOrderDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTechStackDto"][];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description TECH_STACK_ORDER_OUTDATED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TechStackOrderOutdatedErrorDto"];
+                };
+            };
+        };
+    };
+    AdminTechStacksController_remove: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description TECH_STACK_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminTechStacksController_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTechStackDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTechStackDto"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description TECH_STACK_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description TECH_STACK_NAME_TAKEN · TECH_STACK_SLUG_TAKEN */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
     AuthController_startGithubLogin: {
         parameters: {
             query?: never;
@@ -3303,6 +5072,25 @@ export interface operations {
             };
         };
     };
+    PortfolioController_experiences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperienceDto"][];
+                };
+            };
+        };
+    };
     HealthController_check: {
         parameters: {
             query?: never;
@@ -3427,6 +5215,88 @@ export interface operations {
             };
         };
     };
+    PortfolioController_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileDto"];
+                };
+            };
+            /** @description PROFILE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    PortfolioController_projects: {
+        parameters: {
+            query?: {
+                /** @description "true"면 Home 노출(Featured) 프로젝트만. 그 밖의 값은 필터 없음 */
+                featured?: string;
+                /** @description 기술스택 slug. 이 기술을 쓰는 프로젝트만. 형식에 맞지 않거나 없는 slug면 빈 배열 */
+                tech?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectSummaryDto"][];
+                };
+            };
+        };
+    };
+    PortfolioController_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetailDto"];
+                };
+            };
+            /** @description PROJECT_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
     SearchController_search: {
         parameters: {
             query: {
@@ -3517,6 +5387,30 @@ export interface operations {
             };
         };
     };
+    PortfolioController_techStacks: {
+        parameters: {
+            query?: {
+                /** @description "true"면 홈의 EXPERIENCE WITH에 노출하는 기술만. 그 밖의 값은 필터 없음 */
+                home?: string;
+                /** @description "PROJECT"면 프로젝트용 기술 목록. 그 밖의 값·생략은 About 목록(400을 내지 않는다) */
+                scope?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TechStackDto"][];
+                };
+            };
+        };
+    };
     InternalPostsController_detail: {
         parameters: {
             query?: never;
@@ -3550,6 +5444,48 @@ export interface operations {
                 };
             };
             /** @description 글 없음 (POST_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    InternalProjectsController_detail: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 내부 API 키 */
+                "X-Internal-Key": string;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalProjectDto"];
+                };
+            };
+            /** @description 키 없음·불일치 (UNAUTHORIZED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description PROJECT_NOT_FOUND */
             404: {
                 headers: {
                     [name: string]: unknown;

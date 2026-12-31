@@ -293,3 +293,39 @@ for (const target of TARGETS) {
     }
   });
 }
+
+// 격자 카드의 "메타 줄 가운데 → 카드 아래 끝"은 원본의 아바타 줄 때문에 원본 비교에서 "의도된 차이"로 넘긴다(content-metrics.ts).
+// 그러면 구현이 UI §5.4 값에서 벗어나도 원본 비교는 잡지 못하므로 실제 값을 여기서 단언한다.
+// 값 = border 1 + 카드 padding 16 + Content padding 8 + 메타 줄(24)의 절반 12. 원본 비교가 재는 첫 카드(제목이 짧아 줄 수가 같은 쪽)를 본다.
+const GRID_META_CENTER_FROM_BOTTOM = 1 + 16 + 8 + 12;
+const GRID_BOX_TOLERANCE = 0.5;
+
+for (const target of TARGETS.filter((item) => item.kind === 'home' || item.kind === 'listing')) {
+  test(`구현 DOM 간격 ${target.name}: 격자 카드 메타 줄 가운데는 카드 아래 끝에서 ${GRID_META_CENTER_FROM_BOTTOM}px다(UI §5.4)`, async ({
+    page,
+  }) => {
+    await pinTheme(page, target.theme);
+    await page.setViewportSize(FRAME);
+    await page.goto(target.route);
+    await waitForFonts(page);
+
+    const distances = await page.locator('main article > a').evaluateAll((links) =>
+      links
+        .filter((link) => getComputedStyle(link).borderTopWidth === '1px')
+        .slice(0, 1)
+        .map((link) => {
+          const meta = link.querySelector('time');
+          if (!meta) return null;
+          const card = link.getBoundingClientRect();
+          const line = meta.getBoundingClientRect();
+          return card.bottom - (line.top + line.bottom) / 2;
+        }),
+    );
+    expect(distances.length, 'PostCardGrid 카드를 찾지 못함').toBeGreaterThan(0);
+    for (const distance of distances) {
+      expect(Math.abs((distance ?? NaN) - GRID_META_CENTER_FROM_BOTTOM)).toBeLessThanOrEqual(
+        GRID_BOX_TOLERANCE,
+      );
+    }
+  });
+}

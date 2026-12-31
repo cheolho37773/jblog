@@ -60,7 +60,7 @@ async function openMenuSettings(page: Page) {
   await expect(page.getByRole('heading', { level: 1, name: '메뉴 설정' })).toBeVisible({
     timeout: FLOW_TIMEOUT_MS,
   });
-  await expect(page.getByRole('main').getByRole('switch')).toHaveCount(5, {
+  await expect(page.getByRole('main').getByRole('list').getByRole('switch')).toHaveCount(5, {
     timeout: FLOW_TIMEOUT_MS,
   });
 }

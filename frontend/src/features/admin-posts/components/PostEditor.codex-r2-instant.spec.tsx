@@ -36,7 +36,7 @@ vi.mock('next/navigation', async () =>
   (await import('../../../../test/admin/editor-env')).nextNavigationMock(),
 );
 
-vi.mock('./MarkdownSourceInput', async () => {
+vi.mock('@/components/markdown-editor/MarkdownSourceInput', async () => {
   const harness = await import('../../../../test/admin/post-editor-harness');
   return {
     MarkdownSourceInput: harness.MockMarkdownSourceInput,
@@ -44,11 +44,11 @@ vi.mock('./MarkdownSourceInput', async () => {
   };
 });
 
-vi.mock('next/font/google', async () =>
-  (await import('../../../../test/admin/post-editor-harness')).nextFontGoogleMock(),
+vi.mock('next/font/local', async () =>
+  (await import('../../../../test/admin/post-editor-harness')).nextFontLocalMock(),
 );
 
-vi.mock('../actions/render-preview', () => ({
+vi.mock('@/lib/markdown-editor/render-preview', () => ({
   renderPreview: async () => ({ ok: true, node: null }),
   MAX_PREVIEW_CHARS: 200_000,
 }));
@@ -78,7 +78,7 @@ function setup(post = publishedPost({ version: EDIT_START_VERSION })) {
   api.install(http);
 }
 
-const featuredBox = () => screen.getByRole('checkbox', { name: 'Featured' });
+const featuredBox = () => screen.getByRole('switch', { name: 'Featured' });
 
 async function toggleFeatured() {
   await user().click(featuredBox());

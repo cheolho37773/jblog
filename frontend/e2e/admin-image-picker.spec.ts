@@ -317,7 +317,7 @@ test.describe('커버', () => {
       .toBeGreaterThan(0);
   });
 
-  test('고른 커버는 [임시저장]의 PATCH에 coverImageUrl로 실리고, [커버 없음]으로 비운다', async ({
+  test('고른 커버는 [임시저장]의 PATCH에 coverImageUrl로 실리고, [지우기]로 비운다', async ({
     page,
     request,
   }) => {
@@ -335,7 +335,7 @@ test.describe('커버', () => {
 
     expect(JSON.parse((await saved).postData()!)).toMatchObject({ coverImageUrl: chosen });
 
-    await page.getByRole('button', { name: '커버 없음' }).click();
+    await page.getByRole('button', { name: '커버 지우기', exact: true }).click();
     await expect(coverField(page)).toHaveValue('');
     await expect(coverPreview(page)).toHaveCount(0);
   });
@@ -347,7 +347,7 @@ test.describe('커버', () => {
     await coverButton(page).click();
     await chooseFile(page, pngFile(name));
     await expect(picker(page)).toHaveCount(0);
-    await page.getByRole('button', { name: '커버 없음' }).click();
+    await page.getByRole('button', { name: '커버 지우기', exact: true }).click();
     await expect(coverField(page)).toHaveValue('');
 
     await coverButton(page).click();
@@ -687,7 +687,7 @@ test.describe('Codex r1 지적 2: 미리보기의 업로드 중 표시', () => {
       await route.continue();
     });
     await openEditor(page, id);
-    await page.getByRole('tab', { name: 'Split' }).click();
+    await page.getByRole('tab', { name: '나란히', exact: true }).click();
     await setSourceText(page, 'before after');
     await page.keyboard.press('ControlOrMeta+End');
 
@@ -913,12 +913,12 @@ test.describe('Codex r8 지적 2: Preview에서도 업로드 실패 안내가 �
         PNG_BASE64,
       );
       await expect(sourceEditor(page)).toContainText(PLACEHOLDER_TEXT);
-      await page.getByRole('tab', { name: 'Preview' }).click();
+      await page.getByRole('tab', { name: '미리보기', exact: true }).click();
 
       release();
 
       await expect(page.getByRole('alert').filter({ hasText: message })).toBeVisible();
-      await page.getByRole('tab', { name: 'Edit' }).click();
+      await page.getByRole('tab', { name: '편집', exact: true }).click();
       await expect(sourceEditor(page)).toHaveText('body');
     });
   }

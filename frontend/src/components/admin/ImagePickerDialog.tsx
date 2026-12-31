@@ -2,7 +2,11 @@
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
-import { Button } from '@/components/ui/Button';
+import { X } from 'lucide-react';
+import { adminDialogClass } from '@/components/admin/AdminDialog';
+import { usePagerFocus } from '@/components/admin/Pager';
+import { AdminButton } from '@/components/admin/ui/AdminButton';
+import { AdminIconButton } from '@/components/admin/ui/AdminIconButton';
 import { useFocusReturn } from '@/components/admin/useFocusReturn';
 import { trapTabFocus } from '@/components/layout/useModalDialog';
 import { cn } from '@/lib/cn';
@@ -100,16 +104,20 @@ export function ImagePickerDialog({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      onClose={onClose}
-      className="bg-surface text-body border-border shadow-md backdrop:bg-overlay m-auto w-full max-w-2xl rounded-lg border p-6"
+      // React는 dialog의 close·cancel 이벤트를 부모 쪽으로도 올린다. 다른 창(예: 경력 편집 창) 안에서 열린 경우
+      // 이 창이 닫힐 때 바깥 창까지 닫지 않도록 여기서 멈춘다.
+      onClose={(event) => {
+        event.stopPropagation();
+        onClose();
+      }}
+      onCancel={(event) => event.stopPropagation()}
+      className={adminDialogClass('max-w-2xl')}
     >
       <div className="flex items-center justify-between gap-3">
         <h2 id={titleId} className="text-h4 text-strong">
           이미지 선택
         </h2>
-        <Button variant="outline" className="px-4 py-2" onClick={onClose}>
-          닫기
-        </Button>
+        <AdminIconButton label="닫기" icon={X} onClick={onClose} />
       </div>
       <PickerTabs idPrefix={tabsId} selected={tab} disabled={uploading} onSelect={setTab} />
       <div
@@ -179,7 +187,7 @@ function PickerTabs({
           onClick={() => onSelect(id)}
           onKeyDown={(event) => moveFocus(event, index)}
           className={cn(
-            'text-b5-medium min-h-9 flex-1 rounded-sm px-3 disabled:cursor-not-allowed disabled:opacity-50',
+            'text-b5-medium min-h-11 flex-1 rounded-sm px-3 disabled:cursor-not-allowed disabled:opacity-50',
             selected === id ? 'bg-surface text-strong' : 'text-muted hover:text-strong',
           )}
         >
@@ -230,14 +238,13 @@ function LocalUploadPanel({
         )}
       >
         <p className="text-b4 text-muted">여기에 이미지를 끌어 놓으세요</p>
-        <Button
-          variant="outline"
-          className="px-4 py-2"
+        <AdminButton
+          variant="secondary"
           disabled={uploading}
           onClick={() => inputRef.current?.click()}
         >
           파일 선택
-        </Button>
+        </AdminButton>
         <input
           ref={inputRef}
           type="file"
@@ -285,25 +292,32 @@ function PageControls({
   busy: boolean;
   onPage: (page: number) => void;
 }) {
+  const { navRef, remember } = usePagerFocus<HTMLDivElement>(page, totalPages);
   return (
-    <div className="flex items-center justify-center gap-3">
-      <Button
-        variant="outline"
-        className="px-4 py-2"
+    <div ref={navRef} className="flex items-center justify-center gap-3">
+      <AdminButton
+        variant="secondary"
+        data-pager-direction="previous"
         disabled={page <= 1 || busy}
-        onClick={() => onPage(page - 1)}
+        onClick={(event) => {
+          remember('previous', event.currentTarget);
+          onPage(page - 1);
+        }}
       >
         이전
-      </Button>
+      </AdminButton>
       <span className="text-b5 text-body">{`${page} / ${totalPages}`}</span>
-      <Button
-        variant="outline"
-        className="px-4 py-2"
+      <AdminButton
+        variant="secondary"
+        data-pager-direction="next"
         disabled={page >= totalPages || busy}
-        onClick={() => onPage(page + 1)}
+        onClick={(event) => {
+          remember('next', event.currentTarget);
+          onPage(page + 1);
+        }}
       >
         다음
-      </Button>
+      </AdminButton>
     </div>
   );
 }

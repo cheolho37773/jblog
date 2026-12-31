@@ -16,7 +16,7 @@ type CopyTextButtonProps = {
   className?: string;
 };
 
-/** 링크 복사·주소 복사 버튼. 결과는 같은 `role="status"` 영역에 글자로 알린다. */
+/** 링크 복사·주소 복사 버튼. 눌리는 영역은 테두리 안쪽(높이 30) 기준 위아래 7px씩 넓혀 터치 높이 44를 맞춘다(UI §4.2). 결과는 같은 `role="status"` 영역에 글자로 알린다. */
 export function CopyTextButton({ text, label, successMessage, className }: CopyTextButtonProps) {
   const { status, copy } = useCopyFeedback();
   const message = { idle: '', copied: successMessage, failed: COPY_FAILED_MESSAGE }[status];
@@ -28,7 +28,7 @@ export function CopyTextButton({ text, label, successMessage, className }: CopyT
         data-copy-state={status}
         onClick={() => void copy(text)}
         className={cn(
-          'text-b5-medium text-muted hover:text-strong border-border-strong relative inline-flex min-h-8 items-center gap-1.5 rounded-md border px-3 after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[""]',
+          'text-b5-medium text-muted hover:text-strong border-border-strong relative inline-flex min-h-8 items-center gap-1.5 rounded-md border px-3 after:absolute after:-inset-y-1.75 after:inset-x-0 after:content-[""]',
           className,
         )}
       >

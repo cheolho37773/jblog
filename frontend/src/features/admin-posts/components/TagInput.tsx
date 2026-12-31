@@ -2,6 +2,8 @@
 
 import { X } from 'lucide-react';
 import { useId, useState, type KeyboardEvent } from 'react';
+import { ADMIN_INPUT_CLASS } from '@/components/admin/ui/input-class';
+import { LABEL_CLASS } from './panel-fields';
 
 // 태그 입력 (지시서 M3-11 규약 10): 이름을 쓰고 Enter·쉼표로 추가, 같은 이름은 한 번만, 칩의 버튼으로 삭제.
 const TAG_SEPARATOR = ',';
@@ -61,7 +63,7 @@ export function TagInput({
 
   return (
     <div className="flex flex-col gap-2">
-      <label htmlFor={inputId} className="text-b5-medium text-strong">
+      <label htmlFor={inputId} className={LABEL_CLASS}>
         {label}
       </label>
       {tags.length > 0 && (
@@ -69,15 +71,16 @@ export function TagInput({
           {tags.map((tag) => (
             <li
               key={tag}
-              className="bg-primary-soft text-primary-text text-b5-medium flex items-center gap-1 rounded-md py-1 pr-1 pl-2.5"
+              className="bg-primary-soft text-primary-text text-b5-medium flex h-10 max-w-full items-center rounded-full pl-3"
             >
-              {tag}
+              <span className="truncate">{tag}</span>
               <button
                 type="button"
                 aria-label={`${tag} 태그 삭제`}
                 disabled={locked}
                 onClick={() => onChange(tags.filter((item) => item !== tag))}
-                className="hover:bg-bg-subtle flex size-6 items-center justify-center rounded-sm"
+                // 터치 영역 44: 보이는 크기는 칩 높이(40)이고 누르는 영역만 after로 넓힌다.
+                className="hover:text-strong relative flex size-10 shrink-0 items-center justify-center rounded-full after:absolute after:-inset-0.5 after:content-[''] disabled:cursor-not-allowed"
               >
                 <X aria-hidden="true" size={14} />
               </button>
@@ -94,7 +97,7 @@ export function TagInput({
         onChange={(event) => handleChange(event.target.value)}
         onKeyDown={handleKeyDown}
         onBlur={() => commit(text)}
-        className="text-b4 bg-input-bg text-body placeholder:text-input-placeholder border-border-strong rounded-md border px-3 py-2"
+        className={ADMIN_INPUT_CLASS}
       />
     </div>
   );

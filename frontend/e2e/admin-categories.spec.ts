@@ -12,6 +12,7 @@ import {
   accessClaims,
   signAccessJwt,
 } from './fixtures/admin-auth';
+import { ADMIN_MENU_LINK_LABELS } from './helpers/admin-nav';
 import { ADMIN_SEED_PATH } from './fixtures/server';
 import {
   CATEGORIES_API,
@@ -78,8 +79,15 @@ const rowOf = (page: Page, name: string) =>
 const rowNames = (page: Page): Promise<string[]> =>
   table(page)
     .getByRole('row')
+    // 칸 번호·칸 글자에 기대지 않고 "<이름> 편집" 버튼의 이름에서 읽는다(M4-U5: 이름 칸이 이름+slug 두 줄).
     .evaluateAll((rows) =>
-      rows.slice(1).map((row) => row.querySelectorAll('td, th')[1]?.textContent?.trim() ?? ''),
+      rows
+        .slice(1)
+        .map((row) =>
+          (
+            row.querySelector('button[aria-label$=" 편집"]')?.getAttribute('aria-label') ?? ''
+          ).replace(/ 편집$/, ''),
+        ),
     );
 
 async function openCategories(page: Page) {
@@ -99,18 +107,14 @@ async function openPicker(page: Page, name: string) {
 }
 
 test.describe('메뉴·표', () => {
-  test('관리자 메뉴 순서는 글 → 카테고리 → 미디어 → 메뉴 설정 → 보안 설정이고 "카테고리"로 /admin/categories에 간다', async ({
+  test('관리자 메뉴는 그룹 5개·링크 10개(글 → 카테고리 → 프로젝트 → 기술스택 → 프로필 → 경력 → 기술스택 → 미디어 → 메뉴 설정 → 보안 설정)이고 "카테고리"로 /admin/categories에 간다', async ({
     page,
   }) => {
     await mockCategoryApi(page, base());
     await page.goto('/admin/posts');
     const menu = page.getByRole('navigation', { name: '관리자 메뉴' });
-    await expect(menu.getByRole('link')).toHaveText([
-      '글',
-      '카테고리',
-      '미디어',
-      '메뉴 설정',
-      '보안 설정',
+    await expect(menu.getByRole('link', { includeHidden: true })).toHaveText([
+      ...ADMIN_MENU_LINK_LABELS,
     ]);
 
     await menu.getByRole('link', { name: '카테고리' }).click();
@@ -127,7 +131,9 @@ test.describe('메뉴·표', () => {
     );
   });
 
-  test('표: 열 머리·서버 순서·slug·글 수·"작업본만"·활성 스위치가 보인다', async ({ page }) => {
+  test('표: 열 머리·서버 순서·이름 칸의 slug·글 칸의 "N개 · 작업본만 N개"·활성 스위치가 보인다 (M4-U5)', async ({
+    page,
+  }) => {
     await mockCategoryApi(page, base());
 
     await openCategories(page);
@@ -135,14 +141,17 @@ test.describe('메뉴·표', () => {
     await expect(table(page).getByRole('columnheader')).toHaveText([
       '순서',
       '이름',
-      'slug',
-      '글 수',
+      '글',
       '활성',
       '작업',
     ]);
     expect(await rowNames(page)).toEqual(['백엔드', '프론트엔드', '일상', '빈 분류', 'DevOps']);
     await expect(rowOf(page, '백엔드')).toContainText('backend');
-    await expect(rowOf(page, '일상')).toContainText(/2\s*·\s*작업본만\s*1/);
+    await expect(rowOf(page, '일상').getByRole('cell').nth(2)).toHaveText('2개 · 작업본만 1개');
+    await expect(rowOf(page, '백엔드').getByRole('cell').nth(2)).toHaveText('3개');
+    await expect(
+      page.getByText('공개 사이트에 이 순서대로 보입니다.', { exact: true }),
+    ).toBeVisible();
     await expect(rowOf(page, '백엔드')).not.toContainText('작업본만');
     await expect(page.getByRole('switch', { name: '백엔드 활성' })).toHaveAttribute(
       'aria-checked',

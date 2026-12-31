@@ -21,14 +21,21 @@ import {
   summaryOf,
   type AdminPostSummary,
 } from '../../../../../test/admin/post-editor-harness';
+import {
+  chooseRowMenuItem,
+  menuItemNames,
+  openRowMenu,
+  rowMenuLabel,
+} from '../../../../../test/admin/post-list-row-menu';
 import { createQueryWrapper } from '../../../../../test/admin/render-admin';
 
 /**
  * M3-11 ① 선작성: 글 목록 /admin/posts (지시서 동작 규약 2·2-a, 프론트 §7.2).
  * - GET /api/admin/posts(status·q·page, 20개씩). 탭 5개·제목 검색(300ms debounce 또는 제출)·페이지 이동.
  *   탭·검색어·페이지는 URL 쿼리(status·q·page)에 담는다(새로고침·뒤로 가기 유지).
- * - 열: 제목(편집 링크), 상태 배지(+ hasDraft면 "편집 중"), 카테고리, 발행일(없으면 -), 수정일(ko-KR·Asia/Seoul).
- * - 행 액션: 편집·미리보기(새 탭)·발행 토글·삭제. 성공·실패 뒤 목록 다시 조회, 실패는 role="alert"(재시도 없음).
+ * - 열: 제목(제목 링크 + 아래 카테고리), 상태 표시(+ hasDraft면 "편집 중"), 발행일(없으면 -), 수정일(ko-KR·Asia/Seoul), 작업.
+ * - 행 작업(M4-U4 규약 7): 편집 아이콘 링크("<제목> 편집") + ⋯ 메뉴("<제목> 작업 더 보기": 미리보기·발행/비공개로 전환·삭제).
+ *   성공·실패 뒤 목록 다시 조회, 실패는 role="alert"(재시도 없음).
  * 쿼리는 useSearchParams와 page props(searchParams, 이미 풀린 Promise) 둘 다로 준다. 라우터 이동(push·replace)과
  * history.pushState·replaceState는 쿼리를 바꾼 뒤 페이지를 다시 그린다.
  */
@@ -195,7 +202,7 @@ describe('목록 조회와 표', () => {
     await renderList();
 
     await rowOf(DRAFT.title);
-    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^글$/);
     const [call] = listCalls();
     expect(call?.credentials).toBe('include');
     expect(hasCsrfHeader(call!)).toBe(true);
@@ -230,16 +237,67 @@ describe('목록 조회와 표', () => {
     expect(within(await rowOf(SCHEDULED.title)).getByText('예약')).toBeInTheDocument();
   });
 
-  it('카테고리 이름, 발행일(KST, 없으면 "-"), 수정일을 보인다', async () => {
+  it('발행일(KST, 없으면 "-"), 수정일을 보인다', async () => {
     await renderList();
 
     const published = await rowOf(PUBLISHED.title);
-    expect(within(published).getByText('프론트엔드')).toBeInTheDocument();
     expect(published.textContent).toMatch(/2026\. 12\. 1\./);
     const draft = await rowOf(DRAFT.title);
     expect(within(draft).getByText('-', { exact: true })).toBeInTheDocument();
     // 수정일 2026-12-01T00:00Z = KST 2026. 12. 1. 09:00
     expect(draft.textContent).toMatch(/2026\. 12\. 1\./);
+  });
+
+  it('표 머리글은 제목·상태·발행일·수정일·작업 다섯 칸이고 카테고리 열은 없다(M4-U4 규약 4)', async () => {
+    await renderList();
+    await rowOf(DRAFT.title);
+
+    const headers = screen.getAllByRole('columnheader');
+    expect(headers.map((header) => header.textContent?.trim())).toEqual([
+      '제목',
+      '상태',
+      '발행일',
+      '수정일',
+      '작업',
+    ]);
+    expect(screen.queryByRole('columnheader', { name: '카테고리' })).toBeNull();
+  });
+
+  it('"작업" 머리글은 화면에는 보이지 않고 스크린리더만 읽는다(sr-only)', async () => {
+    await renderList();
+    await rowOf(DRAFT.title);
+
+    const header = screen.getByRole('columnheader', { name: '작업' });
+    const hiddenText = header.matches('.sr-only') ? header : header.querySelector('.sr-only');
+    expect(hiddenText, '"작업" 글자를 감싼 sr-only 요소').not.toBeNull();
+    expect(hiddenText).toHaveTextContent('작업');
+  });
+
+  it('카테고리는 제목 칸 안에서 제목 링크 뒤(아래)에 보이고 카테고리 열은 따로 없다', async () => {
+    await renderList();
+
+    for (const [post, category] of [
+      [DRAFT, '백엔드'],
+      [PUBLISHED, '프론트엔드'],
+      [EDITING, '백엔드'],
+    ] as const) {
+      const link = await screen.findByRole('link', { name: post.title });
+      const label = within(link.closest('td')!).getByText(category, { exact: true });
+      expect(link.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it('카테고리가 없는 글은 제목 칸에 "카테고리 없음"을 보이고, 있는 글에는 없다', async () => {
+    const uncategorized = summaryOf(adminPost({ id: 9, title: '분류 없는 글', categoryId: null }));
+    respondWithRows([uncategorized, PUBLISHED]);
+    await renderList();
+
+    const cell = (await screen.findByRole('link', { name: uncategorized.title })).closest('td')!;
+    expect(within(cell).getByText('카테고리 없음', { exact: true })).toBeInTheDocument();
+    const other = (await screen.findByRole('link', { name: PUBLISHED.title })).closest('td')!;
+    expect(within(other).queryByText('카테고리 없음')).toBeNull();
+    expect(within(other).getByText('프론트엔드', { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText('없음', { exact: true })).toBeNull();
   });
 
   it('"새 글" 링크는 /admin/posts/new 다', async () => {
@@ -251,13 +309,35 @@ describe('목록 조회와 표', () => {
     );
   });
 
+  it('제목 줄에는 안내 문장이 없고 "새 글" 주 버튼(아이콘 포함)만 있다(M4-U4 규약 1)', async () => {
+    await renderList();
+
+    const heading = screen.getByRole('heading', { level: 1 });
+    const newPost = screen.getByRole('link', { name: '새 글' });
+    // 제목과 버튼을 함께 담은 가장 가까운 묶음 = 제목 줄
+    let titleRow = heading.parentElement!;
+    while (!titleRow.contains(newPost)) titleRow = titleRow.parentElement!;
+    expect(titleRow.querySelector('p')).toBeNull();
+    expect(newPost.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(newPost.className).toMatch(/\bbg-primary-strong\b/);
+  });
+
+  it('검색칸 안쪽 왼쪽에 장식 아이콘이 있고 이름은 "제목 검색"이다(M4-U4 규약 2)', async () => {
+    await renderList();
+
+    const search = screen.getByRole('search');
+    expect(search.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(within(search).getByLabelText('제목 검색')).toHaveAttribute('type', 'search');
+  });
+
   it('결과가 없으면 빈 상태 문구를 보이고 행이 없다', async () => {
     respondWithRows([]);
     await renderList();
 
     await waitFor(() => expect(listCalls()).toHaveLength(1));
     expect(await screen.findByText(/없습니다|없어요|없음/)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '편집' })).toBeNull();
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('link', { name: /편집$/ })).toBeNull();
   });
 
   it('불러오는 중에는 상태를 알리고(aria-live·role=status·aria-busy) 오류는 없다', async () => {
@@ -329,6 +409,17 @@ describe('탭·검색·페이지와 URL 쿼리', () => {
     expect(screen.getByLabelText('제목 검색')).toHaveValue('캐시');
   });
 
+  it('뒤로 간 다음 탭을 바꾸면 돌아온 주소의 조건에 더한다(떠난 검색어가 되살아나지 않는다)', async () => {
+    await renderList('q=%EC%BA%90%EC%8B%9C');
+    await rowOf(DRAFT.title);
+
+    nav.searchParams = new URLSearchParams();
+    await act(async () => rerenderPage());
+    await userEvent.click(screen.getByRole('tab', { name: '발행' }));
+
+    expect(navigations.at(-1)).toBe('/admin/posts?status=published');
+  });
+
   it('제목 검색은 제출(Enter)하면 바로 q로 조회하고 URL에 담는다', async () => {
     await renderList();
     await rowOf(DRAFT.title);
@@ -367,6 +458,61 @@ describe('탭·검색·페이지와 URL 쿼리', () => {
     expect(partial).toEqual([]);
   });
 
+  // M4-U8d 규약 5: 검색칸을 공용 부품으로 옮겨도 글 목록에서 같게 적용된다.
+  it('검색어를 치고 300ms 전에 탭을 바꾸면 예약된 검색은 바뀐 탭에 검색어를 더하고 탭을 되돌리지 않는다', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await renderList();
+    await rowOf(DRAFT.title);
+    const actor = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+    await actor.type(screen.getByLabelText('제목 검색'), '캐시');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    await actor.click(screen.getByRole('tab', { name: '발행' }));
+    expect(navigations.at(-1)).toBe('/admin/posts?status=published');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 50);
+    });
+
+    expect(navigations.at(-1)).toBe(
+      `/admin/posts?status=published&q=${encodeURIComponent('캐시')}`,
+    );
+    expect(navigations.every((href) => href.includes('status=published'))).toBe(true);
+    expect(screen.getByRole('tab', { name: '발행' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('제목 검색')).toHaveValue('캐시');
+  });
+
+  it('탭을 누른 직후 주소가 바뀌기 전에 타이머가 끝나도 눌린 탭에 검색어를 더한다', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await renderList();
+    await rowOf(DRAFT.title);
+    const actor = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+    await actor.type(screen.getByLabelText('제목 검색'), '캐시');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    // 이동은 기록만 하고 주소(searchParams)에는 반영하지 않는다.
+    const record = (href: unknown) => void navigations.push(String(href));
+    nav.router.push.mockImplementation(record);
+    nav.router.replace.mockImplementation(record);
+    for (const method of ['pushState', 'replaceState'] as const) {
+      vi.spyOn(window.history, method).mockImplementation((_state, _title, url) => {
+        if (url !== undefined && url !== null) record(url);
+      });
+    }
+    await actor.click(screen.getByRole('tab', { name: '발행' }));
+    expect(navigations.at(-1)).toBe('/admin/posts?status=published');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 50);
+    });
+
+    expect(navigations.at(-1)).toBe(
+      `/admin/posts?status=published&q=${encodeURIComponent('캐시')}`,
+    );
+  });
+
   it('20개 넘으면 다음 페이지로 이동하고 URL·API에 page=2가 실린다', async () => {
     respondWithRows(ROWS, 45);
     await renderList();
@@ -388,7 +534,7 @@ describe('탭·검색·페이지와 URL 쿼리', () => {
   });
 });
 
-describe('행 액션 (규약 2-a)', () => {
+describe('행 작업: 편집 링크와 ⋯ 메뉴 (M4-U4 규약 7·8)', () => {
   function respondToAction(method: string, path: string, reply: (call: RecordedCall) => Response) {
     const listReply = respond;
     respond = (call) =>
@@ -398,27 +544,96 @@ describe('행 액션 (규약 2-a)', () => {
   const actionCalls = (method: string, path: string) =>
     http.calls.filter((call) => call.method === method && call.path.split('?')[0] === path);
 
-  async function clickInRow(title: string, name: string) {
-    const row = await rowOf(title);
-    await userEvent.click(within(row).getByRole('button', { name }));
-    return screen.findByRole('dialog');
+  /** 메뉴에서 항목을 골라 확인창을 연다. 확인창과 ⋯ 버튼을 돌려준다. */
+  async function pick(title: string, item: string) {
+    const { trigger } = await chooseRowMenuItem(title, item);
+    return { dialog: await screen.findByRole('dialog'), trigger };
   }
 
   async function confirm(dialog: HTMLElement) {
     await userEvent.click(within(dialog).getByRole('button', { name: '확인' }));
   }
 
-  it('편집은 /admin/posts/{id} 링크, 미리보기는 /admin/preview/{id} 새 탭 링크다', async () => {
+  it('편집은 "<제목> 편집" 이름의 아이콘 링크로 /admin/posts/{id} 이고, 제목 링크도 같은 곳으로 간다', async () => {
     await renderList();
 
     const row = await rowOf(PUBLISHED.title);
-    expect(within(row).getByRole('link', { name: '편집' })).toHaveAttribute(
+    const edit = within(row).getByRole('link', { name: `${PUBLISHED.title} 편집` });
+    expect(edit).toHaveAttribute('href', `/admin/posts/${PUBLISHED.id}`);
+    expect(within(row).getByRole('link', { name: PUBLISHED.title })).toHaveAttribute(
       'href',
       `/admin/posts/${PUBLISHED.id}`,
     );
-    const preview = within(row).getByRole('link', { name: '미리보기' });
+    // 이름이 글자 그대로("편집")인 옛 링크·버튼은 없다.
+    expect(within(row).queryByRole('link', { name: '편집' })).toBeNull();
+    expect(within(row).queryByRole('button', { name: '편집' })).toBeNull();
+  });
+
+  it('행에는 ⋯ 버튼 하나만 있고 옛 "미리보기·발행·비공개·삭제" 버튼과 링크는 없다', async () => {
+    await renderList();
+
+    for (const post of ROWS) {
+      const row = await rowOf(post.title);
+      expect(
+        within(row)
+          .getAllByRole('button')
+          .map((button) => button.getAttribute('aria-label')),
+      ).toEqual([rowMenuLabel(post.title)]);
+      expect(within(row).queryByRole('link', { name: '미리보기' })).toBeNull();
+    }
+  });
+
+  it('⋯ 버튼은 메뉴를 알리고(aria-haspopup="menu") 누르면 같은 이름의 메뉴가 body 아래에 열린다', async () => {
+    await renderList();
+
+    const { row, trigger, menu } = await openRowMenu(DRAFT.title);
+
+    expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(row.contains(menu)).toBe(false);
+    expect(document.body.contains(menu)).toBe(true);
+  });
+
+  it.each([
+    ['초안', DRAFT, ['미리보기', '발행', '삭제']],
+    ['발행 글', PUBLISHED, ['미리보기', '비공개로 전환', '삭제']],
+    ['작업본이 있는 발행 글', EDITING, ['미리보기', '비공개로 전환', '삭제']],
+    ['예약 글', SCHEDULED, ['미리보기', '비공개로 전환', '삭제']],
+  ])('%s의 메뉴 항목과 순서', async (_name, post, expected) => {
+    await renderList();
+
+    const { menu } = await openRowMenu(post.title);
+
+    expect(menuItemNames(menu)).toEqual(expected);
+  });
+
+  it('"미리보기"는 /admin/preview/{id} 를 새 탭으로 여는 항목이다', async () => {
+    await renderList();
+
+    const { menu } = await openRowMenu(PUBLISHED.title);
+
+    const preview = within(menu).getByRole('menuitem', { name: '미리보기' });
     expect(preview).toHaveAttribute('href', `/admin/preview/${PUBLISHED.id}`);
     expect(preview).toHaveAttribute('target', '_blank');
+    expect(preview.getAttribute('rel')).toContain('noopener');
+  });
+
+  it('키보드: ⋯ 버튼에서 Enter로 열고 방향키로 고른 뒤 Enter로 누르면 확인창이 열린다', async () => {
+    await renderList();
+    const row = await rowOf(DRAFT.title);
+    const trigger = within(row).getByRole('button', { name: rowMenuLabel(DRAFT.title) });
+
+    trigger.focus();
+    await userEvent.keyboard('{Enter}');
+    const menu = await screen.findByRole('menu', { name: rowMenuLabel(DRAFT.title) });
+    expect(within(menu).getByRole('menuitem', { name: '미리보기' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(within(menu).getByRole('menuitem', { name: '발행' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain(DRAFT.title);
+    expect(http.calls.filter((call) => call.method !== 'GET')).toEqual([]);
   });
 
   it('초안 "발행" → 확인창 → POST .../publish { expectedVersion } → 목록을 다시 조회한다', async () => {
@@ -429,7 +644,7 @@ describe('행 액션 (규약 2-a)', () => {
     await rowOf(DRAFT.title);
     const listsBefore = listCalls().length;
 
-    const dialog = await clickInRow(DRAFT.title, '발행');
+    const { dialog } = await pick(DRAFT.title, '발행');
     await confirm(dialog);
 
     await waitFor(() =>
@@ -445,7 +660,7 @@ describe('행 액션 (규약 2-a)', () => {
     ['발행 글', PUBLISHED],
     ['예약 글', SCHEDULED],
   ])(
-    '%s(작업본 없음) "비공개" → 확인창 → POST .../unpublish { expectedVersion }',
+    '%s(작업본 없음) "비공개로 전환" → 확인창 → POST .../unpublish { expectedVersion }',
     async (_name, row) => {
       respondToAction('POST', `${LIST_PATH}/${row.id}/unpublish`, () =>
         jsonResponse(200, { post: adminPost({ id: row.id }), draft: null }),
@@ -454,7 +669,7 @@ describe('행 액션 (규약 2-a)', () => {
       await rowOf(row.title);
       const listsBefore = listCalls().length;
 
-      const dialog = await clickInRow(row.title, '비공개');
+      const { dialog } = await pick(row.title, '비공개로 전환');
       await confirm(dialog);
 
       await waitFor(() =>
@@ -467,29 +682,13 @@ describe('행 액션 (규약 2-a)', () => {
     },
   );
 
-  // M3-12b2에서 규약이 바뀌었다: 작업본이 있는 글에도 "비공개"를 보이고, 누르면 합침·버림 선택 확인창이 열린다
-  // (요청·선택 흐름은 components/PostList.unpublish.spec.tsx).
-  it('작업본이 있는 발행 글에도 "비공개" 동작이 있다(M3-12b2)', async () => {
-    await renderList();
-
-    const row = await rowOf(EDITING.title);
-    expect(within(row).getByRole('button', { name: '비공개' })).toBeInTheDocument();
-  });
-
-  it('초안에는 "비공개"가, 발행 글에는 "발행"이 없다', async () => {
-    await renderList();
-
-    expect(within(await rowOf(DRAFT.title)).queryByRole('button', { name: '비공개' })).toBeNull();
-    expect(within(await rowOf(PUBLISHED.title)).queryByRole('button', { name: '발행' })).toBeNull();
-  });
-
   it('"삭제" → "되돌릴 수 없습니다" 확인창 → DELETE .../{id}?expectedVersion= → 목록을 다시 조회한다', async () => {
     respondToAction('DELETE', `${LIST_PATH}/${DRAFT.id}`, () => emptyResponse(204));
     await renderList();
     await rowOf(DRAFT.title);
     const listsBefore = listCalls().length;
 
-    const dialog = await clickInRow(DRAFT.title, '삭제');
+    const { dialog } = await pick(DRAFT.title, '삭제');
     expect(dialog.textContent).toContain('되돌릴 수 없습니다');
     await confirm(dialog);
 
@@ -500,14 +699,27 @@ describe('행 액션 (규약 2-a)', () => {
     await waitFor(() => expect(listCalls().length).toBeGreaterThan(listsBefore));
   });
 
-  it('확인창에서 "취소"하면 요청을 보내지 않는다', async () => {
+  it('확인창에서 "취소"하면 요청을 보내지 않고 그 행의 ⋯ 버튼으로 포커스가 돌아온다', async () => {
     await renderList();
     await rowOf(DRAFT.title);
 
-    const dialog = await clickInRow(DRAFT.title, '삭제');
+    const { dialog, trigger } = await pick(DRAFT.title, '삭제');
     await userEvent.click(within(dialog).getByRole('button', { name: '취소' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(http.calls.filter((call) => call.method !== 'GET')).toEqual([]);
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it('메뉴를 Esc로 닫으면 메뉴가 사라지고 그 행의 ⋯ 버튼으로 포커스가 돌아온다', async () => {
+    await renderList();
+
+    const { trigger, menu } = await openRowMenu(PUBLISHED.title);
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(menu).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(http.calls.filter((call) => call.method !== 'GET')).toEqual([]);
   });
 
@@ -516,7 +728,7 @@ describe('행 액션 (규약 2-a)', () => {
       name: '삭제 409',
       method: 'DELETE',
       path: `${LIST_PATH}/${DRAFT.id}`,
-      button: '삭제',
+      item: '삭제',
       status: 409,
       code: 'VERSION_CONFLICT',
     },
@@ -524,19 +736,19 @@ describe('행 액션 (규약 2-a)', () => {
       name: '발행 404',
       method: 'POST',
       path: `${LIST_PATH}/${DRAFT.id}/publish`,
-      button: '발행',
+      item: '발행',
       status: 404,
       code: 'POST_NOT_FOUND',
     },
   ])(
     '$name → role="alert"로 알리고 목록을 다시 조회하며 자동 재시도하지 않는다',
-    async ({ method, path, button, status, code }) => {
+    async ({ method, path, item, status, code }) => {
       respondToAction(method, path, () => errorResponse(status, code));
       await renderList();
       await rowOf(DRAFT.title);
       const listsBefore = listCalls().length;
 
-      const dialog = await clickInRow(DRAFT.title, button);
+      const { dialog } = await pick(DRAFT.title, item);
       await confirm(dialog);
 
       expect(await screen.findByRole('alert')).toBeInTheDocument();

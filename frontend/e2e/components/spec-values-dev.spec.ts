@@ -57,7 +57,8 @@ test.describe('§5.9 Contact Me 카드 (Newsletter 박스 대체, 박스 크기�
 
   test('제목 ↔ 연락처 묶음 gap 30px, 제목은 h4 20/24 600이다', async ({ page }) => {
     const title = section(page, 'dev-layout-footer').getByRole('heading', { name: 'Contact Me' });
-    const body = card(page).locator('.allow-select');
+    // 규약 13: 카드 안 연락처 줄이 둘(이메일 줄, GitHub 줄)이라 첫 줄(이메일)을 기준으로 한다.
+    const body = card(page).locator('.allow-select', { has: page.locator('a[href^="mailto:"]') });
     const titleBox = await rectOf(title);
     const bodyBox = await rectOf(body);
 

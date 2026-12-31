@@ -117,7 +117,7 @@ for (const theme of THEMES) {
       expect(await style(first, 'font-size')).toBe('20px');
       expect(await style(first, 'line-height')).toBe('32px');
       expect(await style(first, 'color')).toBe(color.body);
-      expect(await style(first, 'font-family')).toContain('Source Serif');
+      expect(await style(first, 'font-family')).toMatch(/^sourceSerif,/);
 
       // Playwright 엔진은 `:scope > p:has(+ p)`를 0건으로 돌려주므로 브라우저에서 직접 직계 연속 문단을 찾는다.
       const gap = await preview(page).evaluate((root) => {
@@ -139,7 +139,7 @@ for (const theme of THEMES) {
       expect(await style(h2, 'line-height')).toBe('28px');
       expect(await style(h2, 'font-weight')).toBe('600');
       expect(await style(h2, 'color')).toBe(color.strong);
-      expect(await style(h2, 'font-family')).toContain('Work Sans');
+      expect(await style(h2, 'font-family')).toMatch(/^workSans,/);
 
       const gap = await h2.evaluate((el) => {
         const next = el.nextElementSibling;
@@ -154,7 +154,7 @@ for (const theme of THEMES) {
       expect(await style(h3, 'font-size')).toBe('20px');
       expect(await style(h3, 'line-height')).toBe('24px');
       expect(await style(h3, 'font-weight')).toBe('600');
-      expect(await style(h3, 'font-family')).toContain('Work Sans');
+      expect(await style(h3, 'font-family')).toMatch(/^workSans,/);
     });
 
     test('Quote: bg-subtle, 왼쪽 4px border, padding 32, radius 12, Source Serif 24/32 text-strong', async ({
@@ -172,7 +172,7 @@ for (const theme of THEMES) {
       expect(await style(quote, 'font-size')).toBe('24px');
       expect(await style(quote, 'line-height')).toBe('32px');
       expect(await style(quote, 'color')).toBe(color.strong);
-      expect(await style(quote, 'font-family')).toContain('Source Serif');
+      expect(await style(quote, 'font-family')).toMatch(/^sourceSerif,/);
     });
 
     test('Quote의 한글은 기울이지 않는다 (font-style normal 또는 합성 기울임 금지)', async ({
@@ -225,7 +225,7 @@ for (const theme of THEMES) {
       expect(await style(code, 'padding-left')).toBe('6px');
       expect(await style(code, 'padding-right')).toBe('6px');
       expect(await style(code, 'border-top-left-radius')).toBe('4px');
-      expect(await style(code, 'font-family')).toContain('JetBrains Mono');
+      expect(await style(code, 'font-family')).toMatch(/^jetbrainsMono,/);
     });
 
     test('링크: primary-text, 밑줄, underline offset 3px', async ({ page }) => {
@@ -275,7 +275,7 @@ for (const theme of THEMES) {
       const code = block.locator('code').first();
       expect(await style(code, 'font-size')).toBe('14px');
       expect(await style(code, 'line-height')).toBe('22px');
-      expect(await style(code, 'font-family')).toContain('JetBrains Mono');
+      expect(await style(code, 'font-family')).toMatch(/^jetbrainsMono,/);
     });
 
     test('코드 제목(title) 줄은 해당 블록 위에 있고, 메타 없는 블록에는 없다', async ({ page }) => {
@@ -369,7 +369,7 @@ test.describe('코드 블록 가로 스크롤은 블록 안에서만 (규약 4)'
 
 test.describe('Noto Serif KR는 글 상세 계열에서만 로드된다 (규약 7, 프론트 §5.1-a)', () => {
   // 판단: 폰트 파일 이름은 next/font가 해시로 바꾸므로 요청 URL로는 구분할 수 없다. 대신 브라우저의
-  // document.fonts(FontFaceSet)를 본다. next/font는 family를 `__Noto_Serif_KR_<해시>`로 선언한다.
+  // document.fonts(FontFaceSet)를 본다. next/font/local은 family를 변수 이름(`notoSerifKr`)으로 선언한다.
   // - /dev/markdown: 한글 본문이 그려졌으므로 해당 FontFace가 loaded 상태여야 한다.
   // - /: 루트 layout에 넣지 않았다면 FontFace 선언 자체가 없어야 한다(선언만 있고 미사용인 경우도 허용하지 않는다).
   const notoFaces = (page: Page) =>

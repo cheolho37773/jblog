@@ -239,16 +239,27 @@ model JobState {
   @@map("job_states")
 }
 
+// 기술스택 목록 구분: About 화면·Home 로고 줄(ABOUT)과 프로젝트의 기술 표시(PROJECT)는 서로 다른 목록이다.
+enum TechStackScope {
+  ABOUT
+  PROJECT
+
+  @@map("tech_stack_scope")
+}
+
 model TechStack {
   id         Int                @id @default(autoincrement())
-  name       String             @unique // "TypeScript"
-  slug       String             @unique
+  scope      TechStackScope     @default(ABOUT)
+  name       String // "TypeScript". 같은 목록(scope) 안에서만 유일
+  slug       String // 같은 목록(scope) 안에서만 유일
   iconKey    String             @map("icon_key") // 프론트 아이콘 매핑 키 (simple-icons slug)
   category   String? // Language / Framework / DB / Infra
   showOnHome Boolean            @default(true) @map("show_on_home") // "EXPERIENCE WITH" 노출
   sortOrder  Int                @default(0) @map("sort_order")
   projects   ProjectTechStack[]
 
+  @@unique([scope, name])
+  @@unique([scope, slug])
   @@map("tech_stacks")
 }
 
@@ -277,6 +288,7 @@ model Project {
 model ProjectTechStack {
   projectId   Int       @map("project_id")
   techStackId Int       @map("tech_stack_id")
+  sortOrder   Int       @default(0) @map("sort_order") // 이 프로젝트 안에서 관리자가 고른 순서(0부터). 카드는 앞 3개만 보인다
   project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   techStack   TechStack @relation(fields: [techStackId], references: [id], onDelete: Cascade)
 
@@ -379,6 +391,10 @@ enum PublicTheme {
 model SiteSetting {
   id          Int         @id @default(1)
   publicTheme PublicTheme @default(SYSTEM) @map("public_theme")
+  // Home 포트폴리오 섹션 표시 스위치. 처음에는 모두 꺼짐
+  showHomeProfile    Boolean @default(false) @map("show_home_profile")
+  showHomeTechStacks Boolean @default(false) @map("show_home_tech_stacks")
+  showHomeProjects   Boolean @default(false) @map("show_home_projects")
   updatedAt   DateTime    @updatedAt @map("updated_at")
 
   @@map("site_settings")

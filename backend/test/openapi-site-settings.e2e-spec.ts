@@ -13,6 +13,9 @@ const CSRF_HEADER_NAME = 'X-Requested-With';
 const PUBLIC_PATH = '/api/site-settings';
 const ADMIN_PATH = '/api/admin/site-settings';
 const THEMES = ['DARK', 'LIGHT', 'SYSTEM'];
+// M4-05a: 네 필드(사전순).
+const SECTION_FIELDS = ['showHomeProfile', 'showHomeTechStacks', 'showHomeProjects'];
+const ALL_FIELDS = ['publicTheme', ...SECTION_FIELDS].sort();
 
 interface SchemaNode {
   $ref?: string;
@@ -93,15 +96,38 @@ function generatedSchemaBlock(name: string): string {
   return generatedTypes.slice(start, generatedTypes.indexOf('\n        };', start));
 }
 
-describe('OpenAPI 계약: 사이트 설정 (M4-T2)', () => {
+describe('OpenAPI 계약: 사이트 설정 (M4-T2·M4-05a)', () => {
   describe.each(['SiteSettingsDto', 'UpdateSiteSettingsDto'])('%s (규약 4·6·10)', (name) => {
     const fields = () => flatten({ $ref: `${SCHEMA_PREFIX}${name}` });
 
-    it('필드는 정확히 publicTheme 하나이고 필수다', () => {
-      const { properties, required } = fields();
+    it('필드는 정확히 publicTheme 과 Home 섹션 스위치 셋이다', () => {
+      const { properties } = fields();
 
-      expect(Object.keys(properties)).toEqual(['publicTheme']);
-      expect(required).toEqual(['publicTheme']);
+      expect(Object.keys(properties).sort()).toEqual(ALL_FIELDS);
+    });
+
+    it(
+      name === 'SiteSettingsDto' ? '네 필드가 모두 필수다' : '네 필드가 모두 선택(필수 없음)이다',
+      () => {
+        const { required } = fields();
+
+        expect([...required].sort()).toEqual(name === 'SiteSettingsDto' ? ALL_FIELDS : []);
+      },
+    );
+
+    it.each(SECTION_FIELDS)('%s 는 null 불가 boolean 이다', (field) => {
+      const { properties } = fields();
+
+      expect(properties[field]?.type).toBe('boolean');
+      expect(properties[field]?.nullable).toBeUndefined();
+      expect(properties[field]?.$ref).toBeUndefined();
+    });
+
+    it.each(SECTION_FIELDS)('생성 타입의 %s 는 boolean 이다', (field) => {
+      const block = generatedSchemaBlock(name);
+      const optional = name === 'SiteSettingsDto' ? '' : '\\?';
+
+      expect(block).toMatch(new RegExp(`\\n\\s+${field}${optional}: boolean;`));
     });
 
     it('publicTheme 는 null 불가이고 LIGHT·DARK·SYSTEM 인라인 enum 이다', () => {
@@ -116,7 +142,7 @@ describe('OpenAPI 계약: 사이트 설정 (M4-T2)', () => {
     it('생성 타입의 publicTheme 는 세 문자열의 합집합이다', () => {
       const block = generatedSchemaBlock(name);
 
-      expect(block).toMatch(/\n\s+publicTheme: [^\n]*"LIGHT"/);
+      expect(block).toMatch(/\n\s+publicTheme\??: [^\n]*"LIGHT"/);
       for (const theme of THEMES) expect(block).toContain(`"${theme}"`);
     });
   });

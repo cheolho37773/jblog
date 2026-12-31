@@ -191,10 +191,15 @@ test.describe('공개 Navbar에 테마 전환 버튼이 없다 (규약 7)', () =
 });
 
 test.describe('픽스처 서버 (규약 13)', () => {
-  test('GET /api/site-settings는 { publicTheme: "SYSTEM" }을 준다', async ({ request }) => {
+  test('GET /api/site-settings는 SYSTEM과 Home 섹션 꺼짐 세 값을 준다', async ({ request }) => {
     const response = await request.get(`${FIXTURE_API_ORIGIN}/api/site-settings`);
 
     expect(response.status()).toBe(200);
-    expect(await response.json()).toEqual({ publicTheme: 'SYSTEM' });
+    expect(await response.json()).toEqual({
+      publicTheme: 'SYSTEM',
+      showHomeProfile: false,
+      showHomeTechStacks: false,
+      showHomeProjects: false,
+    });
   });
 });

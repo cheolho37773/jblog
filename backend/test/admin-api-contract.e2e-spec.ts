@@ -6,6 +6,7 @@ import { ERROR_CODES } from '../src/common/errors/error-codes';
 import { buildUnreachableDatabaseUrl } from './fixtures/database-url';
 import { withAuthEnv } from './fixtures/auth-env';
 import { TEST_INTERNAL_KEY } from './fixtures/internal-key';
+import { PORTFOLIO_ADMIN_ROUTES } from './fixtures/admin-routes';
 import { ERROR_BODY_KEYS, expectErrorShape } from './fixtures/error-body';
 
 // M3-01 계약: 인증·관리자 글·작업본·미디어·캐시 갱신 API (지시서 docs/work/M3/tasks/M3-01.md).
@@ -245,11 +246,88 @@ const OPERATIONS: OperationRow[] = [
     'SiteSettingsDto',
     ['400', '401', '403'],
   ],
+  // M4-01 포트폴리오(필드·오류 코드는 openapi-portfolio-*.e2e-spec.ts 가 본다). 목록 응답(배열)은 응답 DTO 칸을 비운다.
+  ['GET', '/api/admin/projects', null, '200', null, ['400', '401']],
+  ['GET', '/api/admin/projects/{id}', null, '200', 'AdminProjectDto', ['400', '401', '404']],
+  [
+    'POST',
+    '/api/admin/projects',
+    'CreateProjectDto',
+    '201',
+    'AdminProjectDto',
+    ['400', '401', '403', '409', '422'],
+  ],
+  [
+    'PATCH',
+    '/api/admin/projects/{id}',
+    'UpdateProjectDto',
+    '200',
+    'AdminProjectDto',
+    ['400', '401', '403', '404', '409', '422'],
+  ],
+  ['DELETE', '/api/admin/projects/{id}', null, '204', null, ['400', '401', '403', '404']],
+  ['PATCH', '/api/admin/projects/order', null, '200', null, ['400', '401', '403', '409']],
+  ['GET', '/api/admin/experiences', null, '200', null, ['400', '401']],
+  [
+    'POST',
+    '/api/admin/experiences',
+    'CreateExperienceDto',
+    '201',
+    'AdminExperienceDto',
+    ['400', '401', '403'],
+  ],
+  [
+    'PATCH',
+    '/api/admin/experiences/{id}',
+    'UpdateExperienceDto',
+    '200',
+    'AdminExperienceDto',
+    ['400', '401', '403', '404'],
+  ],
+  ['DELETE', '/api/admin/experiences/{id}', null, '204', null, ['400', '401', '403', '404']],
+  ['PATCH', '/api/admin/experiences/order', null, '200', null, ['400', '401', '403', '409']],
+  ['GET', '/api/admin/tech-stacks', null, '200', null, ['400', '401']],
+  [
+    'POST',
+    '/api/admin/tech-stacks',
+    'CreateTechStackDto',
+    '201',
+    'AdminTechStackDto',
+    ['400', '401', '403', '409'],
+  ],
+  [
+    'PATCH',
+    '/api/admin/tech-stacks/{id}',
+    'UpdateTechStackDto',
+    '200',
+    'AdminTechStackDto',
+    ['400', '401', '403', '404', '409'],
+  ],
+  ['DELETE', '/api/admin/tech-stacks/{id}', null, '204', null, ['400', '401', '403', '404']],
+  ['PATCH', '/api/admin/tech-stacks/order', null, '200', null, ['400', '401', '403', '409']],
+  ['GET', '/api/admin/profile', null, '200', 'AdminProfileDto', ['400', '401', '404']],
+  [
+    'PUT',
+    '/api/admin/profile',
+    'UpdateProfileDto',
+    '200',
+    'AdminProfileDto',
+    ['400', '401', '403'],
+  ],
   // MD1-04: 저장소 오류는 503 MEDIA_STORAGE_UNAVAILABLE.
   ['POST', '/api/admin/media', null, '201', 'MediaDto', ['400', '413', '503']],
   // MD1-04: 업로드 파일 공개 라우트. 전역 prefix(/api) 밖, 인증 없음.
   ['GET', '/uploads/{key}', null, '200', null, ['404', '503']],
   ['GET', '/api/admin/media', null, '200', 'MediaListResponseDto', []],
+  // M4-U8e: 사용처 조회(읽기). 없는 미디어 404, UUID 아님 400.
+  [
+    'GET',
+    '/api/admin/media/{id}/usages',
+    null,
+    '200',
+    'MediaUsageListResponseDto',
+    ['400', '401', '404'],
+  ],
   ['DELETE', '/api/admin/media/{id}', null, '204', null, ['404', '409']],
   ['GET', '/api/admin/revalidate/events', null, '200', 'RevalidateEventListResponseDto', []],
   ['POST', '/api/admin/revalidate/events/{id}/retry', null, '204', null, ['404']],
@@ -391,6 +469,14 @@ const RESPONSE_DTO_FIELDS: Record<string, Record<string, FieldSpec>> = {
   },
   MediaListResponseDto: { items: { ref: 'MediaListItemDto' }, ...PAGE_FIELDS },
   MediaUsageDto: { ownerType: {}, ownerId: {} },
+  // M4-U8e: title·postId 는 필수이면서 null 가능.
+  MediaUsageItemDto: {
+    ownerType: {},
+    ownerId: {},
+    title: { nullable: true },
+    postId: { nullable: true },
+  },
+  MediaUsageListResponseDto: { items: { ref: 'MediaUsageItemDto' } },
   RevalidateEventDto: {
     id: {},
     tags: {},
@@ -453,6 +539,7 @@ const ENUM_FIELDS: Array<[string, string, string[]]> = [
   ['MediaDto', 'kind', ['DOCUMENT', 'IMAGE']],
   ['MediaListItemDto', 'kind', ['DOCUMENT', 'IMAGE']],
   ['MediaUsageDto', 'ownerType', ['experience', 'post', 'post_draft', 'profile', 'project']],
+  ['MediaUsageItemDto', 'ownerType', ['experience', 'post', 'post_draft', 'profile', 'project']],
 ];
 
 function expectFields(
@@ -828,6 +915,12 @@ describe('M3-01 계약: 인증·관리자 API (OpenAPI 문서)', () => {
       ['GET', '/api/categories'],
       ['GET', '/api/site-menus'],
       ['GET', '/api/site-settings'],
+      ['GET', '/api/profile'],
+      ['GET', '/api/tech-stacks'],
+      ['GET', '/api/experiences'],
+      ['GET', '/api/projects'],
+      ['GET', '/api/projects/{slug}'],
+      ['GET', '/internal/projects/{slug}'],
       ['GET', '/api/tags'],
       ['GET', '/api/search'],
       ['GET', '/api/admin/posts'],
@@ -996,7 +1089,9 @@ describe('M3-01 계약 런타임: 가드(M3-02) 뒤의 공통 에러 형식', ()
     ['patch', '/api/admin/site-menus/BLOG', { isActive: true }],
     ['get', '/api/admin/site-settings', undefined],
     ['patch', '/api/admin/site-settings', { publicTheme: 'SYSTEM' }],
+    ...PORTFOLIO_ADMIN_ROUTES,
     ['get', '/api/admin/media', undefined],
+    ['get', `/api/admin/media/${SAMPLE_UUID}/usages`, undefined],
     ['delete', `/api/admin/media/${SAMPLE_UUID}`, undefined],
     ['get', '/api/admin/revalidate/events', undefined],
     ['post', '/api/admin/revalidate/events/1/retry', undefined],

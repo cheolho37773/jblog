@@ -1,9 +1,12 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { BookOpen, Briefcase, House, Mail, User, type LucideIcon } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
+import { Notices, type Notice } from '@/components/admin/Notices';
+import { AdminCard } from '@/components/admin/ui/AdminCard';
 import { MENUS, type Menu, type SiteMenuKey } from '@/components/layout/menus';
-import { cn } from '@/lib/cn';
+import { Switch } from '@/components/ui/Switch';
 import {
   fetchAdminSiteMenus,
   SITE_MENU_QUERY_KEY,
@@ -23,50 +26,19 @@ const MESSAGES = {
   hidden: (label: string) => `${label} 메뉴를 공개 메뉴에서 숨겼습니다.`,
 } as const;
 
-type Notice = { kind: 'status' | 'alert'; text: string };
+const ROW_ICON_SIZE = 20;
+
+const MENU_ICONS: Record<SiteMenuKey, LucideIcon> = {
+  HOME: House,
+  BLOG: BookOpen,
+  PROJECTS: Briefcase,
+  ABOUT: User,
+  CONTACT: Mail,
+};
 
 /** 응답에 없는 키는 켜진 것으로 본다(백엔드 규약: 행이 없으면 켜짐). 모르는 키는 MENUS에 없어 그려지지 않는다. */
 function isMenuActive(items: readonly SiteMenu[], key: SiteMenuKey): boolean {
   return items.find((item) => item.key === key)?.isActive ?? true;
-}
-
-/** 스위치 모양은 카테고리 화면 활성 스위치와 같다. */
-function MenuSwitch({
-  menu,
-  checked,
-  disabled,
-  describedBy,
-  onToggle,
-}: {
-  menu: Menu;
-  checked: boolean;
-  disabled: boolean;
-  describedBy?: string;
-  onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={`${menu.label} 표시`}
-      aria-describedby={describedBy}
-      disabled={disabled}
-      onClick={onToggle}
-      className={cn(
-        'relative h-7 w-12 shrink-0 rounded-full after:absolute after:-inset-2 after:content-[""] disabled:cursor-not-allowed disabled:opacity-50',
-        checked ? 'bg-primary-strong' : 'bg-toggle-track',
-      )}
-    >
-      <span
-        aria-hidden="true"
-        className={cn(
-          'bg-toggle-knob shadow-toggle absolute top-0.5 left-0.5 size-6 rounded-full transition-transform duration-200 ease-in-out',
-          checked && 'translate-x-5',
-        )}
-      />
-    </button>
-  );
 }
 
 function MenuRow({
@@ -82,43 +54,28 @@ function MenuRow({
 }) {
   const helpId = useId();
   const hasHelp = menu.key === 'HOME';
+  const Icon = MENU_ICONS[menu.key];
   return (
-    <li className="border-border flex flex-col gap-1 px-4 py-3">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex min-w-0 flex-col">
-          <span className="text-b4-medium text-strong">{menu.label}</span>
-          <span className="text-b5 text-muted wrap-anywhere">{menu.href}</span>
-        </div>
-        <MenuSwitch
-          menu={menu}
-          checked={checked}
-          disabled={disabled}
-          describedBy={hasHelp ? helpId : undefined}
-          onToggle={onToggle}
-        />
+    // 줄 사이에만 선을 긋는다(마지막 줄 아래는 없음). 도움말은 글 칸 안에 둬 아이콘·스위치가 줄의 직계 자식이 된다.
+    <li className="border-admin-line flex items-center gap-3 border-b py-3 last:border-b-0">
+      <Icon size={ROW_ICON_SIZE} aria-hidden="true" className="text-muted shrink-0" />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="text-b4-medium text-strong">{menu.label}</span>
+        <span className="text-b5 text-muted wrap-anywhere">{menu.href}</span>
+        {hasHelp && (
+          <p id={helpId} className="text-b5 text-muted">
+            {MESSAGES.homeHelp}
+          </p>
+        )}
       </div>
-      {hasHelp && (
-        <p id={helpId} className="text-b5 text-muted">
-          {MESSAGES.homeHelp}
-        </p>
-      )}
+      <Switch
+        label={`${menu.label} 표시`}
+        checked={checked}
+        disabled={disabled}
+        describedBy={hasHelp ? helpId : undefined}
+        onToggle={onToggle}
+      />
     </li>
-  );
-}
-
-function Notices({ notice }: { notice: Notice | null }) {
-  return (
-    <>
-      {/* 안내 영역은 내용이 생기기 전에도 있어야 보조기기가 변화를 알린다. */}
-      <p aria-live="polite" className="text-b5 text-muted empty:hidden">
-        {notice?.kind === 'status' ? notice.text : ''}
-      </p>
-      {notice?.kind === 'alert' && (
-        <p role="alert" className="text-b5 text-danger">
-          {notice.text}
-        </p>
-      )}
-    </>
   );
 }
 
@@ -170,12 +127,12 @@ export function SiteMenuSettings() {
   }
 
   return (
-    <section className="flex max-w-2xl flex-col gap-6">
-      <h1 className="text-h1 text-strong">메뉴 설정</h1>
-      <p className="text-b4 text-muted">{MESSAGES.description}</p>
+    <AdminCard className="flex flex-col gap-4">
+      <h2 className="text-b4-medium text-strong">공개 메뉴</h2>
+      <p className="text-b5 text-muted">{MESSAGES.description}</p>
       <Notices notice={notice} />
       <ListBody list={list} pendingKeys={pendingKeys} onToggle={toggle} />
-    </section>
+    </AdminCard>
   );
 }
 
@@ -190,7 +147,7 @@ function ListBody({
 }) {
   if (list.isPending) {
     return (
-      <p aria-live="polite" className="text-b4 text-muted">
+      <p aria-live="polite" className="text-b5 text-muted">
         {MESSAGES.loading}
       </p>
     );
@@ -198,13 +155,13 @@ function ListBody({
   if (list.isError) {
     if (list.error instanceof SiteMenuApiError && list.error.isSignedOut) return null;
     return (
-      <p role="alert" className="text-b4 text-danger">
+      <p role="alert" className="text-b5 text-danger">
         {MESSAGES.loadFailed}
       </p>
     );
   }
   return (
-    <ul className="border-border divide-border divide-y rounded-lg border">
+    <ul className="flex flex-col">
       {MENUS.map((menu) => {
         const checked = isMenuActive(list.data, menu.key);
         return (

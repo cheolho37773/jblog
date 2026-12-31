@@ -1,7 +1,10 @@
 import { createHarness, eventsOf, type Harness } from './fixtures/admin-posts-app';
 import {
   ADMIN_SETTINGS_PATH,
+  ALL_SECTIONS_OFF,
   DEFAULT_PUBLIC_THEME,
+  HOME_SECTION_FIELDS,
+  insertSettingsWithSections,
   PUBLIC_SETTINGS_PATH,
   type PublicTheme,
   insertSettings,
@@ -9,6 +12,7 @@ import {
   SITE_SETTINGS_CHANGED_EVENT,
   settingsBody,
   settingsRowCount,
+  storedSections,
   storedTheme,
 } from './fixtures/site-settings';
 
@@ -203,5 +207,99 @@ describe('사이트 설정 동시 저장 (실제 PostgreSQL)', () => {
       expect(response.body).toEqual(settingsBody(values[index]!));
     });
     await expectCommittedChangesMatch('LIGHT');
+  });
+
+  // M4-05a 규약 5: 서로 다른 필드를 바꾼 동시 요청은 모두 남는다(마지막 저장이 다른 필드를 되돌리는 갱신 손실이 없다).
+  // 필드마다 false → true 로 한 번씩만 바뀌므로 처리 순서와 상관없이 실제 변경 수가 정해진다.
+  describe('Home 섹션 스위치 동시 저장 (M4-05a 규약 5)', () => {
+    const ROUNDS = 5;
+    const saveBody = (body: Record<string, unknown>) => h.patch(ADMIN_SETTINGS_PATH, body);
+
+    it.each([
+      ['행이 없는 상태', null],
+      ['행이 있는 상태', 'SYSTEM'],
+    ] as const)(
+      '%s 에서 세 스위치와 테마를 각각 다른 요청으로 동시에 바꾸면 모두 남고 이벤트는 실제 변경 수(4)와 같으며 500 이 없다',
+      async (_name, start) => {
+        for (let round = 0; round < ROUNDS; round += 1) {
+          await h.reset();
+          await clearChangeLog(h.prisma);
+          if (start) await seedStart(start);
+
+          const responses = await Promise.all([
+            ...HOME_SECTION_FIELDS.map((field) => saveBody({ [field]: true })),
+            saveBody({ publicTheme: 'DARK' }),
+          ]);
+
+          expect(responses.map((response) => response.status)).toEqual(Array(4).fill(OK));
+          expect(await storedSections(h.prisma)).toEqual({
+            showHomeProfile: true,
+            showHomeTechStacks: true,
+            showHomeProjects: true,
+          });
+          expect(await storedTheme(h.prisma)).toBe('DARK');
+          expect(await settingsRowCount(h.prisma)).toBe(1);
+          const events = await eventsOf(h.prisma);
+          expect(events).toHaveLength(4);
+          for (const event of events) expect(event).toEqual(SITE_SETTINGS_CHANGED_EVENT);
+          const admin = await h.get(ADMIN_SETTINGS_PATH);
+          expect(admin.body).toEqual(
+            settingsBody('DARK', {
+              showHomeProfile: true,
+              showHomeTechStacks: true,
+              showHomeProjects: true,
+            }),
+          );
+        }
+      },
+    );
+
+    it('같은 스위치를 동시에 켜면 모두 200 이고 이벤트는 한 건이다', async () => {
+      const responses = await Promise.all(
+        Array.from({ length: PARALLEL }, () => saveBody({ showHomeProfile: true })),
+      );
+
+      expect(responses.map((response) => response.status)).toEqual(Array(PARALLEL).fill(OK));
+      expect(await storedSections(h.prisma)).toEqual({
+        ...ALL_SECTIONS_OFF,
+        showHomeProfile: true,
+      });
+      expect(await eventsOf(h.prisma)).toEqual([SITE_SETTINGS_CHANGED_EVENT]);
+    });
+
+    it('이미 켜진 서로 다른 스위치를 동시에 끄면 모두 꺼지고 이벤트는 3건이다', async () => {
+      await insertSettingsWithSections(h.prisma, 'LIGHT', {
+        showHomeProfile: true,
+        showHomeTechStacks: true,
+        showHomeProjects: true,
+      });
+      await clearChangeLog(h.prisma);
+
+      const responses = await Promise.all(
+        HOME_SECTION_FIELDS.map((field) => saveBody({ [field]: false })),
+      );
+
+      expect(responses.map((response) => response.status)).toEqual([OK, OK, OK]);
+      expect(await storedSections(h.prisma)).toEqual(ALL_SECTIONS_OFF);
+      expect(await storedTheme(h.prisma)).toBe('LIGHT');
+      expect(await eventsOf(h.prisma)).toHaveLength(3);
+    });
+
+    it('테마만 보내는 요청과 스위치만 보내는 요청이 겹쳐도 서로를 되돌리지 않는다', async () => {
+      await seedStart('LIGHT');
+
+      const responses = await Promise.all([
+        saveBody({ publicTheme: 'DARK' }),
+        saveBody({ showHomeProjects: true }),
+      ]);
+
+      expect(responses.map((response) => response.status)).toEqual([OK, OK]);
+      expect(await storedTheme(h.prisma)).toBe('DARK');
+      expect(await storedSections(h.prisma)).toEqual({
+        ...ALL_SECTIONS_OFF,
+        showHomeProjects: true,
+      });
+      expect(await eventsOf(h.prisma)).toHaveLength(2);
+    });
   });
 });

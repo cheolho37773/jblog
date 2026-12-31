@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
+import { ADMIN_MENU_LINK_LABELS, clickMenu } from './helpers/admin-nav';
 import { expect, test, type Page } from '@playwright/test';
 import { signIn } from './helpers/admin';
 import {
@@ -44,26 +45,22 @@ async function openMenus(page: Page, initial: readonly MockSiteMenu[] = FIXED_SI
   const api = await mockSiteMenuApi(page, initial);
   await page.goto(MENUS_UI_PATH);
   await expect(page.getByRole('heading', { level: 1, name: '메뉴 설정' })).toBeVisible();
-  await expect(page.getByRole('main').getByRole('switch')).toHaveCount(5);
+  await expect(page.getByRole('main').getByRole('list').getByRole('switch')).toHaveCount(5);
   return api;
 }
 
 test.describe('관리자 메뉴·화면 구성', () => {
-  test('관리자 메뉴 순서는 글 → 카테고리 → 미디어 → 메뉴 설정 → 보안 설정이고 "메뉴 설정"으로 /admin/settings/menus에 간다', async ({
+  test('관리자 메뉴는 그룹 5개·링크 10개(글 → 카테고리 → 프로젝트 → 기술스택 → 프로필 → 경력 → 기술스택 → 미디어 → 메뉴 설정 → 보안 설정)이고 "메뉴 설정"(설정 그룹)으로 /admin/settings/menus에 간다', async ({
     page,
   }) => {
     await mockSiteMenuApi(page, FIXED_SITE_MENUS);
     await page.goto('/admin/posts');
     const menu = page.getByRole('navigation', { name: '관리자 메뉴' });
-    await expect(menu.getByRole('link')).toHaveText([
-      '글',
-      '카테고리',
-      '미디어',
-      '메뉴 설정',
-      '보안 설정',
+    await expect(menu.getByRole('link', { includeHidden: true })).toHaveText([
+      ...ADMIN_MENU_LINK_LABELS,
     ]);
 
-    await menu.getByRole('link', { name: '메뉴 설정' }).click();
+    await clickMenu(page, '설정', '메뉴 설정');
 
     await page.waitForURL((url) => url.pathname === MENUS_UI_PATH);
     await expect(page.getByRole('heading', { level: 1, name: '메뉴 설정' })).toBeVisible();
@@ -83,6 +80,9 @@ test.describe('관리자 메뉴·화면 구성', () => {
     await openMenus(page);
 
     await expect(page.getByText(TEXT.description)).toBeVisible();
+    // M4-U9a 규약 2·4: h1과 안내는 페이지가, "공개 메뉴"는 카드 제목 h2다.
+    await expect(page.getByText('바꾸면 공개 사이트에 바로 반영됩니다.')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: '공개 메뉴' })).toBeVisible();
     const rows = page.getByRole('main').getByRole('list').getByRole('listitem');
     await expect(rows).toHaveCount(5);
     const hrefs = ['/', '/blog', '/projects', '/about', '/about#contact'];
@@ -118,7 +118,7 @@ test.describe('관리자 메뉴·화면 구성', () => {
     await page.goto(MENUS_UI_PATH);
 
     await expect(page.getByRole('alert').filter({ hasText: TEXT.loadFailed })).toBeVisible();
-    await expect(page.getByRole('main').getByRole('switch')).toHaveCount(0);
+    await expect(page.getByRole('main').getByRole('list').getByRole('switch')).toHaveCount(0);
   });
 });
 
@@ -195,7 +195,7 @@ test.describe('스위치 변경', () => {
       await route.fallback();
     });
     await page.goto(MENUS_UI_PATH);
-    await expect(page.getByRole('main').getByRole('switch')).toHaveCount(5);
+    await expect(page.getByRole('main').getByRole('list').getByRole('switch')).toHaveCount(5);
 
     await toggle(page, 'Blog').click();
 
@@ -219,7 +219,7 @@ test.describe('스위치 변경', () => {
         call.method === 'PATCH' ? { status, body: errorBody(status, code) } : undefined,
       );
       await page.goto(MENUS_UI_PATH);
-      await expect(page.getByRole('main').getByRole('switch')).toHaveCount(5);
+      await expect(page.getByRole('main').getByRole('list').getByRole('switch')).toHaveCount(5);
 
       await toggle(page, 'Blog').click();
 

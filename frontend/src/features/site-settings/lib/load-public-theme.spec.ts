@@ -150,23 +150,57 @@ describe('loadPublicTheme: 조회 실패·이상 응답이면 SYSTEM (오류 페
   });
 });
 
-describe('loadPublicTheme: React cache (규약 5)', () => {
-  it('react의 cache로 한 번 감싼 함수를 내보낸다(한 요청 안에서 한 번만 조회)', async () => {
+describe('loadPublicTheme: 한 요청 안에서 조회 1번 (규약 1·5)', () => {
+  // React cache를 "같은 함수는 한 번만 실행하는 요청 단위 메모"로 흉내 낸다. 구조(누가 cache를 감쌌는지)가 아니라 동작을 본다.
+  async function loadWithRequestCache() {
     vi.resetModules();
-    const cacheSpy = vi.fn(<T extends (...args: never[]) => unknown>(fn: T) => fn);
     vi.doMock('react', async (importOriginal) => ({
       ...(await importOriginal<typeof import('react')>()),
-      cache: cacheSpy,
+      cache: <T extends (...args: never[]) => unknown>(fn: T): T => {
+        let done = false;
+        let value: unknown;
+        return ((...args: never[]) => {
+          if (!done) {
+            done = true;
+            value = fn(...args);
+          }
+          return value;
+        }) as T;
+      },
     }));
-    api.get.mockResolvedValue({ data: { publicTheme: 'LIGHT' }, response: { status: 200 } });
+    return (await import(/* @vite-ignore */ MODULE_PATH)) as { loadPublicTheme: LoadPublicTheme };
+  }
 
-    const loaded = (await import(/* @vite-ignore */ MODULE_PATH)) as {
-      loadPublicTheme: LoadPublicTheme;
-    };
-
-    expect(cacheSpy).toHaveBeenCalledTimes(1);
-    expect(typeof cacheSpy.mock.calls[0]![0]).toBe('function');
-    expect(loaded.loadPublicTheme).toBe(cacheSpy.mock.results[0]!.value);
+  afterEach(() => {
     vi.doUnmock('react');
+  });
+
+  it('여러 번(순차) 불러도 GET /api/site-settings는 1번이고 결과가 같다', async () => {
+    api.get.mockResolvedValue({ data: { publicTheme: 'LIGHT' }, response: { status: 200 } });
+    const { loadPublicTheme } = await loadWithRequestCache();
+
+    const results = [await loadPublicTheme(), await loadPublicTheme(), await loadPublicTheme()];
+
+    expect(results).toEqual(['LIGHT', 'LIGHT', 'LIGHT']);
+    expect(api.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('동시에 불러도 1번이다', async () => {
+    api.get.mockResolvedValue({ data: { publicTheme: 'DARK' }, response: { status: 200 } });
+    const { loadPublicTheme } = await loadWithRequestCache();
+
+    await Promise.all([loadPublicTheme(), loadPublicTheme()]);
+
+    expect(api.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('조회가 실패해도 여러 번 불러도 1번이고 SYSTEM이다', async () => {
+    api.get.mockRejectedValue(new Error('API 서버 오류: 503'));
+    const { loadPublicTheme } = await loadWithRequestCache();
+
+    await expect(loadPublicTheme()).resolves.toBe('SYSTEM');
+    await expect(loadPublicTheme()).resolves.toBe('SYSTEM');
+
+    expect(api.get).toHaveBeenCalledTimes(1);
   });
 });

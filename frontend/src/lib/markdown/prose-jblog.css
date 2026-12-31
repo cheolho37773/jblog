@@ -194,6 +194,10 @@
 }
 
 /* ───── 표 ───── */
+/* 표가 본문보다 넓어져도 페이지가 아니라 이 상자 안에서만 가로 스크롤한다. margin은 `> * + *` 간격 규칙이 준다 */
+.prose-jblog .table-scroll {
+  overflow-x: auto;
+}
 .prose-jblog table {
   width: 100%;
   border-collapse: collapse;
@@ -203,6 +207,8 @@
   @apply border-border border-b;
   padding: 12px 16px;
   text-align: left;
+  /* 칸 안의 한글이 '화/면'처럼 단어 중간에서 나뉘지 않게 띄어쓰기에서만 줄을 바꾼다. 넓어지면 상자가 스크롤한다 */
+  word-break: keep-all;
 }
 .prose-jblog th {
   @apply font-sans text-b4 text-strong bg-bg-subtle;

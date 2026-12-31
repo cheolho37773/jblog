@@ -153,6 +153,50 @@ function navbarMenuRows(ref: NavbarMeasure, impl: NavbarMeasure): Row[] {
   ];
 }
 
+// 공개 Navbar에서 Theme Toggle을 뺐다(UI §5.1·§11 의도된 차이, 2026-12-23 M4-T1). 토글이 있던 자리는 검색창 오른쪽 여백 32 + gap 8 + 토글 48 = 88px다.
+// 그래서 검색창은 원본보다 그만큼 오른쪽 끝으로 간다. 검색창 x는 "원본 + 88px(축소 값)"과 ±2px로 비교해 그 밖의 어긋남은 계속 잡는다.
+const TOGGLE_SLOT_PX = 32 + 8 + 48;
+const TOGGLE_REMOVED_NOTE =
+  '공개 Navbar의 Theme Toggle 제거(UI §5.1·§11 의도된 차이, 2026-12-23). 구현에 토글이 없다';
+
+function searchLeftRow(ref: NavbarMeasure, impl: NavbarMeasure, theme: Theme): Row {
+  const area = 'Navbar';
+  const item = '검색창 x';
+  const pair = both(ref.search, impl.search, left);
+  if (impl.toggle || pair.ref === undefined || pair.impl === undefined) {
+    return numberRow(area, item, pair);
+  }
+  const scale = REFERENCE[theme].width / FRAME.width;
+  const expected = pair.ref + TOGGLE_SLOT_PX * scale;
+  const drift = pair.impl - expected;
+  const row = numberRow(area, item, pair);
+  if (Math.abs(drift) > POSITION_TOLERANCE) {
+    return {
+      ...row,
+      verdict: '차이',
+      note: `토글 자리 ${TOGGLE_SLOT_PX}px(= 축소 ${round(TOGGLE_SLOT_PX * scale)})를 더한 기대값 ${round(expected)}에서 ${round(drift)} 벗어남`,
+    };
+  }
+  return {
+    ...row,
+    verdict: '의도된 차이',
+    note: `토글 제거로 검색창이 ${TOGGLE_SLOT_PX}px(축소 ${round(TOGGLE_SLOT_PX * scale)}) 오른쪽으로 간다. 기대값 ${round(expected)}과 ${round(drift)} 차이(±${POSITION_TOLERANCE} 이내)`,
+  };
+}
+
+/** 구현에 토글이 없으면 토글 항목은 의도된 차이, 다시 생기면 원본과 비교한다(되살아나면 바로 드러난다). */
+function toggleRow(row: Row, impl: NavbarMeasure): Row {
+  if (impl.toggle) return row;
+  return {
+    ...row,
+    ref: row.ref,
+    impl: '없음',
+    diff: '-',
+    verdict: '의도된 차이',
+    note: TOGGLE_REMOVED_NOTE,
+  };
+}
+
 function navbarBoxRows(ref: NavbarMeasure, impl: NavbarMeasure, theme: Theme): Row[] {
   const area = 'Navbar';
   const trackNote = theme === 'light' ? LIGHT_TOGGLE_NOTE : undefined;
@@ -160,15 +204,24 @@ function navbarBoxRows(ref: NavbarMeasure, impl: NavbarMeasure, theme: Theme): R
     numberRow(area, '로고 왼쪽 x', both(ref.logo, impl.logo, left)),
     numberRow(area, '로고 세로 중심 y', both(ref.logo, impl.logo, centerY)),
     intended(area, '로고 폭·높이', '글자 로고(M1-10)'),
-    numberRow(area, '검색창 x', both(ref.search, impl.search, left)),
+    searchLeftRow(ref, impl, theme),
     numberRow(area, '검색창 폭', both(ref.search, impl.search, width)),
     numberRow(area, '검색창 높이', both(ref.search, impl.search, height)),
     numberRow(area, '검색창 세로 중심 y', both(ref.search, impl.search, centerY)),
-    numberRow(area, '토글 x', { ...both(ref.toggle, impl.toggle, left), note: trackNote }),
-    numberRow(area, '토글 폭', { ...both(ref.toggle, impl.toggle, width), note: trackNote }),
-    numberRow(area, '토글 높이', both(ref.toggle, impl.toggle, height)),
-    numberRow(area, '토글 세로 중심 y', both(ref.toggle, impl.toggle, centerY)),
-    numberRow(area, '토글 오른쪽 끝 x (컨테이너 오른쪽)', both(ref.toggle, impl.toggle, right)),
+    toggleRow(
+      numberRow(area, '토글 x', { ...both(ref.toggle, impl.toggle, left), note: trackNote }),
+      impl,
+    ),
+    toggleRow(
+      numberRow(area, '토글 폭', { ...both(ref.toggle, impl.toggle, width), note: trackNote }),
+      impl,
+    ),
+    toggleRow(numberRow(area, '토글 높이', both(ref.toggle, impl.toggle, height)), impl),
+    toggleRow(numberRow(area, '토글 세로 중심 y', both(ref.toggle, impl.toggle, centerY)), impl),
+    toggleRow(
+      numberRow(area, '토글 오른쪽 끝 x (컨테이너 오른쪽)', both(ref.toggle, impl.toggle, right)),
+      impl,
+    ),
   ];
 }
 
@@ -201,7 +254,10 @@ function navbarRows(ref: NavbarMeasure, impl: NavbarMeasure, theme: Theme): Row[
     ),
     colorRow(area, '배경색', { ref: ref.background, impl: impl.background }),
     colorRow(area, '검색창 배경색', { ref: ref.searchBackground, impl: impl.searchBackground }),
-    colorRow(area, '토글 트랙 색', { ref: ref.toggleTrack, impl: impl.toggleTrack }),
+    toggleRow(
+      colorRow(area, '토글 트랙 색', { ref: ref.toggleTrack, impl: impl.toggleTrack }),
+      impl,
+    ),
     menuTextColorRow(ref, impl),
     unavailable(
       area,

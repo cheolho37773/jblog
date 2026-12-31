@@ -5,10 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bodyJsonOf, installHttpMock, polyfillDialog } from '../../../../test/admin/browser-mocks';
 import {
   adminPost,
+  type AdminPostDetail,
   advance,
-  deferred,
   callsOf,
+  chooseEditorAction,
+  confirmDialog,
   conflictResponse,
+  deferred,
   DRAFT_ID,
   FakePostApi,
   flush,
@@ -21,8 +24,6 @@ import {
   setSource,
   sourceInput,
   useEditorFakeTimers,
-  confirmDialog,
-  type AdminPostDetail,
 } from '../../../../test/admin/post-editor-harness';
 import { createQueryWrapper } from '../../../../test/admin/render-admin';
 
@@ -58,7 +59,7 @@ vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
 }));
 
-vi.mock('./MarkdownSourceInput', async () => {
+vi.mock('@/components/markdown-editor/MarkdownSourceInput', async () => {
   const harness = await import('../../../../test/admin/post-editor-harness');
   return {
     MarkdownSourceInput: harness.MockMarkdownSourceInput,
@@ -66,12 +67,12 @@ vi.mock('./MarkdownSourceInput', async () => {
   };
 });
 
-vi.mock('next/font/google', async () =>
-  (await import('../../../../test/admin/post-editor-harness')).nextFontGoogleMock(),
+vi.mock('next/font/local', async () =>
+  (await import('../../../../test/admin/post-editor-harness')).nextFontLocalMock(),
 );
 
 const preview = vi.hoisted(() => ({ renderPreview: vi.fn() }));
-vi.mock('../actions/render-preview', () => ({
+vi.mock('@/lib/markdown-editor/render-preview', () => ({
   renderPreview: (markdown: string) => preview.renderPreview(markdown),
   MAX_PREVIEW_CHARS: 200_000,
 }));
@@ -298,7 +299,7 @@ describe('자동 재시도 없음: 수정사항 발행·폐기 흐름의 나머�
       code: 'VERSION_CONFLICT',
       latest: REVISION_LATEST,
     });
-    await user().click(button('작업본 폐기'));
+    chooseEditorAction('작업본 폐기');
     await confirmDialog();
     await dialogNamed(COPY.VERSION_CONFLICT.title);
 
@@ -381,7 +382,7 @@ describe('[나중에] 뒤 작업본 폐기가 성공하면 남은 충돌을 정�
     await user().click(button('나중에'));
     expect(await screen.findByRole('alert')).toHaveTextContent(LATER_ALERT);
 
-    await user().click(button('작업본 폐기'));
+    chooseEditorAction('작업본 폐기');
     await confirmDialog();
 
     await waitFor(() => expect(callsOf(http, 'DELETE', draftPath)).toHaveLength(1));
@@ -470,16 +471,19 @@ describe('세션이 끝난 뒤 도착한 충돌 응답 (ended 규칙)', () => {
       name: '수정사항 발행',
       method: 'POST' as const,
       path: draftPublishPath,
-      button: '수정사항 발행',
     },
-    { name: '작업본 폐기', method: 'DELETE' as const, path: draftPath, button: '작업본 폐기' },
+    { name: '작업본 폐기', method: 'DELETE' as const, path: draftPath },
   ])('$name 응답이 오기 전에 언마운트하면 충돌 확인창이 열리지 않는다', async (flow) => {
     await openRevision();
     // openRevision이 렌더 결과를 돌려주지 않아 cleanup으로 마운트된 편집기를 내린다.
     const { reply } = await pendingConflict(flow, REVISION_LATEST);
-    await user().click(button(flow.button));
-    if (flow.method === 'DELETE') await confirmDialog();
-    else await confirmIfAsked();
+    if (flow.method === 'DELETE') {
+      chooseEditorAction(flow.name);
+      await confirmDialog();
+    } else {
+      await user().click(button(flow.name));
+      await confirmIfAsked();
+    }
     await waitFor(() => expect(nonGetCalls().length).toBeGreaterThanOrEqual(1));
 
     const { cleanup } = await import('@testing-library/react');

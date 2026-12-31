@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
+import { ADMIN_INPUT_CLASS } from '@/components/admin/ui/input-class';
 import { futureIsoOf, toLocalInputValue } from '../lib/local-date-time';
-import { DIALOG_INPUT_CLASS, FormDialog } from './FormDialog';
+import { FormDialog } from './FormDialog';
 
 // 예약 글의 예약 시각 변경 확인창 (지시서 M3-12b2 규약 6·10, 프론트 §7.3 PublishPanel 예약 시각).
 // 지금 예약 시각을 브라우저 지역 시각으로 채워 연다. 미래 시각이 아니면 [변경]을 막고 이유를 보인다.
@@ -79,7 +80,7 @@ export function ScheduleChangeDialog({
             setStale(false);
             setLocalTime(event.target.value);
           }}
-          className={DIALOG_INPUT_CLASS}
+          className={ADMIN_INPUT_CLASS}
         />
         {invalid ? (
           <p id={hintId} role="alert" className="text-b5 text-danger">

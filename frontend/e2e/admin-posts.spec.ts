@@ -19,6 +19,14 @@ import {
   ADMIN_SEED_PATH,
 } from './fixtures/server';
 import { FIXTURE_API_ORIGIN } from './helpers/post';
+import {
+  chooseRowMenuItem,
+  editLinks,
+  menuItem,
+  openRowMenu,
+  postRow,
+} from './helpers/post-list-menu';
+import { expectEditorStates, workRow } from './helpers/post-editor';
 
 // M3-11 ① 선작성: 글 목록·에디터·자동저장·미리보기 (prod 프로젝트, 픽스처 API, 프록시 주소).
 // 픽스처 API(e2e/fixtures/server.ts)의 관리자 글 흉내: 목록은 고정 25행, 에디터용 글은 테스트마다 시험 도구로 새로 만든다.
@@ -107,8 +115,7 @@ async function openEditor(page: Page, id: number | 'new') {
 // (규약 5 예시 "다른 곳에서 글이 바뀌었습니다…").
 const conflictAlert = (page: Page) => page.getByRole('alert').filter({ hasText: /다른 곳에서/ });
 
-const rowOf = (page: Page, title: string) =>
-  page.getByRole('row').filter({ has: page.getByRole('link', { name: title, exact: true }) });
+const rowOf = postRow;
 
 test.describe('글 목록 /admin/posts', () => {
   test.beforeEach(async ({ context, baseURL }) => {
@@ -130,7 +137,7 @@ test.describe('글 목록 /admin/posts', () => {
       'href',
       `${POSTS_PATH}/new`,
     );
-    await expect(page.getByRole('link', { name: '편집', exact: true })).toHaveCount(20);
+    await expect(editLinks(page)).toHaveCount(20);
   });
 
   test('탭 "초안" → API·URL에 status=draft, 새로고침해도 유지된다', async ({ page }) => {
@@ -164,10 +171,10 @@ test.describe('글 목록 /admin/posts', () => {
     await expect.poll(() => listCalls(calls).at(-1)?.query.get('q')).toBe(ADMIN_LIST_SEARCH_QUERY);
     await page.waitForURL((url) => url.searchParams.get('q') === ADMIN_LIST_SEARCH_QUERY);
     const searchable = row(ADMIN_LIST_IDS.searchable);
-    await expect(page.getByRole('link', { name: searchable.title })).toBeVisible();
-    await expect(page.getByRole('link', { name: '편집', exact: true })).toHaveCount(1);
+    await expect(page.getByRole('link', { name: searchable.title, exact: true })).toBeVisible();
+    await expect(editLinks(page)).toHaveCount(1);
 
-    await page.getByRole('link', { name: '편집', exact: true }).click();
+    await editLinks(page).click();
     await page.waitForURL((url) => url.pathname === `${POSTS_PATH}/${searchable.id}`);
     calls.length = 0;
     await page.goBack();
@@ -177,13 +184,13 @@ test.describe('글 목록 /admin/posts', () => {
     expect(new URL(page.url()).searchParams.get('status')).toBe('draft');
     await expect(page.getByRole('tab', { name: '초안' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByLabel('제목 검색')).toHaveValue(ADMIN_LIST_SEARCH_QUERY);
-    await expect(page.getByRole('link', { name: '편집', exact: true })).toHaveCount(1);
+    await expect(editLinks(page)).toHaveCount(1);
   });
 
   test('다음 페이지 → API·URL에 page=2, 나머지 5행', async ({ page }) => {
     const calls = recordAdminApi(page);
     await page.goto(POSTS_PATH);
-    await expect(page.getByRole('link', { name: '편집', exact: true })).toHaveCount(20);
+    await expect(editLinks(page)).toHaveCount(20);
 
     const pager = page
       .getByRole('link', { name: /^(2|다음.*)$/ })
@@ -192,7 +199,7 @@ test.describe('글 목록 /admin/posts', () => {
 
     await expect.poll(() => listCalls(calls).at(-1)?.query.get('page')).toBe('2');
     await page.waitForURL((url) => url.searchParams.get('page') === '2');
-    await expect(page.getByRole('link', { name: '편집', exact: true })).toHaveCount(5);
+    await expect(editLinks(page)).toHaveCount(5);
   });
 
   test('행 액션 요청 모양: 발행·비공개·삭제(expectedVersion), 성공 뒤 목록 재조회', async ({
@@ -206,7 +213,7 @@ test.describe('글 목록 /admin/posts', () => {
 
     const confirm = () => page.getByRole('dialog').getByRole('button', { name: '확인' }).click();
     const listsBefore = listCalls(calls).length;
-    await rowOf(page, draft.title).getByRole('button', { name: '발행', exact: true }).click();
+    await chooseRowMenuItem(page, draft.title, '발행');
     await confirm();
     await expect
       .poll(() => callsTo(calls, 'POST', `${API_POSTS}/${draft.id}/publish`).length)
@@ -216,7 +223,7 @@ test.describe('글 목록 /admin/posts', () => {
     });
     await expect.poll(() => listCalls(calls).length).toBeGreaterThan(listsBefore);
 
-    await rowOf(page, published.title).getByRole('button', { name: '비공개' }).click();
+    await chooseRowMenuItem(page, published.title, '비공개로 전환');
     await confirm();
     await expect
       .poll(() => callsTo(calls, 'POST', `${API_POSTS}/${published.id}/unpublish`).length)
@@ -225,7 +232,7 @@ test.describe('글 목록 /admin/posts', () => {
       expectedVersion: published.version,
     });
 
-    await rowOf(page, draft.title).getByRole('button', { name: '삭제' }).click();
+    await chooseRowMenuItem(page, draft.title, '삭제');
     await expect(page.getByRole('dialog')).toContainText('되돌릴 수 없습니다');
     await confirm();
     await expect.poll(() => callsTo(calls, 'DELETE', `${API_POSTS}/${draft.id}`).length).toBe(1);
@@ -244,9 +251,12 @@ test.describe('글 목록 /admin/posts', () => {
     const conflict = row(ADMIN_LIST_IDS.conflict);
     await expect(rowOf(page, editing.title)).toBeVisible();
     await expect(rowOf(page, editing.title).getByText('편집 중', { exact: true })).toBeVisible();
-    await expect(rowOf(page, editing.title).getByRole('button', { name: '비공개' })).toHaveCount(1);
+    const editingMenu = await openRowMenu(page, editing.title);
+    await expect(menuItem(editingMenu, '비공개로 전환')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(editingMenu).toBeHidden();
 
-    await rowOf(page, conflict.title).getByRole('button', { name: '삭제' }).click();
+    await chooseRowMenuItem(page, conflict.title, '삭제');
     await page.getByRole('dialog').getByRole('button', { name: '확인' }).click();
 
     await expect(conflictAlert(page)).toBeVisible();
@@ -375,9 +385,7 @@ test.describe('에디터: 저장 요청', () => {
     const calls = recordAdminApi(page);
     const draftPath = `${API_POSTS}/${seeded.post.id}/draft`;
     await openEditor(page, seeded.post.id);
-    await expect(
-      page.getByText('공개본을 편집합니다. 저장하면 작업본이 만들어집니다'),
-    ).toBeVisible();
+    await expectEditorStates(page, ['발행']);
     await expect(page.getByRole('button', { name: '수정사항 발행' })).toBeDisabled();
 
     await appendToSource(page, '\n\n첫 작업본');
@@ -388,9 +396,8 @@ test.describe('에디터: 저장 요청', () => {
     expect(first).not.toHaveProperty('draftId');
     expect(first).not.toHaveProperty('isFeatured');
     expect(first).not.toHaveProperty('slug');
-    await expect(
-      page.getByText(/공개본과 다른 작업본을 편집 중입니다 · 마지막 저장 \d{2}:\d{2}/),
-    ).toBeVisible();
+    await expectEditorStates(page, ['발행', '편집 중']);
+    await expect(workRow(page).getByText(SAVED_PATTERN)).toBeVisible();
 
     await appendToSource(page, ' 둘째');
     await page.getByRole('button', { name: '임시저장' }).click();
@@ -415,9 +422,7 @@ test.describe('에디터: 저장 요청', () => {
       draftId: second.draftId,
       expectedVersion: 2,
     });
-    await expect(
-      page.getByText('공개본을 편집합니다. 저장하면 작업본이 만들어집니다'),
-    ).toBeVisible();
+    await expectEditorStates(page, ['발행']);
   });
 
   // M3-12b1: 충돌 409(본문에 latest)는 문구 알림 대신 충돌 확인창을 연다. 자동저장 멈춤·재시도 없음은 그대로다.
@@ -529,7 +534,7 @@ test.describe('미리보기', () => {
     await signIn(context, baseURL!);
   });
 
-  test('Preview 모드는 서버 액션으로 렌더하고 <script>·on* 속성은 없다', async ({
+  test('미리보기 모드는 서버 액션으로 렌더하고 <script>·on* 속성은 없다', async ({
     page,
     request,
   }) => {
@@ -545,7 +550,7 @@ test.describe('미리보기', () => {
       page,
       '\n\n<script>window.__m311Xss = 1</script>\n\n<img src="/x.png" onerror="window.__m311Xss = 2">\n\n미리보기 안전 문단 M311',
     );
-    await page.getByRole('tab', { name: 'Preview' }).click();
+    await page.getByRole('tab', { name: '미리보기', exact: true }).click();
 
     await expect(page.locator('.prose-jblog').first()).toContainText('미리보기 안전 문단 M311');
     expect(actionRequests.length).toBeGreaterThan(0);
@@ -574,14 +579,14 @@ test.describe('미리보기', () => {
     await expect(prose).toContainText('코드 뒤 문단');
   }
 
-  test('Preview 탭: 코드 블록이 든 글은 코드 블록과 복사 버튼을 보인다', async ({
+  test('미리보기 탭: 코드 블록이 든 글은 코드 블록과 복사 버튼을 보인다', async ({
     page,
     request,
   }) => {
     const id = await seedPostWithCode(request, false);
     await openEditor(page, id);
 
-    await page.getByRole('tab', { name: 'Preview' }).click();
+    await page.getByRole('tab', { name: '미리보기', exact: true }).click();
 
     await expectCodeBlockRendered(page);
   });

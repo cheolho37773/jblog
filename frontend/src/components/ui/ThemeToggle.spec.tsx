@@ -49,4 +49,11 @@ describe('ThemeToggle', () => {
 
     expect(themeState.setTheme).toHaveBeenCalledExactlyOnceWith('light');
   });
+
+  it('M4-U9a 회귀: 꺼진 스위치 색 변경과 상관없이 트랙은 그대로 bg-toggle-track이다', () => {
+    const toggle = renderToggleWith('light');
+
+    expect(toggle.className).toContain('bg-toggle-track');
+    expect(toggle.className).not.toContain('bg-switch-off');
+  });
 });

@@ -6,6 +6,25 @@ import type { Page, Route } from '@playwright/test';
 
 export type PublicThemeValue = 'LIGHT' | 'DARK' | 'SYSTEM';
 
+/** M4-05a: Home 포트폴리오 섹션 스위치 셋. 처음에는 모두 꺼짐. */
+export interface HomeSectionFlags {
+  showHomeProfile: boolean;
+  showHomeTechStacks: boolean;
+  showHomeProjects: boolean;
+}
+
+const HOME_SECTIONS_OFF: HomeSectionFlags = {
+  showHomeProfile: false,
+  showHomeTechStacks: false,
+  showHomeProjects: false,
+};
+const SETTING_KEYS = [
+  'publicTheme',
+  'showHomeProfile',
+  'showHomeTechStacks',
+  'showHomeProjects',
+] as const;
+
 export interface SiteSettingsCall {
   method: string;
   /** 쿼리를 뺀 경로(/api/admin/site-settings). */
@@ -28,6 +47,8 @@ export interface SiteSettingsApiMock {
   calls: SiteSettingsCall[];
   /** 지금 서버 쪽 값. */
   current(): PublicThemeValue;
+  /** M4-05b: 지금 서버 쪽 Home 섹션 값. */
+  sections(): HomeSectionFlags;
   /** PATCH만 모은다. */
   changes(): SiteSettingsCall[];
 }
@@ -54,7 +75,24 @@ export async function mockSiteSettingsApi(
   initial: PublicThemeValue = 'SYSTEM',
   responder: SiteSettingsResponder = () => undefined,
 ): Promise<SiteSettingsApiMock> {
-  let publicTheme: PublicThemeValue = initial;
+  return mockSiteSettingsApiWith(page, { publicTheme: initial, responder });
+}
+
+export interface SiteSettingsMockOptions {
+  publicTheme?: PublicThemeValue;
+  /** M4-05b: Home 섹션 처음 값. 생략하면 모두 꺼짐. */
+  sections?: Partial<HomeSectionFlags>;
+  responder?: SiteSettingsResponder;
+}
+
+/** mockSiteSettingsApi와 같되 Home 섹션 처음 값도 정할 수 있다. */
+export async function mockSiteSettingsApiWith(
+  page: Page,
+  options: SiteSettingsMockOptions = {},
+): Promise<SiteSettingsApiMock> {
+  const { responder = () => undefined } = options;
+  let publicTheme: PublicThemeValue = options.publicTheme ?? 'SYSTEM';
+  let sections: HomeSectionFlags = { ...HOME_SECTIONS_OFF, ...options.sections };
   const calls: SiteSettingsCall[] = [];
   await page.route(PATTERN, async (route) => {
     const request = route.request();
@@ -74,16 +112,25 @@ export async function mockSiteSettingsApi(
       });
       return;
     }
-    if (call.method === 'PATCH') publicTheme = call.body?.publicTheme as PublicThemeValue;
+    // 실제 계약처럼 PATCH는 보낸 필드만 바꾸고 전체를 돌려준다.
+    if (call.method === 'PATCH') {
+      const sent = call.body ?? {};
+      if (sent.publicTheme !== undefined) publicTheme = sent.publicTheme as PublicThemeValue;
+      for (const key of SETTING_KEYS) {
+        if (key !== 'publicTheme' && sent[key] !== undefined)
+          sections = { ...sections, [key]: sent[key] };
+      }
+    }
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ publicTheme }),
+      body: JSON.stringify({ publicTheme, ...sections }),
     });
   });
   return {
     calls,
     current: () => publicTheme,
+    sections: () => sections,
     changes: () => calls.filter((call) => call.method !== 'GET'),
   };
 }

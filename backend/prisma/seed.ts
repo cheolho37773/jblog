@@ -4,17 +4,22 @@
 // 관리자 계정(User)은 넣지 않는다: 허용된 GitHub 계정의 최초 로그인 때 만들어진다.
 import { readProcessEnv } from '../src/config/env.source';
 import { isDatabaseUrl } from '../src/config/env.validation';
-import { PostStatus, PrismaClient } from '../src/generated/prisma/client';
+import { PostStatus, PrismaClient, TechStackScope } from '../src/generated/prisma/client';
 import { createPrismaAdapter } from '../src/prisma/prisma-adapter';
 import {
   PROFILE_SINGLETON_ID,
   SAMPLE_POSTS,
   SAMPLE_PROFILE,
+  SAMPLE_PROJECTS,
   type SamplePost,
+  type SampleProject,
   SEED_CATEGORIES,
+  SEED_EXPERIENCES,
+  SEED_TECH_STACKS,
   SEED_TAGS,
   sampleContentMarkdown,
   sampleExcerpt,
+  sampleProjectMarkdown,
 } from './seed-content';
 
 async function seedProfile(prisma: PrismaClient): Promise<void> {
@@ -53,6 +58,71 @@ async function seedTags(prisma: PrismaClient): Promise<Map<string, number>> {
     tagIds.set(tag.slug, saved.id);
   }
   return tagIds;
+}
+
+// 두 목록(About용·프로젝트용)을 같은 기술로 채운다. 이름·slug가 같은 목록 안에 이미 있는 기술스택은 건너뛰고
+// (관리자가 고친 값 보존) 빠진 것만 채운다. 프로젝트용은 Home 로고 줄에 나오지 않으므로 showOnHome이 항상 false다.
+async function seedTechStacks(prisma: PrismaClient): Promise<void> {
+  const aboutStacks = SEED_TECH_STACKS.map((stack, sortOrder) => ({
+    ...stack,
+    scope: TechStackScope.ABOUT,
+    sortOrder,
+  }));
+  const projectStacks = aboutStacks.map((stack) => ({
+    ...stack,
+    scope: TechStackScope.PROJECT,
+    showOnHome: false,
+  }));
+  await prisma.techStack.createMany({
+    data: [...aboutStacks, ...projectStacks],
+    skipDuplicates: true,
+  });
+}
+
+// 경력은 유일 키가 없어 표가 비었을 때만 넣는다(다시 실행해도 중복되지 않고, 관리자가 지운 샘플도 되살리지 않는다).
+async function seedExperiences(prisma: PrismaClient): Promise<void> {
+  if ((await prisma.experience.count()) > 0) return;
+  await prisma.experience.createMany({
+    data: SEED_EXPERIENCES.map((experience, sortOrder) => ({ ...experience, sortOrder })),
+  });
+}
+
+// slug가 이미 있으면 건너뛴다(관리자가 고친 값·연결 보존).
+async function seedProject(
+  prisma: PrismaClient,
+  project: SampleProject,
+  { sortOrder, techStackIds }: { sortOrder: number; techStackIds: Map<string, number> },
+): Promise<void> {
+  const { techStackSlugs, ...fields } = project;
+  const existing = await prisma.project.findUnique({ where: { slug: project.slug } });
+  if (existing) return;
+
+  // 관리자가 slug를 바꿔 찾을 수 없는 기술스택은 그 연결만 빼고 만든다.
+  const linkedIds = techStackSlugs
+    .map((slug) => techStackIds.get(slug))
+    .filter((id) => id !== undefined);
+  await prisma.project.create({
+    data: {
+      ...fields,
+      contentMd: sampleProjectMarkdown(project),
+      sortOrder,
+      techStacks: {
+        create: linkedIds.map((techStackId, linkOrder) => ({ techStackId, sortOrder: linkOrder })),
+      },
+    },
+  });
+}
+
+async function seedProjects(prisma: PrismaClient): Promise<void> {
+  // 샘플 프로젝트는 프로젝트용(PROJECT) 기술에만 연결한다.
+  const stacks = await prisma.techStack.findMany({
+    where: { scope: TechStackScope.PROJECT },
+    select: { id: true, slug: true },
+  });
+  const techStackIds = new Map(stacks.map((stack) => [stack.slug, stack.id]));
+  for (const [sortOrder, project] of SAMPLE_PROJECTS.entries()) {
+    await seedProject(prisma, project, { sortOrder, techStackIds });
+  }
 }
 
 interface SeedLookups {
@@ -102,6 +172,9 @@ function requireId(ids: Map<string, number>, key: string): number {
 
 export async function seedDatabase(prisma: PrismaClient): Promise<void> {
   await seedProfile(prisma);
+  await seedTechStacks(prisma);
+  await seedExperiences(prisma);
+  await seedProjects(prisma);
   const lookups = { categoryIds: await seedCategories(prisma), tagIds: await seedTags(prisma) };
   for (const post of SAMPLE_POSTS) {
     await seedPost(prisma, post, lookups);

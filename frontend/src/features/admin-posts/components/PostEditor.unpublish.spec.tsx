@@ -23,23 +23,28 @@ import {
 } from '../../../../test/admin/editor-env';
 import {
   adminPost,
+  type AdminPostDetail,
   advance,
   callsOf,
+  chooseEditorAction,
   deferred,
   DRAFT_ID,
+  editorMenuButton,
+  editorStates,
   FakePostApi,
   flush,
   injectConflict,
+  isEditorActionDisabled,
   NEXT_DRAFT_ID,
   politeText,
   postDraft,
   postPath,
   publishedPost,
+  queryEditorMenuButton,
   saveCalls,
   scheduledPost,
   setSource,
   sourceInput,
-  type AdminPostDetail,
 } from '../../../../test/admin/post-editor-harness';
 
 /**
@@ -58,7 +63,7 @@ vi.mock('next/navigation', async () =>
   (await import('../../../../test/admin/editor-env')).nextNavigationMock(),
 );
 
-vi.mock('./MarkdownSourceInput', async () => {
+vi.mock('@/components/markdown-editor/MarkdownSourceInput', async () => {
   const harness = await import('../../../../test/admin/post-editor-harness');
   return {
     MarkdownSourceInput: harness.MockMarkdownSourceInput,
@@ -66,11 +71,11 @@ vi.mock('./MarkdownSourceInput', async () => {
   };
 });
 
-vi.mock('next/font/google', async () =>
-  (await import('../../../../test/admin/post-editor-harness')).nextFontGoogleMock(),
+vi.mock('next/font/local', async () =>
+  (await import('../../../../test/admin/post-editor-harness')).nextFontLocalMock(),
 );
 
-vi.mock('../actions/render-preview', () => ({
+vi.mock('@/lib/markdown-editor/render-preview', () => ({
   renderPreview: async () => ({ ok: true, node: null }),
   MAX_PREVIEW_CHARS: 200_000,
 }));
@@ -103,13 +108,12 @@ function setup(
   api.install(http);
 }
 
-const panel = () => screen.getByRole('complementary', { name: '발행 설정' });
 const unpublishCalls = () => callsOf(http, 'POST', UNPUBLISH);
 const bodyOf = (index = 0) => bodyJsonOf(unpublishCalls()[index]!);
 const dialogNamed = (name: string) => screen.findByRole('dialog', { name });
 
 async function openUnpublishDialog() {
-  await user().click(button('비공개로 전환'));
+  chooseEditorAction('비공개로 전환');
   return dialogNamed(TITLE);
 }
 
@@ -144,22 +148,22 @@ afterEach(() => {
 // ───────────────────────── 작업본이 없을 때 (규약 7·8) ─────────────────────────
 
 describe('작업본이 없는 발행 글', () => {
-  it('revision 동작 줄에 [비공개로 전환]이 있고, 초안 모드에는 없다', async () => {
+  it('발행 글의 ⋯ 메뉴에 [비공개로 전환]이 있고, 초안 모드에는 ⋯ 메뉴가 없다', async () => {
     setup();
     const { unmount } = await openEditor('서버 제목');
-    expect(button('비공개로 전환')).toBeEnabled();
+    expect(isEditorActionDisabled('비공개로 전환')).toBe(false);
     unmount();
 
     setup(adminPost({ state: 'DRAFT', version: 3 }));
     await openEditor('서버 제목');
-    expect(screen.queryByRole('button', { name: '비공개로 전환' })).toBeNull();
+    expect(queryEditorMenuButton()).toBeNull();
   });
 
-  it('예약 글에도 [비공개로 전환]이 있다', async () => {
+  it('예약 글의 ⋯ 메뉴에도 [비공개로 전환]이 있다', async () => {
     setup(scheduledPost({ version: 2 }));
     await openEditor('서버 제목');
 
-    expect(button('비공개로 전환')).toBeEnabled();
+    expect(isEditorActionDisabled('비공개로 전환')).toBe(false);
   });
 
   it('확인창 제목·설명을 보이고 [확인] → POST .../unpublish { expectedVersion } 만 보낸다(CSRF)', async () => {
@@ -185,9 +189,9 @@ describe('작업본이 없는 발행 글', () => {
     await becameDraftMode();
     expect(screen.getByRole('textbox', { name: '주소(slug)' })).toHaveValue('published-post');
     expect(screen.queryByRole('button', { name: '주소 변경' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '비공개로 전환' })).toBeNull();
+    expect(queryEditorMenuButton()).toBeNull();
     expect(politeText()).toContain('글을 비공개로 바꿨습니다.');
-    expect(within(panel()).getByText('초안')).toBeInTheDocument();
+    expect(editorStates()).toEqual(['초안']);
   });
 
   it('초안 모드로 바뀐 뒤 저장은 PATCH(공개본 version +1)이고 PUT 작업본이 아니다', async () => {
@@ -239,7 +243,7 @@ describe('작업본이 없는 발행 글', () => {
     expect(unpublishCalls()).toHaveLength(1);
   });
 
-  it('작업본 없는 비공개 확인창을 [취소]로 닫으면 포커스가 [비공개로 전환]으로 돌아오고 요청은 없다', async () => {
+  it('작업본 없는 비공개 확인창을 [취소]로 닫으면 포커스가 ⋯ 버튼으로 돌아오고 요청은 없다', async () => {
     setup();
     await openEditor('서버 제목');
 
@@ -247,11 +251,11 @@ describe('작업본이 없는 발행 글', () => {
     await user().click(within(dialog).getByRole('button', { name: '취소' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(button('비공개로 전환')).toHaveFocus();
+    expect(editorMenuButton()).toHaveFocus();
     expect(unpublishCalls()).toHaveLength(0);
   });
 
-  it('작업본 없는 비공개 확인창을 Esc로 닫아도 포커스가 [비공개로 전환]으로 돌아온다', async () => {
+  it('작업본 없는 비공개 확인창을 Esc로 닫아도 포커스가 ⋯ 버튼으로 돌아온다', async () => {
     setup();
     await openEditor('서버 제목');
 
@@ -262,7 +266,7 @@ describe('작업본이 없는 발행 글', () => {
     fireEvent(dialog, new Event('close'));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(button('비공개로 전환')).toHaveFocus();
+    expect(editorMenuButton()).toHaveFocus();
   });
 
   it('작업본 없는 글의 VERSION_CONFLICT도 충돌 확인창으로 알리고 다시 보내지 않는다', async () => {
@@ -468,9 +472,12 @@ describe('요청 중 잠금', () => {
 
     expect(unpublishCalls()).toHaveLength(1);
     expect(titleInput()).toHaveAttribute('readonly');
-    expect(screen.getByRole('checkbox', { name: 'Featured' })).toBeDisabled();
-    for (const name of ['주소 변경', '비공개로 전환', '수정사항 발행', '작업본 폐기', '임시저장']) {
+    expect(screen.getByRole('switch', { name: 'Featured' })).toBeDisabled();
+    for (const name of ['주소 변경', '수정사항 발행', '임시저장']) {
       expect(button(name)).toBeDisabled();
+    }
+    for (const name of ['작업본 폐기', '비공개로 전환']) {
+      expect(isEditorActionDisabled(name), name).toBe(true);
     }
     await user().click(button('임시저장'));
     await advance(AUTOSAVE_MS);
@@ -493,7 +500,7 @@ describe('DRAFT_BASE_OUTDATED → 강제 확인', () => {
     const draft = serverDraft();
     setup(publishedPost({ version: 3 }), draft);
     await openEditor('작업본 제목');
-    await user().click(screen.getByRole('checkbox', { name: 'Featured' }));
+    await user().click(screen.getByRole('switch', { name: 'Featured' }));
     await flush();
     return draft;
   }

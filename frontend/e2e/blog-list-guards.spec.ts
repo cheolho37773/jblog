@@ -97,7 +97,9 @@ test.describe('Load More 실패·진행 중', () => {
     await expect(gridCards(page)).toHaveCount(PAGE_SIZE);
   });
 
-  test('요청 중 버튼은 disabled·aria-busy이고 여러 번 눌러도 요청은 1번이다', async ({ page }) => {
+  test('요청 중 버튼은 aria-disabled·aria-busy이고 여러 번 눌러도 요청은 1번이다', async ({
+    page,
+  }) => {
     await openBlog(page, '/blog');
     let requests = 0;
     await page.route(isPostsPage2, async (route) => {
@@ -108,7 +110,7 @@ test.describe('Load More 실패·진행 중', () => {
 
     const button = loadMoreButton(page);
     await button.click();
-    await expect(button).toBeDisabled();
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
     await expect(button).toHaveAttribute('aria-busy', 'true');
     await button.dispatchEvent('click');
     await button.dispatchEvent('click');
@@ -116,6 +118,44 @@ test.describe('Load More 실패·진행 중', () => {
     await expect(gridCards(page)).toHaveCount(TOTAL_POSTS);
     expect(requests).toBe(1);
     expect(new Set(await gridSlugs(page)).size).toBe(TOTAL_POSTS);
+  });
+
+  test('키보드로 누르면 요청 중에도, 실패한 뒤에도 포커스가 버튼에 남아 Enter로 재시도할 수 있다', async ({
+    page,
+  }) => {
+    await openBlog(page, '/blog');
+    // 응답을 테스트가 직접 풀어 준다. 요청 중 상태를 시간에 기대지 않고 확인하기 위해서다
+    let releaseResponse!: () => void;
+    const responseReleased = new Promise<void>((resolve) => (releaseResponse = resolve));
+    await page.route(isPostsPage2, async (route) => {
+      await responseReleased;
+      await route.fulfill({
+        status: SERVER_ERROR_STATUS,
+        contentType: 'application/json',
+        body: JSON.stringify({ statusCode: SERVER_ERROR_STATUS, code: 'INTERNAL_ERROR' }),
+      });
+    });
+
+    const button = loadMoreButton(page);
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(button).toHaveAttribute('aria-busy', 'true');
+    // 브라우저는 다음 렌더링 때 비활성 요소에서 포커스를 뺀다. 두 프레임 뒤에 확인한다
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    await expect(button).toBeFocused();
+
+    releaseResponse();
+    await expect(page.getByRole('alert').filter({ hasText: FAILURE_TEXT })).toBeVisible();
+    await expect(button).toBeFocused();
+
+    await page.unroute(isPostsPage2);
+    await page.keyboard.press('Enter');
+    await expect(gridCards(page)).toHaveCount(TOTAL_POSTS);
   });
 });
 

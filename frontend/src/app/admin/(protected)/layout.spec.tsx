@@ -67,13 +67,40 @@ const ME_BODY = {
   githubLogin: ADMIN_LOGIN,
   avatarUrl: null,
 };
-const NAV_ITEMS = [
-  { name: '글', href: '/admin/posts' },
-  { name: '카테고리', href: '/admin/categories' },
-  { name: '미디어', href: '/admin/media' },
-  { name: '메뉴 설정', href: '/admin/settings/menus' },
-  { name: '보안 설정', href: '/admin/settings/security' },
+// M4-09c: 메뉴는 그룹 5개·링크 10개다. 이름이 같은 "기술스택" 두 개는 그룹 목록으로 구분한다.
+const NAV_GROUPS = [
+  {
+    group: '블로그',
+    items: [
+      { name: '글', href: '/admin/posts' },
+      { name: '카테고리', href: '/admin/categories' },
+    ],
+  },
+  {
+    group: '프로젝트',
+    items: [
+      { name: '프로젝트', href: '/admin/projects' },
+      { name: '기술스택', href: '/admin/tech-stacks/project' },
+    ],
+  },
+  {
+    group: 'About',
+    items: [
+      { name: '프로필', href: '/admin/profile' },
+      { name: '경력', href: '/admin/experiences' },
+      { name: '기술스택', href: '/admin/tech-stacks/about' },
+    ],
+  },
+  { group: '공통', items: [{ name: '미디어', href: '/admin/media' }] },
+  {
+    group: '설정',
+    items: [
+      { name: '메뉴 설정', href: '/admin/settings/menus' },
+      { name: '보안 설정', href: '/admin/settings/security' },
+    ],
+  },
 ];
+const NAV_ITEMS = NAV_GROUPS.flatMap((entry) => entry.items);
 const SETTLE_MS = 150;
 
 type LayoutComponent = ComponentType<{ children: ReactNode }>;
@@ -199,61 +226,78 @@ describe('보호 레이아웃: 401이 아닌 me 실패 (④ 보강)', () => {
 });
 
 describe('AdminShell: 내비게이션', () => {
-  it('nav 랜드마크 안에 "글"·"카테고리"·"미디어"·"메뉴 설정"(/admin/settings/menus)·"보안 설정" 링크 5개만 있다 (M3-11 규약 1, M3-12c 규약 1, M3-20 규약 1)', async () => {
+  // jsdom은 CSS를 모르므로 접힌 그룹의 링크도 { hidden: true }로 찾는다(보이는지는 E2E가 본다).
+  it('nav 랜드마크 안에 그룹 5개·링크 10개가 있고 그룹 목록(list)으로 이름이 같은 "기술스택" 둘을 구분한다 (M4-09c 규약 1)', async () => {
     meOk();
     await renderLayout();
     await screen.findByText(CHILD_TEXT);
 
-    const navs = screen.getAllByRole('navigation');
-    for (const item of NAV_ITEMS) {
-      const links = navs.flatMap((region) =>
-        within(region).queryAllByRole('link', { name: item.name }),
-      );
-      expect(links.length, `${item.name} 링크`).toBeGreaterThan(0);
-      links.forEach((link) => expect(link).toHaveAttribute('href', item.href));
+    const menu = screen.getByRole('navigation', { name: '관리자 메뉴' });
+    for (const entry of NAV_GROUPS) {
+      const list = within(menu).getByRole('list', { name: entry.group, hidden: true });
+      const links = within(list).getAllByRole('link', { hidden: true });
+      expect(
+        links.map((link) => [link.textContent?.trim(), link.getAttribute('href')]),
+        entry.group,
+      ).toEqual(entry.items.map((item) => [item.name, item.href]));
     }
-    const names = navs.flatMap((region) =>
-      within(region)
-        .queryAllByRole('link')
-        .map((link) => link.textContent?.trim()),
-    );
-    expect(new Set(names)).toEqual(new Set(NAV_ITEMS.map((item) => item.name)));
+    expect(within(menu).getAllByRole('link', { hidden: true })).toHaveLength(10);
+    // 그룹별 접기 버튼은 없다 (UI §7.8, 2026-12-28 개발자 결정).
+    expect(within(menu).queryAllByRole('button', { hidden: true })).toHaveLength(0);
   });
 
-  it('메뉴 순서는 "글" → "카테고리" → "미디어" → "메뉴 설정" → "보안 설정"이다 (M3-20 규약 1)', async () => {
+  it('메뉴 순서는 글 → 카테고리 → 프로젝트 → 기술스택 → 프로필 → 경력 → 기술스택 → 미디어 → 메뉴 설정 → 보안 설정이다 (M4-09c 규약 1)', async () => {
     meOk();
     await renderLayout();
     await screen.findByText(CHILD_TEXT);
 
-    const labels = within(screen.getAllByRole('navigation')[0]!)
-      .getAllByRole('link')
+    const labels = within(screen.getByRole('navigation', { name: '관리자 메뉴' }))
+      .getAllByRole('link', { hidden: true })
       .map((link) => link.textContent?.trim());
-    expect(labels).toEqual(['글', '카테고리', '미디어', '메뉴 설정', '보안 설정']);
+    expect(labels).toEqual(NAV_ITEMS.map((item) => item.name));
+    expect(labels).toHaveLength(10);
+  });
+
+  it('관리자 홈 링크(jblog 관리자)는 /admin/posts다 (규약 6)', async () => {
+    meOk();
+    await renderLayout();
+    await screen.findByText(CHILD_TEXT);
+
+    expect(screen.getByRole('link', { name: 'jblog 관리자' })).toHaveAttribute(
+      'href',
+      '/admin/posts',
+    );
   });
 
   it.each([
-    ['/admin/posts', '글', '보안 설정'],
-    ['/admin/posts/new', '글', '보안 설정'],
-    ['/admin/posts/12', '글', '보안 설정'],
-    ['/admin/settings/security', '보안 설정', '글'],
-    ['/admin/media', '미디어', '글'],
-    ['/admin/media/anything', '미디어', '보안 설정'],
-    ['/admin/categories', '카테고리', '글'],
-    ['/admin/categories/anything', '카테고리', '미디어'],
-    ['/admin/settings/menus', '메뉴 설정', '보안 설정'],
-    ['/admin/settings/menus/anything', '메뉴 설정', '보안 설정'],
-    ['/admin/settings/security', '보안 설정', '메뉴 설정'],
-  ])('%s 에서는 "%s"만 aria-current="page"다', async (pathname, current, other) => {
+    ['/admin/posts', '/admin/posts'],
+    ['/admin/posts/new', '/admin/posts'],
+    ['/admin/posts/12', '/admin/posts'],
+    ['/admin/settings/security', '/admin/settings/security'],
+    ['/admin/media', '/admin/media'],
+    ['/admin/media/anything', '/admin/media'],
+    ['/admin/categories', '/admin/categories'],
+    ['/admin/categories/anything', '/admin/categories'],
+    ['/admin/projects', '/admin/projects'],
+    ['/admin/experiences', '/admin/experiences'],
+    ['/admin/tech-stacks/about', '/admin/tech-stacks/about'],
+    ['/admin/tech-stacks/about/anything', '/admin/tech-stacks/about'],
+    ['/admin/tech-stacks/project', '/admin/tech-stacks/project'],
+    ['/admin/tech-stacks/project/anything', '/admin/tech-stacks/project'],
+    ['/admin/profile', '/admin/profile'],
+    ['/admin/settings/menus', '/admin/settings/menus'],
+    ['/admin/settings/menus/anything', '/admin/settings/menus'],
+  ])('%s 에서는 href가 %s 인 링크 하나만 aria-current="page"다', async (pathname, currentHref) => {
     meOk();
     await renderLayout(pathname);
     await screen.findByText(CHILD_TEXT);
 
-    screen
-      .getAllByRole('link', { name: current })
-      .forEach((link) => expect(link).toHaveAttribute('aria-current', 'page'));
-    screen
-      .getAllByRole('link', { name: other })
-      .forEach((link) => expect(link).not.toHaveAttribute('aria-current', 'page'));
+    const links = within(screen.getByRole('navigation', { name: '관리자 메뉴' })).getAllByRole(
+      'link',
+      { hidden: true },
+    );
+    const current = links.filter((link) => link.getAttribute('aria-current') === 'page');
+    expect(current.map((link) => link.getAttribute('href'))).toEqual([currentHref]);
   });
 
   it('header 영역에 테마 토글과 아바타(이름에 GitHub 로그인)가 있다', async () => {

@@ -1,20 +1,22 @@
-import { Button } from '@/components/ui/Button';
-import { cn } from '@/lib/cn';
+import { Pencil, Trash2 } from 'lucide-react';
+import { rowFocusKey } from '@/components/admin/use-row-removed-focus';
+import { OrderButtons, type OrderDirection } from '@/components/admin/OrderButtons';
+import { AdminIconButton } from '@/components/admin/ui/AdminIconButton';
+import {
+  ADMIN_CELL,
+  ADMIN_HEAD_CELL,
+  ADMIN_PINNED_CELL,
+  ADMIN_TABLE,
+  ADMIN_TABLE_BODY,
+  ADMIN_TABLE_WRAPPER,
+} from '@/components/admin/ui/admin-table';
+import { Switch } from '@/components/ui/Switch';
 import type { AdminCategory } from '../lib/category-api';
 
-const COLUMN_TITLES = ['순서', '이름', 'slug', '글 수', '활성', '작업'];
-const ACTION_BUTTON = 'px-3 py-1.5 text-b5-medium';
-const HEAD_CELL = 'text-b5-medium text-muted px-3 py-2 text-left whitespace-nowrap';
-const CELL = 'text-b5 text-body px-3 py-3 align-middle';
-
-export type OrderDirection = 'up' | 'down';
-
-/** 순서 버튼을 화면 쪽에서 다시 찾을 때(포커스 복원) 쓰는 표시. */
-export const orderButtonKey = (id: number, direction: OrderDirection) => `${id}-${direction}`;
-
-/** 글 수 칸의 글자. 작업본에서만 이 카테고리를 고른 글이 있으면 같은 칸에 덧붙인다. */
+/** 글 칸의 글자. 작업본에서만 이 카테고리를 고른 글이 있으면 같은 칸에 덧붙인다. */
 function postCountText({ postCount, draftOnlyCount }: AdminCategory): string {
-  return draftOnlyCount > 0 ? `${postCount} · 작업본만 ${draftOnlyCount}` : String(postCount);
+  const total = `${postCount}개`;
+  return draftOnlyCount > 0 ? `${total} · 작업본만 ${draftOnlyCount}개` : total;
 }
 
 export type CategoryRowHandlers = {
@@ -27,133 +29,76 @@ export type CategoryRowHandlers = {
   onDelete: (category: AdminCategory) => void;
 };
 
-function OrderButtons({
-  category,
-  index,
-  lastIndex,
-  handlers,
-}: {
-  category: AdminCategory;
-  index: number;
-  lastIndex: number;
-  handlers: CategoryRowHandlers;
-}) {
-  const buttons: Array<{ direction: OrderDirection; label: string; glyph: string; edge: boolean }> =
-    [
-      { direction: 'up', label: '위로 이동', glyph: '↑', edge: index === 0 },
-      { direction: 'down', label: '아래로 이동', glyph: '↓', edge: index === lastIndex },
-    ];
-  return (
-    <div className="flex gap-1">
-      {buttons.map(({ direction, label, glyph, edge }) => (
-        <Button
-          key={direction}
-          variant="outline"
-          className={ACTION_BUTTON}
-          aria-label={`${category.name} ${label}`}
-          data-order-button={orderButtonKey(category.id, direction)}
-          disabled={edge || handlers.orderLocked}
-          onClick={() => handlers.onMove(category, direction)}
-        >
-          <span aria-hidden="true">{glyph}</span>
-        </Button>
-      ))}
-    </div>
-  );
-}
-
-/** 활성 스위치. 모양은 ThemeToggle(UI §5.1)과 같고, 켜짐은 채운 주색으로 구분한다. */
-function ActiveSwitch({
-  category,
-  disabled,
-  onToggle,
-}: {
-  category: AdminCategory;
-  disabled: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={category.isActive}
-      aria-label={`${category.name} 활성`}
-      disabled={disabled}
-      onClick={onToggle}
-      className={cn(
-        'relative h-7 w-12 shrink-0 rounded-full after:absolute after:-inset-2 after:content-[""] disabled:cursor-not-allowed disabled:opacity-50',
-        category.isActive ? 'bg-primary-strong' : 'bg-toggle-track',
-      )}
-    >
-      <span
-        aria-hidden="true"
-        className={cn(
-          'bg-toggle-knob shadow-toggle absolute top-0.5 left-0.5 size-6 rounded-full transition-transform duration-200 ease-in-out',
-          category.isActive && 'translate-x-5',
-        )}
-      />
-    </button>
-  );
-}
-
-/** 카테고리 목록 표 (지시서 M3-18 규약 3). 서버 순서 그대로 전체를 그린다. */
+/** 카테고리 목록 표 (지시서 M4-U5 규약 2~4·7·9). 서버 순서 그대로 전체를 그린다. */
 export function CategoryTable({
   categories,
   ...handlers
 }: { categories: AdminCategory[] } & CategoryRowHandlers) {
   return (
-    <div className="border-border overflow-x-auto rounded-lg border">
-      <table className="w-full min-w-200 border-collapse">
-        <thead className="bg-bg-subtle">
+    <div className={ADMIN_TABLE_WRAPPER}>
+      <table className={ADMIN_TABLE}>
+        <thead>
           <tr>
-            {COLUMN_TITLES.map((title) => (
-              <th key={title} scope="col" className={HEAD_CELL}>
-                {title}
-              </th>
-            ))}
+            <th scope="col" className={ADMIN_HEAD_CELL}>
+              순서
+            </th>
+            <th scope="col" className={ADMIN_HEAD_CELL}>
+              이름
+            </th>
+            <th scope="col" className={ADMIN_HEAD_CELL}>
+              글
+            </th>
+            <th scope="col" className={ADMIN_HEAD_CELL}>
+              활성
+            </th>
+            {/* 편집·삭제 버튼은 이름이 있어 머리글 글자는 스크린리더만 읽는다. */}
+            <th scope="col" className={`${ADMIN_HEAD_CELL} ${ADMIN_PINNED_CELL}`}>
+              <span className="sr-only">작업</span>
+            </th>
           </tr>
         </thead>
-        <tbody className="divide-border divide-y">
+        <tbody className={ADMIN_TABLE_BODY}>
           {categories.map((category, index) => (
             <tr key={category.id}>
-              <td className={CELL}>
+              <td className={ADMIN_CELL}>
                 <OrderButtons
-                  category={category}
+                  id={category.id}
+                  name={category.name}
                   index={index}
                   lastIndex={categories.length - 1}
-                  handlers={handlers}
+                  locked={handlers.orderLocked}
+                  showPosition
+                  onMove={(direction) => handlers.onMove(category, direction)}
                 />
               </td>
-              <td className={`${CELL} text-b4-medium text-strong min-w-40 wrap-anywhere`}>
-                {category.name}
+              <td className={`${ADMIN_CELL} min-w-48`}>
+                <div className="flex flex-col">
+                  <span className="text-b4-medium text-strong wrap-anywhere">{category.name}</span>
+                  <span className="text-admin-group text-muted wrap-anywhere">{category.slug}</span>
+                </div>
               </td>
-              <td className={`${CELL} wrap-anywhere`}>{category.slug}</td>
-              <td className={`${CELL} whitespace-nowrap`}>{postCountText(category)}</td>
-              <td className={CELL}>
-                <ActiveSwitch
-                  category={category}
+              <td className={`${ADMIN_CELL} whitespace-nowrap`}>{postCountText(category)}</td>
+              <td className={ADMIN_CELL}>
+                <Switch
+                  label={`${category.name} 활성`}
+                  checked={category.isActive}
                   disabled={handlers.isToggling(category)}
                   onToggle={() => handlers.onToggleActive(category)}
                 />
               </td>
-              <td className={CELL}>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    className={ACTION_BUTTON}
-                    aria-label={`${category.name} 편집`}
+              <td className={`${ADMIN_CELL} ${ADMIN_PINNED_CELL}`}>
+                <div className="flex items-center justify-end">
+                  <AdminIconButton
+                    label={`${category.name} 편집`}
+                    icon={Pencil}
                     onClick={() => handlers.onEdit(category)}
-                  >
-                    편집
-                  </Button>
-                  <Button
-                    variant="outline"
-                    className={`${ACTION_BUTTON} text-danger`}
-                    aria-label={`${category.name} 삭제`}
+                  />
+                  <AdminIconButton
+                    label={`${category.name} 삭제`}
+                    icon={Trash2}
+                    data-row-focus={rowFocusKey('delete', category.id)}
                     onClick={() => handlers.onDelete(category)}
-                  >
-                    삭제
-                  </Button>
+                  />
                 </div>
               </td>
             </tr>

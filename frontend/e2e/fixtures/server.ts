@@ -279,6 +279,84 @@ export const LONG_SEO_DESCRIPTION = '긴 글 SEO 설명입니다.';
 export const DESIGN_ARTICLE_SLUG = 'fixture-design-article';
 /** M3-11b 확장 문법(이미지 폭·정렬, 갤러리) 확인용 글. 시각 회귀가 쓰지 않는 slug·본문이다(기준 이미지와 무관). */
 export const LAYOUT_ARTICLE_SLUG = 'fixture-markdown-layout';
+/** FIX-266 표 가로 넘침 확인용 글(넓은 표·좁은 표). 목록·검색·시각 회귀에 나오지 않고 slug로만 열린다. */
+export const TABLE_ARTICLE_SLUG = 'fixture-wide-table';
+/** FIX-266: 프로젝트 상세의 넓은 표. 프로젝트 목록 5개에 들지 않고 slug로만 열린다. */
+export const TABLE_PROJECT_SLUG = 'fixture-project-wide-table';
+/** 표 제목(헤딩)·표 칸 글자. 넓은 표는 4열이고 칸마다 공백 없는 긴 인라인 코드라 열의 최소 폭 합이 모바일 본문보다 크다. */
+export const WIDE_TABLE_HEADING = '넓은 표';
+export const NARROW_TABLE_HEADING = '좁은 표';
+export const AFTER_TABLE_TEXT = '표 뒤 문단입니다';
+const WIDE_CELL = (n: number) =>
+  '`fixtureLongIdentifierWithoutAnySpaces_' + n + '_abcdefghijklmnop`';
+export const WIDE_TABLE_MD = `| 이름 | 설명 | 예시 | 비고 |
+| --- | --- | --- | --- |
+| 첫째 | ${WIDE_CELL(1)} | ${WIDE_CELL(2)} | ${WIDE_CELL(3)} |
+| 둘째 | ${WIDE_CELL(4)} | ${WIDE_CELL(5)} | ${WIDE_CELL(6)} |`;
+export const NARROW_TABLE_MD = `| 항목 | 값 |
+| --- | --- |
+| 가 | 1 |
+| 나 | 2 |`;
+export const TABLE_ARTICLE_MD = `## ${WIDE_TABLE_HEADING}
+
+${WIDE_TABLE_MD}
+
+## ${NARROW_TABLE_HEADING}
+
+${NARROW_TABLE_MD}
+
+${AFTER_TABLE_TEXT}.
+`;
+/** FIX-266 ③: 표 안 한글 줄바꿈(규약 6)과 넘침 경계(긴 URL·긴 코드·이미지, 목록·인용문·콜아웃 안의 넓은 표) 확인용 글. slug로만 열린다. */
+export const TABLE_EDGE_SLUG = 'fixture-table-edge';
+export const KOREAN_TABLE_HEADING = '한글 표';
+export const PARAGRAPH_WRAP_TEXT = '문단 줄바꿈 확인용 문단입니다 ';
+const EDGE_LONG_URL =
+  'https://example.invalid/aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffgggggggggghhhhhhhhhh/path';
+const EDGE_WIDE_TABLE_MD = WIDE_TABLE_MD;
+const indentLines = (md: string, prefix: string) =>
+  md
+    .split('\n')
+    .map((line) => `${prefix}${line}`)
+    .join('\n');
+export const TABLE_EDGE_MD = `## ${KOREAN_TABLE_HEADING}
+
+| 구분 | 설명 | 비고 |
+| --- | --- | --- |
+| 휴대폰 | 화면에서 표 안의 글자가 단어 중간에서 나뉘면 읽기 어렵습니다 | 단어 단위로 줄을 바꿉니다 |
+| 데스크톱 | 넓은 화면에서는 한 줄에 들어갑니다 | 문제없음 |
+
+${PARAGRAPH_WRAP_TEXT.repeat(8)}
+
+## 긴 URL 표
+
+| 이름 | 주소 |
+| --- | --- |
+| 링크 | ${EDGE_LONG_URL} |
+
+## 이미지 표
+
+| 이름 | 그림 |
+| --- | --- |
+| 표지 | ![표 안 이미지](${UPLOADS_PREFIX}cover-indigo.png) |
+
+## 목록 안의 표
+
+- 항목
+
+${indentLines(EDGE_WIDE_TABLE_MD, '  ')}
+
+## 인용문 안의 표
+
+${indentLines(EDGE_WIDE_TABLE_MD, '> ')}
+
+## 콜아웃 안의 표
+
+> [!NOTE]
+${indentLines(EDGE_WIDE_TABLE_MD, '> ')}
+
+${AFTER_TABLE_TEXT}.
+`;
 export const SCRIPT_TITLE_SLUG = 'fixture-script-title'; // 제목에 `</script>`가 들어 있다(JSON-LD 탈출 방지)
 export const SCRIPT_TITLE = '</script><script>window.__pwned = 1</script> 위험한 제목';
 /** 이 접두사로 시작하는 slug는 어떤 값이든 같은 글(첫 글 복제)로 열린다. 호출 수를 세는 테스트가 재시도마다 새 slug를 쓰려는 용도다. */
@@ -448,6 +526,26 @@ const detailOnlyRows: Array<{ row: PostRow; patch: Partial<InternalPost> }> = [
       publishedAt: '2026-06-05T09:00:00.000Z',
     },
     patch: { contentMd: LAYOUT_ARTICLE_MD, seoTitle: null, seoDescription: null },
+  },
+  {
+    row: {
+      slug: TABLE_ARTICLE_SLUG,
+      title: '넓은 표와 좁은 표',
+      category: CATEGORIES.frontend,
+      tags: [],
+      publishedAt: '2026-06-04T09:00:00.000Z',
+    },
+    patch: { contentMd: TABLE_ARTICLE_MD, seoTitle: null, seoDescription: null },
+  },
+  {
+    row: {
+      slug: TABLE_EDGE_SLUG,
+      title: '표 줄바꿈과 넘침 경계',
+      category: CATEGORIES.frontend,
+      tags: [],
+      publishedAt: '2026-06-03T09:00:00.000Z',
+    },
+    patch: { contentMd: TABLE_EDGE_MD, seoTitle: null, seoDescription: null },
   },
 ];
 
@@ -673,6 +771,16 @@ function sendError({ req, res }: Exchange, { status, code, message, latest, extr
 
 const NOT_FOUND: Failure = { status: 404, code: 'NOT_FOUND', message: 'Not found' };
 const POST_NOT_FOUND: Failure = { status: 404, code: 'POST_NOT_FOUND', message: 'Post not found' };
+const PROJECT_NOT_FOUND: Failure = {
+  status: 404,
+  code: 'PROJECT_NOT_FOUND',
+  message: 'Project not found',
+};
+const UNAUTHORIZED_KEY: Failure = {
+  status: 401,
+  code: 'UNAUTHORIZED',
+  message: 'Invalid internal key',
+};
 const INVALID_PATH: Failure = {
   status: 400,
   code: 'VALIDATION_FAILED',
@@ -811,7 +919,441 @@ const SITE_MENUS_RESPONSE = ['HOME', 'BLOG', 'PROJECTS', 'ABOUT', 'CONTACT'].map
 
 // M4-T3: 공개 화면 테마 조회(GET /api/site-settings). 항상 SYSTEM — 공개 화면은 prefers-color-scheme을 따르므로
 // pinTheme(색 구성 에뮬레이션)으로 라이트·다크 기준 이미지를 그대로 찍을 수 있다. LIGHT·DARK 설정은 단위 테스트와 풀스택 E2E가 맡는다.
-const SITE_SETTINGS_RESPONSE = { publicTheme: 'SYSTEM' };
+const SITE_SETTINGS_RESPONSE = {
+  publicTheme: 'SYSTEM',
+  showHomeProfile: false,
+  showHomeTechStacks: false,
+  showHomeProjects: false,
+};
+
+// M4-06a: 공개 프로젝트·기술 스택 조회(GET /api/projects, /api/tech-stacks). 값은 모두 가짜다.
+// 백엔드 계약(backend/openapi.json)과 같게 동작한다: 목록의 기술은 고른 순서의 앞 3개까지, tech 필터는 4번째 이후 기술도 포함하고
+// 없는 slug면 빈 배열, featured=true만 Featured 필터(그 밖의 값은 필터 없음), home=true만 홈 노출 기술(그 밖의 값은 필터 없음).
+// Home 스위치(SITE_SETTINGS_RESPONSE)는 계속 모두 꺼져 있어 기존 화면은 바뀌지 않는다.
+export const HIDDEN_TECH_SLUG = 'docker'; // 어느 프로젝트에서나 4번째로만 쓰여 카드에 나오지 않는 기술
+export const UNUSED_TECH_SLUG = 'redis'; // 등록만 되고 아무 프로젝트도 쓰지 않는 기술
+export const MISSING_TECH_SLUG = 'no-such-tech';
+export const PROJECT_CARD_TECH_LIMIT = 3;
+
+type FixtureTech = Schemas['TechStackDto'] & { showOnHome: boolean };
+
+// /api/tech-stacks 순서(sortOrder·id 순)이기도 하다.
+const FIXTURE_TECH_ROWS: FixtureTech[] = [
+  {
+    name: 'TypeScript',
+    slug: 'typescript',
+    iconKey: 'typescript',
+    category: 'Language',
+    showOnHome: true,
+  },
+  { name: 'NestJS', slug: 'nestjs', iconKey: 'nestjs', category: 'Framework', showOnHome: true },
+  {
+    name: 'Next.js',
+    slug: 'nextjs',
+    iconKey: 'nextdotjs',
+    category: 'Framework',
+    showOnHome: true,
+  },
+  {
+    name: 'PostgreSQL',
+    slug: 'postgresql',
+    iconKey: 'postgresql',
+    category: 'DB',
+    showOnHome: false,
+  },
+  {
+    name: 'Docker',
+    slug: HIDDEN_TECH_SLUG,
+    iconKey: 'docker',
+    category: 'Infra',
+    showOnHome: false,
+  },
+  { name: 'Redis', slug: UNUSED_TECH_SLUG, iconKey: 'redis', category: 'DB', showOnHome: false },
+];
+
+// 공개 응답에는 홈 노출 여부를 싣지 않는다(기술 스택 응답 계약에 없는 시험용 값).
+const toPublicTech = ({ name, slug, iconKey, category }: FixtureTech): Schemas['TechStackDto'] => ({
+  name,
+  slug,
+  iconKey,
+  category,
+});
+
+export const FIXTURE_TECH_STACKS: Schemas['TechStackDto'][] = FIXTURE_TECH_ROWS.map(toPublicTech);
+
+export const PROJECT_FULL_SLUG = 'fixture-project-blog'; // 기술 4개(마지막은 카드에 안 나옴)
+export const PROJECT_MINIMAL_SLUG = 'fixture-project-minimal'; // 역할·날짜 없음
+export const PROJECT_LONG_SLUG = 'fixture-project-long'; // 긴 제목·요약
+export const PROJECT_LONG_TITLE =
+  '아주 긴 제목의 프로젝트: 카드 안에서 줄이 바뀌어도 넘치지 않아야 하는 제목 Supercalifragilisticexpialidocious';
+
+interface FixtureProject {
+  summary: Omit<Schemas['ProjectSummaryDto'], 'techStacks'>;
+  /** 고른 순서의 기술 slug 전체. 목록 응답은 앞 3개만 담는다. */
+  techSlugs: string[];
+}
+
+const projectSummaryOf = (
+  slug: string,
+  fields: Partial<Omit<Schemas['ProjectSummaryDto'], 'techStacks' | 'slug' | 'thumbnailUrl'>> & {
+    title: string;
+  },
+  coverIndex: number,
+): FixtureProject['summary'] => ({
+  slug,
+  summary: '',
+  role: null,
+  startedOn: null,
+  endedOn: null,
+  isFeatured: false,
+  thumbnailUrl: coverUrlAt(coverIndex),
+  ...fields,
+});
+
+// 응답 순서(sortOrder·id 순)대로 5개. 모두 공개 상태다.
+const FIXTURE_PROJECTS: FixtureProject[] = [
+  {
+    summary: projectSummaryOf(
+      PROJECT_FULL_SLUG,
+      {
+        title: 'jblog 포트폴리오 블로그',
+        summary: '글과 프로젝트를 함께 보여 주는 개인 사이트',
+        role: 'Full-stack',
+        startedOn: '2025-03-01',
+        isFeatured: true,
+      },
+      0,
+    ),
+    techSlugs: ['typescript', 'nextjs', 'nestjs', HIDDEN_TECH_SLUG],
+  },
+  {
+    summary: projectSummaryOf(
+      'fixture-project-api',
+      {
+        title: 'API 게이트웨이',
+        summary: '요청 제한과 인증을 맡는 가짜 게이트웨이',
+        role: 'Backend',
+        startedOn: '2024-06-01',
+        endedOn: '2024-12-31',
+        isFeatured: true,
+      },
+      1,
+    ),
+    techSlugs: ['nestjs', 'postgresql'],
+  },
+  {
+    summary: projectSummaryOf(
+      PROJECT_MINIMAL_SLUG,
+      { title: '역할과 날짜가 없는 프로젝트', summary: '라벨 줄이 생략되는 카드' },
+      2,
+    ),
+    techSlugs: ['typescript'],
+  },
+  {
+    summary: projectSummaryOf(
+      PROJECT_LONG_SLUG,
+      {
+        title: PROJECT_LONG_TITLE,
+        summary:
+          '한 줄 요약도 카드 폭보다 길어서 말줄임표로 잘려야 하는 아주 아주 긴 설명 문장입니다',
+        role: 'Frontend',
+        startedOn: '2023-09-01',
+      },
+      3,
+    ),
+    techSlugs: ['nextjs', 'typescript'],
+  },
+  {
+    summary: projectSummaryOf(
+      'fixture-project-data',
+      {
+        title: '데이터 정리 도구',
+        summary: '표를 정리하는 가짜 배치 도구',
+        role: 'Data',
+        startedOn: '2023-01-01',
+        endedOn: '2023-09-30',
+      },
+      4,
+    ),
+    techSlugs: ['postgresql', 'typescript'],
+  },
+];
+
+const techBySlug = (slug: string): Schemas['ProjectTechStackDto'] | undefined => {
+  const row = FIXTURE_TECH_ROWS.find((tech) => tech.slug === slug);
+  return row && { name: row.name, slug: row.slug, iconKey: row.iconKey };
+};
+
+function toProjectSummary({ summary, techSlugs }: FixtureProject): Schemas['ProjectSummaryDto'] {
+  const techStacks = techSlugs
+    .slice(0, PROJECT_CARD_TECH_LIMIT)
+    .map(techBySlug)
+    .filter((tech): tech is Schemas['ProjectTechStackDto'] => tech !== undefined);
+  return { ...summary, techStacks };
+}
+
+function listProjects(query: URLSearchParams): Schemas['ProjectSummaryDto'][] {
+  const tech = query.get('tech');
+  const featuredOnly = query.get('featured') === 'true';
+  return FIXTURE_PROJECTS.filter(({ summary, techSlugs }) => {
+    if (featuredOnly && !summary.isFeatured) return false;
+    // 필터는 카드에 안 나오는 4번째 이후 기술도 본다. 없는 slug면 아무것도 맞지 않아 빈 배열이다.
+    if (tech !== null && !techSlugs.includes(tech)) return false;
+    return true;
+  }).map(toProjectSummary);
+}
+
+/** E2E가 기대값을 계산할 때 쓰는 응답 사본(전체 목록, 응답 순서 그대로). */
+export const PROJECT_SUMMARIES: Schemas['ProjectSummaryDto'][] = listProjects(
+  new URLSearchParams(),
+);
+
+/** 그 기술을 쓰는 프로젝트(4번째 이후 기술 포함). 응답 순서 그대로. */
+export const projectsOfTech = (slug: string): Schemas['ProjectSummaryDto'][] =>
+  listProjects(new URLSearchParams({ tech: slug }));
+
+// ───────── 프로젝트 상세 (M4-06b) ─────────
+// `/internal/projects/{slug}`는 공개 프로젝트 5개의 상세를 준다. 목록 응답(위)은 바꾸지 않아 기존 화면·기준 이미지가 그대로다.
+// 상세의 기술은 목록의 앞 3개로 시작해 전부(고른 순서)를 준다. 모두 가짜 값이다.
+export const PROJECT_ENDED_SLUG = 'fixture-project-api'; // 종료일이 있다 (2024.06 – 2024.12), 링크는 GitHub만
+export const PROJECT_DATA_SLUG = 'fixture-project-data'; // 종료일이 있다 (2023.01 – 2023.09), 본문 헤딩 없음
+export const PROJECT_MISSING_SLUG = 'no-such-project'; // 없는·비공개·삭제된 프로젝트와 같다: 404 PROJECT_NOT_FOUND
+export const PROJECT_OLD_SLUG = 'fixture-project-old-slug'; // 이전 slug: 이동 없이 404 PROJECT_NOT_FOUND
+/** 내부 API가 이 slug에 500 / 401로 답한다(404로 바뀌지 않고 오류로 끝나는지 보는 시험용). */
+export const PROJECT_SERVER_ERROR_SLUG = 'fixture-project-error';
+export const PROJECT_UNAUTHORIZED_SLUG = 'fixture-project-unauthorized';
+/** 이 접두사로 시작하는 slug는 어떤 값이든 모두 채운 프로젝트(복제)로 열린다. 호출 수를 세는 시험이 새 slug를 쓰려는 용도다. */
+export const PROJECT_CALL_PROBE_PREFIX = 'fixture-project-call-probe-';
+/** 긴 제목 프로젝트의 마지막(4번째) 기술. 공백 없는 긴 이름이라 375px에서 넘치지 않는지 본다. 목록(앞 3개)에는 나오지 않는다. */
+export const PROJECT_LONG_TECH_NAME = 'SuperLongTechnologyNameWithoutAnySpacesForOverflowChecks';
+export const PROJECT_GITHUB_URL = 'https://git.example.invalid/fixture/jblog';
+export const PROJECT_DEMO_URL = 'https://demo.example.invalid/fixture/jblog';
+/** 내부 API 호출 수 조회(`CALLS_PATH?slug=`)에서 프로젝트 slug를 세는 키. 글 slug와 겹치지 않는다. */
+export const projectCallKey = (slug: string) => `project:${slug}`;
+/** 모두 채운 프로젝트 본문의 원문 조각. 렌더 결과(HTML·RSC)에는 이 문자열이 그대로 있으면 안 된다. */
+export const PROJECT_RAW_FRAGMENTS = [
+  '## 개요',
+  '### 해결한 문제',
+  '```ts',
+  '| 항목 | 선택 | 이유 |',
+  '- 첫째 해결 항목',
+];
+export const PROJECT_FULL_BODY_TEXT = '프로젝트 상세 픽스처 본문입니다'; // 모두 채운 프로젝트 본문 첫 문단의 일부
+export const PROJECT_FULL_CODE_TEXT = 'describeProject'; // 코드 블록 안 식별자
+export const PROJECT_FULL_HEADINGS = ['개요', '기술 선택 이유', '회고']; // h2 순서(목차 항목)
+export const PROJECT_DETAIL_UPDATED_AT = '2026-12-20T03:00:00.000Z';
+
+const PROJECT_FULL_MD = `## 개요
+
+${PROJECT_FULL_BODY_TEXT}. 실제 프로젝트가 아니며 화면 검증에만 쓰입니다.
+
+### 해결한 문제
+
+- 첫째 해결 항목
+- 둘째 해결 항목
+
+## 기술 선택 이유
+
+| 항목 | 선택 | 이유 |
+|---|---|---|
+| 프론트엔드 | Next.js | 서버 렌더링 |
+| 백엔드 | NestJS | 구조화된 모듈 |
+
+\`\`\`ts title="project.ts"
+export function ${PROJECT_FULL_CODE_TEXT}(name: string): string {
+  return \`Project: \${name}\`;
+}
+\`\`\`
+
+## 회고
+
+배운 점을 정리한 문단입니다.
+`;
+
+const PROJECT_SIMPLE_MD = `프로젝트 본문 문단입니다. 제목 없이 문단만 있습니다.
+
+둘째 문단입니다. 목차가 만들어지지 않는 경우를 확인합니다.
+`;
+
+interface ProjectDetailExtra {
+  githubUrl: string | null;
+  demoUrl: string | null;
+  contentMd: string | null;
+  /** 목록(앞 3개)에는 없고 상세에만 더해지는 기술. */
+  extraTechs?: Schemas['ProjectTechStackDto'][];
+}
+
+const NO_DETAIL_EXTRA: ProjectDetailExtra = { githubUrl: null, demoUrl: null, contentMd: null };
+
+// 목록에 있는 5개 프로젝트의 상세 보충. 적지 않은 프로젝트(MINIMAL)는 링크·본문이 없다.
+const PROJECT_DETAIL_EXTRAS: Record<string, ProjectDetailExtra> = {
+  [PROJECT_FULL_SLUG]: {
+    githubUrl: PROJECT_GITHUB_URL,
+    demoUrl: PROJECT_DEMO_URL,
+    contentMd: PROJECT_FULL_MD,
+  },
+  [PROJECT_ENDED_SLUG]: {
+    githubUrl: PROJECT_GITHUB_URL,
+    demoUrl: null,
+    contentMd: PROJECT_SIMPLE_MD,
+  },
+  [PROJECT_LONG_SLUG]: {
+    githubUrl: null,
+    demoUrl: PROJECT_DEMO_URL,
+    contentMd: PROJECT_FULL_MD,
+    extraTechs: [{ name: PROJECT_LONG_TECH_NAME, slug: 'long-tech', iconKey: 'typescript' }],
+  },
+  [PROJECT_DATA_SLUG]: { githubUrl: null, demoUrl: null, contentMd: PROJECT_SIMPLE_MD },
+};
+
+function toProjectDetail(fixture: FixtureProject): Schemas['InternalProjectDetailDto'] {
+  const { summary, techSlugs } = fixture;
+  const extra = PROJECT_DETAIL_EXTRAS[summary.slug] ?? NO_DETAIL_EXTRA;
+  const techStacks = [
+    ...techSlugs
+      .map(techBySlug)
+      .filter((tech): tech is Schemas['ProjectTechStackDto'] => tech !== undefined),
+    ...(extra.extraTechs ?? []),
+  ];
+  return {
+    slug: summary.slug,
+    title: summary.title,
+    summary: summary.summary,
+    role: summary.role,
+    startedOn: summary.startedOn,
+    endedOn: summary.endedOn,
+    isFeatured: summary.isFeatured,
+    thumbnailUrl: summary.thumbnailUrl,
+    techStacks,
+    githubUrl: extra.githubUrl,
+    demoUrl: extra.demoUrl,
+    contentMd: extra.contentMd,
+    updatedAt: PROJECT_DETAIL_UPDATED_AT,
+  };
+}
+
+/** 공개 프로젝트 5개의 상세(목록 순서). E2E가 기대값을 계산할 때 쓴다. */
+export const PROJECT_DETAILS: Schemas['InternalProjectDetailDto'][] =
+  FIXTURE_PROJECTS.map(toProjectDetail);
+
+export const projectDetailOf = (slug: string): Schemas['InternalProjectDetailDto'] => {
+  const detail = PROJECT_DETAILS.find((candidate) => candidate.slug === slug);
+  if (!detail) throw new Error(`픽스처에 없는 프로젝트 slug: ${slug}`);
+  return detail;
+};
+
+/** FIX-266: 목록(PROJECT_DETAILS) 밖에 두는 상세 전용 프로젝트. 첫 프로젝트를 바탕으로 본문만 표로 바꾼다. */
+export const TABLE_PROJECT_DETAIL: Schemas['InternalProjectDetailDto'] = {
+  ...PROJECT_DETAILS[0]!,
+  slug: TABLE_PROJECT_SLUG,
+  title: '넓은 표가 든 프로젝트',
+  contentMd: `## ${WIDE_TABLE_HEADING}\n\n${WIDE_TABLE_MD}\n\n${AFTER_TABLE_TEXT}.\n`,
+};
+
+function findProjectDetail(slug: string): Schemas['InternalProjectDetailDto'] | undefined {
+  const listed = [...PROJECT_DETAILS, TABLE_PROJECT_DETAIL].find((detail) => detail.slug === slug);
+  if (listed) return listed;
+  const [template] = PROJECT_DETAILS;
+  return slug.startsWith(PROJECT_CALL_PROBE_PREFIX) && template ? { ...template, slug } : undefined;
+}
+
+// M4-09b: 기술스택은 About용(기본)·프로젝트용 두 목록이다. 픽스처는 두 목록에 같은 기술을 담아 기존 화면을 그대로 둔다.
+// 다른 점은 백엔드 계약대로 하나뿐이다: scope=PROJECT 기술은 showOnHome이 항상 false라 home=true로 거르면 빈 배열이다.
+// PROJECT가 아닌 값·생략·반복 키는 About 목록이다.
+function listTechStacks(query: URLSearchParams): Schemas['TechStackDto'][] {
+  const homeOnly = query.get('home') === 'true';
+  const projectScope = query.getAll('scope').length === 1 && query.get('scope') === 'PROJECT';
+  return FIXTURE_TECH_ROWS.filter((tech) => !homeOnly || (!projectScope && tech.showOnHome)).map(
+    toPublicTech,
+  );
+}
+
+// M4-07a: 공개 프로필·경력 조회(GET /api/profile, /api/experiences). 값은 모두 가짜다.
+// Home 스위치(SITE_SETTINGS_RESPONSE)는 계속 꺼져 있다. M4-07b부터 Footer·글 하단 작성자 소개도 이 값을 쓴다(모든 공개 화면에 Footer가 있다).
+// 프로필 없음(404 PROFILE_NOT_FOUND)은 풀스택 E2E가, 조회 실패(4xx·5xx·연결 실패)는 단위 테스트가 맡는다(공개 화면은 서버가 조회해 page.route가 닿지 않고, 성공 응답은 프론트 데이터 캐시에 남아 실패를 가린다).
+export const PROFILE_BIO_LINES = [
+  '서버와 데이터베이스를 중심으로 일하는 더미 개발자입니다.',
+  '읽기 좋은 코드와 작은 함수를 좋아하고, 문서로 남기는 습관을 지킵니다.',
+  '이 소개문은 픽스처 값이며 실제 사람과 관련이 없습니다. 줄바꿈이 그대로 보여야 합니다.',
+  '메타데이터 설명은 이 소개문의 앞 160자만 쓰므로, 이 마지막 줄의 뒷부분은 설명에 들어가지 않습니다. 끝.',
+] as const;
+// 앞 160자 안에 줄바꿈이 있고 160자를 넘는 길이라, 메타 설명의 줄바꿈 치환·자르기를 함께 볼 수 있다.
+export const PROFILE_BIO = PROFILE_BIO_LINES.join('\n');
+// 375px에서 한 줄에 들어가지 않는 이메일(공백이 없어 줄바꿈 후보가 없다).
+export const PROFILE_EMAIL = 'very.long.fixture.address.for.overflow.checks@subdomain.example.com';
+// M4-07b: Footer 소개 칸에 그대로 들어가는 값이다. 줄바꿈이 있어 "공백으로 이어 보인다"를, 280px 칸 폭에서 여러 줄로 이어지는 것을 함께 본다.
+export const PROFILE_INTRO =
+  '서버와 데이터를 다루는 더미 개발자입니다.\n읽기 좋은 코드와 기록을 남깁니다.';
+export const PROFILE_RESUME_URL = 'https://resume.example.invalid/fixture-resume.pdf';
+// API 순서를 그대로 보여 주는지 보려고 일부러 type 이름 순서가 아니다.
+export const PROFILE_SOCIAL_LINKS: Schemas['SocialLinkDto'][] = [
+  { type: 'github', url: 'https://github.example.invalid/fixture' },
+  { type: 'x', url: 'https://x.example.invalid/fixture' },
+  { type: 'linkedin', url: 'https://linkedin.example.invalid/in/fixture' },
+  { type: 'youtube', url: 'https://youtube.example.invalid/@fixture' },
+  { type: 'website', url: 'https://site.example.invalid/' },
+];
+
+export const FIXTURE_PROFILE: Schemas['ProfileDto'] = {
+  name: 'Fixture Kim',
+  title: 'Backend Developer',
+  headline: '더미 **헤드라인**',
+  intro: PROFILE_INTRO,
+  bio: PROFILE_BIO,
+  email: PROFILE_EMAIL,
+  avatarUrl: null,
+  resumeUrl: PROFILE_RESUME_URL,
+  socialLinks: PROFILE_SOCIAL_LINKS,
+};
+
+export const EXPERIENCE_LONG_COMPANY = 'Supercalifragilisticexpialidocious-Fixture-Laboratories';
+export const EXPERIENCE_LONG_ROLE = 'Principal Distributed-Systems Reliability Engineer';
+export const EXPERIENCE_NO_LOGO_COMPANY = 'Fixture Works';
+
+/** 목록 순서(API 순서) 그대로다. 진행 중 → 로고 없음 → 여러 줄 긴 설명 → 긴 회사 이름. */
+export const FIXTURE_EXPERIENCES: Schemas['ExperienceDto'][] = [
+  {
+    id: 11,
+    company: 'Fixture Labs',
+    role: 'Senior Backend Developer',
+    startedOn: '2024-03-01',
+    endedOn: null,
+    logoUrl: coverUrlAt(0),
+    description: '결제 서비스의 API를 설계하고 운영했습니다.',
+  },
+  {
+    id: 12,
+    company: EXPERIENCE_NO_LOGO_COMPANY,
+    role: 'Backend Developer',
+    startedOn: '2021-09-01',
+    endedOn: '2024-02-28',
+    logoUrl: null,
+    description: '로고 없이 등록한 경력입니다.',
+  },
+  {
+    id: 13,
+    company: 'Fixture Systems',
+    role: 'Software Engineer',
+    startedOn: '2019-01-01',
+    endedOn: '2019-01-31',
+    logoUrl: coverUrlAt(1),
+    description: [
+      '첫째 줄: 배치 작업을 정리해 실행 시간을 줄였습니다.',
+      '둘째 줄: 장애 대응 문서를 새로 만들고 온콜 체계를 갖췄습니다.',
+      '',
+      '넷째 줄: 설명이 길어도 잘리지 않고 전부 보여야 합니다. 이 문장은 일부러 길게 써서 좁은 화면에서도 여러 줄로 이어지게 합니다.',
+    ].join('\n'),
+  },
+  {
+    id: 14,
+    company: EXPERIENCE_LONG_COMPANY,
+    role: EXPERIENCE_LONG_ROLE,
+    startedOn: '2017-05-01',
+    endedOn: '2018-12-31',
+    logoUrl: coverUrlAt(2),
+    description: '긴 회사 이름이 좁은 화면에서 넘치지 않는지 보는 경력입니다.',
+  },
+];
 
 // 요청과 상관없이 같은 값을 돌려주는 공개 조회.
 const PUBLIC_STATIC_RESPONSES: Record<string, unknown> = {
@@ -819,6 +1361,14 @@ const PUBLIC_STATIC_RESPONSES: Record<string, unknown> = {
   '/api/tags': TAGS_RESPONSE,
   '/api/site-menus': SITE_MENUS_RESPONSE,
   '/api/site-settings': SITE_SETTINGS_RESPONSE,
+  '/api/profile': FIXTURE_PROFILE,
+  '/api/experiences': FIXTURE_EXPERIENCES,
+};
+
+// 쿼리(featured·tech·home)에 따라 달라지는 공개 조회.
+const PUBLIC_QUERY_RESPONSES: Record<string, (query: URLSearchParams) => unknown> = {
+  '/api/projects': listProjects,
+  '/api/tech-stacks': listTechStacks,
 };
 
 function handlePublicApi(exchange: Exchange, pathname: string, query: URLSearchParams) {
@@ -833,6 +1383,8 @@ function handlePublicApi(exchange: Exchange, pathname: string, query: URLSearchP
     const list = listPosts(query, exchange.featuredHidden);
     return list ? ok(list) : sendError(exchange, INVALID_QUERY);
   }
+  const queryResponse = PUBLIC_QUERY_RESPONSES[pathname];
+  if (queryResponse) return ok(queryResponse(query));
   if (pathname in PUBLIC_STATIC_RESPONSES) return ok(PUBLIC_STATIC_RESPONSES[pathname]);
   if (pathname === '/api/search') return handleSearch(exchange, query);
 
@@ -841,8 +1393,25 @@ function handlePublicApi(exchange: Exchange, pathname: string, query: URLSearchP
   return handlePublicPost(exchange, slug);
 }
 
+// 프로젝트 상세(M4-06b): 키 검사가 먼저이고, 없는·이전 slug는 이동 없이 404다.
+function handleInternalProject(exchange: Exchange, slug: string, internalKey: string) {
+  const { req, res, calls } = exchange;
+  const key = projectCallKey(slug);
+  calls.set(key, (calls.get(key) ?? 0) + 1);
+  if (req.headers[INTERNAL_KEY_HEADER] !== internalKey)
+    return sendError(exchange, UNAUTHORIZED_KEY);
+  if (slug === PROJECT_SERVER_ERROR_SLUG) return sendError(exchange, INTERNAL_ERROR);
+  if (slug === PROJECT_UNAUTHORIZED_SLUG) return sendError(exchange, UNAUTHORIZED_KEY);
+  const project = findProjectDetail(slug);
+  if (!project) return sendError(exchange, PROJECT_NOT_FOUND);
+  const body: Schemas['InternalProjectDto'] = { project };
+  return sendJson(res, { status: 200, body, cacheControl: CACHE_CONTROL.internal });
+}
+
 function handleInternalApi(exchange: Exchange, pathname: string, internalKey: string) {
   const { req, res, calls } = exchange;
+  const projectSlug = slugAfter(pathname, '/internal/projects/');
+  if (projectSlug !== undefined) return handleInternalProject(exchange, projectSlug, internalKey);
   const slug = slugAfter(pathname, '/internal/posts/');
   if (slug === undefined) return sendError(exchange, NOT_FOUND);
   calls.set(slug, (calls.get(slug) ?? 0) + 1);
@@ -912,9 +1481,50 @@ function handleSearchCalls({ res, searchCalls }: Exchange, query: URLSearchParam
   sendJson(res, { status: 200, body, cacheControl: CACHE_CONTROL.internal });
 }
 
+// 문서 흉내(M4-U8a): 시험 도구·업로드가 만든 문서의 주소 `document-<n>.pdf`는 아주 작은 PDF 하나로 답한다(내용은 같다).
+const DOCUMENT_FILE_PATTERN = /^document-\d+\.pdf$/;
+const FIXTURE_PDF = Buffer.from(
+  '%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n' +
+    '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n',
+);
+
+// GIF 흉내(M4-U8a 검증): 다운로드 시험이 "저장된 파일이 GIF"인 경우를 실제 파일로 받도록 `anim-<n>.gif`는 1x1 GIF 하나로 답한다.
+// (page.route로 만든 응답은 `<a download>`가 취소되어 쓸 수 없다.)
+const GIF_FILE_PATTERN = /^anim-\d+\.gif$/;
+const FIXTURE_GIF = Buffer.from(
+  'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+  'base64',
+);
+
+function handleFixtureGif(exchange: Exchange) {
+  const { req, res } = exchange;
+  res.writeHead(200, {
+    'Content-Type': 'image/gif',
+    'Content-Length': FIXTURE_GIF.length,
+    'Cache-Control': CACHE_CONTROL.upload,
+  });
+  res.end(req.method === 'HEAD' ? undefined : FIXTURE_GIF);
+}
+
+function handleFixturePdf(exchange: Exchange) {
+  const { req, res } = exchange;
+  res.writeHead(200, {
+    'Content-Type': 'application/pdf',
+    'Content-Length': FIXTURE_PDF.length,
+    'Cache-Control': CACHE_CONTROL.upload,
+  });
+  res.end(req.method === 'HEAD' ? undefined : FIXTURE_PDF);
+}
+
 function handleUpload(exchange: Exchange, pathname: string) {
   const { req, res } = exchange;
   const file = path.basename(pathname);
+  if (pathname.startsWith(UPLOADS_PREFIX) && DOCUMENT_FILE_PATTERN.test(file)) {
+    return handleFixturePdf(exchange);
+  }
+  if (pathname.startsWith(UPLOADS_PREFIX) && GIF_FILE_PATTERN.test(file)) {
+    return handleFixtureGif(exchange);
+  }
   const isKnown =
     pathname.startsWith(UPLOADS_PREFIX) && (COVER_FILES as readonly string[]).includes(file);
   const filePath = path.join(ASSETS_DIR, file);
@@ -1913,13 +2523,17 @@ async function respondAdminPosts(exchange: Exchange, url: URL) {
 // 이미지 선택 창 E2E용 흉내. 계약은 backend/openapi.json의 POST·GET /api/admin/media와 같다.
 // - POST(multipart `file`·`kind=image`): 파일이 있으면 201 MediaDto. 파일 이름에 `too-large`가 들어가면 413 MEDIA_TOO_LARGE,
 //   `invalid`면 400 MEDIA_INVALID(서버 판정 거부 흉내). 파일 내용은 보지 않는다. 응답 url은 픽스처가 서빙하는 커버 이미지 중 하나다.
+//   M4-U8a: `kind=document`로 올리면 DOCUMENT(application/pdf, 가로·세로 없음)로 더하고 url은 `document-<n>.pdf`(작은 PDF로 답한다)다.
 // - GET(?kind=image&page&size): 서버 메모리 목록(최신순). 병렬 테스트가 함께 올리므로 테스트는 자기 파일 이름으로 찾는다.
 // - 인증은 다른 관리자 경로처럼 jb_at이 "있는지"만 보고, GET이 아니면 CSRF 헤더를 요구한다.
 // - 시험 도구 POST /__fixture/admin-media `{ count, prefix, kind?, usages? }`: `<prefix>-01.png`(kind가 'document'면 `.pdf`)…를 count장 더한다
 //   (쪽 넘김 확인용). `usages`(MediaUsageDto[])를 주면 그 파일들에 사용처를 달아 usageCount를 채우고 삭제를 거부(409)하게 한다.
 //   응답 `{ created, ids }`(ids는 만든 순서). 계약에 없다.
-// - M3-12c: GET은 `kind=image|document`·`unused=true`(usageCount 0만)를 걸러 준다. DELETE /api/admin/media/{id}(CSRF 필요):
+// - M3-12c: GET은 `kind=image|document`·`unused=true`(usageCount 0만)를 걸러 준다. M4-U8d: `q`(파일 이름 부분 일치)도 걸러 준다. DELETE /api/admin/media/{id}(CSRF 필요):
 //   없는 id는 404 MEDIA_NOT_FOUND, 사용처가 있으면 409 MEDIA_IN_USE(+usages), 그 밖은 204로 지운다.
+// - M4-U8f: GET /api/admin/media/{id}/usages(백엔드 §5.5 "사용처 보기") → `{ items: [{ ownerType, ownerId, title, postId }] }`.
+//   없는 id는 404 MEDIA_NOT_FOUND, 사용처가 없으면 빈 배열이다. 순서는 시험 도구가 준 그대로다(정렬은 서버의 일이라 흉내 내지 않는다).
+//   시험 도구 `usages`의 `title`·`postId`는 선택(없으면 null)이다. 409 본문의 `usages`는 지금처럼 `ownerType`·`ownerId`만 담는다.
 
 type MediaDto = Schemas['MediaDto'];
 type MediaListItem = Schemas['MediaListItemDto'];
@@ -1938,7 +2552,9 @@ const MEDIA_INVALID: Failure = { status: 400, code: 'MEDIA_INVALID', message: 'I
 
 type MediaUsage = Schemas['MediaUsageDto'];
 type MediaInUseBody = Schemas['MediaInUseErrorDto'];
+type MediaUsageItem = Schemas['MediaUsageItemDto'];
 const MEDIA_ID_PREFIX = `${ADMIN_MEDIA_PATH}/`;
+const MEDIA_USAGES_SUFFIX = '/usages';
 const MEDIA_IN_USE_STATUS = 409;
 const MEDIA_NOT_FOUND: Failure = {
   status: 404,
@@ -1950,7 +2566,7 @@ interface AdminMediaStore {
   /** 최신순(맨 앞이 가장 최근). */
   items: MediaListItem[];
   /** 파일 id → 사용처. 없으면 미사용이다. */
-  usagesById: Map<string, MediaUsage[]>;
+  usagesById: Map<string, MediaUsageItem[]>;
   seq: number;
 }
 
@@ -1962,7 +2578,7 @@ const createAdminMediaStore = (): AdminMediaStore => ({
 
 interface StoredMediaOptions {
   kind?: 'IMAGE' | 'DOCUMENT';
-  usages?: MediaUsage[];
+  usages?: MediaUsageItem[];
   /** 고정 업로드 시각(ISO). 없으면 지금. 시각 회귀가 화면에 나오는 날짜를 고정할 때 쓴다(M3-13b). */
   createdAt?: string;
 }
@@ -2012,11 +2628,34 @@ function uploadedFileName(contentType: string | undefined, raw: Buffer): string 
   return name === undefined || name === '' ? undefined : name;
 }
 
-function uploadStoredMedia(store: AdminMediaStore, fileName: string | undefined): AdminResult {
+/** multipart 본문의 `kind` 필드(image·document). 없거나 다른 값이면 이미지로 본다. */
+function uploadedKind(raw: Buffer): 'IMAGE' | 'DOCUMENT' {
+  const kind = /name="kind"\r\n\r\n([^\r]*)/.exec(raw.toString('utf8'))?.[1];
+  return kind === 'document' ? 'DOCUMENT' : 'IMAGE';
+}
+
+function uploadStoredMedia(
+  store: AdminMediaStore,
+  fileName: string | undefined,
+  kind: 'IMAGE' | 'DOCUMENT' = 'IMAGE',
+): AdminResult {
   if (fileName === undefined) return fail(MEDIA_INVALID);
   if (fileName.includes(MEDIA_TOO_LARGE_MARK)) return fail(MEDIA_TOO_LARGE);
   if (fileName.includes(MEDIA_INVALID_MARK)) return fail(MEDIA_INVALID);
-  return ok(mediaDtoOf(addStoredMedia(store, fileName)), 201);
+  return ok(mediaDtoOf(addStoredMedia(store, fileName, { kind })), 201);
+}
+
+/**
+ * 서버(M4-U8c)와 같은 파일 이름 검색: 앞뒤 공백을 빼고, 대소문자를 구분하지 않는 부분 일치다.
+ * `%`·`_`는 글자 그대로 찾는다. 검색어를 조합형(NFC)과 풀린 형태(NFD) 둘 다로 찾으므로 어느 형태로 저장된 이름이든 찾힌다.
+ */
+export function mediaNameMatches(originalName: string, rawQuery: string): boolean {
+  const query = rawQuery.trim();
+  if (query === '') return true;
+  const name = originalName.toLowerCase();
+  return [query.normalize('NFC'), query.normalize('NFD')].some((form) =>
+    name.includes(form.toLowerCase()),
+  );
 }
 
 function listStoredMedia(store: AdminMediaStore, query: URLSearchParams): AdminResult {
@@ -2029,9 +2668,12 @@ function listStoredMedia(store: AdminMediaStore, query: URLSearchParams): AdminR
   if (page === undefined || size === undefined) return fail(INVALID_QUERY);
   const kind = query.get('kind');
   const unusedOnly = query.get('unused') === 'true';
+  const nameQuery = query.get('q') ?? '';
   const matching = store.items.filter(
     (item) =>
-      (kind === null || item.kind === kind.toUpperCase()) && (!unusedOnly || item.usageCount === 0),
+      (kind === null || item.kind === kind.toUpperCase()) &&
+      (!unusedOnly || item.usageCount === 0) &&
+      mediaNameMatches(item.originalName, nameQuery),
   );
   const body: Schemas['MediaListResponseDto'] = {
     items: matching.slice((page - 1) * size, page * size),
@@ -2054,7 +2696,8 @@ function deleteStoredMedia(store: AdminMediaStore, id: string): AdminResult {
       message: 'Media is in use',
       path: `${MEDIA_ID_PREFIX}${id}`,
       timestamp: new Date().toISOString(),
-      usages,
+      // 409 본문은 예전 모양 그대로다: 이름은 사용처 조회가 준다.
+      usages: usages.map(({ ownerType, ownerId }) => ({ ownerType, ownerId })),
     };
     return ok(body, MEDIA_IN_USE_STATUS);
   }
@@ -2062,7 +2705,17 @@ function deleteStoredMedia(store: AdminMediaStore, id: string): AdminResult {
   return ok(undefined, 204);
 }
 
-function usagesOf(value: unknown): MediaUsage[] | undefined {
+function listStoredUsages(store: AdminMediaStore, id: string): AdminResult {
+  if (!store.items.some((item) => item.id === id)) return fail(MEDIA_NOT_FOUND);
+  return ok({ items: store.usagesById.get(id) ?? [] });
+}
+
+const isOptionalTitle = (value: unknown): boolean =>
+  value === undefined || value === null || typeof value === 'string';
+const isOptionalPostId = (value: unknown): boolean =>
+  value === undefined || value === null || typeof value === 'number';
+
+function usagesOf(value: unknown): MediaUsageItem[] | undefined {
   if (value === undefined) return [];
   if (!Array.isArray(value)) return undefined;
   const valid = value.every(
@@ -2070,16 +2723,24 @@ function usagesOf(value: unknown): MediaUsage[] | undefined {
       typeof usage === 'object' &&
       usage !== null &&
       typeof (usage as MediaUsage).ownerType === 'string' &&
-      typeof (usage as MediaUsage).ownerId === 'string',
+      typeof (usage as MediaUsage).ownerId === 'string' &&
+      isOptionalTitle((usage as { title?: unknown }).title) &&
+      isOptionalPostId((usage as { postId?: unknown }).postId),
   );
-  return valid ? (value as MediaUsage[]) : undefined;
+  if (!valid) return undefined;
+  return (value as Array<Partial<MediaUsageItem> & MediaUsage>).map((usage) => ({
+    ownerType: usage.ownerType,
+    ownerId: usage.ownerId,
+    title: usage.title ?? null,
+    postId: usage.postId ?? null,
+  }));
 }
 
 interface MediaSeed {
   count: number;
   prefix: string;
   isDocument: boolean;
-  usages: MediaUsage[];
+  usages: MediaUsageItem[];
   createdAt?: string;
 }
 
@@ -2100,7 +2761,8 @@ function readMediaSeed(body: JsonBody): MediaSeed | Failure {
   if (kind !== undefined && kind !== 'image' && kind !== 'document') {
     return invalid('kind must be image or document');
   }
-  if (usages === undefined) return invalid('usages must be [{ ownerType, ownerId }]');
+  if (usages === undefined)
+    return invalid('usages must be [{ ownerType, ownerId, title?, postId? }]');
   if (!isOptionalIsoDate(createdAt)) return invalid('createdAt must be an ISO date string');
   return { count, prefix, isDocument: kind === 'document', usages, createdAt };
 }
@@ -2123,6 +2785,19 @@ function seedStoredMedia(store: AdminMediaStore, body: JsonBody): AdminResult {
   return ok({ created: count, ids }, 201);
 }
 
+/** `/api/admin/media/{id}` 아래: GET `.../usages`(사용처 조회)와 DELETE `{id}`. 그 밖은 404. */
+function respondMediaById(exchange: Exchange, method: string, rest: string) {
+  if (method === 'GET' && rest.endsWith(MEDIA_USAGES_SUFFIX)) {
+    const usagesId = decodeURIComponent(rest.slice(0, -MEDIA_USAGES_SUFFIX.length));
+    return sendAdminResult(exchange, listStoredUsages(exchange.adminMedia, usagesId));
+  }
+  if (method !== 'DELETE') return sendError(exchange, NOT_FOUND);
+  return sendAdminResult(
+    exchange,
+    deleteStoredMedia(exchange.adminMedia, decodeURIComponent(rest)),
+  );
+}
+
 async function respondAdminMedia(exchange: Exchange, url: URL) {
   const { req } = exchange;
   const method = req.method ?? 'GET';
@@ -2136,9 +2811,7 @@ async function respondAdminMedia(exchange: Exchange, url: URL) {
   const accessFailure = adminAccessFailure(req, method);
   if (accessFailure) return sendError(exchange, accessFailure);
   if (url.pathname.startsWith(MEDIA_ID_PREFIX)) {
-    if (method !== 'DELETE') return sendError(exchange, NOT_FOUND);
-    const id = decodeURIComponent(url.pathname.slice(MEDIA_ID_PREFIX.length));
-    return sendAdminResult(exchange, deleteStoredMedia(exchange.adminMedia, id));
+    return respondMediaById(exchange, method, url.pathname.slice(MEDIA_ID_PREFIX.length));
   }
   if (method === 'GET') {
     return sendAdminResult(exchange, listStoredMedia(exchange.adminMedia, url.searchParams));
@@ -2146,7 +2819,10 @@ async function respondAdminMedia(exchange: Exchange, url: URL) {
   if (method !== 'POST') return sendError(exchange, NOT_FOUND);
   const raw = await readRawBody(req);
   const fileName = uploadedFileName(req.headers['content-type'], raw);
-  return sendAdminResult(exchange, uploadStoredMedia(exchange.adminMedia, fileName));
+  return sendAdminResult(
+    exchange,
+    uploadStoredMedia(exchange.adminMedia, fileName, uploadedKind(raw)),
+  );
 }
 
 /** 관리자 이미지 경로(및 시험 도구)면 처리하고 true. 본문을 읽어야 해서 응답은 비동기로 보낸다. */

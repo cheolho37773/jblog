@@ -18,6 +18,7 @@ import {
   summaryOf,
   type AdminPostSummary,
 } from '../../../../../test/admin/post-editor-harness';
+import { chooseRowMenuItem } from '../../../../../test/admin/post-list-row-menu';
 import { createQueryWrapper } from '../../../../../test/admin/render-admin';
 
 /**
@@ -163,10 +164,9 @@ async function renderList(query: string) {
   return view;
 }
 
-async function actOnRow(title: string, action: string) {
-  const link = await screen.findByRole('link', { name: title });
-  const row = (link.closest('tr') ?? link.closest('[role="row"]')) as HTMLElement;
-  await userEvent.click(within(row).getByRole('button', { name: action }));
+/** 행의 ⋯ 메뉴(M4-U4 규약 7)에서 항목을 골라 확인창의 [확인]까지 누른다. */
+async function actOnRow(title: string, menuItem: string) {
+  await chooseRowMenuItem(title, menuItem);
   const dialog = await screen.findByRole('dialog');
   const listsBefore = listCalls().length;
   await userEvent.click(within(dialog).getByRole('button', { name: '확인' }));
@@ -221,9 +221,9 @@ describe('판정 13: 마지막 행이 빠져 현재 page가 범위를 벗어나�
 
   it.each([
     { tab: 'draft', state: 'DRAFT' as const, action: '발행' },
-    { tab: 'published', state: 'PUBLISHED' as const, action: '비공개' },
+    { tab: 'published', state: 'PUBLISHED' as const, action: '비공개로 전환' },
   ])(
-    '상태 탭 $tab 2페이지의 유일한 행을 "$action" → 탭에서 빠짐 → page=1로 바꿔 다시 조회한다',
+    '상태 탭 $tab 2페이지의 유일한 행을 메뉴 "$action" → 탭에서 빠짐 → page=1로 바꿔 다시 조회한다',
     async ({ tab, state, action }) => {
       fake = new FakeList(21, state);
       await renderList(`status=${tab}&page=2`);

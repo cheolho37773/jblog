@@ -51,7 +51,7 @@ vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
 }));
 
-vi.mock('./MarkdownSourceInput', async () => {
+vi.mock('@/components/markdown-editor/MarkdownSourceInput', async () => {
   const harness = await import('../../../../test/admin/post-editor-harness');
   return {
     MarkdownSourceInput: harness.MockMarkdownSourceInput,
@@ -60,14 +60,14 @@ vi.mock('./MarkdownSourceInput', async () => {
 });
 
 // 미리보기 컨테이너(Prose)가 next/font를 부른다. Vitest에서는 Next 컴파일러가 없어 모의한다.
-vi.mock('next/font/google', async () =>
-  (await import('../../../../test/admin/post-editor-harness')).nextFontGoogleMock(),
+vi.mock('next/font/local', async () =>
+  (await import('../../../../test/admin/post-editor-harness')).nextFontLocalMock(),
 );
 
 const preview = vi.hoisted(() => ({
   renderPreview: vi.fn<(markdown: string) => Promise<PreviewResult>>(),
 }));
-vi.mock('../actions/render-preview', () => ({
+vi.mock('@/lib/markdown-editor/render-preview', () => ({
   renderPreview: (markdown: string) => preview.renderPreview(markdown),
   MAX_PREVIEW_CHARS: 200_000,
 }));
@@ -99,7 +99,7 @@ async function openEditor() {
   return view;
 }
 
-async function chooseMode(name: 'Edit' | 'Split' | 'Preview') {
+async function chooseMode(name: '편집' | '나란히' | '미리보기') {
   await user().click(screen.getByRole('tab', { name }));
   await flush();
 }
@@ -136,13 +136,13 @@ afterEach(() => {
 });
 
 describe('모드 탭 (규약 11)', () => {
-  it('Edit·Split·Preview 탭이 tablist 안에 있고 고른 탭만 aria-selected="true"다', async () => {
+  it('편집·나란히·미리보기 탭이 tablist 안에 있고 고른 탭만 aria-selected="true"다', async () => {
     await openEditor();
     const tablist = screen.getByRole('tablist');
 
-    for (const name of ['Edit', 'Split', 'Preview'] as const) {
+    for (const name of ['편집', '나란히', '미리보기'] as const) {
       await chooseMode(name);
-      for (const other of ['Edit', 'Split', 'Preview']) {
+      for (const other of ['편집', '나란히', '미리보기']) {
         expect(within(tablist).getByRole('tab', { name: other })).toHaveAttribute(
           'aria-selected',
           String(other === name),
@@ -151,10 +151,10 @@ describe('모드 탭 (규약 11)', () => {
     }
   });
 
-  it('Preview는 지금 본문을 서버에서 렌더해 .prose-jblog 안에 보인다', async () => {
+  it('미리보기는 지금 본문을 서버에서 렌더해 .prose-jblog 안에 보인다', async () => {
     const view = await openEditor();
 
-    await chooseMode('Preview');
+    await chooseMode('미리보기');
     await advance(DEBOUNCE_MS + 100);
 
     await waitFor(() =>
@@ -165,9 +165,9 @@ describe('모드 탭 (규약 11)', () => {
 });
 
 describe('미리보기 debounce·늦은 응답 (규약 12)', () => {
-  it('Split: 입력이 멈춘 뒤 500ms에 한 번, 마지막 본문으로 요청한다', async () => {
+  it('나란히: 입력이 멈춘 뒤 500ms에 한 번, 마지막 본문으로 요청한다', async () => {
     const view = await openEditor();
-    await chooseMode('Split');
+    await chooseMode('나란히');
     await advance(DEBOUNCE_MS + 100);
     preview.renderPreview.mockClear();
 
@@ -190,7 +190,7 @@ describe('미리보기 debounce·늦은 응답 (규약 12)', () => {
       (markdown) => new Promise<PreviewResult>((resolve) => pending.push({ markdown, resolve })),
     );
     const view = await openEditor();
-    await chooseMode('Split');
+    await chooseMode('나란히');
     await advance(DEBOUNCE_MS + 100);
     pending
       .splice(0)
@@ -221,7 +221,7 @@ describe('미리보기 debounce·늦은 응답 (규약 12)', () => {
       preview.renderPreview.mockImplementation(async () => ({ ok: false, reason }));
       const view = await openEditor();
 
-      await chooseMode('Preview');
+      await chooseMode('미리보기');
       await advance(DEBOUNCE_MS + 100);
 
       await waitFor(() => {
@@ -234,9 +234,9 @@ describe('미리보기 debounce·늦은 응답 (규약 12)', () => {
     },
   );
 
-  it('Edit 모드에서 입력해도 저장은 그대로 동작한다(미리보기와 무관)', async () => {
+  it('편집 모드에서 입력해도 저장은 그대로 동작한다(미리보기와 무관)', async () => {
     await openEditor();
-    await chooseMode('Edit');
+    await chooseMode('편집');
 
     await setSource('편집 모드 본문');
     await user().click(screen.getByRole('button', { name: '임시저장' }));

@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef } from 'react';
 import { useFocusReturn } from '@/components/admin/useFocusReturn';
-import { Button } from '@/components/ui/Button';
+import { adminDialogClass, DialogActions } from '@/components/admin/AdminDialog';
+import { AdminButton } from '@/components/admin/ui/AdminButton';
 import type { ForceAction } from '../hooks/use-conflict-resolution';
 import type { EditorFields } from '../lib/editor-fields';
 import { ConflictCompare } from './ConflictCompare';
@@ -67,7 +68,7 @@ export function ForcePublishDialog({
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
       onClose={onCancel}
-      className="bg-surface text-body border-border shadow-md backdrop:bg-overlay m-auto w-full max-w-2xl rounded-lg border p-6"
+      className={adminDialogClass('max-w-2xl')}
     >
       <h2 id={titleId} className="text-h4 text-strong">
         {TITLE}
@@ -81,14 +82,14 @@ export function ForcePublishDialog({
         </p>
       )}
       <ConflictCompare server={server} mine={mine} labels={COMPARE_LABELS} />
-      <div className="mt-6 flex flex-wrap justify-end gap-2">
-        <Button variant="primary" className="px-4 py-2" onClick={onForcePublish}>
+      <DialogActions>
+        <AdminButton variant="primary" onClick={onForcePublish}>
           {copy.confirmLabel}
-        </Button>
-        <Button variant="outline" className="px-4 py-2" onClick={onCancel}>
+        </AdminButton>
+        <AdminButton variant="text" onClick={onCancel}>
           취소
-        </Button>
-      </div>
+        </AdminButton>
+      </DialogActions>
     </dialog>
   );
 }

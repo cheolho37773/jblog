@@ -38,7 +38,6 @@ function renderPanel(
       fields={{ ...EMPTY_FIELDS, categoryId: id }}
       categories={CATEGORIES}
       onEdit={onEdit}
-      actions={null}
       locked={false}
       onPickCover={vi.fn()}
       {...overrides}

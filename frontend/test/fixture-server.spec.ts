@@ -14,7 +14,32 @@ import {
   ADMIN_FIXTURE_SESSION_IDS,
   CACHE_CONTROL,
   COVER_FILES,
+  EXPERIENCE_LONG_COMPANY,
+  EXPERIENCE_NO_LOGO_COMPANY,
+  FIXTURE_EXPERIENCES,
+  FIXTURE_PROFILE,
+  PROFILE_BIO,
   FEATURED_SLUG,
+  FIXTURE_TECH_STACKS,
+  HIDDEN_TECH_SLUG,
+  MISSING_TECH_SLUG,
+  PROJECT_CALL_PROBE_PREFIX,
+  PROJECT_CARD_TECH_LIMIT,
+  PROJECT_DATA_SLUG,
+  PROJECT_DEMO_URL,
+  PROJECT_DETAILS,
+  PROJECT_ENDED_SLUG,
+  PROJECT_FULL_SLUG,
+  PROJECT_GITHUB_URL,
+  PROJECT_LONG_TECH_NAME,
+  PROJECT_MISSING_SLUG,
+  PROJECT_RAW_FRAGMENTS,
+  PROJECT_SERVER_ERROR_SLUG,
+  PROJECT_UNAUTHORIZED_SLUG,
+  projectCallKey,
+  PROJECT_LONG_SLUG,
+  PROJECT_MINIMAL_SLUG,
+  UNUSED_TECH_SLUG,
   MISSING_SLUG,
   OLD_SLUG,
   OLD_SLUG_TARGET,
@@ -945,6 +970,82 @@ describe('관리자 미디어 흉내 (M3-12c)', () => {
     expect(unused.totalItems).toBe(unused.items.length);
   });
 
+  // M4-U8d: 서버(M4-U8c)와 같이 `q`로 원래 파일 이름의 부분 일치를 걸러 준다.
+  describe('GET q: 파일 이름 검색 (M4-U8d)', () => {
+    const namesOf = (result: MediaList) => result.items.map((item) => item.originalName);
+    const find = (q: string, extra = 'kind=image') =>
+      list(`${extra}&q=${encodeURIComponent(q)}&page=1&size=50`);
+    // 시험 도구의 prefix는 소문자·숫자·하이픈만 받으므로, 대문자·%·한글이 든 이름은 올리기 흉내로 만든다.
+    const uploadNamed = async (name: string) => {
+      const form = new FormData();
+      form.append('file', new Blob(['x'], { type: 'image/png' }), name);
+      form.append('kind', 'image');
+      const res = await fetch(`${base}${MEDIA}`, { method: 'POST', headers: WRITE, body: form });
+      expect(res.status).toBe(201);
+    };
+
+    it('이름의 일부로 찾고 대소문자를 구분하지 않는다', async () => {
+      const mark = `fxq${Date.now().toString(36)}`;
+      await uploadNamed(`${mark}-Hero-Banner.png`);
+
+      expect(namesOf(await find(`${mark}-hero-ban`))).toEqual([`${mark}-Hero-Banner.png`]);
+      expect(namesOf(await find(mark.toUpperCase()))).toEqual([`${mark}-Hero-Banner.png`]);
+      expect(namesOf(await find(`${mark}-zzz-없음`))).toEqual([]);
+    });
+
+    it('앞뒤 공백은 지우고, 빈 q는 거르지 않는다', async () => {
+      const mark = `fxt${Date.now().toString(36)}`;
+      await seed({ prefix: mark, count: 1 });
+
+      expect(namesOf(await find(`  ${mark}  `))).toEqual([`${mark}-01.png`]);
+      const all = await list('kind=image&page=1&size=50');
+      expect(all.totalItems).toBeGreaterThan(0);
+      expect((await find('   ')).totalItems).toBe(all.totalItems);
+      expect((await find('')).totalItems).toBe(all.totalItems);
+    });
+
+    it('%와 _는 글자 그대로 찾는다(모두 맞추는 패턴이 아니다)', async () => {
+      const mark = `fxw${Date.now().toString(36)}`;
+      await uploadNamed(`${mark}-100%_off.png`);
+      await uploadNamed(`${mark}-100xyoff.png`);
+
+      expect(namesOf(await find(`${mark}-100%_off`))).toEqual([`${mark}-100%_off.png`]);
+      expect((await find('%')).items.every((item) => item.originalName.includes('%'))).toBe(true);
+      expect((await find('_')).items.every((item) => item.originalName.includes('_'))).toBe(true);
+    });
+
+    it('검색어가 조합형(NFC)이든 풀린 형태(NFD)든 어느 쪽으로 저장된 이름도 찾는다', async () => {
+      const mark = `fxh${Date.now().toString(36)}`;
+      const nfc = '한글_캐시'.normalize('NFC');
+      const nfd = '한글_캐시'.normalize('NFD');
+      await uploadNamed(`${mark}-nfc-${nfc}.png`);
+      await uploadNamed(`${mark}-nfd-${nfd}.png`);
+
+      expect(namesOf(await find(`${mark}-n`))).toHaveLength(2);
+      for (const q of [nfc, nfd]) {
+        const names = namesOf(await find(q)).filter((name) => name.startsWith(mark));
+        expect(names, `검색어 ${q.length}자`).toHaveLength(2);
+      }
+    });
+
+    it('kind·unused·쪽 이동과 함께 쓴다(totalItems·totalPages는 걸러진 수다)', async () => {
+      const mark = `fxc${Date.now().toString(36)}`;
+      await seed({ prefix: `${mark}-img`, count: 3 });
+      await seed({ prefix: `${mark}-used`, count: 1, usages: USAGES });
+      await seed({ prefix: `${mark}-doc`, count: 2, kind: 'document' });
+
+      const images = await list(`kind=image&q=${mark}&page=1&size=50`);
+      expect(images.totalItems).toBe(4);
+      const unused = await list(`kind=image&unused=true&q=${mark}&page=1&size=50`);
+      expect(unused.totalItems).toBe(3);
+      const documents = await list(`kind=document&q=${mark}&page=1&size=50`);
+      expect(documents.totalItems).toBe(2);
+      const paged = await list(`kind=image&q=${mark}&page=2&size=3`);
+      expect(paged).toMatchObject({ page: 2, size: 3, totalItems: 4, totalPages: 2 });
+      expect(paged.items).toHaveLength(1);
+    });
+  });
+
   it('DELETE: 쿠키 없으면 401, CSRF 헤더 없으면 403', async () => {
     const [id] = (await seed({ prefix: 'fx-auth', count: 1 })).ids;
 
@@ -984,6 +1085,129 @@ describe('관리자 미디어 흉내 (M3-12c)', () => {
     expect((await remove(id!)).status).toBe(404);
   });
 
+  // M4-U8a: 미디어 화면이 PDF를 올리고 받는 흐름을 픽스처로 시험할 수 있어야 한다(계약: POST kind=document → 201 DOCUMENT).
+  const upload = (name: string, kind: 'image' | 'document', type: string) => {
+    const form = new FormData();
+    form.append('file', new Blob(['x'], { type }), name);
+    form.append('kind', kind);
+    return fetch(`${base}${MEDIA}`, { method: 'POST', headers: WRITE, body: form });
+  };
+
+  it('POST kind=document: 문서(DOCUMENT·application/pdf·가로세로 없음)로 더하고 주소는 실제로 PDF로 열린다', async () => {
+    const res = await upload('fx-upload.pdf', 'document', 'application/pdf');
+
+    expect(res.status).toBe(201);
+    const dto = (await res.json()) as Schemas['MediaDto'];
+    expect(dto).toMatchObject({
+      kind: 'DOCUMENT',
+      mimeType: 'application/pdf',
+      originalName: 'fx-upload.pdf',
+      width: null,
+      height: null,
+    });
+    expect(dto.url).toMatch(/^\/uploads\/fixtures\/document-\d+\.pdf$/);
+    const listed = await list('kind=document&page=1&size=50');
+    expect(listed.items.map((item) => item.id)).toContain(dto.id);
+    const file = await get(dto.url, ACCESS);
+    expect(file.status).toBe(200);
+    expect(file.headers.get('content-type')).toBe('application/pdf');
+    expect(
+      Buffer.from(await file.arrayBuffer())
+        .subarray(0, 5)
+        .toString(),
+    ).toBe('%PDF-');
+  });
+
+  it('/uploads/fixtures/anim-<n>.gif는 실제 GIF 파일로 열린다(GIF 다운로드 시험용)', async () => {
+    const file = await get('/uploads/fixtures/anim-1.gif', ACCESS);
+
+    expect(file.status).toBe(200);
+    expect(file.headers.get('content-type')).toBe('image/gif');
+    expect(
+      Buffer.from(await file.arrayBuffer())
+        .subarray(0, 6)
+        .toString('latin1'),
+    ).toBe('GIF89a');
+  });
+
+  it('POST kind=image는 이전처럼 이미지다', async () => {
+    const res = await upload('fx-upload.png', 'image', 'image/png');
+
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ kind: 'IMAGE', mimeType: 'image/png' });
+  });
+
+  // M4-U8f: 사용처 조회(GET /api/admin/media/{id}/usages) 흉내. 응답 모양은 백엔드 §5.5 "사용처 보기": { items: [{ ownerType, ownerId, title, postId }] }.
+  describe('GET /{id}/usages (M4-U8f)', () => {
+    type UsageList = Schemas['MediaUsageListResponseDto'];
+    const NAMED = [
+      { ownerType: 'experience', ownerId: '8', title: '가나다 주식회사', postId: null },
+      { ownerType: 'post', ownerId: '41', title: '첫 글', postId: 12 },
+      { ownerType: 'profile', ownerId: '1', title: null, postId: null },
+    ];
+    const usagesOf = (id: string, headers: Record<string, string> = ACCESS) =>
+      fetch(`${base}${MEDIA}/${id}/usages`, { headers });
+
+    it('시험 도구가 단 사용처를 준 순서 그대로 { items }로 돌려준다', async () => {
+      const [id] = (await seed({ prefix: 'fx-usg', count: 1, usages: NAMED })).ids;
+
+      const res = await usagesOf(id!);
+
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as UsageList).items).toEqual(NAMED);
+    });
+
+    it('title·postId를 빼고 단 사용처는 null로 돌려준다', async () => {
+      const [id] = (await seed({ prefix: 'fx-usg-min', count: 1, usages: USAGES })).ids;
+
+      const body = (await (await usagesOf(id!)).json()) as UsageList;
+
+      expect(body.items).toEqual([
+        { ownerType: 'post', ownerId: '12', title: null, postId: null },
+        { ownerType: 'post_draft', ownerId: '7', title: null, postId: null },
+      ]);
+    });
+
+    it('사용처가 없으면 빈 배열, 없는 id는 404 MEDIA_NOT_FOUND다', async () => {
+      const [id] = (await seed({ prefix: 'fx-usg-none', count: 1 })).ids;
+
+      expect(await (await usagesOf(id!)).json()).toEqual({ items: [] });
+      const missing = await usagesOf('00000000-0000-4000-8000-ffffffffffff');
+      expect(missing.status).toBe(404);
+      expect(((await missing.json()) as { code: string }).code).toBe('MEDIA_NOT_FOUND');
+    });
+
+    it('쿠키 없으면 401이다(읽기라 CSRF 헤더는 요구하지 않는다)', async () => {
+      const [id] = (await seed({ prefix: 'fx-usg-auth', count: 1, usages: NAMED })).ids;
+
+      expect((await usagesOf(id!, {})).status).toBe(401);
+      expect((await usagesOf(id!, ACCESS)).status).toBe(200);
+    });
+
+    it('삭제 거부(409)의 usages는 예전처럼 ownerType·ownerId만 담는다', async () => {
+      const [id] = (await seed({ prefix: 'fx-usg-409', count: 1, usages: NAMED })).ids;
+
+      const res = await remove(id!);
+
+      expect(res.status).toBe(409);
+      expect(((await res.json()) as { usages: unknown[] }).usages).toEqual(
+        NAMED.map(({ ownerType, ownerId }) => ({ ownerType, ownerId })),
+      );
+    });
+
+    it('시험 도구는 잘못된 title·postId를 400으로 거부한다', async () => {
+      const post = (usages: unknown) =>
+        fetch(`${base}${SEED_PATH}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prefix: 'fx-usg-bad', count: 1, usages }),
+        });
+
+      expect((await post([{ ownerType: 'post', ownerId: '1', title: 5 }])).status).toBe(400);
+      expect((await post([{ ownerType: 'post', ownerId: '1', postId: 'x' }])).status).toBe(400);
+    });
+  });
+
   it('시험 도구는 잘못된 kind·usages를 400으로 거부한다', async () => {
     const post = (body: object) =>
       fetch(`${base}${SEED_PATH}`, {
@@ -999,11 +1223,396 @@ describe('관리자 미디어 흉내 (M3-12c)', () => {
 
 // M4-T3 규약 13: 공개 화면 테마 조회. 항상 SYSTEM이라 공개 화면은 prefers-color-scheme을 따르고, 기준 이미지가 그대로 쓰인다.
 describe('GET /api/site-settings (M4-T3)', () => {
-  it('{ publicTheme: "SYSTEM" }을 공용 캐시 헤더와 함께 준다', async () => {
+  it('SYSTEM 과 Home 섹션 꺼짐(세 값 false)을 공용 캐시 헤더와 함께 준다', async () => {
     const { res, body } = await getJson<Schemas['SiteSettingsDto']>('/api/site-settings');
 
     expect(res.status).toBe(200);
-    expect(body).toEqual({ publicTheme: 'SYSTEM' });
+    expect(body).toEqual({
+      publicTheme: 'SYSTEM',
+      showHomeProfile: false,
+      showHomeTechStacks: false,
+      showHomeProjects: false,
+    });
     expect(res.headers.get('cache-control')).toBe(CACHE_CONTROL.public);
+  });
+});
+
+// M4-06a: 공개 프로젝트·기술 스택 조회. 백엔드 계약(openapi.json)과 같게 동작하는지 본다.
+describe('GET /api/projects·/api/tech-stacks (M4-06a)', () => {
+  const projects = (query = '') => getJson<Schemas['ProjectSummaryDto'][]>(`/api/projects${query}`);
+  const techStacks = (query = '') => getJson<Schemas['TechStackDto'][]>(`/api/tech-stacks${query}`);
+
+  it('프로젝트 5개를 공용 캐시 헤더와 함께 순서대로 준다', async () => {
+    const { res, body } = await projects();
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe(CACHE_CONTROL.public);
+    expect(body).toHaveLength(5);
+    expect(new Set(body.map((item) => item.slug)).size).toBe(5);
+  });
+
+  it('모든 프로젝트에 썸네일이 있고 기존 COVER 자산을 가리킨다', async () => {
+    const { body } = await projects();
+
+    for (const item of body) {
+      expect(COVER_FILES.map((file) => `/uploads/fixtures/${file}`)).toContain(item.thumbnailUrl);
+    }
+  });
+
+  it('목록의 기술은 앞 3개까지다(기술 4개인 프로젝트도 3개만)', async () => {
+    const { body } = await projects();
+
+    const full = body.find((item) => item.slug === PROJECT_FULL_SLUG)!;
+    expect(full.techStacks).toHaveLength(PROJECT_CARD_TECH_LIMIT);
+    for (const item of body) {
+      expect(item.techStacks.length).toBeLessThanOrEqual(PROJECT_CARD_TECH_LIMIT);
+    }
+  });
+
+  it('역할·날짜가 없는 프로젝트(null)와 긴 제목 프로젝트가 있다', async () => {
+    const { body } = await projects();
+
+    const minimal = body.find((item) => item.slug === PROJECT_MINIMAL_SLUG)!;
+    expect([minimal.role, minimal.startedOn, minimal.endedOn]).toEqual([null, null, null]);
+    expect(body.find((item) => item.slug === PROJECT_LONG_SLUG)!.title.length).toBeGreaterThan(60);
+  });
+
+  it('카드에 안 나오는 기술(4번째로만 쓴 것)은 어느 카드에도 없고, 안 쓰는 기술도 없다', async () => {
+    const { body } = await projects();
+
+    const shown = new Set(body.flatMap((item) => item.techStacks.map((tech) => tech.slug)));
+    expect(shown.has(HIDDEN_TECH_SLUG)).toBe(false);
+    expect(shown.has(UNUSED_TECH_SLUG)).toBe(false);
+    expect(shown.size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('?tech=는 4번째 이후 기술도 포함해 그 기술을 쓰는 프로젝트만 준다', async () => {
+    const { body } = await projects(`?tech=${HIDDEN_TECH_SLUG}`);
+
+    expect(body.map((item) => item.slug)).toEqual([PROJECT_FULL_SLUG]);
+    // 필터로 찾았어도 응답의 기술은 앞 3개까지다
+    expect(body[0]!.techStacks.map((tech) => tech.slug)).not.toContain(HIDDEN_TECH_SLUG);
+  });
+
+  it('?tech=가 카드에 보이는 기술이면 그 기술을 쓰는 프로젝트를 순서대로 준다', async () => {
+    const all = (await projects()).body;
+    const { body } = await projects('?tech=typescript');
+
+    expect(body.length).toBeGreaterThan(1);
+    expect(body.length).toBeLessThan(all.length);
+    const order = all.map((item) => item.slug).filter((slug) => body.some((b) => b.slug === slug));
+    expect(body.map((item) => item.slug)).toEqual(order);
+  });
+
+  it('등록만 되고 안 쓰이는 기술이나 없는 slug면 빈 배열(200)이다', async () => {
+    for (const slug of [UNUSED_TECH_SLUG, MISSING_TECH_SLUG, 'Bad Slug!']) {
+      const { res, body } = await projects(`?tech=${encodeURIComponent(slug)}`);
+      expect(res.status, slug).toBe(200);
+      expect(body, slug).toEqual([]);
+    }
+  });
+
+  it('?featured=true는 Featured 프로젝트만, 그 밖의 값은 필터 없음이다', async () => {
+    const all = (await projects()).body;
+    const featured = (await projects('?featured=true')).body;
+    const loose = (await projects('?featured=yes')).body;
+
+    expect(featured.length).toBeGreaterThan(0);
+    expect(featured.every((item) => item.isFeatured)).toBe(true);
+    expect(featured.length).toBeLessThan(all.length);
+    expect(loose).toEqual(all);
+  });
+
+  it('기술 스택 목록은 등록 순서대로 전부 준다(안 쓰이는 기술 포함)', async () => {
+    const { res, body } = await techStacks();
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe(CACHE_CONTROL.public);
+    expect(body).toEqual(FIXTURE_TECH_STACKS);
+    expect(body.map((tech) => tech.slug)).toContain(UNUSED_TECH_SLUG);
+    expect(body.map((tech) => tech.slug)).toContain(HIDDEN_TECH_SLUG);
+  });
+
+  it('?home=true는 홈 노출 기술만, 그 밖의 값은 필터 없음이다', async () => {
+    const all = (await techStacks()).body;
+    const home = (await techStacks('?home=true')).body;
+    const loose = (await techStacks('?home=1')).body;
+
+    expect(home.length).toBeGreaterThan(0);
+    expect(home.length).toBeLessThan(all.length);
+    expect(loose).toEqual(all);
+  });
+
+  it('프로젝트의 기술은 모두 기술 스택 목록에 있는 값과 같다', async () => {
+    const registered = (await techStacks()).body;
+    const { body } = await projects();
+
+    for (const tech of body.flatMap((item) => item.techStacks)) {
+      expect(registered).toContainEqual({ ...tech, category: expect.anything() });
+    }
+  });
+
+  it('Home 스위치는 계속 모두 꺼져 있다(기존 화면은 그대로)', async () => {
+    const { body } = await getJson<Schemas['SiteSettingsDto']>('/api/site-settings');
+
+    expect([body.showHomeProfile, body.showHomeTechStacks, body.showHomeProjects]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
+});
+
+// M4-06b: 프로젝트 상세 내부 조회. 백엔드 계약(openapi.json InternalProjectsController_detail)과 같게 동작하는지 본다.
+describe('GET /internal/projects/{slug} (M4-06b)', () => {
+  const withKey = { 'X-Internal-Key': KEY };
+  const detail = (slug: string, headers: Record<string, string> = withKey) =>
+    getJson<Schemas['InternalProjectDto']>(`/internal/projects/${slug}`, headers);
+  const listed = async () => (await getJson<Schemas['ProjectSummaryDto'][]>('/api/projects')).body;
+
+  it('키가 맞으면 { project } 한 응답으로 메타와 원문을 주고 private, no-store이다', async () => {
+    const { res, body } = await detail(PROJECT_FULL_SLUG);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
+    expect(body.project.slug).toBe(PROJECT_FULL_SLUG);
+    expect(typeof body.project.contentMd).toBe('string');
+    expect(typeof body.project.updatedAt).toBe('string');
+  });
+
+  it('공개 목록의 프로젝트 5개 모두 상세가 열리고 목록과 같은 값이다', async () => {
+    const summaries = await listed();
+    expect(summaries).toHaveLength(5);
+
+    for (const summary of summaries) {
+      const { res, body } = await detail(summary.slug);
+      expect(res.status, summary.slug).toBe(200);
+      const { project } = body;
+      expect(project.title).toBe(summary.title);
+      expect(project.summary).toBe(summary.summary);
+      expect([project.role, project.startedOn, project.endedOn]).toEqual([
+        summary.role,
+        summary.startedOn,
+        summary.endedOn,
+      ]);
+      expect(project.thumbnailUrl).toBe(summary.thumbnailUrl);
+      expect(project.isFeatured).toBe(summary.isFeatured);
+      // 목록의 기술은 상세 기술의 앞쪽(고른 순서)이다
+      expect(project.techStacks.slice(0, summary.techStacks.length)).toEqual(summary.techStacks);
+    }
+  });
+
+  it('상세의 기술은 전부 준다: 모두 채운 프로젝트는 4개(목록은 3개), 긴 제목 프로젝트에는 긴 이름의 기술이 더해진다', async () => {
+    const full = (await detail(PROJECT_FULL_SLUG)).body.project;
+    const summaryOfFull = (await listed()).find((item) => item.slug === PROJECT_FULL_SLUG)!;
+    expect(summaryOfFull.techStacks).toHaveLength(PROJECT_CARD_TECH_LIMIT);
+    expect(full.techStacks.length).toBeGreaterThan(PROJECT_CARD_TECH_LIMIT);
+    expect(full.techStacks.map((tech) => tech.slug)).toContain(HIDDEN_TECH_SLUG);
+
+    const long = (await detail(PROJECT_LONG_SLUG)).body.project;
+    expect(long.techStacks.map((tech) => tech.name)).toContain(PROJECT_LONG_TECH_NAME);
+    expect(PROJECT_LONG_TECH_NAME).not.toContain(' ');
+  });
+
+  it('모두 채운 프로젝트: 링크 2개, 제목·목록·코드 블록·표가 있는 본문', async () => {
+    const { project } = (await detail(PROJECT_FULL_SLUG)).body;
+
+    expect(project.githubUrl).toBe(PROJECT_GITHUB_URL);
+    expect(project.demoUrl).toBe(PROJECT_DEMO_URL);
+    expect(project.githubUrl).toMatch(/^https:\/\//);
+    for (const fragment of PROJECT_RAW_FRAGMENTS) expect(project.contentMd).toContain(fragment);
+    expect(project.contentMd).toMatch(/^## /m);
+    expect(project.contentMd).toMatch(/^### /m);
+    expect(project.contentMd).toMatch(/^- /m);
+  });
+
+  it('종료일이 있는 프로젝트, 링크가 하나뿐인 프로젝트, 링크·본문·역할·날짜가 없는 프로젝트가 있다', async () => {
+    const ended = (await detail(PROJECT_ENDED_SLUG)).body.project;
+    expect(ended.startedOn).not.toBeNull();
+    expect(ended.endedOn).not.toBeNull();
+    expect([ended.githubUrl === null, ended.demoUrl === null].filter(Boolean)).toHaveLength(1);
+
+    const minimal = (await detail(PROJECT_MINIMAL_SLUG)).body.project;
+    expect([minimal.role, minimal.startedOn, minimal.endedOn]).toEqual([null, null, null]);
+    expect([minimal.githubUrl, minimal.demoUrl, minimal.contentMd]).toEqual([null, null, null]);
+    expect(minimal.techStacks.length).toBeGreaterThan(0);
+
+    expect((await detail(PROJECT_DATA_SLUG)).body.project.endedOn).not.toBeNull();
+  });
+
+  it('긴 제목 프로젝트는 상세에서도 긴 제목이고, 진행 중(종료일 없음)이다', async () => {
+    const { project } = (await detail(PROJECT_LONG_SLUG)).body;
+
+    expect(project.title.length).toBeGreaterThan(60);
+    expect(project.startedOn).not.toBeNull();
+    expect(project.endedOn).toBeNull();
+  });
+
+  it('PROJECT_DETAILS가 응답과 같고 목록과 같은 순서의 5개다', async () => {
+    const summaries = await listed();
+
+    expect(PROJECT_DETAILS.map((item) => item.slug)).toEqual(summaries.map((item) => item.slug));
+    const { body } = await detail(PROJECT_FULL_SLUG);
+    expect(body.project).toEqual(PROJECT_DETAILS.find((item) => item.slug === PROJECT_FULL_SLUG));
+  });
+
+  it('없는 slug는 404 PROJECT_NOT_FOUND이고 다른 주소로 보내지 않는다', async () => {
+    const res = await get(`/internal/projects/${PROJECT_MISSING_SLUG}`, withKey);
+    const body = (await res.json()) as Schemas['ErrorResponseDto'];
+
+    expect(res.status).toBe(404);
+    expect(body.code).toBe('PROJECT_NOT_FOUND');
+    expect(res.headers.get('location')).toBeNull();
+  });
+
+  it('키가 없거나 틀리면 401이다(없는 slug도 같다: 있는지 없는지 알 수 없다)', async () => {
+    const wrong = { 'X-Internal-Key': 'wrong-key-not-secret' };
+    for (const slug of [PROJECT_FULL_SLUG, PROJECT_MISSING_SLUG]) {
+      expect((await get(`/internal/projects/${slug}`)).status, `${slug} 키 없음`).toBe(401);
+      expect((await get(`/internal/projects/${slug}`, wrong)).status, `${slug} 틀린 키`).toBe(401);
+    }
+  });
+
+  it('시험용 slug는 각각 500·401로 답한다', async () => {
+    expect((await get(`/internal/projects/${PROJECT_SERVER_ERROR_SLUG}`, withKey)).status).toBe(
+      500,
+    );
+    expect((await get(`/internal/projects/${PROJECT_UNAUTHORIZED_SLUG}`, withKey)).status).toBe(
+      401,
+    );
+  });
+
+  it('호출 접두사 slug는 모두 채운 프로젝트 복제로 열린다', async () => {
+    const slug = `${PROJECT_CALL_PROBE_PREFIX}abc`;
+    const { res, body } = await detail(slug);
+
+    expect(res.status).toBe(200);
+    expect(body.project.slug).toBe(slug);
+    expect(body.project.title).toBe(PROJECT_DETAILS[0]!.title);
+  });
+
+  it('호출 수는 projectCallKey(slug)로 센다(없는 slug도 센다)', async () => {
+    const slug = `no-such-project-${Date.now()}`;
+    await detail(slug);
+    await detail(slug);
+
+    const { body } = await getJson<{ slug: string; count: number }>(
+      `${CALLS_PATH}?slug=${encodeURIComponent(projectCallKey(slug))}`,
+    );
+    expect(body.count).toBe(2);
+  });
+
+  it('/api/internal/projects/*·/api/projects/{slug}는 없다(404)', async () => {
+    expect((await get(`/api/internal/projects/${PROJECT_FULL_SLUG}`, withKey)).status).toBe(404);
+    expect((await get(`/api/projects/${PROJECT_FULL_SLUG}`)).status).toBe(404);
+  });
+
+  it('프로젝트 목록 응답은 바뀌지 않았다(기술 3개 한도, 상세 전용 값이 새지 않음)', async () => {
+    for (const item of await listed()) {
+      expect(item).not.toHaveProperty('contentMd');
+      expect(item).not.toHaveProperty('githubUrl');
+      expect(item.techStacks.length).toBeLessThanOrEqual(PROJECT_CARD_TECH_LIMIT);
+    }
+  });
+});
+
+// M4-07a: 공개 프로필·경력 조회. 백엔드 계약(openapi.json ProfileDto·ExperienceDto)과 같은 모양이고 값은 모두 가짜다.
+describe('GET /api/profile·/api/experiences (M4-07a)', () => {
+  const profile = () => getJson<Schemas['ProfileDto']>('/api/profile');
+  const experiences = () => getJson<Schemas['ExperienceDto'][]>('/api/experiences');
+
+  it('프로필은 공용 캐시 헤더와 함께 ProfileDto 필드를 모두 준다', async () => {
+    const { res, body } = await profile();
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe(CACHE_CONTROL.public);
+    expect(body).toEqual(FIXTURE_PROFILE);
+    expect(Object.keys(body).sort()).toEqual(
+      [
+        'avatarUrl',
+        'bio',
+        'email',
+        'headline',
+        'intro',
+        'name',
+        'resumeUrl',
+        'socialLinks',
+        'title',
+      ].sort(),
+    );
+  });
+
+  it('소셜 링크 5종이 모두 있고 순서가 type 이름 순서가 아니다(API 순서 확인용)', async () => {
+    const { body } = await profile();
+
+    const types = body.socialLinks.map((link) => link.type);
+    expect([...types].sort()).toEqual(['github', 'linkedin', 'website', 'x', 'youtube']);
+    expect(types).not.toEqual([...types].sort());
+    for (const link of body.socialLinks)
+      expect(link.url).toMatch(/^https:\/\/.+\.example\.invalid/);
+  });
+
+  it('이력서가 있고, 소개문(bio)은 여러 줄이며 160자보다 길다', async () => {
+    const { body } = await profile();
+
+    expect(body.resumeUrl).toMatch(/^https:\/\//);
+    expect(body.bio).toBe(PROFILE_BIO);
+    expect(body.bio.split('\n').length).toBeGreaterThanOrEqual(3);
+    expect(body.bio.length).toBeGreaterThan(160);
+    // 메타 설명은 앞 160자다. 그 안에 줄바꿈이 있고 160번째 글자가 공백이 아니어야 시험이 흔들리지 않는다.
+    expect(body.bio.slice(0, 160)).toContain('\n');
+    expect(body.bio.charAt(159)).not.toMatch(/\s/);
+  });
+
+  it('이메일은 375px에서 한 줄에 못 들어갈 만큼 길고 공백이 없다', async () => {
+    const { body } = await profile();
+
+    expect(body.email.length).toBeGreaterThan(50);
+    expect(body.email).not.toMatch(/\s/);
+    expect(body.email).toMatch(/@.+\.example\.com$/);
+  });
+
+  it('경력은 공용 캐시 헤더와 함께 4개를 순서대로 준다(진행 중·로고 없음·여러 줄 설명·긴 회사 이름)', async () => {
+    const { res, body } = await experiences();
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe(CACHE_CONTROL.public);
+    expect(body).toEqual(FIXTURE_EXPERIENCES);
+    expect(body).toHaveLength(4);
+    expect(new Set(body.map((item) => item.id)).size).toBe(4);
+    expect(body.some((item) => item.endedOn === null)).toBe(true);
+    expect(body.find((item) => item.company === EXPERIENCE_NO_LOGO_COMPANY)?.logoUrl).toBeNull();
+    expect(body.some((item) => item.description.includes('\n'))).toBe(true);
+    expect(body.some((item) => item.company === EXPERIENCE_LONG_COMPANY)).toBe(true);
+    expect(Object.keys(body[0]!).sort()).toEqual(
+      ['company', 'description', 'endedOn', 'id', 'logoUrl', 'role', 'startedOn'].sort(),
+    );
+  });
+
+  it('경력의 로고는 /uploads/fixtures 자산을 가리키고 실제로 열린다', async () => {
+    const { body } = await experiences();
+
+    const logos = body.map((item) => item.logoUrl).filter((url): url is string => url !== null);
+    expect(logos.length).toBeGreaterThanOrEqual(2);
+    for (const url of logos) {
+      const res = await fetch(`${base}${url}`);
+      expect(res.status, url).toBe(200);
+    }
+  });
+
+  it('기술 스택 목록은 /about이 쓰는 전체(필터 없음)에 6개가 있다', async () => {
+    const { body } = await getJson<Schemas['TechStackDto'][]>('/api/tech-stacks');
+
+    expect(body).toHaveLength(6);
+  });
+
+  it('Home 스위치는 계속 꺼져 있다(Home·Footer 기존 화면은 바뀌지 않는다)', async () => {
+    const { body } = await getJson<Schemas['SiteSettingsDto']>('/api/site-settings');
+
+    expect([body.showHomeProfile, body.showHomeTechStacks, body.showHomeProjects]).toEqual([
+      false,
+      false,
+      false,
+    ]);
   });
 });

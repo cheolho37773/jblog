@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { FEATURED_SLUG, LIST_CALLS_PATH } from './fixtures/server';
+import { FEATURED_SLUG, LIST_CALLS_PATH, PROJECT_SUMMARIES } from './fixtures/server';
 import {
   PROD_WEB_DIRECT_URL,
   REVALIDATE_DUMMY_FIXTURE,
@@ -73,6 +73,36 @@ test.describe('/sitemap.xml (브라우저 주소)', () => {
     );
     expect(xml).toMatch(new RegExp(`<loc>${new URL('/', baseURL ?? SITE_FALLBACK)}</loc>`));
     expect(xml).toMatch(/<lastmod>[^<]+<\/lastmod>/);
+  });
+
+  test('M4-06b: /projects 와 공개 프로젝트 /projects/<slug> 를 절대 주소로 담는다(순서: / /blog /projects 글 프로젝트)', async ({
+    request,
+    baseURL,
+  }) => {
+    const xml = await (await request.get('/sitemap.xml')).text();
+    const base = baseURL ?? SITE_FALLBACK;
+
+    const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1] ?? '');
+    const paths = locs.map((loc) => new URL(loc).pathname);
+    expect(paths.slice(0, 3)).toEqual(['/', '/blog', '/projects']);
+    for (const project of PROJECT_SUMMARIES) {
+      expect(locs).toContain(new URL(`/projects/${project.slug}`, base).toString());
+    }
+    const lastPost = paths.map((path) => path.startsWith('/blog/')).lastIndexOf(true);
+    const firstProject = paths.findIndex((path) => path.startsWith('/projects/'));
+    expect(firstProject, '글 항목 뒤에 프로젝트 항목').toBeGreaterThan(lastPost);
+  });
+
+  test('M4-06b: 프로젝트 항목에는 lastmod가 없고 글 항목에는 있다', async ({ request }) => {
+    const xml = await (await request.get('/sitemap.xml')).text();
+
+    const entries = [...xml.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((match) => match[1] ?? '');
+    const detail = entries.filter((entry) => /<loc>[^<]*\/projects\/[^<]+<\/loc>/.test(entry));
+    expect(detail).toHaveLength(PROJECT_SUMMARIES.length);
+    for (const entry of detail) expect(entry).not.toContain('<lastmod>');
+    const posts = entries.filter((entry) => /<loc>[^<]*\/blog\/[^<]+<\/loc>/.test(entry));
+    expect(posts.length).toBeGreaterThan(0);
+    for (const entry of posts) expect(entry).toContain('<lastmod>');
   });
 
   test('검색·관리자·개발·내부 경로와 쿼리 붙은 주소는 담지 않는다', async ({ request }) => {

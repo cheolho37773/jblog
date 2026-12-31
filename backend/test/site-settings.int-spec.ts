@@ -5,8 +5,11 @@ import { expectErrorShape } from './fixtures/error-body';
 import { createHarness, eventsOf, type Harness } from './fixtures/admin-posts-app';
 import {
   ADMIN_SETTINGS_PATH,
+  ALL_SECTIONS_OFF,
   DEFAULT_PUBLIC_THEME,
+  HOME_SECTION_FIELDS,
   insertSettings,
+  insertSettingsWithSections,
   PUBLIC_SETTINGS_PATH,
   PUBLIC_THEMES,
   SITE_SETTINGS_CHANGED_EVENT,
@@ -14,7 +17,9 @@ import {
   SITE_SETTINGS_ROW_ID,
   settingsBody,
   settingsRowCount,
+  storedSections,
   storedTheme,
+  storedUpdatedAt,
 } from './fixtures/site-settings';
 
 // M4-T2 규약 3~7: 사이트 설정 조회·저장 (백엔드 §3·§4.2·§5.1-d·§5.7). 실제 PostgreSQL.
@@ -53,7 +58,7 @@ describe('사이트 설정 조회·저장 (실제 PostgreSQL)', () => {
       expect(response.body).toEqual(settingsBody(DEFAULT_PUBLIC_THEME));
     });
 
-    it('응답은 publicTheme 한 필드뿐이다(id·updatedAt 노출 없음)', async () => {
+    it('응답은 publicTheme 과 섹션 스위치 셋, 네 필드뿐이다(id·updatedAt 노출 없음)', async () => {
       await insertSettings(h.prisma, 'DARK');
 
       for (const response of [await publicGet(), await adminGet()]) {
@@ -99,7 +104,7 @@ describe('사이트 설정 조회·저장 (실제 PostgreSQL)', () => {
       const response = await request(h.app.getHttpServer())
         .patch(PUBLIC_SETTINGS_PATH)
         .set(CSRF_HEADER, CSRF_VALUE)
-        .send(settingsBody('DARK'));
+        .send({ publicTheme: 'DARK' });
 
       expect(response.status).toBe(NOT_FOUND);
       expect(await storedTheme(h.prisma)).toBeNull();
@@ -113,7 +118,7 @@ describe('사이트 설정 조회·저장 (실제 PostgreSQL)', () => {
       async (theme) => {
         expect(await storedTheme(h.prisma)).toBeNull();
 
-        const response = await save(settingsBody(theme));
+        const response = await save({ publicTheme: theme });
 
         expect(response.status).toBe(OK);
         expect(response.body).toEqual(settingsBody(theme));
@@ -133,7 +138,7 @@ describe('사이트 설정 조회·저장 (실제 PostgreSQL)', () => {
       async (from, to) => {
         await insertSettings(h.prisma, from);
 
-        const response = await save(settingsBody(to));
+        const response = await save({ publicTheme: to });
 
         expect(response.status).toBe(OK);
         expect(response.body).toEqual(settingsBody(to));
@@ -146,16 +151,16 @@ describe('사이트 설정 조회·저장 (실제 PostgreSQL)', () => {
     );
 
     it('행이 없던 상태에서 DB 의 행은 id = 1 하나뿐이다', async () => {
-      await save(settingsBody('DARK'));
+      await save({ publicTheme: 'DARK' });
 
       const rows = await h.prisma.$queryRaw<{ id: number }[]>`SELECT id FROM site_settings`;
       expect(rows).toEqual([{ id: SITE_SETTINGS_ROW_ID }]);
     });
 
     it('여러 번 바꿔도 행은 하나이고 이벤트는 바뀐 횟수만큼이며 모두 site-settings 태그·site_settings_changed 이유다', async () => {
-      await save(settingsBody('DARK'));
-      await save(settingsBody('LIGHT'));
-      await save(settingsBody('SYSTEM'));
+      await save({ publicTheme: 'DARK' });
+      await save({ publicTheme: 'LIGHT' });
+      await save({ publicTheme: 'SYSTEM' });
 
       expect(await settingsRowCount(h.prisma)).toBe(1);
       expect(await eventsOf(h.prisma)).toEqual(Array(3).fill(SITE_SETTINGS_CHANGED_EVENT));
@@ -166,7 +171,7 @@ describe('사이트 설정 조회·저장 (실제 PostgreSQL)', () => {
       async (theme) => {
         await insertSettings(h.prisma, theme);
 
-        const response = await save(settingsBody(theme));
+        const response = await save({ publicTheme: theme });
 
         expect(response.status).toBe(OK);
         expect(response.body).toEqual(settingsBody(theme));
@@ -176,7 +181,7 @@ describe('사이트 설정 조회·저장 (실제 PostgreSQL)', () => {
     );
 
     it('행이 없어 SYSTEM 으로 보던 상태에서 SYSTEM 을 저장하는 것도 같은 값이라 이벤트가 없다', async () => {
-      const response = await save(settingsBody('SYSTEM'));
+      const response = await save({ publicTheme: 'SYSTEM' });
 
       expect(response.status).toBe(OK);
       expect(response.body).toEqual(settingsBody('SYSTEM'));
@@ -196,7 +201,7 @@ describe('사이트 설정 조회·저장 (실제 PostgreSQL)', () => {
     }
 
     it.each([
-      ['publicTheme 가 빠짐', {}],
+      ['필드를 하나도 보내지 않음({})', {}],
       ['publicTheme 가 null', { publicTheme: null }],
       ['소문자 light', { publicTheme: 'light' }],
       ['소문자 dark', { publicTheme: 'dark' }],
@@ -232,11 +237,11 @@ describe('사이트 설정 조회·저장 (실제 PostgreSQL)', () => {
         .anonymous()
         .patch(ADMIN_SETTINGS_PATH)
         .set(CSRF_HEADER, CSRF_VALUE)
-        .send(settingsBody('DARK'));
+        .send({ publicTheme: 'DARK' });
       const noCsrf = await withAccess(
         request(h.app.getHttpServer()).patch(ADMIN_SETTINGS_PATH),
         h.admin.access,
-      ).send(settingsBody('DARK'));
+      ).send({ publicTheme: 'DARK' });
 
       expect(anonymous.status).toBe(UNAUTHORIZED);
       expect(noCsrf.status).toBe(FORBIDDEN);
@@ -271,7 +276,7 @@ describe('사이트 설정 조회·저장 (실제 PostgreSQL)', () => {
     it('id = 1 이 아닌 행은 쓰지 않는다(저장은 id = 1 행만 만들고 다른 행은 그대로다)', async () => {
       await insertOtherRow('DARK');
 
-      const response = await save(settingsBody('LIGHT'));
+      const response = await save({ publicTheme: 'LIGHT' });
 
       expect(response.status).toBe(OK);
       expect(await storedTheme(h.prisma)).toBe('LIGHT');
@@ -280,11 +285,242 @@ describe('사이트 설정 조회·저장 (실제 PostgreSQL)', () => {
       expect(others).toEqual([{ public_theme: 'DARK' }]);
     });
 
-    it('저장 응답도 publicTheme 한 필드뿐이다(id·updatedAt 노출 없음)', async () => {
-      const response = await save(settingsBody('DARK'));
+    it('저장 응답도 네 필드뿐이다(id·updatedAt 노출 없음)', async () => {
+      const response = await save({ publicTheme: 'DARK' });
 
       expect(response.status).toBe(OK);
       expect(Object.keys(response.body as object).sort()).toEqual(SITE_SETTINGS_KEYS_SORTED);
+    });
+  });
+
+  describe('Home 섹션 표시 설정 (M4-05a 규약 1~4)', () => {
+    it('행이 없으면 공개·관리자 조회 모두 SYSTEM 이고 세 스위치가 꺼져 있다(규약 1)', async () => {
+      expect((await publicGet()).body).toEqual({ publicTheme: 'SYSTEM', ...ALL_SECTIONS_OFF });
+      expect((await adminGet()).body).toEqual({ publicTheme: 'SYSTEM', ...ALL_SECTIONS_OFF });
+    });
+
+    it('행에 저장된 스위치 값을 공개·관리자 조회가 그대로 돌려준다', async () => {
+      await insertSettingsWithSections(h.prisma, 'LIGHT', {
+        showHomeProfile: true,
+        showHomeProjects: true,
+      });
+      const expected = settingsBody('LIGHT', { showHomeProfile: true, showHomeProjects: true });
+
+      expect((await publicGet()).body).toEqual(expected);
+      expect((await adminGet()).body).toEqual(expected);
+    });
+
+    it('테마만 저장하는 기존 요청은 그대로 동작하고 스위치는 건드리지 않는다(규약 6)', async () => {
+      await insertSettingsWithSections(h.prisma, 'SYSTEM', { showHomeTechStacks: true });
+
+      const response = await save({ publicTheme: 'DARK' });
+
+      expect(response.status).toBe(OK);
+      expect(response.body).toEqual(settingsBody('DARK', { showHomeTechStacks: true }));
+      expect(await storedSections(h.prisma)).toEqual({
+        ...ALL_SECTIONS_OFF,
+        showHomeTechStacks: true,
+      });
+      expect(await eventsOf(h.prisma)).toEqual([SITE_SETTINGS_CHANGED_EVENT]);
+    });
+
+    it.each(HOME_SECTION_FIELDS)(
+      '행이 없을 때 %s 만 true 로 보내면 행을 만들고 나머지는 초기값이며 이벤트가 한 건이다(규약 2)',
+      async (field) => {
+        const response = await save({ [field]: true });
+
+        expect(response.status).toBe(OK);
+        expect(response.body).toEqual(settingsBody('SYSTEM', { [field]: true }));
+        expect(await storedTheme(h.prisma)).toBe('SYSTEM');
+        expect(await storedSections(h.prisma)).toEqual({ ...ALL_SECTIONS_OFF, [field]: true });
+        expect(await settingsRowCount(h.prisma)).toBe(1);
+        expect((await publicGet()).body).toEqual(settingsBody('SYSTEM', { [field]: true }));
+        expect(await eventsOf(h.prisma)).toEqual([SITE_SETTINGS_CHANGED_EVENT]);
+      },
+    );
+
+    it.each(HOME_SECTION_FIELDS)(
+      '%s 만 보내면 그 필드만 바뀌고 테마와 다른 스위치는 그대로다(켜기·끄기)',
+      async (field) => {
+        await insertSettingsWithSections(h.prisma, 'DARK', {
+          showHomeProfile: true,
+          showHomeTechStacks: true,
+          showHomeProjects: true,
+        });
+
+        const off = await save({ [field]: false });
+
+        const others = {
+          showHomeProfile: true,
+          showHomeTechStacks: true,
+          showHomeProjects: true,
+          [field]: false,
+        };
+        expect(off.status).toBe(OK);
+        expect(off.body).toEqual(settingsBody('DARK', others));
+        expect(await storedSections(h.prisma)).toEqual(others);
+        expect(await storedTheme(h.prisma)).toBe('DARK');
+
+        const on = await save({ [field]: true });
+
+        expect(on.body).toEqual(settingsBody('DARK', { ...others, [field]: true }));
+        expect(await eventsOf(h.prisma)).toEqual(Array(2).fill(SITE_SETTINGS_CHANGED_EVENT));
+      },
+    );
+
+    it('여러 필드를 함께 바꿔도 이벤트는 한 건이고 보내지 않은 필드는 그대로다', async () => {
+      await insertSettingsWithSections(h.prisma, 'LIGHT', { showHomeProjects: true });
+
+      const response = await save({
+        publicTheme: 'DARK',
+        showHomeProfile: true,
+        showHomeTechStacks: true,
+      });
+
+      const expected = { showHomeProfile: true, showHomeTechStacks: true, showHomeProjects: true };
+      expect(response.status).toBe(OK);
+      expect(response.body).toEqual(settingsBody('DARK', expected));
+      expect(await storedSections(h.prisma)).toEqual(expected);
+      expect(await eventsOf(h.prisma)).toEqual([SITE_SETTINGS_CHANGED_EVENT]);
+    });
+
+    it('네 필드를 모두 보내 바꿔도 이벤트는 한 건이다', async () => {
+      const response = await save({
+        publicTheme: 'LIGHT',
+        showHomeProfile: true,
+        showHomeTechStacks: true,
+        showHomeProjects: true,
+      });
+
+      expect(response.status).toBe(OK);
+      expect(await eventsOf(h.prisma)).toEqual([SITE_SETTINGS_CHANGED_EVENT]);
+    });
+
+    it('일부만 실제로 바뀌고 나머지는 같은 값이어도 이벤트는 한 건이다', async () => {
+      await insertSettingsWithSections(h.prisma, 'DARK', { showHomeProfile: true });
+
+      const response = await save({
+        publicTheme: 'DARK',
+        showHomeProfile: true,
+        showHomeProjects: true,
+      });
+
+      expect(response.status).toBe(OK);
+      expect(response.body).toEqual(
+        settingsBody('DARK', { showHomeProfile: true, showHomeProjects: true }),
+      );
+      expect(await eventsOf(h.prisma)).toEqual([SITE_SETTINGS_CHANGED_EVENT]);
+    });
+
+    it('모두 같은 값이면 200 현재 값이고 이벤트·updatedAt 변화가 없다(규약 4)', async () => {
+      await insertSettingsWithSections(h.prisma, 'LIGHT', { showHomeProfile: true });
+      const before = await storedUpdatedAt(h.prisma);
+
+      const response = await save({
+        publicTheme: 'LIGHT',
+        showHomeProfile: true,
+        showHomeProjects: false,
+      });
+
+      expect(response.status).toBe(OK);
+      expect(response.body).toEqual(settingsBody('LIGHT', { showHomeProfile: true }));
+      expect(await eventsOf(h.prisma)).toEqual([]);
+      expect(await storedUpdatedAt(h.prisma)).toBe(before);
+    });
+
+    it.each(HOME_SECTION_FIELDS)(
+      '행이 없을 때 %s 를 초기값 false 로 저장하면 같은 값이라 이벤트가 없다',
+      async (field) => {
+        const response = await save({ [field]: false });
+
+        expect(response.status).toBe(OK);
+        expect(response.body).toEqual(settingsBody('SYSTEM'));
+        expect(await eventsOf(h.prisma)).toEqual([]);
+      },
+    );
+
+    it('같은 값 저장은 updatedAt 을 바꾸지 않는다(스위치만 보낸 경우)', async () => {
+      await insertSettingsWithSections(h.prisma, 'SYSTEM', { showHomeTechStacks: true });
+      const before = await storedUpdatedAt(h.prisma);
+
+      await save({ showHomeTechStacks: true });
+
+      expect(await storedUpdatedAt(h.prisma)).toBe(before);
+    });
+  });
+
+  describe('Home 섹션 설정 거부 (M4-05a 규약 3)', () => {
+    const rejected: [string, Record<string, unknown>][] = [
+      ['필드를 하나도 보내지 않음({})', {}],
+      ['showHomeProfile 이 null', { showHomeProfile: null }],
+      ['showHomeTechStacks 가 null', { showHomeTechStacks: null }],
+      ['showHomeProjects 가 null', { showHomeProjects: null }],
+      ['문자열 "true"', { showHomeProfile: 'true' }],
+      ['문자열 "false"', { showHomeTechStacks: 'false' }],
+      ['숫자 1', { showHomeProjects: 1 }],
+      ['숫자 0', { showHomeProfile: 0 }],
+      ['배열', { showHomeTechStacks: [true] }],
+      ['객체', { showHomeProjects: { value: true } }],
+      ['모르는 필드', { showHomeSomething: true }],
+      ['모르는 필드와 올바른 필드', { showHomeProfile: true, unknownField: 1 }],
+      ['올바른 스위치와 틀린 테마', { showHomeProfile: true, publicTheme: 'AUTO' }],
+      ['올바른 테마와 틀린 스위치', { publicTheme: 'DARK', showHomeProfile: 'yes' }],
+      ['올바른 필드와 null 스위치', { publicTheme: 'DARK', showHomeProjects: null }],
+    ];
+
+    it.each(rejected)(
+      '%s 이면 400 VALIDATION_FAILED 이고 DB·이벤트가 그대로다',
+      async (_name, body) => {
+        await insertSettingsWithSections(h.prisma, 'LIGHT', { showHomeProfile: true });
+        const before = await storedUpdatedAt(h.prisma);
+
+        const response = await save(body);
+
+        expect(response.status).toBe(BAD_REQUEST);
+        expectErrorShape(response.body, {
+          statusCode: BAD_REQUEST,
+          code: 'VALIDATION_FAILED',
+          path: ADMIN_SETTINGS_PATH,
+        });
+        expect(await storedTheme(h.prisma)).toBe('LIGHT');
+        expect(await storedSections(h.prisma)).toEqual({
+          ...ALL_SECTIONS_OFF,
+          showHomeProfile: true,
+        });
+        expect(await storedUpdatedAt(h.prisma)).toBe(before);
+        expect(await eventsOf(h.prisma)).toEqual([]);
+      },
+    );
+
+    it.each(rejected)('행이 없을 때 %s 이면 400 이고 행을 만들지 않는다', async (_name, body) => {
+      const response = await save(body);
+
+      expect(response.status).toBe(BAD_REQUEST);
+      expect(response.body.code).toBe('VALIDATION_FAILED');
+      expect(await settingsRowCount(h.prisma)).toBe(0);
+      expect(await eventsOf(h.prisma)).toEqual([]);
+    });
+
+    it('쿠키가 없으면 401, CSRF 헤더가 없으면 403 이고 스위치를 바꾸지 않는다', async () => {
+      await insertSettingsWithSections(h.prisma, 'LIGHT', { showHomeProfile: true });
+
+      const anonymous = await h
+        .anonymous()
+        .patch(ADMIN_SETTINGS_PATH)
+        .set(CSRF_HEADER, CSRF_VALUE)
+        .send({ showHomeProfile: false });
+      const noCsrf = await withAccess(
+        request(h.app.getHttpServer()).patch(ADMIN_SETTINGS_PATH),
+        h.admin.access,
+      ).send({ showHomeProfile: false });
+
+      expect(anonymous.status).toBe(UNAUTHORIZED);
+      expect(noCsrf.status).toBe(FORBIDDEN);
+      expect(await storedSections(h.prisma)).toEqual({
+        ...ALL_SECTIONS_OFF,
+        showHomeProfile: true,
+      });
+      expect(await eventsOf(h.prisma)).toEqual([]);
     });
   });
 });

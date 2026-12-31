@@ -37,6 +37,7 @@ import {
   MediaInUseErrorDto,
   MediaListQueryDto,
   MediaListResponseDto,
+  MediaUsageListResponseDto,
   UploadMediaDto,
 } from './dto/media.dto';
 import { UploadMediaFieldsDto } from './dto/upload-media-fields.dto';
@@ -76,6 +77,18 @@ export class MediaController {
   @ApiOkResponse({ type: MediaListResponseDto })
   list(@Query() query: MediaListQueryDto): Promise<MediaListResponseDto> {
     return this.media.list(query);
+  }
+
+  @Get(':id/usages')
+  @ApiOperation({ summary: '미디어 사용처 목록 (이름 포함, 삭제 거부 때와 같은 범위)' })
+  @ApiOkResponse({ type: MediaUsageListResponseDto })
+  @ApiBadRequestResponse({
+    description: '경로 id 검증 실패 (VALIDATION_FAILED)',
+    type: ErrorResponseDto,
+  })
+  @ApiNotFoundResponse({ description: ERROR_CODES.MEDIA_NOT_FOUND, type: ErrorResponseDto })
+  listUsages(@Param() params: UuidIdParamDto): Promise<MediaUsageListResponseDto> {
+    return this.media.listUsages(params.id);
   }
 
   @Delete(':id')

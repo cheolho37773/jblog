@@ -2,9 +2,10 @@
 
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
+import { adminDialogClass, DialogActions } from '@/components/admin/AdminDialog';
+import { FormField } from '@/components/admin/FormField';
+import { AdminButton } from '@/components/admin/ui/AdminButton';
 import { useFocusReturn } from '@/components/admin/useFocusReturn';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { CategoryApiError, type AdminCategory } from '../lib/category-api';
 import { planSave, type CategoryFormErrors, type CategoryFormInput } from '../lib/category-form';
 import { DEACTIVATE_TITLE, deactivateDescription, MESSAGES } from '../lib/category-messages';
@@ -61,29 +62,24 @@ function FormFields({
   showSlugHint: boolean;
   onChange: (patch: Partial<CategoryFormInput>) => void;
 }) {
-  const slugHintId = useId();
+  const fieldId = useId();
   return (
     <>
-      <Input
+      <FormField
+        id={`${fieldId}-name`}
         label="이름"
         value={values.name}
         error={errors.name}
-        onChange={(event) => onChange({ name: event.target.value })}
+        onChange={(name) => onChange({ name })}
       />
-      <div className="flex flex-col gap-2">
-        <Input
-          label="slug"
-          value={values.slug}
-          error={errors.slug}
-          aria-describedby={showSlugHint ? slugHintId : undefined}
-          onChange={(event) => onChange({ slug: event.target.value })}
-        />
-        {showSlugHint && (
-          <p id={slugHintId} className="text-b5 text-muted">
-            {SLUG_HINT}
-          </p>
-        )}
-      </div>
+      <FormField
+        id={`${fieldId}-slug`}
+        label="slug"
+        value={values.slug}
+        error={errors.slug}
+        help={showSlugHint ? SLUG_HINT : undefined}
+        onChange={(slug) => onChange({ slug })}
+      />
       <label className="text-b5 text-body flex min-h-11 items-center gap-2">
         <input
           type="checkbox"
@@ -149,7 +145,7 @@ export function CategoryFormDialog({ category, onSave, onClose }: CategoryFormDi
         ref={dialogRef}
         aria-labelledby={titleId}
         onClose={onClose}
-        className="bg-surface text-body border-border shadow-md backdrop:bg-overlay m-auto w-full max-w-md rounded-lg border p-6"
+        className={adminDialogClass()}
       >
         <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
           <h2 id={titleId} className="text-h4 text-strong">
@@ -166,14 +162,14 @@ export function CategoryFormDialog({ category, onSave, onClose }: CategoryFormDi
               {alert}
             </p>
           )}
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" className="px-4 py-2" onClick={onClose}>
+          <DialogActions className="mt-2">
+            <AdminButton variant="text" onClick={onClose}>
               취소
-            </Button>
-            <Button type="submit" variant="primary" className="px-4 py-2" disabled={saving}>
+            </AdminButton>
+            <AdminButton type="submit" variant="primary" disabled={saving}>
               저장
-            </Button>
-          </div>
+            </AdminButton>
+          </DialogActions>
         </form>
       </dialog>
       {pendingChange && category && (

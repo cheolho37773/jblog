@@ -12,16 +12,34 @@ import {
   ADMIN_SEED_PATH,
 } from '../fixtures/server';
 import { FIXED_CATEGORIES, mockCategoryApi } from './categories-mock';
+import { FIXED_EXPERIENCES, mockExperienceApi } from './experiences-mock';
+import { FIXED_PROJECTS, FIXED_PROJECT_DETAIL, mockProjectApi } from './projects-mock';
+import { FIXED_PROFILE, mockProfileApi } from './profile-mock';
+import { FIXED_PROJECT_TECH_STACKS, FIXED_TECH_STACKS, mockTechStackApi } from './tech-stacks-mock';
 import { mockSiteSettingsApi } from './site-settings-mock';
 import { FIXED_SITE_MENUS, mockSiteMenuApi } from './site-menus-mock';
 import { FIXTURE_API_ORIGIN } from './post';
+import { editLinks } from './post-list-menu';
 import { waitForFonts, waitForTransitions } from './theme';
 
 // M3-13b: 관리자 화면 검수(B 규칙·axe·시각 회귀)가 같이 쓰는 화면 목록과 준비 도구.
-// 화면 7개: 로그인·글 목록·에디터·카테고리(M3-18)·미디어·메뉴 설정(M3-20)·보안 설정. 로그인 이외는 admin-posts.spec.ts의 signIn과 같은 방식으로 jb_at 쿠키를 넣는다.
+// 화면 13개: 로그인·글 목록·에디터·카테고리(M3-18)·프로젝트 목록·프로젝트 편집(M4-10b)·경력(M4-09)·기술스택(M4-08a, M4-09c부터 About용)·프로젝트 기술스택(M4-09c)·프로필(M4-08b)·미디어·메뉴 설정(M3-20)·보안 설정. 로그인 이외는 admin-posts.spec.ts의 signIn과 같은 방식으로 jb_at 쿠키를 넣는다.
 
 export type AdminScreenKey =
-  'login' | 'posts' | 'editor' | 'editor-preview' | 'categories' | 'media' | 'menus' | 'security';
+  | 'login'
+  | 'posts'
+  | 'editor'
+  | 'editor-preview'
+  | 'categories'
+  | 'projects'
+  | 'project-editor'
+  | 'experiences'
+  | 'tech-stacks'
+  | 'project-tech-stacks'
+  | 'profile'
+  | 'media'
+  | 'menus'
+  | 'security';
 
 export interface AdminScreenContext {
   page: Page;
@@ -75,6 +93,21 @@ async function seedPublishedPost(request: APIRequestContext, contentMd: string):
   return ((await response.json()) as { post: { id: number } }).post.id;
 }
 
+/** 그 이미지들이 모두 받아져 그려졌는지 기다린다(그림이 비기 전에 찍지 않는다). */
+async function expectImagesLoaded(images: ReturnType<Page['locator']>): Promise<void> {
+  await expect
+    .poll(() =>
+      images.evaluateAll((elements) =>
+        elements.every(
+          (element) =>
+            (element as HTMLImageElement).complete &&
+            (element as HTMLImageElement).naturalWidth > 0,
+        ),
+      ),
+    )
+    .toBe(true);
+}
+
 async function settle(page: Page): Promise<void> {
   await waitForFonts(page);
   // 하이드레이션 뒤 요청(목록·세션·재검증 배너)이 모두 끝난 상태를 기다린다.
@@ -94,7 +127,7 @@ async function openEditor(
   await expect(page.getByRole('textbox', { name: '제목', exact: true })).toHaveValue(EDITOR_TITLE);
   if (preview) {
     // 미리보기 탭의 본문은 서버 액션으로 늦게 붙으므로 마지막 줄까지 기다린다.
-    await page.getByRole('tab', { name: 'Preview' }).click();
+    await page.getByRole('tab', { name: '미리보기', exact: true }).click();
     const prose = page.locator('.prose-jblog');
     await expect(prose.getByText('둘째 항목')).toBeVisible();
     await expect(prose.locator('pre')).toBeVisible();
@@ -141,11 +174,46 @@ async function openMedia({ page, context, request, baseURL }: AdminScreenContext
   else await seedMediaOnce(context, request);
   await page.goto('/admin/media');
   await expect(page.getByRole('heading', { level: 1, name: '미디어' })).toBeVisible();
-  await expect(page.getByRole('table')).toBeVisible();
-  await page.evaluate(() =>
-    Promise.all([...document.images].map((image) => image.decode().catch(() => undefined))),
-  );
+  // M4-U8a: 표가 카드 목록으로 바뀌었다.
+  await expect(page.getByRole('list', { name: '미디어 목록', exact: true })).toBeVisible();
+  await loadAllImages(page);
+  await repaintAll(page);
   await settle(page);
+}
+
+/**
+ * 이미지가 도착할 때마다 그 부분만 덧그리면 둥근 모서리의 가장자리 색이 도착 순서에 따라 1~2단계 달라진다(1440·1920에서 최대 약 100픽셀).
+ * 다 불러온 뒤 한 번 숨겼다 보여 화면 전체를 새로 그리면 캡처가 매번 같다.
+ */
+async function repaintAll(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const painted = () =>
+      new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    document.body.style.visibility = 'hidden';
+    await painted();
+    document.body.style.visibility = '';
+    await painted();
+  });
+}
+
+/**
+ * 카드 이미지는 loading="lazy"라 화면 밖(한 열로 길게 늘어선 폭)의 그림은 가까이 가기 전에는 불러오지 않는다.
+ * 시각 회귀는 전체 페이지를 찍으므로 하나씩 화면 가운데로 가져와 실제로 불러온 뒤 맨 위로 돌아온다(decode만 기다리면 끝나지 않는다).
+ */
+async function loadAllImages(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    for (const image of document.images) {
+      image.scrollIntoView({ block: 'center' });
+      await image.decode().catch(() => undefined);
+    }
+    // 안쪽 스크롤 영역이 있어도 모두 맨 위로 되돌린다.
+    for (const element of document.querySelectorAll('*'))
+      if (element.scrollTop > 0) element.scrollTop = 0;
+    window.scrollTo(0, 0);
+  });
+  await expect
+    .poll(() => page.evaluate(() => [...document.images].filter((image) => !image.complete).length))
+    .toBe(0);
 }
 
 let uniqueSeq = 0;
@@ -186,7 +254,7 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
         await expect(
           page.getByRole('link', { name: ADMIN_LIST_ROWS[0]!.title, exact: true }),
         ).toBeVisible();
-        await expect(page.getByRole('link', { name: '편집', exact: true })).toHaveCount(20);
+        await expect(editLinks(page)).toHaveCount(20);
         await settle(page);
       },
     },
@@ -221,6 +289,174 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
       },
     },
     {
+      key: 'projects',
+      name: '프로젝트',
+      // M4-10b: 이 화면만 page.route로 고정 목록(공개·비공개·Featured, 썸네일 있음 2개·없음 2개, 긴 제목)을 준다. M4-U7: 카드 목록.
+      open: async ({ page, context, baseURL }) => {
+        await signIn(context, baseURL);
+        await mockProjectApi(page, FIXED_PROJECTS);
+        await page.goto('/admin/projects');
+        await expect(page.getByRole('heading', { level: 1, name: '프로젝트' })).toBeVisible();
+        // M4-U7: 표가 아니라 카드 목록(ol "프로젝트 목록")이다.
+        const list = page.getByRole('list', { name: '프로젝트 목록' });
+        await expect(
+          list.getByRole('link', { name: FIXED_PROJECT_DETAIL.title, exact: true }),
+        ).toBeVisible();
+        const thumbnails = list.locator('img');
+        await expect(thumbnails).toHaveCount(2);
+        await expect(list.getByText('썸네일 없음')).toHaveCount(2);
+        await expectImagesLoaded(thumbnails);
+        await settle(page);
+      },
+    },
+    {
+      key: 'project-editor',
+      name: '프로젝트 편집',
+      // M4-10b: 고정 상세(모든 필드 채움, 고른 기술 4개)와 고정 기술스택 목록을 준다. 썸네일 미리보기까지 그려진 뒤에 찍는다.
+      open: async ({ page, context, baseURL }) => {
+        await signIn(context, baseURL);
+        await mockProjectApi(page, FIXED_PROJECTS);
+        await mockTechStackApi(page, { PROJECT: FIXED_PROJECT_TECH_STACKS });
+        await page.goto(`/admin/projects/${FIXED_PROJECT_DETAIL.id}`);
+        await expect(page.getByRole('heading', { level: 1, name: '프로젝트 편집' })).toBeVisible();
+        await expect(page.locator('.cm-content')).toContainText('첫 문단입니다');
+        await expect(page.getByRole('textbox', { name: '제목', exact: true })).toHaveValue(
+          FIXED_PROJECT_DETAIL.title,
+        );
+        const techStacks = page.getByRole('group', { name: '기술스택' });
+        // M4-U7: 체크박스는 "기술 추가"를 누를 때만 보인다. 처음 상태(접힘)로 찍는다.
+        await expect(
+          techStacks.getByRole('button', { name: '기술 추가', exact: true }),
+        ).toHaveAttribute('aria-expanded', 'false');
+        await expect(
+          techStacks.getByRole('list', { name: '고른 기술' }).getByRole('listitem'),
+        ).toHaveCount(FIXED_PROJECT_DETAIL.techStacks.length);
+        // 고른 기술 줄의 로고(서버 액션 조회)까지 그려진 뒤에 찍는다: 줄마다 버튼 밖 그림이 하나 있다.
+        await expect
+          .poll(() =>
+            techStacks
+              .getByRole('list', { name: '고른 기술' })
+              .getByRole('listitem')
+              .evaluateAll(
+                (items) =>
+                  items.filter((item) =>
+                    [...item.querySelectorAll('svg')].some((svg) => !svg.closest('button')),
+                  ).length,
+              ),
+          )
+          .toBe(FIXED_PROJECT_DETAIL.techStacks.length);
+        const preview = page.getByRole('img', { name: '썸네일 미리보기' });
+        await expect(preview).toBeVisible();
+        await expectImagesLoaded(preview);
+        await settle(page);
+      },
+    },
+    {
+      key: 'experiences',
+      name: '경력',
+      // M4-09: 이 화면만 page.route로 고정 목록(로고 있음·없음, 진행 중·끝남, 긴 회사 이름, 같은 회사 두 개)을 준다.
+      // 로고는 같은 출처 고정 이미지이고, 모두 다 그려진 뒤(이미지 2개 + "로고 없음" 2개)에 찍는다.
+      open: async ({ page, context, baseURL }) => {
+        await signIn(context, baseURL);
+        await mockExperienceApi(page, FIXED_EXPERIENCES);
+        await page.goto('/admin/experiences');
+        await expect(page.getByRole('heading', { level: 1, name: '경력' })).toBeVisible();
+        await expect(page.getByRole('table')).toBeVisible();
+        await expect(
+          page.getByRole('table').getByText('Alpha Labs', { exact: true }),
+        ).toBeVisible();
+        await expect(page.getByRole('table').locator('tbody td:nth-child(2) img')).toHaveCount(2);
+        await expect(page.getByRole('table').getByText('로고 없음')).toHaveCount(2);
+        await expect
+          .poll(() =>
+            page
+              .getByRole('table')
+              .locator('tbody td:nth-child(2) img')
+              .evaluateAll((images) =>
+                images.every(
+                  (image) =>
+                    (image as HTMLImageElement).complete &&
+                    (image as HTMLImageElement).naturalWidth > 0,
+                ),
+              ),
+          )
+          .toBe(true);
+        await settle(page);
+      },
+    },
+    {
+      key: 'tech-stacks',
+      name: '기술스택',
+      // M4-08a: 이 화면만 page.route로 고정 목록(로고 있음·없음, Home 숨김, 긴 이름, 프로젝트 0개·여러 개)을 준다.
+      // M4-09c: 이 화면은 About 기술스택(/admin/tech-stacks/about, h1 "About 기술스택")이다. "프로젝트 수" 열은 없다.
+      // 로고는 서버 액션이 늦게 채우므로 로고 상자가 다 그려진 뒤(로고 4개 + 로고 없음의 Box 아이콘 1개 = svg 5개, M4-U5)에 찍는다.
+      open: async ({ page, context, baseURL }) => {
+        await signIn(context, baseURL);
+        await mockTechStackApi(page, {
+          ABOUT: FIXED_TECH_STACKS,
+          PROJECT: FIXED_PROJECT_TECH_STACKS,
+        });
+        await page.goto('/admin/tech-stacks/about');
+        await expect(page.getByRole('heading', { level: 1, name: 'About 기술스택' })).toBeVisible();
+        await expect(page.getByRole('table')).toBeVisible();
+        await expect(page.getByText(FIXED_TECH_STACKS[0]!.name, { exact: true })).toBeVisible();
+        await expect(page.getByRole('table').locator('tbody td:nth-child(2) svg')).toHaveCount(5);
+        await expect(page.getByRole('table').getByText('로고 없음')).toHaveCount(1);
+        await settle(page);
+      },
+    },
+    {
+      key: 'project-tech-stacks',
+      name: '프로젝트 기술스택',
+      // M4-09c: 프로젝트용 기술스택(/admin/tech-stacks/project). "Home 노출" 열이 없고 "프로젝트 수" 열이 있다.
+      // 고정 목록(로고 있음·없음, 긴 이름, 프로젝트 0개·여러 개). 로고 4개 + "로고 없음" 1개가 다 그려진 뒤에 찍는다.
+      open: async ({ page, context, baseURL }) => {
+        await signIn(context, baseURL);
+        await mockTechStackApi(page, {
+          ABOUT: FIXED_TECH_STACKS,
+          PROJECT: FIXED_PROJECT_TECH_STACKS,
+        });
+        await page.goto('/admin/tech-stacks/project');
+        await expect(
+          page.getByRole('heading', { level: 1, name: '프로젝트 기술스택' }),
+        ).toBeVisible();
+        await expect(page.getByRole('table')).toBeVisible();
+        await expect(
+          page.getByText(FIXED_PROJECT_TECH_STACKS[0]!.name, { exact: true }),
+        ).toBeVisible();
+        await expect(page.getByRole('table').locator('tbody td:nth-child(2) svg')).toHaveCount(5);
+        await expect(page.getByRole('table').getByText('로고 없음')).toHaveCount(1);
+        await settle(page);
+      },
+    },
+    {
+      key: 'profile',
+      name: '프로필',
+      // M4-08b: 이 화면만 page.route로 고정 프로필(아바타·이력서 있음, 소셜 링크 3개, 여러 줄 헤드라인)을 준다.
+      // 아바타는 외부로 요청하지 않는 같은 출처 고정 이미지다. 이미지가 다 그려진 뒤에 찍는다.
+      open: async ({ page, context, baseURL }) => {
+        await signIn(context, baseURL);
+        await mockProfileApi(page, FIXED_PROFILE);
+        await page.goto('/admin/profile');
+        await expect(page.getByRole('heading', { level: 1, name: '프로필' })).toBeVisible();
+        await expect(page.getByRole('textbox', { name: '이름' })).toHaveValue(FIXED_PROFILE.name);
+        await expect(
+          page.getByRole('group', { name: '소셜 링크' }).getByRole('combobox'),
+        ).toHaveCount(FIXED_PROFILE.socialLinks.length);
+        // M4-U8b: Home 소개 영역 미리보기에도 아바타 그림이 있으므로 아바타 카드 안의 것만 본다.
+        const avatar = page
+          .getByRole('group', { name: '아바타' })
+          .getByRole('img', { name: '아바타 미리보기' });
+        await expect(avatar).toBeVisible();
+        await expect
+          .poll(() =>
+            avatar.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0),
+          )
+          .toBe(true);
+        await settle(page);
+      },
+    },
+    {
       key: 'media',
       name: '미디어',
       open: (screen) => openMedia(screen, rules),
@@ -236,7 +472,11 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
         await mockSiteSettingsApi(page, 'SYSTEM');
         await page.goto('/admin/settings/menus');
         await expect(page.getByRole('heading', { level: 1, name: '메뉴 설정' })).toBeVisible();
-        await expect(page.getByRole('main').getByRole('switch')).toHaveCount(5);
+        await expect(page.getByRole('main').getByRole('list').getByRole('switch')).toHaveCount(5);
+        // M4-05b: 새 칸(Home 포트폴리오 섹션 스위치 3개)이 다 그려진 뒤에 찍는다.
+        await expect(
+          page.getByRole('group', { name: 'Home 포트폴리오 섹션' }).getByRole('switch'),
+        ).toHaveCount(3);
         await expect(page.getByRole('radiogroup', { name: '공개 화면 테마' })).toBeVisible();
         await expect(page.getByRole('radio', { name: '기기 설정' })).toBeChecked();
         await expect(page.getByRole('switch', { name: 'Home 표시' })).toHaveAttribute(

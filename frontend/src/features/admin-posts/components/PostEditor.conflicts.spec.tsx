@@ -13,10 +13,14 @@ import {
 } from '../../../../test/admin/browser-mocks';
 import {
   adminPost,
+  type AdminPostDetail,
   advance,
   callsOf,
+  chooseEditorAction,
+  confirmDialog,
   conflictResponse,
   DRAFT_ID,
+  editorStates,
   FakePostApi,
   flush,
   injectConflict,
@@ -30,8 +34,6 @@ import {
   setSource,
   sourceInput,
   useEditorFakeTimers,
-  confirmDialog,
-  type AdminPostDetail,
 } from '../../../../test/admin/post-editor-harness';
 import { createQueryWrapper } from '../../../../test/admin/render-admin';
 
@@ -67,7 +69,7 @@ vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
 }));
 
-vi.mock('./MarkdownSourceInput', async () => {
+vi.mock('@/components/markdown-editor/MarkdownSourceInput', async () => {
   const harness = await import('../../../../test/admin/post-editor-harness');
   return {
     MarkdownSourceInput: harness.MockMarkdownSourceInput,
@@ -75,12 +77,12 @@ vi.mock('./MarkdownSourceInput', async () => {
   };
 });
 
-vi.mock('next/font/google', async () =>
-  (await import('../../../../test/admin/post-editor-harness')).nextFontGoogleMock(),
+vi.mock('next/font/local', async () =>
+  (await import('../../../../test/admin/post-editor-harness')).nextFontLocalMock(),
 );
 
 const preview = vi.hoisted(() => ({ renderPreview: vi.fn() }));
-vi.mock('../actions/render-preview', () => ({
+vi.mock('@/lib/markdown-editor/render-preview', () => ({
   renderPreview: (markdown: string) => preview.renderPreview(markdown),
   MAX_PREVIEW_CHARS: 200_000,
 }));
@@ -98,7 +100,6 @@ const POST_ID = 12;
 const AUTOSAVE_MS = 30_000;
 const BACKUP_KEY = `draft:${POST_ID}`;
 const BACKUP_NOTICE = '저장되지 않은 내용이 있습니다';
-const NO_DRAFT_BAR = '공개본을 편집합니다. 저장하면 작업본이 만들어집니다';
 const LATER_ALERT = '저장 충돌을 해결해야 저장할 수 있습니다.';
 const CONFIRM_TITLE = '내 버전으로 덮어쓸까요?';
 const CONFIRM_DESCRIPTION = '서버의 변경 내용이 내 버전으로 바뀝니다.';
@@ -598,7 +599,7 @@ describe('작업본 폐기 중 충돌 (규약 8)', () => {
       await openEditor('작업본 제목');
       await setSource(MINE_BODY);
 
-      await user().click(button('작업본 폐기'));
+      chooseEditorAction('작업본 폐기');
       await confirmDialog();
 
       const dialog = await dialogNamed(COPY[code].title);
@@ -617,7 +618,7 @@ describe('작업본 폐기 중 충돌 (규약 8)', () => {
 
       await user().click(button('서버 버전 불러오기'));
       await waitFor(() => expect(titleInput()).toHaveValue(SERVER_TITLE));
-      await user().click(button('작업본 폐기'));
+      chooseEditorAction('작업본 폐기');
       await confirmDialog();
 
       await waitFor(() => expect(callsOf(http, 'DELETE', discardPath)).toHaveLength(2));
@@ -756,7 +757,7 @@ describe('강제 발행 DRAFT_BASE_OUTDATED (규약 9)', () => {
       force: true,
       confirmedPostVersion: 5,
     });
-    await waitFor(() => expect(screen.getByText(NO_DRAFT_BAR)).toBeInTheDocument());
+    await waitFor(() => expect(editorStates()).toEqual(['발행']));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -787,7 +788,7 @@ describe('강제 발행 DRAFT_BASE_OUTDATED (규약 9)', () => {
       force: true,
       confirmedPostVersion: 6,
     });
-    await waitFor(() => expect(screen.getByText(NO_DRAFT_BAR)).toBeInTheDocument());
+    await waitFor(() => expect(editorStates()).toEqual(['발행']));
   });
 
   it('[취소]는 닫기만 한다: 요청 없음, 충돌 안내 없음, 자동저장은 멈추지 않는다', async () => {
@@ -869,7 +870,7 @@ describe.each(REVISION_SCENARIOS)('발행 글 충돌 $code · $name: slug·Featu
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText(`/blog/${SERVER_SLUG}`)).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Featured' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Featured' })).toBeChecked();
   });
 
   it('[내 버전 적용] 요청 본문은 지금과 같고(slug·isFeatured 없음), 적용 뒤 화면의 주소·Featured는 서버 값이다', async () => {
@@ -889,7 +890,7 @@ describe.each(REVISION_SCENARIOS)('발행 글 충돌 $code · $name: slug·Featu
     await flush();
     expect(titleInput()).toHaveValue(MINE_TITLE);
     expect(screen.getByText(`/blog/${SERVER_SLUG}`)).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Featured' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Featured' })).toBeChecked();
   });
 
   it('[나중에] 뒤 [충돌 다시 보기]로 다시 열어도 주소·Featured는 비교에 나오지 않는다', async () => {
@@ -962,7 +963,7 @@ describe('초안 충돌(PATCH VERSION_CONFLICT): slug·Featured는 지금처럼 
     const slugBox = screen.getByRole('textbox', { name: '주소(slug)' });
     await actor.clear(slugBox);
     await actor.type(slugBox, MY_SLUG);
-    await actor.click(screen.getByRole('checkbox', { name: 'Featured' }));
+    await actor.click(screen.getByRole('switch', { name: 'Featured' }));
     await saveNow();
     return dialogNamed(COPY.VERSION_CONFLICT.title);
   }
@@ -992,7 +993,7 @@ describe('초안 충돌(PATCH VERSION_CONFLICT): slug·Featured는 지금처럼 
     });
     await flush();
     expect(screen.getByRole('textbox', { name: '주소(slug)' })).toHaveValue(MY_SLUG);
-    expect(screen.getByRole('checkbox', { name: 'Featured' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Featured' })).toBeChecked();
   });
 });
 

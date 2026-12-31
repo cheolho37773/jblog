@@ -38,7 +38,7 @@ import { createQueryWrapper } from '../../../../test/admin/render-admin';
 
 /**
  * M3-12a ① 선작성: 에디터의 이미지 넣기 (지시서 규약 7·8·10·11, 필수 검증 "커버"·"본문"·"붙여넣기·드롭").
- * - 커버: [이미지 선택] → 고른 url이 coverImageUrl, 미리보기 alt "커버 미리보기", "커버 없음"으로 비우기, 잠금 중 비활성.
+ * - 커버: [이미지 선택] → 고른 url이 coverImageUrl, 미리보기 alt "커버 미리보기", "커버 지우기"로 비우기, 잠금 중 비활성.
  * - 도구 모음 [이미지]: 선택 창을 열고, 고르면 창을 열 때의 선택 범위를 `![alt](url)`로 바꾼다(replace 한 번 = 실행 취소 한 번).
  * - 붙여넣기·드롭(MarkdownSourceInput.onFiles): placeholder `![업로드 중...](uploading-n)` → 성공 시 치환, 실패·거부 시 제거+안내.
  * 본문 입력은 <textarea> 모의다(post-editor-harness). 실제 실행 취소(Ctrl+Z)·Esc·포커스 복귀는 픽스처 E2E에서 본다.
@@ -65,7 +65,7 @@ vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
 }));
 
-vi.mock('./MarkdownSourceInput', async () => {
+vi.mock('@/components/markdown-editor/MarkdownSourceInput', async () => {
   const harness = await import('../../../../test/admin/post-editor-harness');
   return {
     MarkdownSourceInput: harness.MockMarkdownSourceInput,
@@ -73,12 +73,12 @@ vi.mock('./MarkdownSourceInput', async () => {
   };
 });
 
-vi.mock('next/font/google', async () =>
-  (await import('../../../../test/admin/post-editor-harness')).nextFontGoogleMock(),
+vi.mock('next/font/local', async () =>
+  (await import('../../../../test/admin/post-editor-harness')).nextFontLocalMock(),
 );
 
 const preview = vi.hoisted(() => ({ renderPreview: vi.fn() }));
-vi.mock('../actions/render-preview', () => ({
+vi.mock('@/lib/markdown-editor/render-preview', () => ({
   renderPreview: (markdown: string) => preview.renderPreview(markdown),
   MAX_PREVIEW_CHARS: 200_000,
 }));
@@ -186,7 +186,7 @@ afterEach(() => {
 });
 
 describe('커버 (규약 7)', () => {
-  it('커버 칸에 미리보기·[이미지 선택]·"커버 이미지 URL" 입력·[커버 없음]이 함께 있다', async () => {
+  it('커버 칸에 미리보기·[이미지 선택]·"커버 이미지 URL" 입력·[커버 지우기]이 함께 있다', async () => {
     await openEditor();
 
     expect(screen.getByRole('img', { name: COVER_PREVIEW })).toHaveAttribute(
@@ -195,14 +195,14 @@ describe('커버 (규약 7)', () => {
     );
     expect(coverPickButton()).toBeEnabled();
     expect(coverInput()).toHaveValue(SERVER_COVER);
-    expect(screen.getByRole('button', { name: '커버 없음' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '커버 지우기' })).toBeInTheDocument();
     expect(pickerDialog()).not.toBeInTheDocument();
   });
 
-  it('[커버 없음]을 누르면 입력이 비고 미리보기가 사라진다(값이 있을 때만 미리보기)', async () => {
+  it('[커버 지우기]을 누르면 입력이 비고 미리보기가 사라진다(값이 있을 때만 미리보기)', async () => {
     await openEditor();
 
-    await user().click(screen.getByRole('button', { name: '커버 없음' }));
+    await user().click(screen.getByRole('button', { name: '커버 지우기' }));
 
     expect(coverInput()).toHaveValue('');
     expect(screen.queryByRole('img', { name: COVER_PREVIEW })).not.toBeInTheDocument();
@@ -280,12 +280,12 @@ describe('커버 (규약 7)', () => {
     expect(mediaPosts()).toHaveLength(0);
   });
 
-  it('발행 요청 중(잠금)에는 [이미지 선택]·[커버 없음]이 비활성이다', async () => {
+  it('발행 요청 중(잠금)에는 [이미지 선택]·[커버 지우기]이 비활성이다', async () => {
     await openEditor();
     const release = await lockByPublishing();
 
     expect(isDisabled(coverPickButton())).toBe(true);
-    expect(isDisabled(screen.getByRole('button', { name: '커버 없음' }))).toBe(true);
+    expect(isDisabled(screen.getByRole('button', { name: '커버 지우기' }))).toBe(true);
 
     release();
     await waitFor(() => expect(isDisabled(coverPickButton())).toBe(false));

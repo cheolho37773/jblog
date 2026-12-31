@@ -1,7 +1,8 @@
 'use client';
 
 import { useId, useRef, type ReactNode } from 'react';
-import { Button } from '@/components/ui/Button';
+import { adminDialogClass, DialogActions } from '@/components/admin/AdminDialog';
+import { AdminButton } from '@/components/admin/ui/AdminButton';
 import { useFocusReturn } from '@/components/admin/useFocusReturn';
 
 type ConfirmDialogProps = {
@@ -43,7 +44,7 @@ export function ConfirmDialog({
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
       onClose={onCancel}
-      className="bg-surface text-body border-border shadow-md backdrop:bg-overlay m-auto w-full max-w-sm rounded-lg border p-6"
+      className={adminDialogClass('max-w-sm')}
     >
       <h2 id={titleId} className="text-h4 text-strong">
         {title}
@@ -52,20 +53,15 @@ export function ConfirmDialog({
         {description}
       </p>
       {children}
-      <div className="mt-6 flex justify-end gap-2">
+      <DialogActions>
         {/* 취소를 먼저 두어 실수로 Enter를 눌러도 되돌릴 수 없는 동작이 실행되지 않게 한다. */}
-        <Button variant="outline" className="px-4 py-2" onClick={onCancel}>
+        <AdminButton variant="text" onClick={onCancel}>
           취소
-        </Button>
-        <Button
-          variant="primary"
-          className="px-4 py-2"
-          disabled={confirmDisabled}
-          onClick={onConfirm}
-        >
+        </AdminButton>
+        <AdminButton variant="primary" disabled={confirmDisabled} onClick={onConfirm}>
           확인
-        </Button>
-      </div>
+        </AdminButton>
+      </DialogActions>
     </dialog>
   );
 }

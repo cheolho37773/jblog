@@ -78,6 +78,12 @@ class FakeMedia {
   handle(call: RecordedCall): Response | Promise<Response> {
     const url = new URL(call.path, ORIGIN);
     if (call.method === 'GET' && url.pathname === MEDIA_PATH) return this.list(url.searchParams);
+    // M4-U8f: 409 안내 아래의 사용처 목록은 사용처 조회가 준다. 모든 파일에 글 하나를 돌려준다.
+    if (call.method === 'GET' && /^\/api\/admin\/media\/[^/]+\/usages$/.test(url.pathname)) {
+      return jsonResponse(200, {
+        items: [{ ownerType: 'post', ownerId: '41', title: '글 열둘', postId: 12 }],
+      });
+    }
     const id = /^\/api\/admin\/media\/([^/]+)$/.exec(url.pathname)?.[1];
     if (call.method === 'DELETE' && id) {
       if (this.onDelete) return this.onDelete(call);
@@ -111,7 +117,7 @@ const inUseReply: Reply = (call) =>
     message: 'MEDIA_IN_USE',
     path: call.path,
     timestamp: new Date(0).toISOString(),
-    usages: [{ ownerType: 'post', ownerId: '12' }],
+    usages: [{ ownerType: 'post', ownerId: '41' }],
   });
 
 let fake: FakeMedia;
@@ -138,6 +144,15 @@ async function renderLibrary(search = '') {
 async function goTo(search: string) {
   nav.searchParams = new URLSearchParams(search);
   await act(async () => rerenderLibrary());
+}
+
+/**
+ * 보정 replace가 나갔지만 주소에는 반영되지 않은 채 끝난 상태까지 기다린다.
+ * 호출만 확인하고 바로 이동하면 보정 transition이 아직 진행 중일 수 있고, 그때의 이동은 보정으로 판정돼 안내가 남는다(#280).
+ */
+async function waitForUnappliedCorrection() {
+  await vi.waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith('/admin/media'));
+  await act(async () => {});
 }
 
 function followRouter(href: unknown) {
@@ -197,11 +212,14 @@ describe('주소만 바뀐 이력 이동 시 삭제 안내 초기화 (Codex r1 �
       await screen.findByText('file-01.png');
       await confirmDelete('file-01.png');
       expect(await screen.findByText(TEXT.inUse)).toBeInTheDocument();
+      // 번호("글 #12")가 아니라 사용처 조회의 이름이 보인다. 조건이 바뀌면 안내와 함께 사라져야 한다.
+      expect(await screen.findByRole('link', { name: '글 열둘' })).toBeInTheDocument();
 
       await goTo(search);
 
       expect(screen.queryByText(TEXT.inUse)).toBeNull();
-      expect(screen.queryByRole('link', { name: '글 #12' })).toBeNull();
+      expect(screen.queryByRole('list', { name: '사용처' })).toBeNull();
+      expect(screen.queryByRole('link', { name: '글 열둘' })).toBeNull();
     },
   );
 
@@ -292,7 +310,7 @@ describe('보정 replace가 아닌 이동이 마지막 쪽으로 향해도 안�
     await screen.findByText('file-21.png');
     await confirmDelete('file-21.png');
     expect(await screen.findByText(TEXT.deleted)).toBeInTheDocument();
-    await vi.waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith('/admin/media'));
+    await waitForUnappliedCorrection();
 
     await goTo('');
 
@@ -308,7 +326,7 @@ describe('보정 replace가 아닌 이동이 마지막 쪽으로 향해도 안�
     await screen.findByText('file-21.png');
     await confirmDelete('file-21.png');
     expect(await screen.findByText(TEXT.deleteFailed)).toBeInTheDocument();
-    await vi.waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith('/admin/media'));
+    await waitForUnappliedCorrection();
 
     await goTo('');
 

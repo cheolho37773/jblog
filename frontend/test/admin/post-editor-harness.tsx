@@ -714,6 +714,61 @@ export async function confirmDialog() {
   await flush();
 }
 
+// ───────────────────────── 작업 줄·⋯ 메뉴 (M4-U6) ─────────────────────────
+
+const EDITOR_MENU = { name: '글 작업 더 보기' };
+
+/** 에디터 맨 위 작업 줄(상태 표시·저장 안내·버튼). */
+export const workRow = () => screen.getByRole('group', { name: '글 작업' });
+
+export const editorMenuButton = () => within(workRow()).getByRole('button', EDITOR_MENU);
+export const queryEditorMenuButton = () => screen.queryByRole('button', EDITOR_MENU);
+
+/** ⋯ 메뉴를 열고 메뉴를 돌려준다. 이미 열려 있으면 그대로 쓴다. 메뉴는 body로 portal되어 화면 전체에서 찾는다. */
+export function openEditorMenu(): HTMLElement {
+  const opened = screen.queryByRole('menu', EDITOR_MENU);
+  if (opened) return opened;
+  fireEvent.click(editorMenuButton());
+  return screen.getByRole('menu', EDITOR_MENU);
+}
+
+export const editorMenuItem = (name: string) =>
+  within(openEditorMenu()).getByRole('menuitem', { name });
+
+/** ⋯ 메뉴에서 항목을 고른다. 끈 항목이면 아무 일도 없고 메뉴가 열린 채 남는다. */
+export function chooseEditorAction(name: string) {
+  fireEvent.click(editorMenuItem(name));
+}
+
+/** 항목이 꺼져 있는지 메뉴를 열어 읽고 Esc로 닫는다(포커스는 ⋯ 버튼에 남는다). */
+export function isEditorActionDisabled(name: string): boolean {
+  const disabled = editorMenuItem(name).getAttribute('aria-disabled') === 'true';
+  fireEvent.keyDown(openEditorMenu(), { key: 'Escape' });
+  return disabled;
+}
+
+const STATE_TEXTS = ['새 글', '초안', '발행', '예약', '편집 중'];
+
+/** 작업 줄의 상태 표시 글자를 보이는 순서대로. 같은 글자를 쓰는 버튼·링크·저장 안내는 뺀다. */
+export function editorStates(): string[] {
+  const ownText = (element: Element) =>
+    [...element.childNodes]
+      .filter((node) => node.nodeType === Node.TEXT_NODE)
+      .map((node) => node.textContent ?? '')
+      .join('')
+      .trim();
+  return [...workRow().querySelectorAll('*')]
+    .filter((element) => !element.closest('button, a, [aria-live]'))
+    .map(ownText)
+    .filter((text) => STATE_TEXTS.includes(text));
+}
+
+/** 접혀 있는 SEO 칸을 편다(처음에는 닫혀 있다). */
+export function openSeoFields() {
+  const toggle = screen.getByRole('button', { name: 'SEO 제목과 설명' });
+  if (toggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(toggle);
+}
+
 /** 요청 기록 중 메서드+경로(쿼리 제외)가 같은 것만. */
 export const callsOf = (http: HttpMock, method: string, path: string) =>
   http.calls.filter((call) => call.method === method && call.path.split('?')[0] === path);
@@ -740,18 +795,17 @@ export const instantCalls = (http: HttpMock) =>
 // ───────────────────────── next/font 모의 ─────────────────────────
 
 /**
- * next/font/google 모의 모듈. 글꼴 함수는 Next 컴파일러(SWC)가 바꿔 주는 것이라 Vitest에서는 부를 수 없다.
+ * next/font/local 모의 모듈. 글꼴 함수는 Next 컴파일러(SWC)가 바꿔 주는 것이라 Vitest에서는 부를 수 없다.
  * Prose(관리자 미리보기의 `.prose-jblog` 컨테이너)가 Noto Serif KR을 불러오므로 에디터·미리보기 테스트에서 쓴다.
- * 사용: `vi.mock('next/font/google', async () => (await import('…/post-editor-harness')).nextFontGoogleMock())`
+ * 사용: `vi.mock('next/font/local', async () => (await import('…/post-editor-harness')).nextFontLocalMock())`
  */
-export function nextFontGoogleMock(): Record<string, unknown> {
-  const font = () => ({
+export function nextFontLocalMock(): Record<string, unknown> {
+  const localFont = () => ({
     className: 'font-mock',
     variable: '--font-mock',
     style: { fontFamily: "'Font Mock'" },
   });
-  // Vitest는 모의 모듈에 실제로 있는 이름만 내보낸다. 프로젝트가 쓰는 글꼴 이름을 적는다(늘면 여기에 더한다).
-  return { Noto_Serif_KR: font, Noto_Sans_KR: font, Inter: font, JetBrains_Mono: font };
+  return { default: localFont };
 }
 
 // ───────────────────────── 페이지 그리기 ─────────────────────────

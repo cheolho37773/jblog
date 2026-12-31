@@ -13,12 +13,15 @@ import {
   adminPost,
   advance,
   callsOf,
+  chooseEditorAction,
   confirmDialog,
   CREATED_POST_ID,
   DRAFT_ID,
+  editorStates,
   FakePostApi,
   flush,
   installDesktopMatchMedia,
+  openSeoFields,
   postDraft,
   postPath,
   publishedPost,
@@ -61,7 +64,7 @@ vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
 }));
 
-vi.mock('./MarkdownSourceInput', async () => {
+vi.mock('@/components/markdown-editor/MarkdownSourceInput', async () => {
   const harness = await import('../../../../test/admin/post-editor-harness');
   return {
     MarkdownSourceInput: harness.MockMarkdownSourceInput,
@@ -70,12 +73,12 @@ vi.mock('./MarkdownSourceInput', async () => {
 });
 
 // 미리보기 컨테이너(Prose)가 next/font를 부른다. Vitest에서는 Next 컴파일러가 없어 모의한다.
-vi.mock('next/font/google', async () =>
-  (await import('../../../../test/admin/post-editor-harness')).nextFontGoogleMock(),
+vi.mock('next/font/local', async () =>
+  (await import('../../../../test/admin/post-editor-harness')).nextFontLocalMock(),
 );
 
 const preview = vi.hoisted(() => ({ renderPreview: vi.fn() }));
-vi.mock('../actions/render-preview', () => ({
+vi.mock('@/lib/markdown-editor/render-preview', () => ({
   renderPreview: (markdown: string) => preview.renderPreview(markdown),
   MAX_PREVIEW_CHARS: 200_000,
 }));
@@ -90,7 +93,6 @@ async function loadEditor(): Promise<PostEditorComponent> {
 }
 
 const POST_ID = 12;
-const NO_DRAFT_BAR = '공개본을 편집합니다. 저장하면 작업본이 만들어집니다';
 const REFLECT_ON_PUBLISH = '수정사항 발행 시 반영';
 const DAY_MS = 86_400_000;
 
@@ -156,7 +158,7 @@ describe('draft 발행 (규약 9)', () => {
     expect(hasCsrfHeader(publish!)).toBe(true);
     await waitFor(() => expect(button('수정사항 발행')).toBeDisabled());
     expect(screen.queryByRole('button', { name: '발행' })).toBeNull();
-    expect(screen.getByText(NO_DRAFT_BAR)).toBeInTheDocument();
+    expect(editorStates()).toEqual(['발행']);
   });
 
   it('발행 전에 남은 변경을 먼저 PATCH 하고, 발행은 그 응답의 버전을 쓴다', async () => {
@@ -301,7 +303,7 @@ describe('revision 수정사항 발행·작업본 폐기 (규약 9)', () => {
     const [publish] = callsOf(http, 'POST', postPath(POST_ID, '/draft/publish'));
     expect(bodyJsonOf(publish!)).toEqual({ draftId: DRAFT_ID, expectedVersion: 2 });
     expect(hasCsrfHeader(publish!)).toBe(true);
-    await waitFor(() => expect(screen.getByText(NO_DRAFT_BAR)).toBeInTheDocument());
+    await waitFor(() => expect(editorStates()).toEqual(['발행']));
     expect(titleInput()).toHaveValue('작업본 제목');
 
     await setSource('발행 뒤 새 편집');
@@ -388,7 +390,7 @@ describe('revision 수정사항 발행·작업본 폐기 (규약 9)', () => {
     const discardBackup = screen.queryByRole('button', { name: '버리기' });
     if (discardBackup) await user().click(discardBackup);
 
-    await user().click(button('작업본 폐기'));
+    chooseEditorAction('작업본 폐기');
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     await confirmDialog();
 
@@ -402,7 +404,7 @@ describe('revision 수정사항 발행·작업본 폐기 (규약 9)', () => {
     expect(hasCsrfHeader(discard!)).toBe(true);
     await waitFor(() => expect(titleInput()).toHaveValue('서버 제목'));
     expect(await sourceInput()).toHaveValue('## 서버 본문\n\n서버 문단');
-    expect(screen.getByText(NO_DRAFT_BAR)).toBeInTheDocument();
+    expect(editorStates()).toEqual(['발행']);
     expect(window.localStorage.getItem(`draft:${POST_ID}`)).toBeNull();
   });
 
@@ -411,7 +413,7 @@ describe('revision 수정사항 발행·작업본 폐기 (규약 9)', () => {
     api.install(http);
     await openEditor(POST_ID, '작업본 제목');
 
-    await user().click(button('작업본 폐기'));
+    chooseEditorAction('작업본 폐기');
     const dialog = await screen.findByRole('dialog');
     await user().click(within(dialog).getByRole('button', { name: '취소' }));
     await flush();
@@ -421,7 +423,7 @@ describe('revision 수정사항 발행·작업본 폐기 (규약 9)', () => {
 });
 
 describe('PublishPanel 필드 (규약 10)', () => {
-  it('draft: slug는 입력 상자, Featured는 체크박스로 편집하고 PATCH에 실린다', async () => {
+  it('draft: slug는 입력 상자, Featured는 스위치로 편집하고 PATCH에 실린다', async () => {
     api = new FakePostApi({ post: adminPost({ version: 3 }) });
     api.install(http);
     await openEditor(POST_ID, '서버 제목');
@@ -430,7 +432,7 @@ describe('PublishPanel 필드 (규약 10)', () => {
     const slug = screen.getByRole('textbox', { name: '주소(slug)' });
     await actor.clear(slug);
     await actor.type(slug, 'renamed-slug');
-    await actor.click(screen.getByRole('checkbox', { name: 'Featured' }));
+    await actor.click(screen.getByRole('switch', { name: 'Featured' }));
     await actor.click(button('임시저장'));
 
     await waitFor(() => expect(callsOf(http, 'PATCH', postPath(POST_ID))).toHaveLength(1));
@@ -450,7 +452,7 @@ describe('PublishPanel 필드 (규약 10)', () => {
     expect(screen.queryByRole('textbox', { name: '주소(slug)' })).toBeNull();
     expect(screen.getAllByText(/published-post/).length).toBeGreaterThan(0);
     expect(button('주소 변경')).toBeEnabled();
-    const featured = screen.getByRole('checkbox', { name: 'Featured' });
+    const featured = screen.getByRole('switch', { name: 'Featured' });
     expect(featured).toBeEnabled();
     expect(featured).toBeChecked();
     expect(screen.getAllByText(REFLECT_ON_PUBLISH).length).toBeGreaterThan(0);
@@ -514,9 +516,11 @@ describe('PublishPanel 필드 (규약 10)', () => {
     api.install(http);
     await openEditor(POST_ID, '서버 제목');
 
+    openSeoFields();
+
     for (const name of ['SEO 제목', 'SEO 설명', '커버 이미지 URL']) {
       expect(screen.getByRole('textbox', { name })).toBeInTheDocument();
     }
-    expect(button('커버 없음')).toBeInTheDocument();
+    expect(button('커버 지우기')).toBeInTheDocument();
   });
 });

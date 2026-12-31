@@ -1,5 +1,7 @@
 import { expect, test, type APIRequestContext, type Page, type Response } from '@playwright/test';
+import { chooseRowMenuItem, postRow } from '../helpers/post-list-menu';
 import { loginAsTestAdmin, resetFullstackData, runBackendJobs, SEED } from './helpers';
+import { chooseEditorAction, expectEditorStates, workRow } from '../helpers/post-editor';
 
 // M3-11 ① 선작성: 글 작성·편집·발행을 진짜 백엔드(NODE_ENV=test)·PostgreSQL과 함께 확인한다(지시서 HTTP(풀스택) ①~⑥).
 // 핵심은 M3 완료 기준 ①: 발행 글의 작업본을 저장해도 "이벤트 처리를 기다린 뒤에도" 공개 상세·목록은 바뀌지 않고,
@@ -20,12 +22,10 @@ const SEED_BODY_TEXT = '풀스택 E2E 시드 본문입니다.';
 // reset 시드(backend test-support.seed.ts)의 카테고리 이름.
 const SEED_CATEGORY_NAME = 'FS 개발';
 const OTHER_SEED_CATEGORY_NAME = 'FS 일상';
-const NO_DRAFT_BAR = '공개본을 편집합니다. 저장하면 작업본이 만들어집니다';
 
 const sourceEditor = (page: Page) => page.locator('.cm-content');
 const titleBox = (page: Page) => page.getByRole('textbox', { name: '제목', exact: true });
-const rowOf = (page: Page, title: string) =>
-  page.getByRole('row').filter({ has: page.getByRole('link', { name: title, exact: true }) });
+const rowOf = postRow;
 
 interface ExpectedApi {
   method: string;
@@ -179,7 +179,7 @@ test('② 발행 글 편집: 작업본 자동저장 → 이벤트 처리 뒤에�
   await textOf(request, '/blog');
   await page.clock.install();
   await openEditor(page, id);
-  await expect(page.getByText(NO_DRAFT_BAR)).toBeVisible();
+  await expectEditorStates(page, ['발행']);
 
   await titleBox(page).fill(newTitle);
   await appendToSource(page, `\n\n${marker}`);
@@ -188,9 +188,8 @@ test('② 발행 글 편집: 작업본 자동저장 → 이벤트 처리 뒤에�
   );
   await page.clock.runFor(AUTOSAVE_MS + 1_000);
   await draftSaved;
-  await expect(
-    page.getByText(/공개본과 다른 작업본을 편집 중입니다 · 마지막 저장 \d{2}:\d{2}/),
-  ).toBeVisible();
+  await expectEditorStates(page, ['발행', '편집 중']);
+  await expect(workRow(page).getByText(/저장됨 · \d{2}:\d{2}/)).toBeVisible();
 
   // 거부: 이벤트 처리를 끝낸 뒤에도 공개 상세·목록은 이전 내용이다.
   await runBackendJobs(request);
@@ -208,7 +207,7 @@ test('② 발행 글 편집: 작업본 자동저장 → 이벤트 처리 뒤에�
   await page.getByRole('button', { name: '수정사항 발행' }).click();
   await confirmIfAsked(page);
   await publishedDraft;
-  await expect(page.getByText(NO_DRAFT_BAR)).toBeVisible();
+  await expectEditorStates(page, ['발행']);
 
   await expectReflected(request, { path: `/blog/${slug}`, needle: marker, visible: true });
   expect(await textOf(request, `/blog/${slug}`)).toContain(newTitle);
@@ -236,14 +235,14 @@ test('③ 작업본 폐기: 에디터가 공개본 내용으로 돌아가고 공
   const discarded = page.waitForResponse((response) =>
     isApi(response, { method: 'DELETE', path: `${API_POSTS}/${id}/draft`, status: OK }),
   );
-  await page.getByRole('button', { name: '작업본 폐기' }).click();
+  await chooseEditorAction(page, '작업본 폐기');
   await page.getByRole('dialog').getByRole('button', { name: '확인' }).click();
   await discarded;
 
   await expect(titleBox(page)).toHaveValue(title);
   await expect(sourceEditor(page)).toContainText(SEED_BODY_TEXT);
   await expect(sourceEditor(page)).not.toContainText(marker);
-  await expect(page.getByText(NO_DRAFT_BAR)).toBeVisible();
+  await expectEditorStates(page, ['발행']);
   expect(await page.evaluate((key) => window.localStorage.getItem(key), `draft:${id}`)).toBeNull();
   await runBackendJobs(request);
   expect(await textOf(request, `/blog/${slug}`)).not.toContain(marker);
@@ -304,7 +303,7 @@ test('⑥ 초안 삭제 → 확인 → 목록에서 사라진다', async ({ page
   const deleted = page.waitForResponse((response) =>
     isApi(response, { method: 'DELETE', path: `${API_POSTS}/${id}`, status: NO_CONTENT }),
   );
-  await rowOf(page, title).getByRole('button', { name: '삭제' }).click();
+  await chooseRowMenuItem(page, title, '삭제');
   await expect(page.getByRole('dialog')).toContainText('되돌릴 수 없습니다');
   await page.getByRole('dialog').getByRole('button', { name: '확인' }).click();
   await deleted;

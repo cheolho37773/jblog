@@ -13,6 +13,7 @@ import {
   runBackendJobs,
   SEED,
 } from './helpers';
+import { expectEditorStates } from '../helpers/post-editor';
 
 // M3-12b1 ① 선작성: 에디터 저장 충돌 확인창을 진짜 백엔드(NODE_ENV=test)·PostgreSQL과 함께 확인한다(지시서 "HTTP (풀스택 E2E)").
 // 같은 브라우저 컨텍스트의 두 page(탭 A·B)로 같은 발행 글을 편집해 실제 서버가 내는 충돌 409(+latest)를 만든다.
@@ -30,7 +31,6 @@ const FLOW_TIMEOUT_MS = 15_000;
 const REFLECT_TIMEOUT_MS = 15_000;
 const POLL_INTERVALS_MS = [250, 500, 1_000];
 const BACKUP_NOTICE = '저장되지 않은 내용이 있습니다';
-const NO_DRAFT_BAR = '공개본을 편집합니다. 저장하면 작업본이 만들어집니다';
 const SAVED_PATTERN = /저장됨 · \d{2}:\d{2}/;
 
 const sourceEditor = (page: Page) => page.locator('.cm-content');
@@ -248,7 +248,7 @@ test('② 공개본이 바뀐 뒤 수정사항 발행: DRAFT_BASE_OUTDATED 강�
     confirmedPostVersion: afterBump.post.version,
   });
 
-  await expect(page.getByText(NO_DRAFT_BAR)).toBeVisible();
+  await expectEditorStates(page, ['발행']);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectPublicShows(request, `/blog/${slug}`, marker);
   expect(await textOf(request, `/blog/${slug}`)).toContain(`${title} (강제 발행)`);
@@ -303,6 +303,6 @@ test('③ 확인창을 연 뒤 공개본이 또 바뀌면 재확인을 받고, �
     .click();
   await forced;
 
-  await expect(page.getByText(NO_DRAFT_BAR)).toBeVisible();
+  await expectEditorStates(page, ['발행']);
   await expectPublicShows(request, `/blog/${slug}`, marker);
 });

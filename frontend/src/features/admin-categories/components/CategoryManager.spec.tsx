@@ -19,7 +19,7 @@ import { politeText } from '../../../../test/admin/post-editor-harness';
 
 /**
  * M3-18 ① 선작성: 관리자 카테고리 화면 CategoryManager (지시서 동작 규약 2~14, 필수 검증 성공·거부).
- * - 표(순서·이름·slug·글 수·활성·작업), 순서 위·아래, 활성 스위치, 생성·편집 대화상자, 삭제(확인창 / 글 처리 선택 창).
+ * - 표(M4-U5부터 순서·이름·글·활성·작업), 순서 위·아래, 활성 스위치, 생성·편집 대화상자, 삭제(확인창 / 글 처리 선택 창).
  * - 요청: GET·POST /api/admin/categories, PATCH /api/admin/categories/{id}·/order, DELETE /api/admin/categories/{id}?postAction=...
  * - 무효화: 생성·편집·활성·순서 → ['admin','categories'], 삭제 204 → 그 키와 ['admin','posts'] 접두.
  * 클릭·입력은 fireEvent로 한다(MediaLibrary 테스트와 같은 방식). 네이티브 <dialog>는 polyfillDialog로 열림 속성만 흉내 낸다.
@@ -246,11 +246,17 @@ const deleteCalls = () => http.calls.filter((call) => call.method === 'DELETE');
 
 const table = () => screen.getByRole('table');
 const rowOf = (name: string) => within(table()).getByText(name).closest('tr') as HTMLElement;
+// 칸 번호·칸 글자에 기대지 않고 줄마다 "<이름> 편집" 버튼의 이름에서 이름을 읽는다(M4-U5: 이름 칸이 이름+slug 두 줄이 된다).
 const rowNames = () =>
   within(table())
     .getAllByRole('row')
     .slice(1)
-    .map((row) => within(row).getAllByRole('cell')[1]?.textContent?.trim());
+    .map((row) =>
+      row
+        .querySelector('button[aria-label$=" 편집"]')
+        ?.getAttribute('aria-label')
+        ?.replace(/ 편집$/, ''),
+    );
 const button = (name: string) => screen.getByRole('button', { name });
 const isDisabled = (element: HTMLElement) => (element as HTMLButtonElement).disabled;
 const normalized = (element: HTMLElement) => element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
@@ -336,14 +342,25 @@ describe('제목·표 구조 (규약 2·3)', () => {
     expect(listCalls()[0]!.credentials).toBe('include');
   });
 
-  it('열 머리는 순서·이름·slug·글 수·활성·작업이다', async () => {
+  it('열 머리는 순서·이름·글·활성·작업이다(slug·글 수 열은 이름 칸·글 칸으로 합쳐졌다) (M4-U5 규약 2)', async () => {
     await openManager();
 
     expect(
       within(table())
         .getAllByRole('columnheader')
         .map((header) => header.textContent?.trim()),
-    ).toEqual(['순서', '이름', 'slug', '글 수', '활성', '작업']);
+    ).toEqual(['순서', '이름', '글', '활성', '작업']);
+  });
+
+  it('제목 줄에 h1 아래 안내 "공개 사이트에 이 순서대로 보입니다."가 있다 (M4-U5 규약 1)', async () => {
+    await openManager();
+
+    const heading = screen.getByRole('heading', { level: 1, name: '카테고리' });
+    const guide = screen.getByText('공개 사이트에 이 순서대로 보입니다.', { exact: true });
+    expect(guide.className).toMatch(/(?<![\w:-])text-b5\b/);
+    expect(guide.className).toMatch(/(?<![\w:-])text-muted\b/);
+    expect(heading.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(heading.className).toMatch(/(?<![\w:-])text-admin-title\b/);
   });
 
   it('서버 순서 그대로 전체를 한 번에 보인다', async () => {
@@ -352,12 +369,14 @@ describe('제목·표 구조 (규약 2·3)', () => {
     expect(rowNames()).toEqual(['백엔드', '프론트엔드', '일상', '빈 분류', 'DevOps']);
   });
 
-  it('행에 slug와 글 수(postCount)가 보인다', async () => {
+  it('이름 칸에 이름과 slug가 두 줄로, 글 칸에 "<postCount>개"가 보인다 (M4-U5 규약 4·7)', async () => {
     await openManager();
 
-    expect(normalized(rowOf('백엔드'))).toContain('backend');
-    expect(normalized(rowOf('백엔드'))).toContain('3');
-    expect(normalized(rowOf('DevOps'))).toContain('devops');
+    const cells = within(rowOf('백엔드')).getAllByRole('cell');
+    expect(within(cells[1]!).getByText('backend', { exact: true })).toBeInTheDocument();
+    expect(normalized(cells[2]!)).toBe('3개');
+    expect(normalized(within(rowOf('DevOps')).getAllByRole('cell')[2]!)).toBe('1개');
+    expect(normalized(within(rowOf('프론트엔드')).getAllByRole('cell')[2]!)).toBe('0개');
   });
 
   it('draftOnlyCount가 0이면 "작업본만"을 덧붙이지 않는다', async () => {
@@ -366,10 +385,33 @@ describe('제목·표 구조 (규약 2·3)', () => {
     expect(normalized(rowOf('백엔드'))).not.toContain('작업본만');
   });
 
-  it('draftOnlyCount > 0이면 같은 칸에 "· 작업본만 <n>"을 덧붙인다', async () => {
+  it('draftOnlyCount > 0이면 같은 칸에 "2개 · 작업본만 1개"로 덧붙인다 (M4-U5 규약 7)', async () => {
     await openManager();
 
-    expect(normalized(rowOf('일상'))).toMatch(/2\s*·\s*작업본만\s*1/);
+    expect(normalized(within(rowOf('일상')).getAllByRole('cell')[2]!)).toBe('2개 · 작업본만 1개');
+  });
+
+  it('순서 칸에 1부터 번호가 줄마다 보인다 (M4-U5 규약 3)', async () => {
+    await openManager();
+
+    ['백엔드', '프론트엔드', '일상', '빈 분류', 'DevOps'].forEach((name, index) => {
+      expect(
+        within(within(rowOf(name)).getAllByRole('cell')[0]!).getByText(String(index + 1), {
+          exact: true,
+        }),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('위·아래·편집·삭제 버튼은 글자 없는 아이콘 버튼이다 (M4-U5 규약 3·9)', async () => {
+    await openManager();
+
+    for (const label of ['백엔드 위로 이동', '백엔드 아래로 이동', '백엔드 편집', '백엔드 삭제']) {
+      const control = button(label);
+      expect(control.textContent?.trim(), label).toBe('');
+      expect(control.querySelector('svg'), label).not.toBeNull();
+      expect(control, label).toHaveAttribute('title', label);
+    }
   });
 
   it('버튼 이름에 카테고리 이름을 넣는다(위로·아래로·편집·삭제·활성 스위치)', async () => {

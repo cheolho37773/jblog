@@ -12,6 +12,7 @@ import {
   advance,
   beforeUnloadBlocked,
   callsOf,
+  chooseEditorAction,
   confirmDialog,
   FakePostApi,
   flush,
@@ -57,7 +58,7 @@ vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
 }));
 
-vi.mock('./MarkdownSourceInput', async () => {
+vi.mock('@/components/markdown-editor/MarkdownSourceInput', async () => {
   const harness = await import('../../../../test/admin/post-editor-harness');
   return {
     MarkdownSourceInput: harness.MockMarkdownSourceInput,
@@ -65,12 +66,12 @@ vi.mock('./MarkdownSourceInput', async () => {
   };
 });
 
-vi.mock('next/font/google', async () =>
-  (await import('../../../../test/admin/post-editor-harness')).nextFontGoogleMock(),
+vi.mock('next/font/local', async () =>
+  (await import('../../../../test/admin/post-editor-harness')).nextFontLocalMock(),
 );
 
 const preview = vi.hoisted(() => ({ renderPreview: vi.fn() }));
-vi.mock('../actions/render-preview', () => ({
+vi.mock('@/lib/markdown-editor/render-preview', () => ({
   renderPreview: (markdown: string) => preview.renderPreview(markdown),
   MAX_PREVIEW_CHARS: 200_000,
 }));
@@ -196,7 +197,7 @@ describe('409 뒤에는 어떤 저장·발행도 보내지 않는다 (규약 5·
     api.once('DELETE', postPath(POST_ID, '/draft'), () => errorResponse(409, 'DRAFT_REPLACED'));
     await openEditor(POST_ID, '작업본 제목');
 
-    await user().click(button('작업본 폐기'));
+    chooseEditorAction('작업본 폐기');
     await confirmDialog();
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(titleInput()).toHaveValue('작업본 제목');
@@ -249,7 +250,7 @@ describe('미리보기 실패 경로 (MarkdownPreview)', () => {
     });
     const view = await openEditor(POST_ID, '서버 제목');
 
-    await user().click(screen.getByRole('tab', { name: 'Preview' }));
+    await user().click(screen.getByRole('tab', { name: '미리보기' }));
     await advance(PREVIEW_DEBOUNCE_MS + 100);
 
     await waitFor(() => expect(statusTexts(view.container)).not.toEqual([]));
@@ -260,7 +261,7 @@ describe('미리보기 실패 경로 (MarkdownPreview)', () => {
     api = new FakePostApi({ post: adminPost() });
     api.install(http);
     const view = await openEditor(POST_ID, '서버 제목');
-    await user().click(screen.getByRole('tab', { name: 'Preview' }));
+    await user().click(screen.getByRole('tab', { name: '미리보기' }));
     await advance(PREVIEW_DEBOUNCE_MS + 100);
     preview.renderPreview.mockClear();
 

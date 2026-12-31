@@ -15,6 +15,66 @@ export const SAMPLE_PROFILE = {
   socialLinks: [{ type: 'github', url: 'https://github.com/example' }],
 };
 
+// 시드 기술스택. 배열 순서가 곧 sortOrder다. 홈에 보이지 않는 항목(showOnHome: false)도 하나 둔다.
+export const SEED_TECH_STACKS = [
+  {
+    name: 'TypeScript',
+    slug: 'typescript',
+    iconKey: 'typescript',
+    category: 'Language',
+    showOnHome: true,
+  },
+  { name: 'NestJS', slug: 'nestjs', iconKey: 'nestjs', category: 'Framework', showOnHome: true },
+  {
+    name: 'Next.js',
+    slug: 'nextjs',
+    iconKey: 'nextdotjs',
+    category: 'Framework',
+    showOnHome: true,
+  },
+  {
+    name: 'PostgreSQL',
+    slug: 'postgresql',
+    iconKey: 'postgresql',
+    category: 'DB',
+    showOnHome: true,
+  },
+  { name: 'Docker', slug: 'docker', iconKey: 'docker', category: 'Infra', showOnHome: true },
+  {
+    name: 'Kubernetes',
+    slug: 'kubernetes',
+    iconKey: 'kubernetes',
+    category: 'Infra',
+    showOnHome: false,
+  },
+];
+
+// 시드 경력. 회사 이름은 명백한 더미이고 로고는 없다. 진행 중(endedOn: null)인 경력이 하나 있다.
+// 경력에는 유일 키가 없어 표가 비었을 때만 넣는다.
+export const SEED_EXPERIENCES = [
+  {
+    company: '샘플 컴퍼니 A',
+    role: 'Backend Engineer',
+    startedOn: new Date('2024-03-01T00:00:00.000Z'),
+    endedOn: null,
+    description: '디자인 검수용 더미 경력 설명입니다. 관리자 화면에서 실제 내용으로 바꿉니다.',
+  },
+  {
+    company: '샘플 컴퍼니 B',
+    role: 'Junior Developer',
+    startedOn: new Date('2022-01-03T00:00:00.000Z'),
+    endedOn: new Date('2024-02-29T00:00:00.000Z'),
+    description: '디자인 검수용 더미 경력 설명입니다. 관리자 화면에서 실제 내용으로 바꿉니다.',
+  },
+  {
+    company: '샘플 컴퍼니 C',
+    role: 'Intern',
+    startedOn: new Date('2021-07-01T00:00:00.000Z'),
+    endedOn: new Date('2021-12-31T00:00:00.000Z'),
+    description: '디자인 검수용 더미 경력 설명입니다. 관리자 화면에서 실제 내용으로 바꿉니다.',
+  },
+];
+
 // 개요 Q3의 시드 카테고리. 순서가 곧 sortOrder다.
 export const SEED_CATEGORIES = [
   { name: 'Backend', slug: 'backend' },
@@ -41,6 +101,9 @@ const SEED_COVER_FILES = [
   'cover-rose.png',
   'cover-slate.png',
 ];
+
+const seedCoverUrl = (index: number): string =>
+  `${SEED_COVER_URL_PREFIX}${SEED_COVER_FILES[index % SEED_COVER_FILES.length]}`;
 
 // 예약 글은 시간이 지나도 계속 예약 상태로 남도록 아주 먼 미래로 고정한다.
 const SCHEDULED_PUBLISHED_AT = '2099-01-01T00:00:00.000Z';
@@ -85,10 +148,7 @@ function samplePost(input: SamplePostInput): SamplePost {
       publishedOn === null && !input.publishedAtOverride ? null : new Date(publishedAtIso),
     isFeatured: input.isFeatured ?? false,
     readingMinutes: input.readingMinutes,
-    coverImageUrl:
-      input.coverIndex === undefined
-        ? null
-        : `${SEED_COVER_URL_PREFIX}${SEED_COVER_FILES[input.coverIndex % SEED_COVER_FILES.length]}`,
+    coverImageUrl: input.coverIndex === undefined ? null : seedCoverUrl(input.coverIndex),
     tagSlugs: input.tagSlugs ?? [],
     previousSlugs: input.previousSlugs ?? [],
   };
@@ -219,7 +279,7 @@ export function sampleExcerpt(post: SamplePost): string {
 // 콜아웃(`> [!NOTE]`)·코드 블록 메타(`title="..."`)·이미지 캡션(`![alt](url "캡션")`) 문법은
 // 프론트 픽스처(frontend/e2e/fixtures/server.ts)와 같게 맞춘다.
 export function sampleContentMarkdown(post: SamplePost): string {
-  const imageUrl = post.coverImageUrl ?? `${SEED_COVER_URL_PREFIX}${SEED_COVER_FILES[0]}`;
+  const imageUrl = post.coverImageUrl ?? seedCoverUrl(0);
   return [
     `## ${post.title}을 시작하며`,
     '',
@@ -246,4 +306,99 @@ export function sampleContentMarkdown(post: SamplePost): string {
     '본문 끝입니다.',
     '',
   ].join('\n');
+}
+
+export interface SampleProject {
+  slug: string;
+  title: string;
+  summary: string;
+  thumbnailUrl: string;
+  role: string;
+  startedOn: Date;
+  // null이면 진행 중이다.
+  endedOn: Date | null;
+  githubUrl: string | null;
+  demoUrl: string | null;
+  isFeatured: boolean;
+  isPublished: boolean;
+  // 배열 순서가 카드에 보이는 순서다(앞 3개).
+  techStackSlugs: string[];
+}
+
+// 시드 프로젝트. 배열 순서가 곧 sortOrder다. 디자인 검수에 필요한 경우를 고루 담는다:
+// 공개 3개(Featured 2개, 카드에 다 보이지 않는 기술 5개짜리 1개, 진행 중 1개), 비공개 1개.
+export const SAMPLE_PROJECTS: SampleProject[] = [
+  {
+    slug: 'sample-project-1',
+    title: '샘플 프로젝트 1 (진행 중)',
+    summary: '디자인 검수용 더미 프로젝트입니다. 기술이 다섯 개입니다.',
+    thumbnailUrl: seedCoverUrl(0),
+    role: 'Full-stack Engineer',
+    startedOn: new Date('2025-09-01T00:00:00.000Z'),
+    endedOn: null,
+    githubUrl: 'https://github.com/example/sample-project-1',
+    demoUrl: 'https://example.com/sample-project-1',
+    isFeatured: true,
+    isPublished: true,
+    techStackSlugs: ['nestjs', 'nextjs', 'postgresql', 'typescript', 'docker'],
+  },
+  {
+    slug: 'sample-project-2',
+    title: '샘플 프로젝트 2',
+    summary: '디자인 검수용 더미 프로젝트입니다. 데모 링크가 없습니다.',
+    thumbnailUrl: seedCoverUrl(1),
+    role: 'Backend Engineer',
+    startedOn: new Date('2025-02-03T00:00:00.000Z'),
+    endedOn: new Date('2025-07-31T00:00:00.000Z'),
+    githubUrl: 'https://github.com/example/sample-project-2',
+    demoUrl: null,
+    isFeatured: true,
+    isPublished: true,
+    techStackSlugs: ['typescript', 'nestjs', 'postgresql'],
+  },
+  {
+    slug: 'sample-project-3',
+    title: '샘플 프로젝트 3',
+    summary: '디자인 검수용 더미 프로젝트입니다. Home에는 보이지 않습니다.',
+    thumbnailUrl: seedCoverUrl(2),
+    role: 'DevOps Engineer',
+    startedOn: new Date('2024-05-01T00:00:00.000Z'),
+    endedOn: new Date('2024-12-20T00:00:00.000Z'),
+    githubUrl: null,
+    demoUrl: null,
+    isFeatured: false,
+    isPublished: true,
+    techStackSlugs: ['kubernetes', 'docker'],
+  },
+  {
+    slug: 'sample-project-4',
+    title: '샘플 프로젝트 4 (비공개)',
+    summary: '디자인 검수용 더미 프로젝트입니다. 관리자 화면에만 보입니다.',
+    thumbnailUrl: seedCoverUrl(3),
+    role: 'Frontend Engineer',
+    startedOn: new Date('2023-10-02T00:00:00.000Z'),
+    endedOn: new Date('2024-03-29T00:00:00.000Z'),
+    githubUrl: null,
+    demoUrl: null,
+    isFeatured: false,
+    isPublished: false,
+    techStackSlugs: ['nextjs'],
+  },
+];
+
+// 프로젝트 본문의 권장 구조 (프론트 §6.4).
+const PROJECT_CONTENT_SECTIONS = [
+  '개요',
+  '해결한 문제',
+  '기술 선택 이유',
+  '내가 맡은 부분',
+  '트러블슈팅',
+  '성과',
+  '회고',
+];
+
+export function sampleProjectMarkdown(project: SampleProject): string {
+  return PROJECT_CONTENT_SECTIONS.map(
+    (section) => `## ${section}\n\n${project.title}의 디자인 검수용 더미 문장입니다.\n`,
+  ).join('\n');
 }

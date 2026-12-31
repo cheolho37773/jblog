@@ -14,10 +14,13 @@ import {
   accessClaims,
   signAccessJwt,
 } from './fixtures/admin-auth';
+import { clickMenu } from './helpers/admin-nav';
 import { ADMIN_MEDIA_PATH, ADMIN_MEDIA_SEED_PATH } from './fixtures/server';
 import { FIXTURE_API_ORIGIN } from './helpers/post';
 
 // M3-12c ① 선작성: 관리자 미디어 화면 /admin/media (prod 프로젝트, 픽스처 API, 프록시 주소).
+// M4-U8a: 표(행·열 머리)가 카드 목록(ul "미디어 목록", 카드마다 li·h2 파일 이름)으로 바뀌었다. 조회·삭제·URL 조건 검사는 그대로다.
+// 올리기·다운로드·크게 보기·배치는 admin-media-upload·admin-media-preview·admin-media-layout 스펙이 본다.
 // 픽스처 API(e2e/fixtures/server.ts)의 미디어 흉내: GET은 kind·unused·page를 지키고, DELETE는 없는 id 404 MEDIA_NOT_FOUND,
 // 사용처가 있으면 409 MEDIA_IN_USE(+usages), 그 밖은 204. 시험 도구 POST /__fixture/admin-media `{ count, prefix, kind?, usages? }`.
 // 서버 메모리 목록을 다른 테스트 파일도 쓰므로(이미지 선택 창) 이 파일은 serial로 돌리고, 파일 이름은 테스트마다 고유하게 쓴다.
@@ -27,6 +30,7 @@ test.describe.configure({ mode: 'serial' });
 
 const MEDIA_UI_PATH = '/admin/media';
 const POSTS_UI_PATH = '/admin/posts';
+const ADMIN_TITLE = '관리자 | jblog';
 const PAGE_SIZE = 20;
 const MAX_SEED_COUNT = 200;
 const BLOCKING_IMPACTS = ['serious', 'critical'];
@@ -41,7 +45,7 @@ const MESSAGES = {
   confirmTitle: '파일을 삭제할까요?',
 } as const;
 
-type Usage = { ownerType: string; ownerId: string };
+type Usage = { ownerType: string; ownerId: string; title?: string | null; postId?: number | null };
 type MediaItem = { id: string; originalName: string; url: string; usageCount: number };
 type MediaList = { items: MediaItem[]; page: number; totalItems: number; totalPages: number };
 
@@ -110,7 +114,15 @@ const listRequests = (calls: MediaRequest[]) =>
   calls.filter((call) => call.method === 'GET' && call.path === ADMIN_MEDIA_PATH);
 const deleteRequests = (calls: MediaRequest[]) => calls.filter((call) => call.method === 'DELETE');
 
-const rowOf = (page: Page, name: string) => page.getByRole('row').filter({ hasText: name });
+/** 파일 이름(h2)이 있는 카드(li). 표 행 대신이다. */
+const rowOf = (page: Page, name: string) =>
+  page
+    .getByRole('list', { name: '미디어 목록', exact: true })
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { level: 2, name, exact: true }) });
+const mediaListOf = (page: Page) => page.getByRole('list', { name: '미디어 목록', exact: true });
+const allCards = (page: Page) =>
+  page.getByRole('list', { name: '미디어 목록', exact: true }).getByRole('listitem');
 const imageTab = (page: Page) => page.getByRole('tab', { name: '이미지', exact: true });
 const documentTab = (page: Page) => page.getByRole('tab', { name: '문서', exact: true });
 const unusedCheckbox = (page: Page) => page.getByRole('checkbox', { name: '미사용만' });
@@ -151,7 +163,7 @@ test.describe('메뉴·이미지 목록', () => {
     await page.goto(POSTS_UI_PATH);
 
     const menu = page.getByRole('navigation', { name: '관리자 메뉴' });
-    await menu.getByRole('link', { name: '미디어' }).click();
+    await clickMenu(page, '공통', '미디어');
 
     await page.waitForURL((url) => url.pathname === MEDIA_UI_PATH);
     await expect(page.getByRole('heading', { level: 1, name: '미디어' })).toBeVisible();
@@ -166,11 +178,15 @@ test.describe('메뉴·이미지 목록', () => {
     await expect(imageTab(page)).toHaveAttribute('aria-selected', 'true');
     const row = rowOf(page, nameOf(prefix, 2, 'png'));
     await expect(row).toBeVisible();
-    await expect(row.getByText('2.0 KB')).toBeVisible();
-    await expect(row.getByText('미사용')).toBeVisible();
-    await expect(row.getByText(/\d{4}\. \d{1,2}\. \d{1,2}\./)).toBeVisible();
+    // 카드 한 줄: "가로 × 세로 · 크기 · 올린 날짜"
+    await expect(row).toContainText(/\d+ × \d+ · 2\.0 KB · \d{4}\. \d{1,2}\. \d{1,2}\./);
+    await expect(row.getByText('미사용', { exact: true })).toBeVisible();
     await expectImageLoaded(row.locator('img'));
     expect(await row.locator('img').getAttribute('alt')).toBe('');
+    await expect(
+      row.getByRole('link', { name: `${nameOf(prefix, 2, 'png')} 다운로드` }),
+    ).toBeVisible();
+    await expect(page.getByRole('table')).toHaveCount(0);
     await expect(
       row.getByRole('button', { name: `${nameOf(prefix, 2, 'png')} 주소 복사` }),
     ).toBeVisible();
@@ -224,18 +240,19 @@ test.describe('문서 탭·미사용만·쪽 이동은 URL에 담긴다', () => 
     const usedRow = rowOf(page, usedName);
     await expect(usedRow).toBeVisible();
     await expect(usedRow.getByText('PDF', { exact: true })).toBeVisible();
-    await expect(usedRow.getByText('1곳')).toBeVisible();
+    await expect(usedRow.getByText('사용 1곳', { exact: true })).toBeVisible();
     await expect(usedRow.locator('img')).toHaveCount(0);
 
     await page.getByRole('button', { name: '다음' }).click();
     await urlHas(page, { pathname: MEDIA_UI_PATH, search: '?kind=document&page=2' });
     // 다른 시험이 같은 서버 메모리에 문서를 더할 수 있어 2쪽의 구체적인 파일 이름은 고정하지 않고, 화면에 나온 첫 행을 기준으로 삼는다.
-    const secondPageFirstRow = page.getByRole('row').nth(1);
+    // 주소가 먼저 바뀌고 표에는 잠깐 1쪽이 남으므로, 1쪽 맨 위 문서가 사라진 뒤에 읽는다.
+    await expect(rowOf(page, usedName)).toHaveCount(0);
+    const secondPageFirstRow = allCards(page).first();
     await expect(secondPageFirstRow).toBeVisible();
     const secondPageFirstName = (
-      await secondPageFirstRow.getByRole('cell').nth(1).innerText()
+      await secondPageFirstRow.getByRole('heading', { level: 2 }).innerText()
     ).trim();
-    await expect(rowOf(page, usedName)).toHaveCount(0);
 
     await page.reload();
     await expect(documentTab(page)).toHaveAttribute('aria-selected', 'true');
@@ -245,16 +262,16 @@ test.describe('문서 탭·미사용만·쪽 이동은 URL에 담긴다', () => 
     await page.goBack();
     await urlHas(page, { pathname: MEDIA_UI_PATH, search: '?kind=document' });
     await expect(rowOf(page, secondPageFirstName)).toHaveCount(0);
-    await expect(page.getByRole('row').nth(1)).toBeVisible();
+    await expect(allCards(page).first()).toBeVisible();
 
     await page.getByRole('button', { name: '다음' }).click();
     await urlHas(page, { pathname: MEDIA_UI_PATH, search: '?kind=document&page=2' });
     await unusedCheckbox(page).check();
     await urlHas(page, { pathname: MEDIA_UI_PATH, search: '?kind=document&unused=true' });
     // 미사용만 목록에는 사용 중인("N곳") 행이 하나도 없고 방금 만든 사용 중 문서도 없다.
-    await expect(page.getByRole('row').nth(1)).toBeVisible();
+    await expect(allCards(page).first()).toBeVisible();
     await expect(rowOf(page, usedName)).toHaveCount(0);
-    await expect(page.getByRole('row').filter({ hasText: /\d+곳/ })).toHaveCount(0);
+    await expect(allCards(page).filter({ hasText: /사용 \d+곳/ })).toHaveCount(0);
 
     await unusedCheckbox(page).uncheck();
     await urlHas(page, { pathname: MEDIA_UI_PATH, search: '?kind=document' });
@@ -362,7 +379,8 @@ test.describe('삭제', () => {
     expect(deletes[0]!.headers['x-requested-with']).toBe('jblog');
   });
 
-  test('사용 중인 파일은 409로 거부되어 사용처 목록(글 링크)이 안내되고 파일은 목록에 남는다', async ({
+  // M4-U8f 규약 13: 번호("글 #12")로 적던 사용처를 없애고, alert는 안내 문구만 두고 그 아래에 사용처 조회의 이름 목록을 보인다.
+  test('사용 중인 파일은 409로 거부되어 안내 아래에 사용처 이름 목록(글 링크)이 보이고 파일은 목록에 남는다', async ({
     page,
     request,
   }) => {
@@ -371,26 +389,33 @@ test.describe('삭제', () => {
       prefix,
       count: 1,
       usages: [
-        { ownerType: 'post', ownerId: '12' },
-        { ownerType: 'post_draft', ownerId: '7' },
+        { ownerType: 'post', ownerId: '41', title: '캐시 이야기', postId: 12 },
+        { ownerType: 'post_draft', ownerId: '77', title: '캐시 이야기 수정', postId: 12 },
       ],
     });
     const name = nameOf(prefix, 1, 'png');
     await openMedia(page);
-    await expect(rowOf(page, name).getByText('2곳')).toBeVisible();
+    await expect(rowOf(page, name).getByText('사용 2곳', { exact: true })).toBeVisible();
 
     await deleteViaUi(page, name);
 
     const alert = page.getByRole('alert').filter({ hasText: MESSAGES.inUse });
-    await expect(alert).toContainText(MESSAGES.inUse);
+    await expect(alert).toHaveText(MESSAGES.inUse);
     await expect(confirmDialog(page)).toHaveCount(0);
-    const usageList = alert.getByRole('list');
-    await expect(usageList.getByRole('listitem')).toHaveText(['글 #12', '글 작업본']);
-    await expect(usageList.getByRole('link', { name: '글 #12' })).toHaveAttribute(
+    await expect(alert.getByRole('list')).toHaveCount(0);
+    const usageList = page.getByRole('list', { name: '사용처', exact: true });
+    await expect(usageList.getByRole('listitem')).toHaveText([
+      /^글\s*캐시 이야기$/,
+      /^수정본\s*캐시 이야기 수정$/,
+    ]);
+    await expect(usageList.getByRole('link', { name: '캐시 이야기', exact: true })).toHaveAttribute(
       'href',
       '/admin/posts/12',
     );
-    await expect(usageList.getByRole('link')).toHaveCount(1);
+    await expect(
+      usageList.getByRole('link', { name: '캐시 이야기 수정', exact: true }),
+    ).toHaveAttribute('href', '/admin/posts/12');
+    await expect(page.getByText(/글 #\d+/)).toHaveCount(0);
     await expect(rowOf(page, name)).toBeVisible();
   });
 
@@ -471,18 +496,27 @@ test.describe('삭제', () => {
     context,
     request,
   }) => {
-    const before = await fetchMediaList(context, `kind=document&page=1&size=${PAGE_SIZE}`);
-    // 새 파일을 더한 뒤 전체 개수가 20n+1이 되게 맞춘다(마지막 쪽에 파일이 정확히 하나).
-    const toAdd = ((((1 - before.totalItems) % PAGE_SIZE) + PAGE_SIZE) % PAGE_SIZE) + PAGE_SIZE;
-    expect(toAdd).toBeLessThanOrEqual(MAX_SEED_COUNT);
-    await seedMedia(request, { prefix: uniqueName('last'), count: toAdd, kind: 'document' });
-    const total = before.totalItems + toAdd;
-    const lastPage = Math.ceil(total / PAGE_SIZE);
-    const last = await fetchMediaList(context, `kind=document&page=${lastPage}&size=${PAGE_SIZE}`);
-    expect(last.items).toHaveLength(1);
-    const lonely = last.items[0]!.originalName;
-    await openMedia(page, `?kind=document&page=${lastPage}`);
-    await expect(rowOf(page, lonely)).toBeVisible();
+    // 같은 픽스처 서버에 다른 시험(PDF 올리기·이력서 올리기)이 병렬로 문서를 더할 수 있다. 그러면 "마지막 쪽에 정확히 하나"가
+    // 깨지므로, 화면에 마지막 쪽 카드가 하나만 보이는 것까지 확인될 때까지 맞추기를 다시 한다(삭제 직전의 틈만 남는다).
+    let lonely = '';
+    let lastPage = 1;
+    await expect(async () => {
+      const before = await fetchMediaList(context, `kind=document&page=1&size=${PAGE_SIZE}`);
+      // 새 파일을 더한 뒤 전체 개수가 20n+1이 되게 맞춘다(마지막 쪽에 파일이 정확히 하나).
+      const toAdd = ((((1 - before.totalItems) % PAGE_SIZE) + PAGE_SIZE) % PAGE_SIZE) + PAGE_SIZE;
+      expect(toAdd).toBeLessThanOrEqual(MAX_SEED_COUNT);
+      await seedMedia(request, { prefix: uniqueName('last'), count: toAdd, kind: 'document' });
+      lastPage = Math.ceil((before.totalItems + toAdd) / PAGE_SIZE);
+      const last = await fetchMediaList(
+        context,
+        `kind=document&page=${lastPage}&size=${PAGE_SIZE}`,
+      );
+      expect(last.items).toHaveLength(1);
+      lonely = last.items[0]!.originalName;
+      await openMedia(page, `?kind=document&page=${lastPage}`);
+      await expect(rowOf(page, lonely)).toBeVisible({ timeout: 2_000 });
+      await expect(allCards(page)).toHaveCount(1, { timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
 
     await deleteViaUi(page, lonely);
 
@@ -491,7 +525,7 @@ test.describe('삭제', () => {
     await urlHas(page, { pathname: MEDIA_UI_PATH, search: previousSearch });
     await expect(rowOf(page, lonely)).toHaveCount(0);
     await expect(page.getByText('업로드한 파일이 없습니다.')).toHaveCount(0);
-    await expect(page.getByRole('table')).toBeVisible();
+    await expect(mediaListOf(page)).toBeVisible();
   });
 });
 
@@ -511,6 +545,8 @@ test.describe('접근성', () => {
     const imageResult = await new AxeBuilder({ page }).analyze();
     await documentTab(page).click();
     await expect(rowOf(page, nameOf(`${prefix}d`, 2, 'pdf'))).toBeVisible();
+    // 주소가 바뀌면 Next가 <title>을 지우고 스트리밍으로 온 제목을 다시 넣는다. 그 틈에 검사하면 document-title 위반으로 잡힌다
+    await expect(page).toHaveTitle(ADMIN_TITLE);
     const documentResult = await new AxeBuilder({ page }).analyze();
     await imageTab(page).click();
     await rowOf(page, name)

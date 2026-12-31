@@ -15,7 +15,7 @@ import {
  * M3-12c ① 선작성: 관리자 미디어 화면용 API 호출 (지시서 규약 3·9·11, "테스트 대상 인터페이스").
  * - listMedia: GET /api/admin/media?kind&page[&size][&unused=true]. unused=false면 쿼리에서 뺀다.
  * - deleteMedia: DELETE /api/admin/media/{id} (CSRF·쿠키). 204는 값 없이 끝난다. 실패는 MediaApiError.
- * - MediaApiError: usages(기본 []), isInUse(409 && MEDIA_IN_USE). 409 본문의 usages를 담는다.
+ * - MediaApiError: isInUse(409 && MEDIA_IN_USE). M4-U8f부터 usages를 더 담지 않는다(이름은 사용처 조회 fetchMediaUsages가 준다).
  * - MEDIA_QUERY_KEY = ['admin','media']. 기존 IMAGE_LIST_QUERY_KEY는 이 접두 아래다.
  * adminApi는 createClient 시점의 전역 fetch를 잡으므로 모의는 최상단에서 설치하고 테스트마다 모듈을 새로 불러온다.
  */
@@ -35,17 +35,16 @@ interface MediaApiModule {
   MediaApiError: new (
     status: number,
     code?: string,
-    usages?: Usage[],
   ) => Error & {
     status: number;
     code?: string;
-    usages: Usage[];
     isInUse: boolean;
     isSignedOut: boolean;
   };
   listMedia(query: {
     kind: 'image' | 'document';
     unused: boolean;
+    q?: string;
     page: number;
     size?: number;
   }): Promise<Record<string, unknown>>;
@@ -136,6 +135,41 @@ describe('listMedia: GET /api/admin/media (규약 3)', () => {
     expect(queryOf(http.calls[0]!).get('page')).toBe('3');
   });
 
+  it('q를 주면 q 쿼리로 보낸다(M4-U8d, 한글·%·&·#·공백이 든 값도 그대로 되읽힌다)', async () => {
+    http.respondWith(() => jsonResponse(200, body));
+    const { listMedia } = await loadMediaApi();
+    const q = '100% 캐시 & #태그';
+
+    await listMedia({ kind: 'image', unused: false, q, page: 1, size: 20 });
+
+    expect(queryOf(http.calls[0]!).getAll('q')).toEqual([q]);
+    expect(queryOf(http.calls[0]!).get('kind')).toBe('image');
+  });
+
+  it('q가 빈 문자열이거나 없으면 쿼리에서 뺀다', async () => {
+    http.respondWith(() => jsonResponse(200, body));
+    const { listMedia } = await loadMediaApi();
+
+    await listMedia({ kind: 'image', unused: false, q: '', page: 1, size: 20 });
+    await listMedia({ kind: 'image', unused: false, page: 1, size: 20 });
+
+    expect(queryOf(http.calls[0]!).has('q')).toBe(false);
+    expect(queryOf(http.calls[1]!).has('q')).toBe(false);
+  });
+
+  it('q와 미사용만·문서·2쪽을 함께 보낸다', async () => {
+    http.respondWith(() => jsonResponse(200, body));
+    const { listMedia } = await loadMediaApi();
+
+    await listMedia({ kind: 'document', unused: true, q: 'report', page: 2, size: 20 });
+
+    const query = queryOf(http.calls[0]!);
+    expect(query.get('kind')).toBe('document');
+    expect(query.get('unused')).toBe('true');
+    expect(query.get('q')).toBe('report');
+    expect(query.get('page')).toBe('2');
+  });
+
   it('실패는 MediaApiError(status, code)로 던진다', async () => {
     http.respondWith(() => errorResponse(500, 'INTERNAL_ERROR'));
     const { listMedia, MediaApiError } = await loadMediaApi();
@@ -164,7 +198,7 @@ describe('deleteMedia: DELETE /api/admin/media/{id} (규약 9·11)', () => {
     expect(call!.credentials).toBe('include');
   });
 
-  it('409 MEDIA_IN_USE는 usages를 담은 isInUse인 MediaApiError로 던진다', async () => {
+  it('409 MEDIA_IN_USE는 isInUse인 MediaApiError로 던지고 본문의 usages는 담지 않는다(M4-U8f)', async () => {
     const usages: Usage[] = [
       { ownerType: 'post', ownerId: '12' },
       { ownerType: 'post_draft', ownerId: '7' },
@@ -175,7 +209,8 @@ describe('deleteMedia: DELETE /api/admin/media/{id} (규약 9·11)', () => {
     const failure = await deleteMedia(MEDIA_ID).catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(MediaApiError);
-    expect(failure).toMatchObject({ status: 409, code: 'MEDIA_IN_USE', isInUse: true, usages });
+    expect(failure).toMatchObject({ status: 409, code: 'MEDIA_IN_USE', isInUse: true });
+    expect(failure).not.toHaveProperty('usages');
   });
 
   it('409라도 코드가 MEDIA_IN_USE가 아니면 isInUse가 아니다', async () => {
@@ -187,7 +222,7 @@ describe('deleteMedia: DELETE /api/admin/media/{id} (규약 9·11)', () => {
     expect(failure).toMatchObject({ status: 409, code: 'SOMETHING_ELSE', isInUse: false });
   });
 
-  it('404 MEDIA_NOT_FOUND는 상태·코드를 담아 던지고 usages는 빈 배열이다', async () => {
+  it('404 MEDIA_NOT_FOUND는 상태·코드를 담아 던진다', async () => {
     http.respondWith(() => errorResponse(404, 'MEDIA_NOT_FOUND'));
     const { deleteMedia } = await loadMediaApi();
 
@@ -197,7 +232,6 @@ describe('deleteMedia: DELETE /api/admin/media/{id} (규약 9·11)', () => {
       status: 404,
       code: 'MEDIA_NOT_FOUND',
       isInUse: false,
-      usages: [],
     });
   });
 
@@ -214,21 +248,18 @@ describe('deleteMedia: DELETE /api/admin/media/{id} (규약 9·11)', () => {
   });
 });
 
-describe('MediaApiError.usages·isInUse (규약 11)', () => {
-  it('세 번째 인자를 생략하면 usages는 빈 배열이다', async () => {
+describe('MediaApiError.isInUse (규약 11, M4-U8f)', () => {
+  it('usages 속성이 없다(사용처 이름은 사용처 조회가 준다)', async () => {
     const { MediaApiError } = await loadMediaApi();
 
-    expect(new MediaApiError(500).usages).toEqual([]);
+    expect(new MediaApiError(500)).not.toHaveProperty('usages');
+    expect(new MediaApiError(409, 'MEDIA_IN_USE')).not.toHaveProperty('usages');
   });
 
   it('409 && MEDIA_IN_USE일 때만 isInUse다', async () => {
     const { MediaApiError } = await loadMediaApi();
-    const usages = [{ ownerType: 'project', ownerId: '3' }];
 
-    expect(new MediaApiError(409, 'MEDIA_IN_USE', usages)).toMatchObject({
-      isInUse: true,
-      usages,
-    });
+    expect(new MediaApiError(409, 'MEDIA_IN_USE')).toMatchObject({ isInUse: true });
     expect(new MediaApiError(409, 'OTHER').isInUse).toBe(false);
     expect(new MediaApiError(404, 'MEDIA_IN_USE').isInUse).toBe(false);
     expect(new MediaApiError(409).isInUse).toBe(false);
