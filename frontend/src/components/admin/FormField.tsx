@@ -26,6 +26,8 @@ type FormFieldProps = {
   /** 라벨 앞에 스크린리더만 읽는 글자를 붙인다(보이는 라벨은 짧게 두고 이름은 대상까지 밝힐 때). 라벨과의 사이 공백은 이 부품이 넣는다. */
   labelPrefix?: string;
   inputMode?: 'email';
+  /** 브라우저 자동완성 힌트. 아이콘 키·주소처럼 기억시킬 값이 아니면 'off'. */
+  autoComplete?: 'off';
   /** 이 묶음 밖의 요소(예: 미리보기 설명)를 aria-describedby에 더 잇는다. */
   describedBy?: string;
   className?: string;
@@ -73,6 +75,7 @@ export function FormField({
   hideLabel,
   labelPrefix,
   inputMode,
+  autoComplete,
   describedBy,
   className,
 }: FormFieldProps) {
@@ -83,6 +86,7 @@ export function FormField({
     id,
     value,
     disabled,
+    autoComplete,
     'aria-invalid': error ? true : undefined,
     'aria-describedby': descriptions || undefined,
     className: cn(CONTROL_CLASS, error ? 'border-danger' : 'border-border-strong'),

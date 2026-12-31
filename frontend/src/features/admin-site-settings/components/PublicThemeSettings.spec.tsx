@@ -688,3 +688,79 @@ describe('M4-U9a 테마 선택 상자와 그림 (규약 6)', () => {
     expect(card).toContainElement(failure);
   });
 });
+
+describe('M4-U9b 라디오를 고른 뒤 포커스 (규약 9)', () => {
+  /** 브라우저는 잠긴(disabled) 요소에서 포커스를 body로 보낸다. jsdom은 그러지 않으므로 같은 상태를 만든다. */
+  const loseFocus = () => act(() => (document.activeElement as HTMLElement | null)?.blur());
+
+  it('고르고 요청이 끝나면(성공) 그때 선택된 라디오로 포커스가 돌아온다', async () => {
+    const hold = deferred();
+    fake.onPatch = async (call) => {
+      await hold.gate;
+      return jsonResponse(200, { publicTheme: bodyOf(call).publicTheme });
+    };
+    fake.publicTheme = 'LIGHT';
+    await openSettings();
+    radio('라이트').focus();
+
+    fireEvent.click(radio('다크'));
+    await waitFor(() => expect(radio('다크')).toBeDisabled());
+    loseFocus();
+    hold.release();
+
+    await waitFor(() => expect(checkedName()).toEqual(['다크']));
+    await waitFor(() => expect(radio('다크')).toBeEnabled());
+    await waitFor(() => expect(radio('다크')).toHaveFocus());
+  });
+
+  it('요청이 실패해 원래 값이 되면 원래 라디오로 포커스가 돌아온다', async () => {
+    const hold = deferred();
+    fake.onPatch = async () => {
+      await hold.gate;
+      return errorResponse(500, 'INTERNAL_ERROR');
+    };
+    fake.publicTheme = 'LIGHT';
+    await openSettings();
+    radio('라이트').focus();
+
+    fireEvent.click(radio('다크'));
+    await waitFor(() => expect(radio('다크')).toBeDisabled());
+    loseFocus();
+    hold.release();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(TEXT.changeFailed);
+    await waitFor(() => expect(checkedName()).toEqual(['라이트']));
+    await waitFor(() => expect(radio('라이트')).toHaveFocus());
+  });
+
+  it('잠긴 동안 사용자가 다른 곳으로 옮겼으면 빼앗지 않는다', async () => {
+    const hold = deferred();
+    fake.onPatch = async (call) => {
+      await hold.gate;
+      return jsonResponse(200, { publicTheme: bodyOf(call).publicTheme });
+    };
+    const other = document.createElement('button');
+    other.textContent = '다른 곳';
+    document.body.appendChild(other);
+    fake.publicTheme = 'LIGHT';
+    await openSettings();
+    radio('라이트').focus();
+
+    fireEvent.click(radio('다크'));
+    await waitFor(() => expect(radio('다크')).toBeDisabled());
+    other.focus();
+    hold.release();
+
+    await waitFor(() => expect(checkedName()).toEqual(['다크']));
+    await waitFor(() => expect(radio('다크')).toBeEnabled());
+    await act(async () => {});
+    expect(other).toHaveFocus();
+    other.remove();
+  });
+
+  it('처음 그릴 때는 포커스를 옮기지 않는다', async () => {
+    await openSettings();
+
+    expect(document.body).toHaveFocus();
+  });
+});

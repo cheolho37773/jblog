@@ -1,6 +1,9 @@
+'use client';
+
 import type { LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import type { ButtonHTMLAttributes, Ref } from 'react';
+import { useRefocusAfterPending } from '@/components/admin/use-refocus-after-pending';
 import { cn } from '@/lib/cn';
 
 const ICON_SIZE = 19;
@@ -25,14 +28,20 @@ export function AdminIconButton({
   icon: Icon,
   className,
   type = 'button',
+  onClick,
   ...props
 }: AdminIconButtonProps) {
+  const { remember } = useRefocusAfterPending(Boolean(props.disabled));
   return (
     <button
       type={type}
       aria-label={label}
       title={label}
       className={cn(ICON_BUTTON_CLASSES, className)}
+      onClick={(event) => {
+        remember(event);
+        onClick?.(event);
+      }}
       {...props}
     >
       <Icon size={ICON_SIZE} aria-hidden="true" />

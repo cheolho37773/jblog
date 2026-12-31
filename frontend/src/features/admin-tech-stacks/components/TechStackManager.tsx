@@ -19,6 +19,7 @@ import {
   MESSAGES,
   deleteConfirmDescription,
 } from '../lib/tech-stack-messages';
+import { useRowRemovedFocus } from '@/components/admin/use-row-removed-focus';
 import { useDialogSession } from '@/components/admin/use-dialog-session';
 import { TECH_STACK_SCOPE_VIEWS } from '../lib/tech-stack-scope-view';
 import { useTechIconLookup } from '@/lib/tech-icons/use-tech-icon-lookup';
@@ -92,6 +93,8 @@ export function TechStackManager({ scope }: { scope: TechStackScope }) {
   } = useTechStackOrder(scope, list.data, notify);
   const commands = useTechStackCommands(scope, notify, { trackOpen, close: () => show(null) });
 
+  const rowFocus = useRowRemovedFocus(list.data);
+
   function open(next: OpenDialog) {
     notify.clear();
     show(next);
@@ -108,7 +111,9 @@ export function TechStackManager({ scope }: { scope: TechStackScope }) {
       {/* 줄을 바꾸지 않는다: 안내가 길어도 주 버튼은 좁은 화면에서 오른쪽에 남고, 안내 글자가 줄을 바꾼다. */}
       <div className="flex items-center justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="text-admin-title text-strong">{view.title}</h1>
+          <h1 tabIndex={-1} className="text-admin-title text-strong">
+            {view.title}
+          </h1>
           <p className="text-b5 text-muted">
             {view.showsHome ? (
               <>
@@ -146,7 +151,10 @@ export function TechStackManager({ scope }: { scope: TechStackScope }) {
             onMove: moveTechStack,
             onToggleHome: (techStack) => void commands.setShowOnHome(techStack),
             onEdit: (techStack) => open({ type: 'edit', techStack }),
-            onDelete: (techStack) => open({ type: 'delete', techStack }),
+            onDelete: (techStack) => {
+              rowFocus.remember('delete', techStack.id);
+              open({ type: 'delete', techStack });
+            },
           }}
         />
       </div>

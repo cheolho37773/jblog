@@ -1,8 +1,9 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type ChangeEvent } from 'react';
 import { Notices, type Notice } from '@/components/admin/Notices';
+import { useRefocusAfterPending } from '@/components/admin/use-refocus-after-pending';
 import { AdminCard } from '@/components/admin/ui/AdminCard';
 import { ThemeThumbnail } from './ThemeThumbnail';
 import { mergeChangedField } from '../lib/site-settings-cache';
@@ -24,6 +25,12 @@ const OPTIONS: ReadonlyArray<{ value: PublicTheme; label: string; changed: strin
 ];
 
 const SYSTEM_VALUE: PublicTheme = 'SYSTEM';
+
+const RADIO_GROUP_SELECTOR = '[role="radiogroup"]';
+
+/** 요청이 끝난 뒤 선택된 라디오. 성공하면 새 값, 실패하면 원래 값이다. 기억해 둔 것은 라디오 묶음이다. */
+const selectedRadioOf = (group: HTMLElement): HTMLElement | null =>
+  group.querySelector<HTMLElement>('input[type="radio"]:checked');
 
 const MESSAGES = {
   description: '공개 사이트에만 적용됩니다. 관리자 화면의 테마는 오른쪽 위 버튼으로 따로 바꿉니다.',
@@ -59,7 +66,7 @@ function ThemeOption({
   checked: boolean;
   disabled: boolean;
   describedBy?: string;
-  onSelect: () => void;
+  onSelect: (event: ChangeEvent<HTMLInputElement>) => void;
 }) {
   const state = checked ? BOX_SELECTED : BOX_IDLE;
   return (
@@ -100,8 +107,13 @@ export function PublicThemeSettings() {
   const descriptionId = useId();
   const systemHelpId = useId();
 
-  async function select(option: (typeof OPTIONS)[number]) {
+  // 방향키로 고르면 포커스가 새 라디오로 옮겨진 뒤 변경이 일어난다. 요청 중 잠겨 포커스가 사라지면 끝난 뒤 선택된 라디오로 돌린다.
+  const { remember } = useRefocusAfterPending(isSaving, selectedRadioOf);
+
+  async function select(option: (typeof OPTIONS)[number], event: ChangeEvent<HTMLInputElement>) {
     if (savingRef.current) return;
+    const group = event.currentTarget.closest<HTMLElement>(RADIO_GROUP_SELECTOR);
+    if (group) remember({ currentTarget: group });
     savingRef.current = true;
     setIsSaving(true);
     setNotice(null);
@@ -148,7 +160,7 @@ function Body({
   descriptionId: string;
   systemHelpId: string;
   disabled: boolean;
-  onSelect: (option: (typeof OPTIONS)[number]) => void;
+  onSelect: (option: (typeof OPTIONS)[number], event: ChangeEvent<HTMLInputElement>) => void;
 }) {
   if (settings.isPending) {
     return (
@@ -181,7 +193,7 @@ function Body({
             checked={option.value === current}
             disabled={disabled}
             describedBy={option.value === SYSTEM_VALUE ? systemHelpId : undefined}
-            onSelect={() => onSelect(option)}
+            onSelect={(event) => onSelect(option, event)}
           />
         ))}
       </div>

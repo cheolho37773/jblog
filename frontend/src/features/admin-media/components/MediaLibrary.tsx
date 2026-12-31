@@ -18,6 +18,7 @@ import {
 } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Pager } from '@/components/admin/Pager';
+import { useRowRemovedFocus } from '@/components/admin/use-row-removed-focus';
 import { AdminSearchField } from '@/components/admin/ui/AdminSearchField';
 import { AdminTabs } from '@/components/admin/ui/AdminTabs';
 import { useCopyFeedback, type CopyStatus } from '@/components/protection/copy-to-clipboard';
@@ -221,6 +222,14 @@ export function MediaLibrary() {
     placeholderData: keepPreviousData,
   });
 
+  // 지운 파일의 줄이 사라진 뒤 같은 자리의 삭제 버튼으로 포커스를 잇는다.
+  const rowFocus = useRowRemovedFocus(list.data?.items);
+
+  function askDelete(item: MediaListItem) {
+    rowFocus.remember('delete', item.id);
+    setPendingDelete(item);
+  }
+
   const setDeleting = (id: string, on: boolean) =>
     setDeletingIds((current) => {
       const next = new Set(current);
@@ -296,7 +305,9 @@ export function MediaLibrary() {
       >
         <div className="flex items-center justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="text-admin-title text-strong">미디어</h1>
+            <h1 tabIndex={-1} className="text-admin-title text-strong">
+              미디어
+            </h1>
             <p className="text-b5 text-muted">파일을 이 화면에 끌어 놓아도 올라갑니다.</p>
           </div>
           <MediaUploadButton
@@ -353,7 +364,7 @@ export function MediaLibrary() {
             isDeleting: (item) => deletingIds.has(item.id),
             onOpen: openPreview,
             onCopy: (item) => void copyFeedback.copy(item.url),
-            onDelete: setPendingDelete,
+            onDelete: askDelete,
           }}
         />
         {list.data && (

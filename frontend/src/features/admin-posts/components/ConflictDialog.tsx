@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { useFocusReturn } from '@/components/admin/useFocusReturn';
-import { Button } from '@/components/ui/Button';
+import { adminDialogClass, DialogActions } from '@/components/admin/AdminDialog';
+import { AdminButton } from '@/components/admin/ui/AdminButton';
 import type { EditorFields } from '../lib/editor-fields';
 import type { ConflictCode } from '../lib/post-api';
 import { ConflictCompare } from './ConflictCompare';
@@ -108,7 +109,7 @@ export function ConflictDialog({
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
         onClose={onLater}
-        className="bg-surface text-body border-border shadow-md backdrop:bg-overlay m-auto w-full max-w-2xl rounded-lg border p-6"
+        className={adminDialogClass('max-w-2xl')}
       >
         <h2 id={titleId} className="text-h4 text-strong">
           {copy.title}
@@ -117,24 +118,19 @@ export function ConflictDialog({
           {copy.description}
         </p>
         <ConflictCompare server={server} mine={mine} labels={COMPARE_LABELS} />
-        <div className="mt-6 flex flex-wrap justify-end gap-2">
-          <Button variant="primary" className="px-4 py-2" onClick={onLoadServer}>
+        <DialogActions>
+          <AdminButton variant="primary" onClick={onLoadServer}>
             서버 버전 불러오기
-          </Button>
+          </AdminButton>
           {allowApplyMine && (
-            <Button
-              id={applyButtonId}
-              variant="outline"
-              className="px-4 py-2"
-              onClick={confirm.ask}
-            >
+            <AdminButton id={applyButtonId} variant="secondary" onClick={confirm.ask}>
               내 버전 적용
-            </Button>
+            </AdminButton>
           )}
-          <Button variant="outline" className="px-4 py-2" onClick={onLater}>
+          <AdminButton variant="secondary" onClick={onLater}>
             나중에
-          </Button>
-        </div>
+          </AdminButton>
+        </DialogActions>
       </dialog>
       {/* 확인 단계는 충돌 확인창 밖(형제)에 둔다. 안에 두면 확인 단계가 닫힐 때의 close 이벤트가
           React 트리를 따라 충돌 확인창의 onClose([나중에])까지 전해진다. */}

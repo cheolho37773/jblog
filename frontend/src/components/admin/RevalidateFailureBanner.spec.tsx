@@ -743,3 +743,88 @@ describe('Codex r1 — 재조회 실패 시 배너 숨김 (규약 2 보충)', ()
     expect(server.retried).toEqual(['1', '2']);
   });
 });
+
+describe('M4-U9b 재시도 버튼 모양과 포커스 (규약 5·10·14)', () => {
+  /** 배너를 <main> 안에 그린다(실제 AdminShell처럼). 성공해 배너가 사라지면 main에 포커스가 가야 한다. */
+  async function renderBannerInMain() {
+    const main = document.createElement('main');
+    document.body.appendChild(main);
+    const path = './RevalidateFailureBanner';
+    const { RevalidateFailureBanner } = (await import(/* @vite-ignore */ path)) as {
+      RevalidateFailureBanner: ComponentType;
+    };
+    render(
+      <QueryClientProvider client={client}>
+        <RevalidateFailureBanner />
+      </QueryClientProvider>,
+      { container: main },
+    );
+    return main;
+  }
+
+  afterEach(() => {
+    document.querySelectorAll('main').forEach((main) => main.remove());
+  });
+
+  it('[재시도]는 secondary AdminButton이다(흰 바탕·border-strong·rounded-admin-control·최소 높이 44)', async () => {
+    server.seed(1);
+    await renderBanner();
+    await waitFor(() => bannerOf(1));
+
+    const className = retryButton().className;
+    expect(className).toMatch(/\bbg-surface\b/);
+    expect(className).toMatch(/\bborder-border-strong\b/);
+    expect(className).toMatch(/\brounded-admin-control\b/);
+    expect(className).toMatch(/\bmin-h-11\b/);
+  });
+
+  it('재시도가 모두 성공해 배너가 사라지면 main(tabindex=-1)에 포커스를 둔다', async () => {
+    server.seed(1);
+    const main = await renderBannerInMain();
+    await waitFor(() => bannerOf(1));
+    retryButton().focus();
+
+    fireEvent.click(retryButton());
+
+    await waitFor(() => expect(screen.queryByText(/캐시 갱신 실패/)).toBeNull());
+    await waitFor(() => expect(main).toHaveFocus());
+    expect(main).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('재시도가 실패해 배너가 남으면 잠긴 동안 사라진 포커스를 [재시도]로 되돌린다', async () => {
+    server.seed(1, ['error']);
+    server.hold('1');
+    await renderBannerInMain();
+    await waitFor(() => bannerOf(1));
+    retryButton().focus();
+
+    fireEvent.click(retryButton());
+    await screen.findByText(RETRYING_TEXT);
+    // 브라우저는 잠긴(disabled) 버튼에서 포커스를 body로 보낸다. jsdom은 그러지 않으므로 같은 상태를 만든다.
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    await act(async () => server.release('1'));
+
+    await waitFor(() => expect(alertText()).toBe(FAILED_MESSAGE));
+    await waitFor(() => expect(retryButton()).toHaveFocus());
+  });
+
+  it('잠긴 동안 사용자가 다른 곳으로 옮겼으면 빼앗지 않는다', async () => {
+    server.seed(1, ['error']);
+    server.hold('1');
+    const main = await renderBannerInMain();
+    const elsewhere = document.createElement('button');
+    elsewhere.textContent = '다른 곳';
+    main.appendChild(elsewhere);
+    await waitFor(() => bannerOf(1));
+
+    fireEvent.click(retryButton());
+    await screen.findByText(RETRYING_TEXT);
+    elsewhere.focus();
+    await act(async () => server.release('1'));
+
+    await waitFor(() => expect(alertText()).toBe(FAILED_MESSAGE));
+    await act(async () => {});
+    await act(async () => {});
+    expect(elsewhere).toHaveFocus();
+  });
+});

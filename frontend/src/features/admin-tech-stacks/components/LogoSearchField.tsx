@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react';
-import { Input } from '@/components/ui/Input';
+import { FormField } from '@/components/admin/FormField';
 import type { TechIconOption } from '@/lib/tech-icons/tech-icon';
 import type { LogoSearchState } from '../lib/use-tech-icon-search';
 import { MESSAGES } from '../lib/tech-stack-messages';
@@ -64,13 +64,14 @@ export function LogoSearchField({ value, error, search, onType, onPick }: LogoSe
   const hintId = useId();
   return (
     <div className="flex flex-col gap-2">
-      <Input
+      <FormField
+        id={`${hintId}-input`}
         label="아이콘 키"
         value={value}
         error={error}
         autoComplete="off"
-        aria-describedby={hintId}
-        onChange={(event) => onType(event.target.value)}
+        describedBy={hintId}
+        onChange={onType}
       />
       {/* 안내 영역은 내용이 생기기 전에도 있어야 보조기기가 변화를 알린다. */}
       <div id={hintId} aria-live="polite" className="text-b5 text-muted empty:hidden">

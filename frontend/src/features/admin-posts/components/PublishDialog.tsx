@@ -2,6 +2,7 @@
 
 import { useId, useState } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
+import { ADMIN_INPUT_CLASS } from '@/components/admin/ui/input-class';
 import { futureIsoOf, toLocalInputValue } from '../lib/local-date-time';
 
 // 초안 발행 확인창 (지시서 M3-11 규약 9): 즉시(기본) 또는 예약. 예약은 지금보다 미래 시각만 받는다.
@@ -73,7 +74,7 @@ export function PublishDialog({
                 setLocalTime(event.target.value);
                 setError(null);
               }}
-              className="text-b4 bg-input-bg text-body border-border-strong rounded-md border px-3 py-2"
+              className={ADMIN_INPUT_CLASS}
             />
           </div>
         )}

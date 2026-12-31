@@ -482,3 +482,49 @@ describe('[업로드한 이미지] (규약 6)', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 });
+
+describe('M4-U9b 관리자 모양 (규약 1·4)', () => {
+  it('[닫기]는 이름이 "닫기"인 44 아이콘 버튼(X)이다: 글자 없이 아이콘만 있다', async () => {
+    await openPicker();
+
+    const close = within(dialog()).getByRole('button', { name: '닫기' });
+    expect(close.className).toMatch(/\bsize-11\b/);
+    expect(close.querySelector('svg')).not.toBeNull();
+    expect(close.textContent?.trim()).toBe('');
+  });
+
+  it('[닫기]를 누르면 onClose를 부르고 onSelect는 부르지 않는다(모양을 바꿔도 동작은 그대로)', async () => {
+    await openPicker();
+
+    await userEvent.setup().click(within(dialog()).getByRole('button', { name: '닫기' }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('[파일 선택]과 쪽 이동 [이전]·[다음]은 secondary 모양(흰 바탕·border-strong·rounded-admin-control·최소 높이 44)이다', async () => {
+    media.items = mediaItems(30);
+    await openPicker();
+    expect(screen.getByRole('button', { name: '파일 선택' }).className).toMatch(/\bbg-surface\b/);
+    await openUploadedTab();
+    await screen.findByRole('button', { name: 'photo-01.png' });
+
+    for (const name of ['파일 선택', '이전', '다음']) {
+      const button = screen.queryByRole('button', { name });
+      if (!button) continue;
+      expect(button.className, name).toMatch(/\bborder-border-strong\b/);
+      expect(button.className, name).toMatch(/\brounded-admin-control\b/);
+      expect(button.className, name).toMatch(/\bmin-h-11\b/);
+    }
+    expect(screen.getByRole('button', { name: '이전' }).className).toMatch(/\bbg-surface\b/);
+    expect(screen.getByRole('button', { name: '다음' }).className).toMatch(/\bbg-surface\b/);
+  });
+
+  it('탭은 최소 높이 44이다', async () => {
+    await openPicker();
+
+    for (const element of within(dialog()).getAllByRole('tab')) {
+      expect(element.className).toMatch(/\bmin-h-11\b/);
+    }
+  });
+});

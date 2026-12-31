@@ -1,9 +1,12 @@
-import type { Ref } from 'react';
+'use client';
+
+import { useRefocusAfterPending } from '@/components/admin/use-refocus-after-pending';
 import { cn } from '@/lib/cn';
 
 /**
  * 관리자 화면의 켜기·끄기 스위치. 메뉴·카테고리·Home 섹션 화면이 같은 모양을 쓴다.
  * 터치 영역은 after 가상 요소로 넓힌다(보이는 크기는 그대로).
+ * 요청 중 잠겼다 풀리면 키보드로 누른 스위치로 포커스를 돌려준다(브라우저가 잠긴 요소의 포커스를 버리기 때문).
  */
 export function Switch({
   checked,
@@ -11,26 +14,26 @@ export function Switch({
   disabled,
   describedBy,
   onToggle,
-  ref,
 }: {
   checked: boolean;
   label: string;
   disabled?: boolean;
   describedBy?: string;
   onToggle: () => void;
-  /** 요청이 끝난 뒤 포커스를 돌려주는 화면이 버튼을 찾는 데 쓴다. */
-  ref?: Ref<HTMLButtonElement>;
 }) {
+  const { remember } = useRefocusAfterPending(Boolean(disabled));
   return (
     <button
-      ref={ref}
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={label}
       aria-describedby={describedBy}
       disabled={disabled}
-      onClick={onToggle}
+      onClick={(event) => {
+        remember(event);
+        onToggle();
+      }}
       className={cn(
         'relative h-7 w-12 shrink-0 rounded-full after:absolute after:-inset-2 after:content-[""] disabled:cursor-not-allowed disabled:opacity-50',
         checked ? 'bg-primary-strong' : 'bg-switch-off',

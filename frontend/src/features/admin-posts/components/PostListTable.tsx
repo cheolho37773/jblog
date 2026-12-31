@@ -1,5 +1,6 @@
 import { Pencil } from 'lucide-react';
 import Link from 'next/link';
+import { rowFocusKey } from '@/components/admin/use-row-removed-focus';
 import { ActionMenu } from '@/components/admin/ui/ActionMenu';
 import { AdminIconLink } from '@/components/admin/ui/AdminIconButton';
 import {
@@ -13,6 +14,9 @@ import {
 import { formatDateTime } from '@/lib/format-date-time';
 import type { AdminPostSummary } from '../lib/post-api';
 import { PostStateBadges } from './PostStateBadges';
+
+/** ⋯ 버튼의 `data-row-focus` 동작 이름. 목록 화면이 줄이 사라진 뒤 이 버튼으로 포커스를 잇는다. */
+export const POST_MENU_ACTION = 'menu';
 
 export type RowAction = 'publish' | 'unpublish' | 'delete';
 
@@ -39,6 +43,7 @@ function RowActions({
       <AdminIconLink label={`${post.title} 편집`} icon={Pencil} href={`/admin/posts/${post.id}`} />
       <ActionMenu
         label={`${post.title} 작업 더 보기`}
+        rowFocus={rowFocusKey(POST_MENU_ACTION, post.id)}
         items={[
           { label: '미리보기', href: `/admin/preview/${post.id}`, newTab: true },
           stateItem,
