@@ -21,9 +21,9 @@ vi.mock('next/link', () => ({
 }));
 
 const SITE_URL = 'http://site.dummy.invalid:3000';
-// Prose가 next/font/google의 글꼴 함수를 부르는데 이는 Next 컴파일러가 바꿔 주는 것이라 Vitest에서는 가짜로 둔다.
-vi.mock('next/font/google', async () =>
-  (await import('../../../../../test/admin/post-editor-harness')).nextFontGoogleMock(),
+// Prose가 next/font/local의 글꼴 함수를 부르는데 이는 Next 컴파일러가 바꿔 주는 것이라 Vitest에서는 가짜로 둔다.
+vi.mock('next/font/local', async () =>
+  (await import('../../../../../test/admin/post-editor-harness')).nextFontLocalMock(),
 );
 vi.mock('@/lib/env', () => ({ env: { public: { NEXT_PUBLIC_SITE_URL: SITE_URL } } }));
 

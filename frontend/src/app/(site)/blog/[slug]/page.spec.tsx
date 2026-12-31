@@ -23,8 +23,8 @@ vi.mock('next/link', () => ({
     </a>
   ),
 }));
-vi.mock('next/font/google', async () =>
-  (await import('../../../../../test/admin/post-editor-harness')).nextFontGoogleMock(),
+vi.mock('next/font/local', async () =>
+  (await import('../../../../../test/admin/post-editor-harness')).nextFontLocalMock(),
 );
 vi.mock('@/lib/env', () => ({
   env: { public: { NEXT_PUBLIC_SITE_URL: 'http://site.dummy.invalid:3000' } },

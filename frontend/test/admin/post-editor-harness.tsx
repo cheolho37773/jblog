@@ -795,18 +795,17 @@ export const instantCalls = (http: HttpMock) =>
 // ───────────────────────── next/font 모의 ─────────────────────────
 
 /**
- * next/font/google 모의 모듈. 글꼴 함수는 Next 컴파일러(SWC)가 바꿔 주는 것이라 Vitest에서는 부를 수 없다.
+ * next/font/local 모의 모듈. 글꼴 함수는 Next 컴파일러(SWC)가 바꿔 주는 것이라 Vitest에서는 부를 수 없다.
  * Prose(관리자 미리보기의 `.prose-jblog` 컨테이너)가 Noto Serif KR을 불러오므로 에디터·미리보기 테스트에서 쓴다.
- * 사용: `vi.mock('next/font/google', async () => (await import('…/post-editor-harness')).nextFontGoogleMock())`
+ * 사용: `vi.mock('next/font/local', async () => (await import('…/post-editor-harness')).nextFontLocalMock())`
  */
-export function nextFontGoogleMock(): Record<string, unknown> {
-  const font = () => ({
+export function nextFontLocalMock(): Record<string, unknown> {
+  const localFont = () => ({
     className: 'font-mock',
     variable: '--font-mock',
     style: { fontFamily: "'Font Mock'" },
   });
-  // Vitest는 모의 모듈에 실제로 있는 이름만 내보낸다. 프로젝트가 쓰는 글꼴 이름을 적는다(늘면 여기에 더한다).
-  return { Noto_Serif_KR: font, Noto_Sans_KR: font, Inter: font, JetBrains_Mono: font };
+  return { default: localFont };
 }
 
 // ───────────────────────── 페이지 그리기 ─────────────────────────
