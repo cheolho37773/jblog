@@ -275,7 +275,7 @@
 
 **M4 완료 확인**
 - [x] UI 기획서의 전체 페이지 완성 (Home·Blog·Projects·About·Search·404) (M4-11 대응표, #282, 2026-12-28)
-- [x] M5 착수 조건 확인: 조회수·좋아요 UI·테스트가 기능 스위치로 분리됨 (2026-12-31, 보고서 §5)
+- [x] M5 착수 조건 확인: 조회수·좋아요의 기능·UI·테스트가 M6로 나뉨(기능 스위치도 M6, 2026-12-31 G2, 보고서 §5)
 - [x] `docs/work/M4/report.md`, 개발자 보고 — #327 (2026-12-31)
 
 ---
@@ -284,7 +284,7 @@
 
 - [ ] FE-12 시각 회귀(컴포넌트 ±2px / 재구성 페이지 규칙) + 디자인 차이 수정, axe, Lighthouse(모바일 Performance ≥ 90)
 - [ ] BE-10 E2E 테스트, 운영용 Dockerfile·CI 빌드 검증, 헬스체크
-- [ ] E2E (M5 범위, `FEATURE_REACTIONS=false`)
+- [ ] E2E (M5 범위, 조회수·좋아요가 화면에 없음 포함)
 - [ ] SEC-07 접근 통제·복사 방지 테스트 + 운영 체크리스트(GitHub 2FA, Swagger 비활성, OAuth App 분리)
 - [ ] 민감 정보 점검: 하드코딩 없음, `.env.example` 최신, 공개 저장소 이력에 비밀정보 없음
 
@@ -299,7 +299,7 @@
 
 - [ ] BE-09 Reactions(views·likes, 방문자 쿠키, 로그 정리), `PostViewDaily` 집계, Admin Stats, `FEATURE_REACTIONS` 스위치
 - [ ] FE-11 기능 스위치, ViewTracker, LikeButton, 대시보드 통계(조회수 정의 표시)
-- [ ] E2E (M6 범위, `FEATURE_REACTIONS=true`)
+- [ ] E2E (M6 범위, `FEATURE_REACTIONS=true`, 껐을 때 UI·API가 없음)
 
 **M6 완료 확인**
 - [ ] `FEATURE_REACTIONS=true`로 켜고 정상 동작
