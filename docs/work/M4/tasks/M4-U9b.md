@@ -145,3 +145,35 @@ M4-12(M4 report)
 - 고친 뒤 `admin-focus` 73개 중 44개가 실패하고 이유는 모두 `toBeFocused`다
 - 본문 편집기의 `ImageLayoutPanel`도 옛 버튼이라 규약 1에 넣었다
 - 에러 수정 횟수: 선작성에서 **2회**(타입·lint 묶음 1, 커밋 훅의 lint 1). 남은 횟수는 1회다
+
+### ② 구현 (frontend-dev)
+
+**바꾼 파일과 요점**
+- 새 공통 부품(`frontend/src/components/admin/`)
+  - `AdminDialog.tsx`: 창 상자 클래스(`ADMIN_DIALOG_CLASS`, 스크롤 창용 `ADMIN_DIALOG_SCROLL_CLASS`, `adminDialogClass`)와 취소·확정 버튼 줄 `DialogActions`. 창 상자 클래스는 이 파일과 `MediaPreviewDialog`에만 남는다(규약 7)
+  - `use-refocus-after-pending.ts`: 누른 버튼이 요청 중 잠겼다 풀리면 포커스를 되돌리는 훅. 잠길 때가 아니라 누를 때 기억하므로 확인창을 거친 카테고리 스위치도 된다. 포커스가 없거나(body·잠긴 요소) 사용자가 옮기지 않았을 때만 움직인다
+  - `use-row-removed-focus.ts`: 줄이 사라진 뒤 같은 자리 줄의 같은 버튼, 마지막 줄이면 앞 줄, 비면 `main h1`(`tabIndex={-1}`)로 잇는 훅. 버튼의 `data-row-focus`로 찾는다
+- 모양(규약 1~7): `ConfirmDialog`, `CategoryDeleteDialog`, `CategoryFormDialog`, `ExperienceFormDialog`, `TechStackFormDialog`, `LogoSearchField`, `FormDialog`, `SlugChangeDialog`, `ScheduleChangeDialog`, `ConflictDialog`, `ForcePublishDialog`, `PublishDialog`, `ImagePickerDialog`(닫기는 X 아이콘 버튼, 탭 높이 44), `RevalidateFailureBanner`, `ImageLayoutPanel`을 `AdminButton`·`ADMIN_INPUT_CLASS`·`FormField`로 바꿨다. `FormField`에 `autoComplete` 속성만 더했다. 미디어 상세는 이전·다음에 `tablet:self-center`만 더했다
+- 포커스(규약 8~14)
+  - `Switch`, `AdminButton`, `AdminIconButton`이 위 훅을 안에서 쓴다(셋 다 `'use client'` 추가). `ClassificationCard`의 `useRefocusAfterRequest`와 `Switch`의 `ref` 속성은 없앴다
+  - `PublicThemeSettings`: 요청이 끝난 뒤 선택된 라디오로 돌린다
+  - 줄 삭제 뒤: 카테고리·경력·기술스택(두 화면)·프로젝트·미디어·글 목록이 `useRowRemovedFocus`를 쓴다. 해당 화면의 `h1`에 `tabIndex={-1}`, 삭제 아이콘·⋯ 버튼(`ActionMenu`에 `rowFocus` 속성)에 `data-row-focus`
+  - `Pager`(`usePagerFocus` 내보냄)와 `ImagePickerDialog`의 쪽 이동: 끝 쪽이라 잠기면 반대 방향 버튼으로 간다
+  - `EditorWorkRow`: 글 상태(mode)가 바뀌어 포커스가 없어지면 ⋯ 또는 "발행" 버튼으로 간다
+  - `RevalidateFailureBanner`: 재시도가 모두 성공해 배너가 사라지면 `main`에 `tabIndex=-1`을 달고 `preventScroll`로 포커스를 둔다
+
+**실행 결과**
+- 단위 전체 `pnpm --filter @jblog/frontend test`: 307개 파일 / 6088개 통과
+- `pnpm lint`·`format:check`·`typecheck`·`build:verify`·`test:scripts`·`contract:check`: 모두 통과(`test:api-e2e`는 backend라 실행하지 않음)
+- E2E `npx playwright test e2e/admin-*.spec.ts e2e/components --project=prod`: 1987개 통과(4.7분). 새 `admin-focus` 73개 + `admin-dialogs` 50개 포함 123개도 먼저 단독으로 통과
+- 풀스택·시각 회귀는 실행하지 않음
+
+**규약과 다르게 한 것**
+- 없음. 지시서 방향 안에서 정한 것: `AdminButton`·`AdminIconButton`을 클라이언트 컴포넌트로 만들었다(서버 컴포넌트에서 아이콘 함수를 넘기는 곳이 없음을 확인). 라디오는 묶음(`radiogroup`) 안 어느 라디오에든 포커스가 있었으면 기억한다(방향키 이동 뒤 변경이 일어나므로)
+
+**알려진 문제**
+- 줄 삭제 훅은 줄이 남은 채 끝난 요청(실패)의 기억을 다음 삭제 때까지 들고 있다. 포커스가 없을 때만 움직이므로 실제 영향은 없다고 판단했다
+- 쪽 이동 훅은 `Pager`가 통째로 사라졌다 다시 생기는 경우(다른 인스턴스)는 다루지 않는다. 현재 두 화면은 이전 쪽 데이터를 유지해 해당 없고 E2E도 통과했다
+- 관리자 기준 이미지 영향은 확인하지 못했다(시각 회귀 미실행). 창·배너는 기준 이미지에 없고, 목록 화면 변화는 `h1`의 `tabIndex`뿐이다
+
+**수정 횟수**: 최종 자체 검사에서 나온 오류 0회(남은 1회 그대로). 구현 중 PublicThemeSettings 단위 2건 실패는 선작성 테스트를 통과시키는 구현 다듬기로 처리(세지 않음)

@@ -1,4 +1,5 @@
 import { ImageOff, Pencil, Trash2 } from 'lucide-react';
+import { rowFocusKey } from '@/components/admin/use-row-removed-focus';
 import Link from 'next/link';
 import { OrderButtons, type OrderDirection } from '@/components/admin/OrderButtons';
 import { AdminIconButton, AdminIconLink } from '@/components/admin/ui/AdminIconButton';
@@ -85,6 +86,7 @@ export function ProjectCard({
             <AdminIconButton
               label={`${project.title} 삭제`}
               icon={Trash2}
+              data-row-focus={rowFocusKey('delete', project.id)}
               onClick={() => onDelete(project)}
             />
           </div>

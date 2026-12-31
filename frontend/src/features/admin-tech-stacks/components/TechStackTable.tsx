@@ -1,4 +1,5 @@
 import { Box, Pencil, Trash2 } from 'lucide-react';
+import { rowFocusKey } from '@/components/admin/use-row-removed-focus';
 import { OrderButtons, type OrderDirection } from '@/components/admin/OrderButtons';
 import { AdminIconButton } from '@/components/admin/ui/AdminIconButton';
 import {
@@ -132,6 +133,7 @@ export function TechStackTable({ view, techStacks, logos, ...handlers }: TechSta
                   <AdminIconButton
                     label={`${techStack.name} 삭제`}
                     icon={Trash2}
+                    data-row-focus={rowFocusKey('delete', techStack.id)}
                     onClick={() => handlers.onDelete(techStack)}
                   />
                 </div>

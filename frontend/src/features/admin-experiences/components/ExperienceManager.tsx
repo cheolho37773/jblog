@@ -4,6 +4,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Notices } from '@/components/admin/Notices';
+import { useRowRemovedFocus } from '@/components/admin/use-row-removed-focus';
 import { useDialogSession } from '@/components/admin/use-dialog-session';
 import { useNotice } from '@/components/admin/use-notice';
 import { AdminButton } from '@/components/admin/ui/AdminButton';
@@ -70,6 +71,8 @@ export function ExperienceManager() {
   } = useExperienceOrder(list.data, notify);
   const commands = useExperienceCommands(notify, { trackOpen, close: () => show(null) });
 
+  const rowFocus = useRowRemovedFocus(list.data);
+
   function open(next: OpenDialog) {
     notify.clear();
     show(next);
@@ -86,7 +89,9 @@ export function ExperienceManager() {
       {/* 줄을 바꾸지 않는다: 안내가 길어도 주 버튼은 좁은 화면에서 오른쪽에 남고, 안내 글자가 줄을 바꾼다. */}
       <div className="flex items-center justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="text-admin-title text-strong">경력</h1>
+          <h1 tabIndex={-1} className="text-admin-title text-strong">
+            경력
+          </h1>
           <p className="text-b5 text-muted">{MESSAGES.pageGuide}</p>
         </div>
         <AdminButton
@@ -108,7 +113,10 @@ export function ExperienceManager() {
             orderLocked,
             onMove: moveExperience,
             onEdit: (experience) => open({ type: 'edit', experience }),
-            onDelete: (experience) => open({ type: 'delete', experience }),
+            onDelete: (experience) => {
+              rowFocus.remember('delete', experience.id);
+              open({ type: 'delete', experience });
+            },
           }}
         />
       </div>

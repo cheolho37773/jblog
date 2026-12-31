@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Notices } from '@/components/admin/Notices';
+import { useRowRemovedFocus } from '@/components/admin/use-row-removed-focus';
 import { useDialogSession } from '@/components/admin/use-dialog-session';
 import { useNotice } from '@/components/admin/use-notice';
 import { AdminButton } from '@/components/admin/ui/AdminButton';
@@ -66,8 +67,11 @@ export function ProjectManager() {
   } = useProjectOrder(list.data, notify);
   const { deletingIds, remove } = useProjectDelete(notify, { trackOpen, close: () => show(null) });
 
+  const rowFocus = useRowRemovedFocus(list.data);
+
   function askDelete(project: AdminProjectListItem) {
     notify.clear();
+    rowFocus.remember('delete', project.id);
     show(project);
   }
 
@@ -76,7 +80,9 @@ export function ProjectManager() {
       {/* 줄을 바꾸지 않는다: 안내가 길어도 주 버튼은 좁은 화면에서 오른쪽에 남고, 안내 글자가 줄을 바꾼다. */}
       <div className="flex items-center justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="text-admin-title text-strong">프로젝트</h1>
+          <h1 tabIndex={-1} className="text-admin-title text-strong">
+            프로젝트
+          </h1>
           <p className="text-b5 text-muted">{LIST_MESSAGES.pageGuide}</p>
         </div>
         <AdminButton asChild variant="primary" icon={Plus} className="shrink-0">

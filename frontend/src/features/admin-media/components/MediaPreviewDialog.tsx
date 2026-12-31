@@ -196,7 +196,7 @@ export function MediaPreviewDialog({ items, initialId, onClose }: MediaPreviewDi
               label={`이전 ${noun}`}
               icon={ChevronLeft}
               enabled={hasPrevious}
-              className="row-start-2 justify-self-end tablet:col-start-1 tablet:row-start-1 tablet:justify-self-auto"
+              className="row-start-2 justify-self-end tablet:col-start-1 tablet:row-start-1 tablet:self-center tablet:justify-self-auto"
               onStep={() => moveBy(-1)}
             />
           )}
@@ -212,7 +212,7 @@ export function MediaPreviewDialog({ items, initialId, onClose }: MediaPreviewDi
               label={`다음 ${noun}`}
               icon={ChevronRight}
               enabled={hasNext}
-              className="row-start-2 justify-self-start tablet:col-start-3 tablet:row-start-1 tablet:justify-self-auto"
+              className="row-start-2 justify-self-start tablet:col-start-3 tablet:row-start-1 tablet:self-center tablet:justify-self-auto"
               onStep={() => moveBy(1)}
             />
           )}

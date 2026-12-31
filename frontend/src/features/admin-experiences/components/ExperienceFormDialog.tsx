@@ -1,10 +1,15 @@
 'use client';
 
 import { useId, useRef, useState, type FormEvent } from 'react';
+import {
+  ADMIN_DIALOG_SCROLL_CLASS,
+  adminDialogClass,
+  DialogActions,
+} from '@/components/admin/AdminDialog';
 import { FormField } from '@/components/admin/FormField';
 import { ImageUrlField } from '@/components/admin/ImageUrlField';
+import { AdminButton } from '@/components/admin/ui/AdminButton';
 import { useFocusReturn } from '@/components/admin/useFocusReturn';
-import { Button } from '@/components/ui/Button';
 import {
   ExperienceApiError,
   type AdminExperience,
@@ -78,7 +83,7 @@ export function ExperienceFormDialog({ experience, onSave, onClose }: Experience
       ref={dialogRef}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="bg-surface text-body border-border shadow-md backdrop:bg-overlay m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-lg border p-6"
+      className={adminDialogClass(ADMIN_DIALOG_SCROLL_CLASS)}
     >
       <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
         <h2 id={titleId} className="text-h4 text-strong">
@@ -155,14 +160,14 @@ export function ExperienceFormDialog({ experience, onSave, onClose }: Experience
             {alert}
           </p>
         )}
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" className="px-4 py-2" onClick={onClose}>
+        <DialogActions className="mt-2">
+          <AdminButton variant="text" onClick={onClose}>
             취소
-          </Button>
-          <Button type="submit" variant="primary" className="px-4 py-2" disabled={saving}>
+          </AdminButton>
+          <AdminButton type="submit" variant="primary" disabled={saving}>
             저장
-          </Button>
-        </div>
+          </AdminButton>
+        </DialogActions>
       </form>
     </dialog>
   );

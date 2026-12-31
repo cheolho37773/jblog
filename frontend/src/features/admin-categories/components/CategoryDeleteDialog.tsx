@@ -1,9 +1,11 @@
 'use client';
 
 import { useId, useRef, useState } from 'react';
+import { adminDialogClass, DialogActions } from '@/components/admin/AdminDialog';
 import { useFocusReturn } from '@/components/admin/useFocusReturn';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
+import { FormField } from '@/components/admin/FormField';
+import { AdminButton } from '@/components/admin/ui/AdminButton';
+import { ADMIN_INPUT_CLASS } from '@/components/admin/ui/input-class';
 import {
   CategoryApiError,
   type AdminCategory,
@@ -136,7 +138,7 @@ export function CategoryDeleteDialog({
       ref={dialogRef}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="bg-surface text-body border-border shadow-md backdrop:bg-overlay m-auto w-full max-w-md rounded-lg border p-6"
+      className={adminDialogClass()}
     >
       <div className="flex flex-col gap-4">
         <h2 id={titleId} className="text-h4 text-strong">
@@ -166,7 +168,7 @@ export function CategoryDeleteDialog({
               id={`${titleId}-target`}
               value={targetId === null ? NO_TARGET : target}
               onChange={(event) => setTarget(event.target.value)}
-              className="text-b4 bg-input-bg text-body border-border-strong w-full rounded-md border px-3 py-2"
+              className={ADMIN_INPUT_CLASS}
             >
               <option value={NO_TARGET}>선택하세요</option>
               {moveTargets.map((other) => (
@@ -183,11 +185,12 @@ export function CategoryDeleteDialog({
             <p id={warningId} className="text-b5 text-danger">
               {`글 ${counts.postCount}개가 함께 삭제됩니다. 되돌릴 수 없습니다.`}
             </p>
-            <Input
+            <FormField
+              id={`${titleId}-name`}
               label="확인을 위해 카테고리 이름을 입력하세요"
               value={typedName}
-              aria-describedby={warningId}
-              onChange={(event) => setTypedName(event.target.value)}
+              describedBy={warningId}
+              onChange={setTypedName}
             />
           </>
         )}
@@ -196,19 +199,18 @@ export function CategoryDeleteDialog({
             {alert}
           </p>
         )}
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" className="px-4 py-2" onClick={onClose}>
+        <DialogActions className="mt-2">
+          <AdminButton variant="text" onClick={onClose}>
             취소
-          </Button>
-          <Button
+          </AdminButton>
+          <AdminButton
             variant="primary"
-            className="px-4 py-2"
             disabled={!options || deleting}
             onClick={() => void handleDelete()}
           >
             삭제
-          </Button>
-        </div>
+          </AdminButton>
+        </DialogActions>
       </div>
     </dialog>
   );

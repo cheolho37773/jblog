@@ -27,6 +27,8 @@ type ActionMenuProps = {
   items: readonly ActionMenuItem[];
   /** 요청 중: 버튼은 aria-disabled이고 열리지 않는다(포커스는 유지). */
   busy?: boolean;
+  /** ⋯ 버튼에 다는 `data-row-focus` 값. 줄이 사라진 뒤 같은 자리의 이 버튼으로 포커스를 잇는 데 쓴다. */
+  rowFocus?: string;
 };
 
 type FocusTarget = 'first' | 'last';
@@ -58,7 +60,7 @@ function placeMenu(menu: HTMLElement, trigger: HTMLElement) {
   menu.style.visibility = 'visible';
 }
 
-export function ActionMenu({ label, items, busy = false }: ActionMenuProps) {
+export function ActionMenu({ label, items, busy = false, rowFocus }: ActionMenuProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -225,6 +227,7 @@ export function ActionMenu({ label, items, busy = false }: ActionMenuProps) {
         label={label}
         icon={Ellipsis}
         aria-haspopup="menu"
+        data-row-focus={rowFocus}
         aria-expanded={open}
         aria-disabled={busy ? true : undefined}
         onClick={handleTriggerClick}

@@ -1,4 +1,5 @@
 import { Pencil, Trash2 } from 'lucide-react';
+import { rowFocusKey } from '@/components/admin/use-row-removed-focus';
 import { OrderButtons, type OrderDirection } from '@/components/admin/OrderButtons';
 import { AdminIconButton } from '@/components/admin/ui/AdminIconButton';
 import {
@@ -95,6 +96,7 @@ export function CategoryTable({
                   <AdminIconButton
                     label={`${category.name} 삭제`}
                     icon={Trash2}
+                    data-row-focus={rowFocusKey('delete', category.id)}
                     onClick={() => handlers.onDelete(category)}
                   />
                 </div>

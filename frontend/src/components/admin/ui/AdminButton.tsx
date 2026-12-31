@@ -1,3 +1,5 @@
+'use client';
+
 import type { LucideIcon } from 'lucide-react';
 import {
   cloneElement,
@@ -6,6 +8,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
+import { useRefocusAfterPending } from '@/components/admin/use-refocus-after-pending';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 
@@ -47,22 +50,32 @@ export function AdminButton({
   asChild = false,
   className,
   children,
+  onClick,
   ...props
 }: AdminButtonProps) {
+  const { remember } = useRefocusAfterPending(Boolean(props.disabled));
   const classes = cn(COMMON_CLASSES, VARIANT_CLASSES[variant], className);
 
   if (asChild && isValidElement<{ children?: ReactNode }>(children)) {
     const child = children as ReactElement<{ children?: ReactNode }>;
     const content = cloneElement(child, undefined, withIcon(icon, child.props.children));
     return (
-      <Button asChild variant="primary" className={classes} {...props}>
+      <Button asChild variant="primary" className={classes} onClick={onClick} {...props}>
         {content}
       </Button>
     );
   }
 
   return (
-    <Button variant="primary" className={classes} {...props}>
+    <Button
+      variant="primary"
+      className={classes}
+      onClick={(event) => {
+        remember(event);
+        onClick?.(event);
+      }}
+      {...props}
+    >
       {withIcon(icon, children)}
     </Button>
   );

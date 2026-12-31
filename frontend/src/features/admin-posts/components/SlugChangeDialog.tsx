@@ -1,10 +1,11 @@
 'use client';
 
 import { useId, useRef, useState } from 'react';
-import { Button } from '@/components/ui/Button';
+import { AdminButton } from '@/components/admin/ui/AdminButton';
+import { ADMIN_INPUT_CLASS } from '@/components/admin/ui/input-class';
 import { cn } from '@/lib/cn';
 import { isValidSlug } from '@/lib/slug-rules';
-import { DIALOG_INPUT_CLASS, FormDialog } from './FormDialog';
+import { FormDialog } from './FormDialog';
 
 // 발행 글의 주소 변경 확인창 (지시서 M3-12b2 규약 5·10, 프론트 §7.3 PublishPanel slug).
 // 형식(영문 소문자·숫자·-)이 아니거나 지금 주소와 같으면 [변경]을 막고 이유를 보인다. 서버가 쓰였거나 예약된 주소라고 거부하면
@@ -61,13 +62,9 @@ function ServerError({
         <ul aria-label={SUGGESTIONS_LABEL} className="flex flex-wrap gap-2">
           {error.suggestions.map((suggestion) => (
             <li key={suggestion}>
-              <Button
-                variant="outline"
-                className="text-b5-medium px-3 py-1.5"
-                onClick={() => onPick(suggestion)}
-              >
+              <AdminButton variant="secondary" onClick={() => onPick(suggestion)}>
                 {suggestion}
-              </Button>
+              </AdminButton>
             </li>
           ))}
         </ul>
@@ -124,7 +121,7 @@ export function SlugChangeDialog({
             aria-invalid={reason === FORMAT_HINT}
             aria-describedby={hintId}
             onChange={(event) => setSlug(event.target.value)}
-            className={DIALOG_INPUT_CLASS}
+            className={ADMIN_INPUT_CLASS}
           />
         </div>
         <p

@@ -1,8 +1,9 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/Button';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { AdminButton } from '@/components/admin/ui/AdminButton';
+import { isFocusLost } from '@/components/admin/use-refocus-after-pending';
 import { cn } from '@/lib/cn';
 import {
   FAILED_COUNT_QUERY_KEY,
@@ -64,6 +65,29 @@ function isSignedOut(error: unknown): boolean {
 }
 
 /**
+ * 재시도가 모두 성공해 [재시도]가 사라지면 포커스가 갈 곳이 없어진다. 본문 영역(main)으로 옮겨
+ * 키보드 사용자가 화면 위치를 잃지 않게 한다. 재시도를 누른 때 버튼에 포커스가 있었고, 끝난 뒤 포커스가 없을 때만 옮긴다.
+ * 배너가 남으면(일부 실패) [재시도] 버튼이 AdminButton의 복귀로 포커스를 되찾으므로 여기서는 하지 않는다.
+ */
+function useFocusMainWhenBannerGone(retrying: boolean, bannerVisible: boolean) {
+  const retryHadFocus = useRef(false);
+
+  useEffect(() => {
+    if (retrying || bannerVisible || !retryHadFocus.current) return;
+    retryHadFocus.current = false;
+    const main = document.querySelector<HTMLElement>('main');
+    if (!main || !isFocusLost()) return;
+    // 스크립트로만 포커스를 받는 영역이다. 화면이 움직이지 않게 스크롤은 막는다.
+    main.tabIndex = -1;
+    main.focus({ preventScroll: true });
+  }, [retrying, bannerVisible]);
+
+  return (event: MouseEvent<HTMLElement>) => {
+    retryHadFocus.current = document.activeElement === event.currentTarget;
+  };
+}
+
+/**
  * 캐시 갱신 실패(FAILED) 이벤트가 있으면 알리고 [재시도]를 준다 (지시서 M3-12b3).
  * 조회에 실패하거나 0건이면 아무것도 그리지 않는다. 관리자 화면을 막지 않는다.
  */
@@ -112,6 +136,7 @@ export function RevalidateFailureBanner() {
   // 마지막 조회가 실패했다면 남아 있는 이전 건수는 믿을 수 없어(이미 처리됐을 수 있다) 문구·[재시도]를 숨기고,
   // 다음 조회가 성공하면 그 결과로 다시 그린다. 재시도 진행 중에는 사라지지 않게 진행 표시를 유지한다.
   const hasFailures = shouldShowFailures({ failedCount, isError, retrying });
+  const rememberRetryFocus = useFocusMainWhenBannerGone(retrying, hasFailures);
   const failureMessage = outcome === 'partial-failure' ? FAILURE_MESSAGE : '';
   const hasVisibleContent = hasFailures || outcome !== null;
 
@@ -131,15 +156,17 @@ export function RevalidateFailureBanner() {
                 {DESCRIPTION}
               </p>
             </div>
-            <Button
-              variant="outline"
-              className="px-3 py-2"
-              onClick={handleRetry}
+            <AdminButton
+              variant="secondary"
+              onClick={(event) => {
+                rememberRetryFocus(event);
+                void handleRetry();
+              }}
               disabled={retrying}
               aria-describedby={`${SUMMARY_ID} ${DESCRIPTION_ID}`}
             >
               {retrying ? RETRYING_LABEL : RETRY_LABEL}
-            </Button>
+            </AdminButton>
           </div>
         )}
         {outcome === 'success' && <p className="text-b5 text-body">{SUCCESS_MESSAGE}</p>}

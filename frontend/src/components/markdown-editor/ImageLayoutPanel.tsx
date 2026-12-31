@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/Button';
+import { DialogActions } from '@/components/admin/AdminDialog';
+import { AdminButton } from '@/components/admin/ui/AdminButton';
 import type { ImageAlign, ImageLayout, ImageWidth } from '@/lib/markdown-editor/markdown-commands';
 
 // [이미지 배치] 패널 (지시서 M3-11b 규약 11): 폭·정렬을 고르고 [적용]·[취소]. 열 때마다 기본값으로 시작한다.
@@ -104,14 +105,14 @@ export function ImageLayoutPanel({
         value={layout.align}
         onChange={(align) => setLayout((current) => ({ ...current, align }))}
       />
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onCancel}>
+      <DialogActions className="mt-0">
+        <AdminButton type="button" variant="text" onClick={onCancel}>
           취소
-        </Button>
-        <Button type="button" onClick={() => onApply(layout)}>
+        </AdminButton>
+        <AdminButton type="button" variant="primary" onClick={() => onApply(layout)}>
           적용
-        </Button>
-      </div>
+        </AdminButton>
+      </DialogActions>
     </div>
   );
 }

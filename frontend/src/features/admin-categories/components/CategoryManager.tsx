@@ -7,6 +7,7 @@ import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Notices, type Notice } from '@/components/admin/Notices';
 import type { OrderDirection } from '@/components/admin/OrderButtons';
 import { useOrderFocus } from '@/components/admin/use-order-focus';
+import { useRowRemovedFocus } from '@/components/admin/use-row-removed-focus';
 import { AdminButton } from '@/components/admin/ui/AdminButton';
 import {
   CATEGORY_QUERY_KEY,
@@ -256,8 +257,12 @@ export function CategoryManager() {
     void setActive(category, false);
   }
 
+  // 줄이 사라진 뒤 같은 자리의 삭제 버튼으로 포커스를 잇는다.
+  const rowFocus = useRowRemovedFocus(list.data);
+
   function startDelete(category: AdminCategory) {
     clearNotice();
+    rowFocus.remember('delete', category.id);
     showDialog(
       hasReferences(category)
         ? { type: 'deletePicker', category, counts: category }
@@ -349,7 +354,9 @@ export function CategoryManager() {
       {/* 줄을 바꾸지 않는다: 안내가 길어도 주 버튼은 좁은 화면에서 오른쪽에 남고, 안내 글자가 줄을 바꾼다. */}
       <div className="flex items-center justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="text-admin-title text-strong">카테고리</h1>
+          <h1 tabIndex={-1} className="text-admin-title text-strong">
+            카테고리
+          </h1>
           <p className="text-b5 text-muted">{MESSAGES.pageGuide}</p>
         </div>
         <AdminButton

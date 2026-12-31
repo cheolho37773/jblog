@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useEffect, useId, useRef, type RefObject } from 'react';
+import { useContext, useId } from 'react';
 import { AdminButton } from '@/components/admin/ui/AdminButton';
 import { ADMIN_INPUT_CLASS } from '@/components/admin/ui/input-class';
 import { PanelCard } from '@/components/admin/ui/PanelCard';
@@ -96,23 +96,6 @@ function CategorySelect({
   );
 }
 
-/**
- * 즉시 반영 요청 중에는 스위치가 비활성이라 브라우저가 포커스를 문서로 옮길 수 있다. 키보드로 바꾼 경우를 위해
- * 바꿀 때 포커스가 있었으면 요청이 끝난 뒤 스위치로 돌려준다(M3-12b2 규약 10). 돌려주는 함수는 바꿀 때 부른다.
- */
-function useRefocusAfterRequest(target: RefObject<HTMLButtonElement | null>, disabled: boolean) {
-  const hadFocus = useRef(false);
-  useEffect(() => {
-    if (disabled || !hadFocus.current) return;
-    hadFocus.current = false;
-    const lost = document.activeElement === null || document.activeElement === document.body;
-    if (lost) target.current?.focus();
-  }, [disabled, target]);
-  return () => {
-    hadFocus.current = document.activeElement === target.current;
-  };
-}
-
 function FeaturedField({
   checked,
   onChange,
@@ -126,15 +109,12 @@ function FeaturedField({
   const locked = useContext(LockedContext);
   const disabled = locked || Boolean(instant?.disabled);
   const shownChecked = instant ? instant.featured : checked;
-  const switchRef = useRef<HTMLButtonElement>(null);
-  const rememberFocus = useRefocusAfterRequest(switchRef, disabled);
 
   function toggle() {
     if (!instant) {
       onChange(!shownChecked);
       return;
     }
-    rememberFocus();
     instant.onFeaturedChange(!shownChecked);
   }
 
@@ -155,7 +135,6 @@ function FeaturedField({
         )}
       </div>
       <Switch
-        ref={switchRef}
         label={FEATURED_LABEL}
         checked={shownChecked}
         disabled={disabled}

@@ -13,6 +13,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Pager } from '@/components/admin/Pager';
+import { useRowRemovedFocus } from '@/components/admin/use-row-removed-focus';
 import { AdminButton } from '@/components/admin/ui/AdminButton';
 import { AdminSearchField } from '@/components/admin/ui/AdminSearchField';
 import { AdminTabs } from '@/components/admin/ui/AdminTabs';
@@ -30,7 +31,7 @@ import {
   type AdminPostSummary,
 } from '../lib/post-api';
 import { unpublishBodyOf, type UnpublishChoice } from '../lib/unpublish-request';
-import { PostListTable, type RowAction } from './PostListTable';
+import { POST_MENU_ACTION, PostListTable, type RowAction } from './PostListTable';
 import { UnpublishDialog } from './UnpublishDialog';
 
 const LIST_QUERY_KEY = ['admin', 'posts', 'list'] as const;
@@ -227,7 +228,11 @@ export function PostList() {
     }
   }
 
+  // 지우거나 상태가 바뀌어 탭에서 빠진 글의 줄이 사라진 뒤, 같은 자리 글의 ⋯ 버튼으로 포커스를 잇는다.
+  const rowFocus = useRowRemovedFocus(list.data?.items);
+
   function requestRowAction(kind: RowAction, post: AdminPostSummary) {
+    rowFocus.remember(POST_MENU_ACTION, post.id);
     if (kind === 'unpublish' && post.hasDraft) {
       void openUnpublishWithDraft(post);
       return;
@@ -244,7 +249,9 @@ export function PostList() {
   return (
     <section className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-admin-title text-strong">글</h1>
+        <h1 tabIndex={-1} className="text-admin-title text-strong">
+          글
+        </h1>
         <AdminButton asChild variant="primary" icon={Plus}>
           <Link href="/admin/posts/new">새 글</Link>
         </AdminButton>

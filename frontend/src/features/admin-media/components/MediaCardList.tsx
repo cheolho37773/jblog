@@ -1,4 +1,5 @@
 import { Download, FileText, ImageOff, Link as LinkIcon, Trash2 } from 'lucide-react';
+import { rowFocusKey } from '@/components/admin/use-row-removed-focus';
 import { useState, type ReactNode } from 'react';
 import { AdminIconButton, AdminIconLink } from '@/components/admin/ui/AdminIconButton';
 import { StatusTag } from '@/components/admin/ui/StatusTag';
@@ -134,6 +135,7 @@ function MediaCard({
             <AdminIconButton
               label={`${name} 삭제`}
               icon={Trash2}
+              data-row-focus={rowFocusKey('delete', item.id)}
               disabled={isDeleting(item)}
               onClick={() => onDelete(item)}
             />
