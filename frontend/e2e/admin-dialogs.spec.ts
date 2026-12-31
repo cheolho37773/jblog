@@ -39,6 +39,8 @@ import { freezeColorTransitions, pinTheme, THEMES, type Theme } from './helpers/
 
 const BLOCKING_IMPACTS = ['serious', 'critical'];
 const NARROW = { width: 375, height: 800 };
+/** 좁은 화면에서 창 양옆에 남는 여백. */
+const NARROW_GAP = 16;
 const WIDE = { width: 1440, height: 900 };
 const CENTER_TOLERANCE = 1;
 const CSRF = { 'X-Requested-With': 'jblog' } as const;
@@ -337,8 +339,10 @@ test.describe('대화상자 375 넘침 (규약 7)', () => {
       }));
       expect(overflow.page, '페이지가 가로로 넘치지 않는다').toBeLessThanOrEqual(0);
       const box = await rectOf(dialog);
-      expect(box.x, '창 왼쪽이 화면 안').toBeGreaterThanOrEqual(-0.5);
-      expect(box.x + box.width, '창 오른쪽이 화면 안').toBeLessThanOrEqual(NARROW.width + 0.5);
+      expect(box.x, '창 왼쪽 여백 16').toBeGreaterThanOrEqual(NARROW_GAP - 0.5);
+      expect(box.x + box.width, '창 오른쪽 여백 16').toBeLessThanOrEqual(
+        NARROW.width - NARROW_GAP + 0.5,
+      );
       const inner = await dialog.evaluate((element) => element.scrollWidth - element.clientWidth);
       expect(inner, '창 안에서도 가로 스크롤이 없다').toBeLessThanOrEqual(0);
     });

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useFocusMemory } from './use-focus-memory';
 import { isFocusLost } from './use-refocus-after-pending';
 
 type RowId = string | number;
@@ -19,7 +20,7 @@ export const rowFocusKey = (action: string, id: RowId): string => `${action}:${i
 export function useRowRemovedFocus(rows: ReadonlyArray<{ id: RowId }> | undefined): {
   remember(action: string, id: RowId): void;
 } {
-  const pending = useRef<Pending | null>(null);
+  const memory = useFocusMemory<Pending>();
   const ids = useMemo(() => rows?.map((row) => row.id), [rows]);
   // remember가 렌더마다 바뀌지 않게 하되 최신 목록을 읽는다.
   const idsRef = useRef(ids);
@@ -27,17 +28,22 @@ export function useRowRemovedFocus(rows: ReadonlyArray<{ id: RowId }> | undefine
     idsRef.current = ids;
   });
 
-  const remember = useCallback((action: string, id: RowId) => {
-    const focused = document.activeElement?.getAttribute('data-row-focus');
-    const index = idsRef.current?.indexOf(id) ?? -1;
-    pending.current =
-      focused === rowFocusKey(action, id) && index >= 0 ? { action, id, index } : null;
-  }, []);
+  const remember = useCallback(
+    (action: string, id: RowId) => {
+      const opener = document.activeElement;
+      const index = idsRef.current?.indexOf(id) ?? -1;
+      const pressedHere =
+        opener instanceof HTMLElement && opener.dataset.rowFocus === rowFocusKey(action, id);
+      if (pressedHere && index >= 0) memory.remember(opener, { action, id, index });
+      else memory.forget();
+    },
+    [memory],
+  );
 
   useEffect(() => {
-    const target = pending.current;
+    const target = memory.recall();
     if (!target || !ids || ids.includes(target.id)) return;
-    pending.current = null;
+    memory.forget();
     if (!isFocusLost()) return;
     const neighbor = ids[Math.min(target.index, ids.length - 1)];
     const next =
@@ -47,7 +53,7 @@ export function useRowRemovedFocus(rows: ReadonlyArray<{ id: RowId }> | undefine
             `[data-row-focus="${rowFocusKey(target.action, neighbor)}"]`,
           );
     next?.focus();
-  }, [ids]);
+  }, [ids, memory]);
 
   return { remember };
 }

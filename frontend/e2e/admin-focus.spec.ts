@@ -1053,6 +1053,42 @@ test.describe('글 편집 버튼 (규약 13)', () => {
     await expect(editorMenuButton(page)).toBeFocused();
   });
 
+  test('새 글이 처음 저장되어도(단축키) 비어 있던 포커스를 "발행"으로 옮기지 않는다', async ({
+    page,
+  }) => {
+    await page.goto('/admin/posts/new');
+    const title = page.getByRole('textbox', { name: '제목', exact: true });
+    await title.fill('자동저장 포커스 시험');
+    await title.blur();
+    expect(await focusIsLost(page)).toBe(true);
+    await page.keyboard.press('ControlOrMeta+s');
+
+    await expect(page.getByText(/저장됨 · \d{2}:\d{2}/)).toBeVisible();
+    await expect(page.getByRole('button', { name: '발행', exact: true })).toBeEnabled();
+    await afterPaint(page);
+    expect(await focusIsLost(page)).toBe(true);
+  });
+
+  test('먼저 누른 "임시저장"이 나중에 누른 "수정사항 발행"의 포커스를 가져가지 않는다', async ({
+    page,
+    request,
+  }) => {
+    const seeded = await seedPost(request, 'PUBLISHED', { withDraft: true });
+    await openEditor(page, seeded.post.id);
+    await page.getByRole('textbox', { name: '제목', exact: true }).fill('오래된 기억 시험');
+    await pressOn(page.getByRole('button', { name: '임시저장', exact: true }));
+    await expect(page.getByText(/저장됨 · \d{2}:\d{2}/)).toBeVisible();
+    await failRequests(page, '**/api/admin/posts/*/draft/publish', { methods: ['POST'] });
+    const publish = page.getByRole('button', { name: '수정사항 발행' });
+
+    await pressOn(publish);
+    await confirmIn(page).click();
+    await expect(publish).toBeDisabled();
+
+    await expect(publish).toBeEnabled();
+    await expect(publish).toBeFocused();
+  });
+
   test('비공개 확인창을 취소하면 연 ⋯ 버튼으로 돌아온다(규약 15)', async ({ page, request }) => {
     const seeded = await seedPost(request, 'PUBLISHED');
     await openEditor(page, seeded.post.id);

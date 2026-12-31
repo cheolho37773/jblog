@@ -20,19 +20,20 @@ const MENU_BUTTON_SELECTOR = '[aria-haspopup="menu"]';
 /**
  * 글 상태가 바뀌어 누른 버튼이 사라지거나 잠기면 포커스가 body로 빠진다. 키보드 사용자가 자리를 잃지 않게
  * 모양이 바뀐 쪽의 짝 버튼으로 잇는다. 공개본이 생겨 ⋯ 메뉴가 나타나면 ⋯ 버튼으로, 비공개로 돌아가 ⋯가 사라지면 발행 버튼으로 간다.
+ * 새 글이 처음 저장되어 초안이 되는 것처럼 버튼이 그대로인 변화에서는 아무것도 하지 않는다.
  * 포커스가 이미 어딘가에 있으면(사용자가 옮겼거나 확인창이 돌려줬으면) 옮기지 않는다.
  */
-function useWorkRowFocusHandoff(mode: PostEditorState['snapshot']['mode']) {
+function useWorkRowFocusHandoff(isPublic: boolean) {
   const rowRef = useRef<HTMLDivElement>(null);
-  const previousMode = useRef(mode);
+  const wasPublic = useRef(isPublic);
 
   useEffect(() => {
-    const before = previousMode.current;
-    previousMode.current = mode;
-    if (before === mode || !isFocusLost()) return;
-    const selector = mode === 'revision' ? MENU_BUTTON_SELECTOR : PUBLISH_BUTTON_SELECTOR;
+    const changed = wasPublic.current !== isPublic;
+    wasPublic.current = isPublic;
+    if (!changed || !isFocusLost()) return;
+    const selector = isPublic ? MENU_BUTTON_SELECTOR : PUBLISH_BUTTON_SELECTOR;
     rowRef.current?.querySelector<HTMLElement>(selector)?.focus();
-  }, [mode]);
+  }, [isPublic]);
 
   return rowRef;
 }
@@ -150,7 +151,7 @@ function RevisionMenu({ editor, onOpen }: Pick<WorkRowProps, 'editor' | 'onOpen'
 
 export function EditorWorkRow({ editor, uploadPending, onSave, onOpen }: WorkRowProps) {
   const { mode, post, draft } = editor.snapshot;
-  const rowRef = useWorkRowFocusHandoff(mode);
+  const rowRef = useWorkRowFocusHandoff(mode === 'revision');
   return (
     <div
       ref={rowRef}

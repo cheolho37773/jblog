@@ -3,14 +3,14 @@ import { cn } from '@/lib/cn';
 
 /**
  * 관리자 모달 창(<dialog>)의 상자 모양. 확인창·편집창·선택창이 같은 모양을 쓰므로 한 곳에 둔다.
+ * 좁은 화면에서는 양옆에 16씩 여백을 남긴다.
  * 폭은 쓰는 창이 `max-w-*`로 바꾼다(cn이 뒤의 클래스를 이긴다).
  */
 export const ADMIN_DIALOG_CLASS =
-  'bg-surface text-body border-border shadow-md backdrop:bg-overlay m-auto w-full max-w-md rounded-lg border p-6';
+  'bg-surface text-body border-border shadow-md backdrop:bg-overlay m-auto w-[calc(100%-2rem)] max-w-md rounded-lg border p-6';
 
 /** 폼이 길어도 화면 안에서 스크롤되어 저장 버튼까지 갈 수 있는 창(max-h·overflow-y). */
-export const ADMIN_DIALOG_SCROLL_CLASS =
-  'max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto';
+export const ADMIN_DIALOG_SCROLL_CLASS = 'max-h-[calc(100dvh-2rem)] max-w-lg overflow-y-auto';
 
 export const adminDialogClass = (...extra: Array<string | undefined>): string =>
   cn(ADMIN_DIALOG_CLASS, ...extra);
