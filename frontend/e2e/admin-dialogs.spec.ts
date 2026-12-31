@@ -531,3 +531,34 @@ test.describe('미디어 상세 창: 이전·다음 위치 (규약 6)', () => {
 });
 
 // 규약 7의 "한 번만 둔다"는 소스 검사로 본다: src/components/admin/admin-dialog-shared.spec.ts
+
+// M4-U9b ③ 독립 검증: 필수 검증 "375·768·1440에서 창이 가로로 넘치지 않음" 중 375 밖의 폭.
+test.describe('대화상자 768·1440 넘침 (필수 검증)', () => {
+  for (const size of [
+    { width: 768, height: 1024 },
+    { width: 1440, height: 900 },
+  ]) {
+    for (const dialogCase of CASES) {
+      test(`${dialogCase.name}: ${size.width}px에서 창이 화면 안에 있고 가로로 넘치지 않는다`, async ({
+        page,
+        context,
+        request,
+        baseURL,
+      }) => {
+        await prepare(page, 'light', size);
+        const dialog = await dialogCase.open({ page, context, request, baseURL: baseURL! });
+        await expect(dialog).toBeVisible();
+
+        const pageOverflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        );
+        expect(pageOverflow, '페이지가 가로로 넘치지 않는다').toBeLessThanOrEqual(0);
+        const box = await rectOf(dialog);
+        expect(box.x, '창 왼쪽이 화면 안').toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, '창 오른쪽이 화면 안').toBeLessThanOrEqual(size.width + 0.5);
+        const inner = await dialog.evaluate((element) => element.scrollWidth - element.clientWidth);
+        expect(inner, '창 안에서도 가로 스크롤이 없다').toBeLessThanOrEqual(0);
+      });
+    }
+  }
+});

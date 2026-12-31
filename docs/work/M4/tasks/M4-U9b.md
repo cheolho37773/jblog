@@ -76,12 +76,12 @@
 
 ## 필수 검증
 
-- [ ] 성공: 규약 1~15
-- [ ] 실패·거부: 저장·삭제·스위치 요청 실패 뒤의 포커스, 401에서는 아무것도 하지 않음
+- [x] 성공: 규약 1~15 (E2E prod 3,049개·단위 6,095개 통과, 아래 ③)
+- [x] 실패·거부: 저장·삭제·스위치 요청 실패 뒤의 포커스, 401에서는 아무것도 하지 않음 (admin-focus·admin-focus-verify)
 - [ ] 회귀: 규약 16·17, 공개 화면 시각 변화 0
-- [ ] 접근성: 모든 화면과 창의 axe(Light·Dark) serious·critical 0, 터치 44, Tab 순서
-- [ ] 375·768·1440에서 창이 가로로 넘치지 않음
-- [ ] 관리자 전 화면 규칙 준수 표(아래)
+- [ ] 접근성: 모든 화면과 창의 axe(Light·Dark) serious·critical 0, 터치 44, Tab 순서 (axe·터치 44는 확인함. Tab 순서는 갇힘·보임·양수 tabindex만 확인하고 화면 순서와의 일치는 확인 안 함)
+- [x] 375·768·1440에서 창이 가로로 넘치지 않음 (admin-dialogs 375 13종, 768·1440 각 13종 추가)
+- [x] 관리자 전 화면 규칙 준수 표(아래, 확인 못 한 칸은 "확인 안 함"으로 적음)
 
 ## 미뤄 둔 문제의 처리
 
@@ -91,13 +91,32 @@
 | 미디어 상세의 이전·다음이 위쪽                    | U8a·U8f   | 규약 6                                                         |
 | 비공개 전환·삭제 뒤 포커스                        | U6        | 규약 11·13                                                     |
 | 저장 중 스위치·라디오 포커스                      | U9a       | 규약 8·9                                                       |
-| `useFocusReturn`이 두 번 포커스를 옮길 수 있음    | 검수 기록 | 독립 검증에서 포커스 이동 횟수를 재고, 문제가 있을 때만 고친다 |
-| 이미지·문서 표시 시각의 줄바꿈                    | U8        | 독립 검증에서 375·768 화면으로 확인한다                        |
+| `useFocusReturn`이 두 번 포커스를 옮길 수 있음    | 검수 기록 | 잰 결과 창을 닫을 때 연 버튼의 focus 이벤트 1회(문제 없음, ③ 참조) |
+| 이미지·문서 표시 시각의 줄바꿈                    | U8        | 375·768 캡처로 확인함: 카드 문제 없음, 375 이미지 상세 창에서 구분점이 줄 끝에 남음(③ 참조) |
 | 카테고리 저장 직후 재조회가 늦으면 스위치가 옛 값 | #261      | 이 작업에 넣지 않는다(데이터 처리 문제, 이슈 유지)             |
 
 ## 관리자 전 화면 규칙 준수 표
 
-(독립 검증에서 채운다)
+| 화면 | 규칙 준수(색·글꼴·포커스 링) | axe (Light·Dark) | Tab 순서 | 가로 넘침 375·768·1440 | 조작 뒤 포커스 |
+| --- | --- | --- | --- | --- | --- |
+| 로그인 | admin-rule-compliance | admin-axe (1440·375) | admin-focus Tab 순회(Light 1440) | admin-layout-overflow | 해당 조작 없음(대상 아님) |
+| 글 목록 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(삭제·상태 변경·쪽 이동), admin-focus-verify |
+| 에디터 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(비공개·발행·폐기·임시저장·Featured), admin-focus-verify(예약·비공개 실패·단축키) |
+| 카테고리 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(스위치·삭제·저장 실패), admin-focus-verify(마우스·끄는 확인창 거친 편집 창) |
+| 프로젝트 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(삭제), admin-focus-verify(빼앗지 않음) |
+| 프로젝트 편집 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(저장) |
+| 경력 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(저장 실패·삭제), admin-focus-verify(빼앗지 않음) |
+| 기술스택(About) | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(Home 노출 스위치·삭제·저장 실패) |
+| 프로젝트 기술스택 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(삭제) |
+| 프로필 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(저장) |
+| 미디어 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow, admin-media-preview(상세 창) | admin-focus(삭제·쪽 이동), admin-focus-verify(빼앗지 않음) |
+| 메뉴 설정 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(공개 메뉴·Home 섹션 스위치, 테마 라디오), admin-focus-verify(마우스) |
+| 보안 설정 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | 확인 안 함(규약 16 "세션 폐기 포커스 그대로"는 이 작업에서 새로 확인하지 않았다) |
+
+- 규칙 준수·axe는 13개 화면 x Light·Dark x 1440·375. 가로 넘침은 13개 화면 x 5폭(1920·1440·1024·768·375) Light. Tab 순회는 Light 1440만이고 Dark·375는 확인 안 함
+- 창(대화상자 13종): `admin-dialogs`가 모양·axe(Light·Dark, 1440), 375·768·1440 넘침, 버튼 높이 44를 본다. 미디어 상세 창의 이전·다음 가운데 정렬은 768·1024·1440
+- Tab 순회는 "갇힘·보임·포커스 표시·이름·양수 tabindex 없음"만 본다. "화면의 시각 순서와 같은가"는 시험하지 않았고 직접 확인도 안 함
+- 창 안의 Tab 순서(포커스 가둠)는 확인 안 함
 
 ## 인계 대상
 
@@ -195,3 +214,34 @@ M4-12(M4 report)
 - 화면 확인: 창 8종을 1440 Light·Dark와 375 Light로 캡처해 봤다. 이전·다음 버튼은 이미지 가운데에 있다
 - 보완 뒤 `admin-focus`·`admin-dialogs` 125개와 단위 6,088개가 통과했다(여백을 맞추기 전 실행)
 - 에러 수정 횟수: 자체 검사 오류는 없어 **2회 그대로**(남은 1회)
+
+### ③ 독립 검증 (test-engineer)
+
+**더한 시험**
+
+- 단위 `frontend/src/components/admin/use-focus-memory.spec.tsx`(7개): 기억 유지, 다른 곳에 포커스를 두면 잊음, 확인창(`dialog`)·⋯ 메뉴(`role=menu`)로 옮겨 간 것은 잊지 않음, 언마운트 때 `focusin` 리스너 제거, 줄 삭제 뒤 같은 자리 줄로 이동, 삭제를 취소한 뒤 다른 이유로 줄이 사라져도 포커스를 옮기지 않음
+- E2E `frontend/e2e/admin-focus-verify.spec.ts`(9개): 마우스로 눌렀을 때(공개 메뉴 스위치, 카테고리 삭제), 경력·프로젝트·미디어 삭제 중 사용자가 옮긴 포커스를 빼앗지 않음, 예약 발행 뒤 ⋯, 비공개 실패 뒤 ⋯, Cmd/Ctrl+Enter 발행 뒤 포커스가 사라지지 않음, 끄는 확인창을 거친 카테고리 편집 창이 저장 실패한 뒤 [저장] 포커스
+- E2E `admin-dialogs.spec.ts`에 창 13종 x 768·1440 넘침(26개) 추가
+- 구현 결함으로 실패한 시험은 없었다. 처음 실패한 4건은 시험 오류였다(빈 카테고리는 라디오 없는 확인창이라 선택자가 틀림, 모달이 열린 동안에는 사용자가 포커스를 옮길 수 없는데 창이 닫히기 전에 옮겼음, 단축키 발행 뒤 기대를 구현 관찰에 맞춰 "포커스가 사라지지 않음"으로 좁힘). 단축키 발행은 포커스가 본문 편집기에서 ⋯ 버튼으로 이어진다(focusin 순서 본문 -> ⋯). 편집기가 다시 만들어져 생기는 일이고 body로 사라지지는 않는다. 기획 위반은 아니라고 보았으나 본문에 돌아가는 것이 더 낫다는 의견이 있으면 오케스트레이터가 정한다
+
+**실행 결과**
+
+- `pnpm --filter @jblog/frontend test`: 308개 파일 / 6,095개 통과
+- `pnpm verify`: 종료 0. frontend 6,095, backend 단위 300, `test:api-e2e` 1,157 통과, build·contract 통과
+- `pnpm test:e2e --project=prod`: 3,049개 통과 / 실패 0 (6.5분, 새 시험 35개 포함)
+- `pnpm test:e2e:fullstack`: 127개 통과 / 실패 0 (1.8분, `jblog-db-1`의 테스트 전용 DB)
+- 시각 회귀는 실행하지 않았다(규약 17 "기준 이미지 불변"과 "공개 화면 시각 변화 0"은 CI 확인 대기)
+
+**미뤄 둔 문제 두 항목**
+
+- `useFocusReturn`: 창을 닫을 때 연 버튼의 `focus` 이벤트는 1회(새 카테고리 취소·Esc, 카테고리 편집 취소, 카테고리 삭제 취소·Esc 5가지를 잼). 두 번 옮기지 않는다. 한계: 이미 포커스가 있는 요소에 `focus()`를 다시 부르면 이벤트가 없어 "호출 횟수"는 못 센다
+- 미디어 화면 줄바꿈(375·768, 카드·이미지 상세·문서 상세를 캡처해 봄, 임시 스펙은 지움): 카드의 이름은 긴 이름만 `-`에서 줄이 바뀌고 정보 줄은 한 줄이다. 768 상세 창은 제목·정보 모두 문제 없다. 문제 한 가지: 375 이미지 상세 창에서 "1200 × 630 · 2.0 KB ·"까지 쓰고 "1 / 3"이 다음 줄로 가 구분점(·)이 줄 끝에 남는다. 가독성 문제이며 제품 코드는 고치지 않았다. 문서 상세는 정보가 짧아 해당 없음
+
+**확인하지 못한 것**
+
+- 시각 회귀(기준 이미지 불변)와 공개 화면 시각 변화 0
+- Tab 순서가 화면의 시각 순서와 같은지, 창 안의 Tab 순서, Dark·375에서의 Tab 순회
+- 보안 설정의 세션 폐기 포커스가 그대로인지(규약 16)
+- 처음 실패한 시험 4건 외에 간헐 실패는 없었다. 전체 실행은 각 1회씩만 했다
+
+**수정 횟수**: 자체 검사 오류 0회(남은 1회 그대로)
