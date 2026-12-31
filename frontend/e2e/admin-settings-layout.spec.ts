@@ -1361,3 +1361,46 @@ test.describe('보안 설정: 키보드·접근성 (필수 검증)', () => {
     });
   }
 });
+
+// ---------- 독립 검증 보완 (③): 두 열 경계와 아주 긴 값 ----------
+
+test.describe('메뉴 설정: 두 열 경계 (규약 3, 1023·1024)', () => {
+  test('1023px는 한 열이고 1024px는 두 열이다', async ({ page }) => {
+    await openMenus(page, 1023);
+    const narrowMenu = await rectOf(await cardOf(page, '공개 메뉴'));
+    const narrowHome = await rectOf(await cardOf(page, 'Home 포트폴리오 섹션'));
+    expect(Math.abs(narrowHome.x - narrowMenu.x), '1023: 왼쪽 맞춤').toBeLessThanOrEqual(PX);
+    expect(narrowHome.y, '1023: 아래로 쌓인다').toBeGreaterThanOrEqual(bottom(narrowMenu) - PX);
+    await expectNoHorizontalOverflow(page, '1023');
+
+    await page.setViewportSize({ width: 1024, height: 900 });
+    const wideMenu = await rectOf(await cardOf(page, '공개 메뉴'));
+    const wideHome = await rectOf(await cardOf(page, 'Home 포트폴리오 섹션'));
+    expect(wideHome.x, '1024: 오른쪽 열').toBeGreaterThan(right(wideMenu) - PX);
+    expect(Math.abs(wideHome.y - wideMenu.y), '1024: 위쪽 맞춤').toBeLessThanOrEqual(PX);
+    await expectNoHorizontalOverflow(page, '1024');
+  });
+});
+
+test.describe('보안 설정: 아주 긴 값 (규약 10·11)', () => {
+  test('아주 긴 GitHub 로그인과 User-Agent가 있어도 페이지가 가로로 넘치지 않고 표만 스크롤한다', async ({
+    page,
+  }) => {
+    const longLogin = 'dummy-login-'.concat('x'.repeat(120));
+    const longAgent = 'Mozilla/5.0 (dummy) '.concat('AppleWebKit/537.36 '.repeat(30));
+    const audits: MockAudit[] = [
+      {
+        id: '9',
+        createdAt: '2026-12-01T01:00:00.000Z',
+        result: 'SUCCESS',
+        githubLogin: longLogin,
+        userAgent: longAgent,
+      },
+    ];
+    for (const width of [375, 768, 1440]) {
+      await openSecurity(page, width, { audits });
+      await expectNoHorizontalOverflow(page, `긴 값 ${width}`);
+      await expect(page.getByRole('table')).toBeVisible();
+    }
+  });
+});

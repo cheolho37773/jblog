@@ -617,6 +617,53 @@ describe('보안 설정: 폐기 뒤 포커스 (규약 13)', () => {
     expect(await h2('활성 세션')).not.toHaveFocus();
   });
 
+  it('404로 실패했지만 다시 조회하니 그 세션이 사라졌으면 안내를 보이고 포커스는 h2 "활성 세션"으로 간다', async () => {
+    const removed: string[] = [];
+    respond({
+      overview: () => jsonResponse(200, overviewWithout(removed)),
+      revoke: (call) => {
+        removed.push(call.path.split('/').at(-1)!);
+        return errorResponse(404, 'SESSION_NOT_FOUND');
+      },
+    });
+    await renderSecurity();
+    const dialog = await openRevokeDialog();
+    await userEvent.click(within(dialog).getByRole('button', { name: '확인' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '세션을 폐기하지 못했습니다. 목록을 새로 불러왔습니다.',
+    );
+    const heading = await h2('활성 세션');
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(await revokeButtons()).toHaveLength(1);
+  });
+
+  it('폐기는 성공했지만 다시 조회가 실패하면 목록이 그대로이고 포커스는 누른 버튼에 남는다', async () => {
+    let overviewCount = 0;
+    respond({
+      overview: () => {
+        overviewCount += 1;
+        return overviewCount === 1
+          ? jsonResponse(200, OVERVIEW)
+          : errorResponse(500, 'INTERNAL_ERROR');
+      },
+      revoke: () => emptyResponse(204),
+    });
+    await renderSecurity();
+    const [first] = await revokeButtons();
+    await userEvent.click(first!);
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: '확인' }));
+
+    await waitFor(() => expect(overviewCalls().length).toBeGreaterThanOrEqual(2));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '보안 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
+    );
+    expect(await revokeButtons()).toHaveLength(2);
+    await waitFor(() => expect(first).toHaveFocus());
+    expect(await h2('활성 세션')).not.toHaveFocus();
+  });
+
   it('확인창에서 취소하면 연 버튼으로 돌아가고 h2로는 가지 않는다', async () => {
     respond({ revoke: () => emptyResponse(204) });
     await renderSecurity();
