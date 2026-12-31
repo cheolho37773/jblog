@@ -511,6 +511,17 @@ test.describe('미디어 상세 창: 이전·다음 위치 (규약 6)', () => {
     expect(Math.abs(p.y - n.y), '이전·다음은 같은 줄').toBeLessThanOrEqual(1);
   });
 
+  test('375px: 순번은 파일 정보 아랫줄에 있고 구분점이 줄 끝에 남지 않는다', async ({ page }) => {
+    const dialog = await openPreview(page, NARROW);
+    const count = dialog.getByText(/^\d+ \/ \d+$/);
+    const info = count.locator('..');
+
+    const [c, i] = [await rectOf(count), await rectOf(info)];
+    expect(c.y, '순번은 첫 줄이 아니다').toBeGreaterThan(i.y + 1);
+    expect(Math.abs(c.x - i.x), '순번은 줄 맨 앞에서 시작한다').toBeLessThanOrEqual(1);
+    await expect(info).not.toHaveText(/·\s*\d+ \/ \d+$/, { useInnerText: true });
+  });
+
   for (const theme of THEMES) {
     test(`미디어 상세 창(${theme}): 이전·다음·닫기가 44이고 axe serious·critical 위반이 없다`, async ({
       page,

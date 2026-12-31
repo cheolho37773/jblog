@@ -168,8 +168,10 @@ export function MediaPreviewDialog({ items, initialId, onClose }: MediaPreviewDi
             {item.originalName}
           </h2>
           <p className="text-b5 text-muted">
-            {`${sizeSummary(item)} · `}
-            <span className="whitespace-nowrap">{`${index + 1} / ${items.length}`}</span>
+            {sizeSummary(item)}
+            {/* 좁은 화면에서는 순번을 아랫줄에 둔다. 한 줄에 이으면 줄이 바뀔 때 구분점이 줄 끝에 남는다. */}
+            <span className="hidden tablet:inline"> · </span>
+            <span className="block whitespace-nowrap tablet:inline">{`${index + 1} / ${items.length}`}</span>
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">

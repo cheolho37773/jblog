@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { useFocusMemory } from './use-focus-memory';
+import { useRefocusAfterPending } from './use-refocus-after-pending';
 import { useRowRemovedFocus } from './use-row-removed-focus';
 
 /**
@@ -111,6 +112,9 @@ function RowsHarness({ initial }: { initial: Row[] }) {
       <button onClick={() => setRows((current) => current.filter((r) => r.id !== 2))}>
         필터로 2 제거
       </button>
+      <dialog open>
+        <button>창 안</button>
+      </dialog>
       <button onClick={() => setRows((current) => current.filter((r) => r.id !== 1))}>
         1 제거
       </button>
@@ -129,6 +133,16 @@ describe('M4-U9b useRowRemovedFocus', () => {
     expect(screen.getByRole('button', { name: '삭제 3' })).toHaveFocus();
   });
 
+  it('줄이 사라질 때 포커스가 열린 창 안에 있으면 빼앗지 않는다', () => {
+    render(<RowsHarness initial={[{ id: 1 }, { id: 2 }, { id: 3 }]} />);
+    fireEvent.click(screen.getByRole('button', { name: '삭제 2' }));
+    const inDialog = screen.getByRole('button', { name: '창 안' });
+    act(() => inDialog.focus());
+    fireEvent.click(screen.getByRole('button', { name: '필터로 2 제거' }));
+    expect(screen.queryByRole('button', { name: '삭제 2' })).toBeNull();
+    expect(inDialog).toHaveFocus();
+  });
+
   it('삭제를 취소한 뒤 다른 이유로 그 줄이 사라져도 포커스를 옮기지 않는다', () => {
     render(<RowsHarness initial={[{ id: 1 }, { id: 2 }, { id: 3 }]} />);
     const del2 = screen.getByRole('button', { name: '삭제 2' });
@@ -141,5 +155,36 @@ describe('M4-U9b useRowRemovedFocus', () => {
     expect(document.body).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: '필터로 2 제거' }));
     expect(document.body).toHaveFocus();
+  });
+});
+
+function PendingHarness({ disabled }: { disabled: boolean }) {
+  const { remember } = useRefocusAfterPending(disabled);
+  return (
+    <>
+      <button disabled={disabled} onClick={remember}>
+        저장
+      </button>
+      <dialog open>
+        <button>창 안</button>
+      </dialog>
+    </>
+  );
+}
+
+describe('M4-U9b useRefocusAfterPending', () => {
+  it('요청이 끝날 때 포커스가 열린 창 안에 있으면 빼앗지 않는다', () => {
+    const { rerender } = render(<PendingHarness disabled={false} />);
+    const save = screen.getByRole('button', { name: '저장' });
+    save.focus();
+    fireEvent.click(save);
+    rerender(<PendingHarness disabled />);
+    const inDialog = screen.getByRole('button', { name: '창 안' });
+    act(() => inDialog.focus());
+
+    rerender(<PendingHarness disabled={false} />);
+
+    expect(save).toBeEnabled();
+    expect(inDialog).toHaveFocus();
   });
 });

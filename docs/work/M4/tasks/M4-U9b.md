@@ -79,44 +79,44 @@
 - [x] 성공: 규약 1~15 (E2E prod 3,049개·단위 6,095개 통과, 아래 ③)
 - [x] 실패·거부: 저장·삭제·스위치 요청 실패 뒤의 포커스, 401에서는 아무것도 하지 않음 (admin-focus·admin-focus-verify)
 - [ ] 회귀: 규약 16·17, 공개 화면 시각 변화 0
-- [ ] 접근성: 모든 화면과 창의 axe(Light·Dark) serious·critical 0, 터치 44, Tab 순서 (axe·터치 44는 확인함. Tab 순서는 갇힘·보임·양수 tabindex만 확인하고 화면 순서와의 일치는 확인 안 함)
+- [x] 접근성: 모든 화면과 창의 axe(Light·Dark) serious·critical 0, 터치 44, Tab 순서 (Tab 순서와 화면 순서의 비교는 아래 ④)
 - [x] 375·768·1440에서 창이 가로로 넘치지 않음 (admin-dialogs 375 13종, 768·1440 각 13종 추가)
 - [x] 관리자 전 화면 규칙 준수 표(아래, 확인 못 한 칸은 "확인 안 함"으로 적음)
 
 ## 미뤄 둔 문제의 처리
 
-| 문제                                              | 나온 곳   | 처리                                                           |
-| ------------------------------------------------- | --------- | -------------------------------------------------------------- |
-| 창의 옛 버튼·입력칸, 버튼 줄 반복                 | U5·U8b    | 규약 1~5·7                                                     |
-| 미디어 상세의 이전·다음이 위쪽                    | U8a·U8f   | 규약 6                                                         |
-| 비공개 전환·삭제 뒤 포커스                        | U6        | 규약 11·13                                                     |
-| 저장 중 스위치·라디오 포커스                      | U9a       | 규약 8·9                                                       |
-| `useFocusReturn`이 두 번 포커스를 옮길 수 있음    | 검수 기록 | 잰 결과 창을 닫을 때 연 버튼의 focus 이벤트 1회(문제 없음, ③ 참조) |
-| 이미지·문서 표시 시각의 줄바꿈                    | U8        | 375·768 캡처로 확인함: 카드 문제 없음, 375 이미지 상세 창에서 구분점이 줄 끝에 남음(③ 참조) |
-| 카테고리 저장 직후 재조회가 늦으면 스위치가 옛 값 | #261      | 이 작업에 넣지 않는다(데이터 처리 문제, 이슈 유지)             |
+| 문제                                              | 나온 곳   | 처리                                                                                             |
+| ------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------ |
+| 창의 옛 버튼·입력칸, 버튼 줄 반복                 | U5·U8b    | 규약 1~5·7                                                                                       |
+| 미디어 상세의 이전·다음이 위쪽                    | U8a·U8f   | 규약 6                                                                                           |
+| 비공개 전환·삭제 뒤 포커스                        | U6        | 규약 11·13                                                                                       |
+| 저장 중 스위치·라디오 포커스                      | U9a       | 규약 8·9                                                                                         |
+| `useFocusReturn`이 두 번 포커스를 옮길 수 있음    | 검수 기록 | 잰 결과 창을 닫을 때 연 버튼의 focus 이벤트 1회(문제 없음, ③ 참조)                               |
+| 이미지·문서 표시 시각의 줄바꿈                    | U8        | 375·768 캡처로 확인함: 카드 문제 없음, 375 이미지 상세 창에서 구분점이 줄 끝에 남던 것을 고침(④) |
+| 카테고리 저장 직후 재조회가 늦으면 스위치가 옛 값 | #261      | 이 작업에 넣지 않는다(데이터 처리 문제, 이슈 유지)                                               |
 
 ## 관리자 전 화면 규칙 준수 표
 
-| 화면 | 규칙 준수(색·글꼴·포커스 링) | axe (Light·Dark) | Tab 순서 | 가로 넘침 375·768·1440 | 조작 뒤 포커스 |
-| --- | --- | --- | --- | --- | --- |
-| 로그인 | admin-rule-compliance | admin-axe (1440·375) | admin-focus Tab 순회(Light 1440) | admin-layout-overflow | 해당 조작 없음(대상 아님) |
-| 글 목록 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(삭제·상태 변경·쪽 이동), admin-focus-verify |
-| 에디터 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(비공개·발행·폐기·임시저장·Featured), admin-focus-verify(예약·비공개 실패·단축키) |
-| 카테고리 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(스위치·삭제·저장 실패), admin-focus-verify(마우스·끄는 확인창 거친 편집 창) |
-| 프로젝트 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(삭제), admin-focus-verify(빼앗지 않음) |
-| 프로젝트 편집 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(저장) |
-| 경력 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(저장 실패·삭제), admin-focus-verify(빼앗지 않음) |
-| 기술스택(About) | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(Home 노출 스위치·삭제·저장 실패) |
-| 프로젝트 기술스택 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(삭제) |
-| 프로필 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(저장) |
-| 미디어 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow, admin-media-preview(상세 창) | admin-focus(삭제·쪽 이동), admin-focus-verify(빼앗지 않음) |
-| 메뉴 설정 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | admin-focus(공개 메뉴·Home 섹션 스위치, 테마 라디오), admin-focus-verify(마우스) |
-| 보안 설정 | admin-rule-compliance | admin-axe | admin-focus Tab 순회 | admin-layout-overflow | 확인 안 함(규약 16 "세션 폐기 포커스 그대로"는 이 작업에서 새로 확인하지 않았다) |
+| 화면              | 규칙 준수(색·글꼴·포커스 링) | axe (Light·Dark)     | Tab 순서                         | 가로 넘침 375·768·1440                              | 조작 뒤 포커스                                                                               |
+| ----------------- | ---------------------------- | -------------------- | -------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| 로그인            | admin-rule-compliance        | admin-axe (1440·375) | admin-focus Tab 순회(Light 1440) | admin-layout-overflow                               | 해당 조작 없음(대상 아님)                                                                    |
+| 글 목록           | admin-rule-compliance        | admin-axe            | admin-focus Tab 순회             | admin-layout-overflow                               | admin-focus(삭제·상태 변경·쪽 이동), admin-focus-verify                                      |
+| 에디터            | admin-rule-compliance        | admin-axe            | admin-focus Tab 순회             | admin-layout-overflow                               | admin-focus(비공개·발행·폐기·임시저장·Featured), admin-focus-verify(예약·비공개 실패·단축키) |
+| 카테고리          | admin-rule-compliance        | admin-axe            | admin-focus Tab 순회             | admin-layout-overflow                               | admin-focus(스위치·삭제·저장 실패), admin-focus-verify(마우스·끄는 확인창 거친 편집 창)      |
+| 프로젝트          | admin-rule-compliance        | admin-axe            | admin-focus Tab 순회             | admin-layout-overflow                               | admin-focus(삭제), admin-focus-verify(빼앗지 않음)                                           |
+| 프로젝트 편집     | admin-rule-compliance        | admin-axe            | admin-focus Tab 순회             | admin-layout-overflow                               | admin-focus(저장)                                                                            |
+| 경력              | admin-rule-compliance        | admin-axe            | admin-focus Tab 순회             | admin-layout-overflow                               | admin-focus(저장 실패·삭제), admin-focus-verify(빼앗지 않음)                                 |
+| 기술스택(About)   | admin-rule-compliance        | admin-axe            | admin-focus Tab 순회             | admin-layout-overflow                               | admin-focus(Home 노출 스위치·삭제·저장 실패)                                                 |
+| 프로젝트 기술스택 | admin-rule-compliance        | admin-axe            | admin-focus Tab 순회             | admin-layout-overflow                               | admin-focus(삭제)                                                                            |
+| 프로필            | admin-rule-compliance        | admin-axe            | admin-focus Tab 순회             | admin-layout-overflow                               | admin-focus(저장)                                                                            |
+| 미디어            | admin-rule-compliance        | admin-axe            | admin-focus Tab 순회             | admin-layout-overflow, admin-media-preview(상세 창) | admin-focus(삭제·쪽 이동), admin-focus-verify(빼앗지 않음)                                   |
+| 메뉴 설정         | admin-rule-compliance        | admin-axe            | admin-focus Tab 순회             | admin-layout-overflow                               | admin-focus(공개 메뉴·Home 섹션 스위치, 테마 라디오), admin-focus-verify(마우스)             |
+| 보안 설정         | admin-rule-compliance        | admin-axe            | admin-focus Tab 순회             | admin-layout-overflow                               | admin-settings-layout(세션 폐기, M4-U9a 시험. 전체 E2E에서 통과)                             |
 
-- 규칙 준수·axe는 13개 화면 x Light·Dark x 1440·375. 가로 넘침은 13개 화면 x 5폭(1920·1440·1024·768·375) Light. Tab 순회는 Light 1440만이고 Dark·375는 확인 안 함
+- 규칙 준수·axe는 13개 화면 x Light·Dark x 1440·375. 가로 넘침은 13개 화면 x 5폭(1920·1440·1024·768·375) Light. Tab 순회 시험은 Light 1440이고, 375는 ④에서 직접 확인했다. Dark는 순서가 테마와 상관없어 따로 돌리지 않았다
 - 창(대화상자 13종): `admin-dialogs`가 모양·axe(Light·Dark, 1440), 375·768·1440 넘침, 버튼 높이 44를 본다. 미디어 상세 창의 이전·다음 가운데 정렬은 768·1024·1440
-- Tab 순회는 "갇힘·보임·포커스 표시·이름·양수 tabindex 없음"만 본다. "화면의 시각 순서와 같은가"는 시험하지 않았고 직접 확인도 안 함
-- 창 안의 Tab 순서(포커스 가둠)는 확인 안 함
+- Tab 순회는 "갇힘·보임·포커스 표시·이름·양수 tabindex 없음"만 본다. "화면의 시각 순서와 같은가"는 ④에서 직접 확인했다
+- 창 안의 Tab 순서는 시험하지 않았다. 창은 네이티브 모달이고 한 열 배치라 코드로 DOM 순서와 화면 순서가 같은 것만 봤다(가둠은 미디어 상세 창만 `admin-media-preview`가 본다)
 
 ## 인계 대상
 
@@ -245,3 +245,12 @@ M4-12(M4 report)
 - 처음 실패한 시험 4건 외에 간헐 실패는 없었다. 전체 실행은 각 1회씩만 했다
 
 **수정 횟수**: 자체 검사 오류 0회(남은 1회 그대로)
+
+### ④ 오케스트레이터 확인과 결함 주입
+
+- **375 미디어 상세의 구분점**: 768 미만에서는 순번("1 / 3")을 아랫줄에 두고 구분점을 뺐다. 768 이상은 그대로다. E2E 1개를 더했다
+- **Tab 순서**: 13개 화면(에디터는 편집·미리보기 둘 다)을 1440·375에서 Tab으로 돌며 위치를 쟀다. 앞보다 위나 왼쪽으로 가는 곳은 다음 열·다음 카드·카드 제목 줄로 넘어가는 이동뿐이었다. 375의 프로필 소셜 링크만 종류 → 주소(아랫줄) → 삭제(윗줄 오른쪽) 순서다. M4-U8b에서 정한 배치이고 한 묶음 안의 순서라 그대로 둔다
+- **결함 주입 31가지** 중 28가지를 잡았다. 놓친 3가지의 처리
+  - 쪽 이동에서 "누른 버튼이 켜져 있으면 그 버튼" 분기는 `AdminButton`의 복귀와 겹쳐 쓸모가 없었다. 지웠다
+  - 포커스가 있는데도 옮기는 결함 2가지(잠금 해제·줄 삭제)는 기억을 잊는 장치가 먼저 막아 드러나지 않았다. 포커스가 열린 창 안에 있을 때는 이 검사만 막으므로 그 단위 시험 2개를 더했고, 두 결함을 다시 넣어 잡는 것을 확인했다
+- 에러 수정 횟수: **2회**(남은 1회)

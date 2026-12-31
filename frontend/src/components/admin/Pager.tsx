@@ -10,6 +10,7 @@ const DIRECTION_ATTRIBUTE = 'data-pager-direction';
 
 /**
  * 쪽 이동 뒤 포커스를 이어 준다. 누른 버튼이 끝 쪽이라 잠기면 브라우저가 포커스를 버리므로 반대 방향 버튼으로 간다.
+ * 불러오는 동안만 잠겼다 다시 켜진 버튼은 AdminButton이 스스로 포커스를 되찾으므로 여기서는 다루지 않는다.
  * 누른 때 그 버튼에 포커스가 있었고, 이동한 뒤 포커스가 없을 때만 옮긴다(사용자가 옮긴 포커스는 빼앗지 않는다).
  */
 export function usePagerFocus<Container extends HTMLElement = HTMLElement>(
@@ -23,12 +24,10 @@ export function usePagerFocus<Container extends HTMLElement = HTMLElement>(
     const direction = pressed.current;
     pressed.current = null;
     if (!direction || !isFocusLost()) return;
-    const buttonOf = (target: PagerDirection) =>
-      navRef.current?.querySelector<HTMLButtonElement>(`[${DIRECTION_ATTRIBUTE}="${target}"]`);
-    const same = buttonOf(direction);
-    const opposite = buttonOf(direction === 'next' ? 'previous' : 'next');
-    const target = same && !same.disabled ? same : opposite;
-    if (target && !target.disabled) target.focus();
+    const opposite: PagerDirection = direction === 'next' ? 'previous' : 'next';
+    navRef.current
+      ?.querySelector<HTMLButtonElement>(`[${DIRECTION_ATTRIBUTE}="${opposite}"]`)
+      ?.focus();
   }, [page, totalPages]);
 
   function remember(direction: PagerDirection, button: HTMLElement) {
