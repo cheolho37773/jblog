@@ -767,3 +767,101 @@ describe('M4-U9a 카드와 스위치 줄 (규약 3~5)', () => {
     for (const label of LABELS) expect(toggle(label)).toHaveAccessibleName(`${label} 표시`);
   });
 });
+
+describe('M4-U9b 스위치를 누른 뒤 포커스 (규약 8)', () => {
+  /** 브라우저는 잠긴(disabled) 요소에서 포커스를 body로 보낸다. jsdom은 그러지 않으므로 같은 상태를 만든다. */
+  const loseFocus = () => act(() => (document.activeElement as HTMLElement | null)?.blur());
+
+  it('끄고 요청이 끝나면(성공) 누른 스위치로 포커스가 돌아온다', async () => {
+    const hold = deferred();
+    fake.onUpdate = async (call) => {
+      await hold.gate;
+      return jsonResponse(200, { key: 'BLOG', isActive: bodyOf(call).isActive });
+    };
+    await openSettings();
+    toggle('Blog').focus();
+
+    fireEvent.click(toggle('Blog'));
+    await waitFor(() => expect(toggle('Blog')).toBeDisabled());
+    loseFocus();
+    hold.release();
+
+    await waitFor(() => expect(checked('Blog')).toBe('false'));
+    await waitFor(() => expect(toggle('Blog')).toBeEnabled());
+    await waitFor(() => expect(toggle('Blog')).toHaveFocus());
+  });
+
+  it('요청이 실패해도 원래 값으로 돌아온 그 스위치로 포커스가 돌아온다', async () => {
+    const hold = deferred();
+    fake.onUpdate = async () => {
+      await hold.gate;
+      return errorResponse(500, 'INTERNAL_ERROR');
+    };
+    await openSettings();
+    toggle('Blog').focus();
+
+    fireEvent.click(toggle('Blog'));
+    await waitFor(() => expect(toggle('Blog')).toBeDisabled());
+    loseFocus();
+    hold.release();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(TEXT.changeFailed);
+    await waitFor(() => expect(toggle('Blog')).toBeEnabled());
+    expect(checked('Blog')).toBe('true');
+    await waitFor(() => expect(toggle('Blog')).toHaveFocus());
+  });
+
+  it('잠긴 동안 사용자가 다른 스위치로 옮겼으면 빼앗지 않는다', async () => {
+    const hold = deferred();
+    fake.onUpdate = async (call) => {
+      await hold.gate;
+      return jsonResponse(200, { key: 'BLOG', isActive: bodyOf(call).isActive });
+    };
+    await openSettings();
+    toggle('Blog').focus();
+
+    fireEvent.click(toggle('Blog'));
+    await waitFor(() => expect(toggle('Blog')).toBeDisabled());
+    toggle('About').focus();
+    hold.release();
+
+    await waitFor(() => expect(checked('Blog')).toBe('false'));
+    await waitFor(() => expect(toggle('Blog')).toBeEnabled());
+    await act(async () => {});
+    expect(toggle('About')).toHaveFocus();
+  });
+
+  it('처음 그릴 때와 포커스가 없던 채로 눌렀을 때는 포커스를 옮기지 않는다', async () => {
+    await openSettings();
+    expect(document.body).toHaveFocus();
+
+    fireEvent.click(toggle('Blog'));
+    await waitFor(() => expect(checked('Blog')).toBe('false'));
+    await waitFor(() => expect(toggle('Blog')).toBeEnabled());
+    await act(async () => {});
+
+    expect(document.body).toHaveFocus();
+  });
+
+  it('401이면 포커스도 안내도 옮기지 않고 로그인으로 보낸다', async () => {
+    http.respondWith((call) =>
+      call.path.startsWith('/api/auth/refresh')
+        ? errorResponse(401, 'UNAUTHORIZED')
+        : call.method === 'PATCH'
+          ? errorResponse(401, 'UNAUTHORIZED')
+          : fake.handle(call),
+    );
+    await openSettings();
+    toggle('Blog').focus();
+    loseFocus();
+
+    fireEvent.click(toggle('Blog'));
+
+    await waitFor(() =>
+      expect(location.visits.some((visit) => visit.startsWith('/admin/login'))).toBe(true),
+    );
+    await act(async () => {});
+    expect(alerts()).toHaveLength(0);
+    expect(document.body).toHaveFocus();
+  });
+});

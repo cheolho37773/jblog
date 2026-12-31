@@ -9,7 +9,7 @@
 - 참조: UI v0.6.27 §5.10(부품)·§7.8·§11 B, `docs/work/M4/plan.md` M4-U9b. 본보기 `components/admin/use-order-focus.ts`(순서 버튼), `features/admin-profile/components/SocialLinksField.tsx`(줄 삭제 뒤), `features/admin-posts/components/ClassificationCard.tsx`의 `useRefocusAfterRequest`(Featured), `features/admin-auth/components/SecuritySettings.tsx`(폐기 뒤)
 - 쓰기 범위
   - test-engineer: `frontend/src/**/*.spec.{ts,tsx}`, `frontend/e2e/**`(기준 이미지 제외), `frontend/test/**`
-  - frontend-dev: `frontend/src/components/admin/**`, `frontend/src/features/admin-*/**`, `frontend/src/components/ui/Switch.tsx`, `frontend/src/app/admin/**`
+  - frontend-dev: `frontend/src/components/admin/**`, `frontend/src/features/admin-*/**`, `frontend/src/components/ui/Switch.tsx`, `frontend/src/components/markdown-editor/ImageLayoutPanel.tsx`(버튼 두 개), `frontend/src/app/admin/**`
   - 오케스트레이터: 문서, 기준 이미지(CI 생성물)
 - 실행 명령: `pnpm --filter @jblog/frontend test`, `pnpm verify`, `pnpm test:e2e --project=prod`
 - 중간 보고 조건: 아래 규약과 다르게 가야 하거나 다른 파일을 고쳐야 하면 멈춘다. **자체 검사 에러 수정은 이 작업 전체에서 3회까지**(새 테스트의 lint·타입 오류도 센다). 다 쓰면 고치지 말고 보고한다
@@ -26,7 +26,7 @@
 | 글 목록에서 마지막 쪽으로 이동 | `body` |
 | 글 편집의 비공개 전환 | `body`(M4-U6 기록, 이번에는 재지 않음) |
 
-옛 버튼(`components/ui/Button`)·입력칸을 쓰는 관리자 파일: `CategoryDeleteDialog`, `CategoryFormDialog`, `ExperienceFormDialog`, `TechStackFormDialog`, `LogoSearchField`, `FormDialog`, `SlugChangeDialog`, `ConflictDialog`, `ForcePublishDialog`, `PublishDialog`(예약 시각 칸), `ConfirmDialog`, `ImagePickerDialog`, `RevalidateFailureBanner`. `LoginPanel`은 M4-U2에서 정한 모양이라 대상이 아니다.
+옛 버튼(`components/ui/Button`)·입력칸을 쓰는 관리자 파일: `CategoryDeleteDialog`, `CategoryFormDialog`, `ExperienceFormDialog`, `TechStackFormDialog`, `LogoSearchField`, `FormDialog`, `SlugChangeDialog`, `ConflictDialog`, `ForcePublishDialog`, `PublishDialog`(예약 시각 칸), `ConfirmDialog`, `ImagePickerDialog`, `RevalidateFailureBanner`, 글·프로젝트 본문 편집기의 `ImageLayoutPanel`(관리자만 쓴다). `LoginPanel`은 M4-U2에서 정한 모양이라 대상이 아니다.
 
 ## 필요 토큰·부품 (모두 있음)
 
@@ -42,7 +42,7 @@
 
 ### 모양
 
-1. **버튼**: 위 목록의 옛 버튼을 모두 `AdminButton`으로 바꾼다. 확정 버튼(확인·저장·변경·삭제·발행 등)은 primary, "취소"는 text(UI §5.10 "글자 버튼: 취소"), 그 밖(나중에·내 버전 적용·추천 주소·파일 선택·쪽 이동·재시도)은 secondary. 모두 높이 44 이상, radius 8. 순서·글자·`type`·첫 포커스는 그대로다
+1. **버튼**: 위 목록의 옛 버튼을 모두 `AdminButton`으로 바꾼다. 확정 버튼(확인·저장·변경·삭제·적용·발행·서버 버전 불러오기 등)은 primary, "취소"는 text(UI §5.10 "글자 버튼: 취소"), 그 밖(나중에·내 버전 적용·추천 주소·파일 선택·쪽 이동·재시도)은 secondary. 모두 높이 44 이상, radius 8. 순서·글자·`type`·첫 포커스는 그대로다
 2. **확인창의 규칙은 그대로**: 취소가 먼저이고 첫 포커스를 받는다. 확정 버튼은 위험색으로 바꾸지 않는다(UI §5.10 "되돌릴 수 없는 작업의 확인창은 지금 규칙 그대로")
 3. **입력칸**: 창 안의 모든 글자·날짜·선택 칸은 `ADMIN_INPUT_CLASS` 모양(흰 배경, 1px `border-strong`, 높이 46 이상, radius 8). 오류일 때 테두리 `danger`, `aria-invalid`, 오류·안내의 `aria-describedby` 연결은 그대로다
 4. **이미지 선택 창**: "닫기"는 오른쪽 위 44 아이콘 버튼(X). 탭·끌어 놓기 칸·그림 목록의 배치와 키보드 동작은 그대로다. 탭은 높이 44 이상
@@ -104,3 +104,44 @@
 M4-12(M4 report)
 
 ## 진행 기록
+
+### ① 테스트 선작성 (test-engineer)
+
+**추가·변경한 테스트**
+- 새 E2E `frontend/e2e/admin-dialogs.spec.ts` (규약 1~7): 대화상자 13종 x (Light·Dark) 모양·axe, 13종 x 375px 넘침, 취소 먼저·첫 포커스, 이미지 선택 닫기 아이콘·탭 44, 배너 "재시도" secondary, 미디어 크게 보기 이전·다음 세로 가운데(768·1024·1440), 375px 기존 배치
+- 새 E2E `frontend/e2e/admin-focus.spec.ts` (규약 8~15): 스위치·테마 라디오·확정 버튼·행 삭제 후 포커스·쪽 이동·글 편집 버튼·배너 재시도, "포커스를 빼앗지 않는다", 13개 화면 Tab 순회(갇힘·양수 tabindex·보임·포커스 표시·이름). 응답 지연은 `page.route` 350ms, 대기는 `expect`/`toBeFocused`
+- 헬퍼 `frontend/e2e/helpers/admin-focus.ts`, `admin-dialog-look.ts`
+- 단위: `admin-dialog-shared.spec.ts`(새, 소스 검사), `ConfirmDialog`·`ImagePickerDialog`·`RevalidateFailureBanner`·`SiteMenuSettings`·`PublicThemeSettings` spec에 "M4-U9b" describe 추가
+- 기존 검사 점검: `admin-axe`는 전 화면 x 테마 x 1440/375를 이미 덮는다. `admin-rule-compliance`는 색·포커스 링 토큰만 보고 Tab 순서·포커스 표시는 안 본다 -> Tab 순회를 새로 추가. 옛 버튼·입력칸 클래스에 기대는 기존 검사는 찾지 못해 수정하지 않았다
+
+**실행 결과 (구현 전)**
+- 단위(6개 파일): 29개 실패 모두 의도한 이유(옛 `Button`·`Input` import, `bg-input-bg`·`DIALOG_INPUT_CLASS`, 확인창·닫기·탭·배너 클래스, SiteMenu·PublicTheme·배너 포커스 복귀 누락). no-steal·초기·401·LoginPanel 유지는 통과(회귀 방지)
+- E2E prod: 123개 중 79 실패 / 44 통과. 실패 이유는 의도한 것: 버튼 높이 42(<44) 약 28건, 이미지 선택 탭 36, 닫기 아이콘(svg) 없음, 미디어 상세 이전·다음 세로 중심 차 290~330px, 스위치·라디오·확정 버튼·삭제 후·쪽 이동·편집 버튼·배너 포커스 복귀 누락, 화면 저장(프로필·프로젝트) 포커스 누락
+- 이미 통과(회귀 방지): 375px 넘침 13종, Featured 스위치, 요청 중 다른 곳으로 옮기면 빼앗지 않음, 401 안내 없음 등 44개. 임시저장 포커스 테스트도 이미 통과(B3)
+
+**가정**
+- A1 충돌 창 "서버 버전 불러오기"는 primary, "내 버전 적용"·"나중에"는 secondary (지시서에 없음)
+- A2 미디어 상세 "이미지 칸"은 이전 버튼의 다음 형제 요소
+- B1 "잠김"은 `toBeDisabled`
+- B2 목록이 비면 h1(`tabindex=-1`)에 포커스
+- B3 임시저장·프로필·프로젝트 저장은 버튼이 잠기지 않으면 이미 통과할 수 있음
+- 규약 7 "한 번만 둔다"는 소스 검사(박스 파일 2개 이하, 버튼 줄 파일 1개 이하)로 근사
+- Tab 순회: 양수 tabindex 없음, 포커스 링은 본인 또는 조상 4단계 이내, 코드 편집기(contenteditable)의 Tab 들여쓰기는 갇힘으로 보지 않음
+- 경력 창의 "이미지 선택"은 secondary로 검사
+
+**알려진 결함·주의**
+- `e2e/helpers/admin-focus.ts`의 `failRequests`가 ESLint `max-params`(4개) 오류 1건 남음. 자체 검사 수정 횟수를 이미 써서 고치지 않음 -> 커밋 훅이 막을 수 있음
+- Tab 순회 중 "에디터" 포커스 표시, "프로젝트 편집" 갇힘 판정은 구현 전에 정확한 원인이 불분명하다(본문 `.cm-content`의 링이 조상 4단계 밖일 수 있음, 입력 요소 재렌더 오탐 가능). 구현 뒤 재확인 필요
+- 한 번 테스트 논리 수정: PublicThemeSettings 실패 테스트는 fake 기본값 SYSTEM 때문에 엉뚱한 이유로 실패해 `LIGHT`로 지정함. E2E의 alert 선택자(Next 라우트 안내와 겹침)·기술 저장 입력도 고침(테스트 오류, 자체 검사 수정 아님)
+
+**자체 검사 수정 횟수**: 1회 사용(타입·린트 일괄) / 상한 1회 소진
+
+### 가정 판정 (오케스트레이터)
+
+- 가정을 모두 받아들인다. 충돌 창의 "서버 버전 불러오기"는 지금처럼 primary다
+- 카테고리의 참조 없는 삭제는 실패하면 창이 닫히는 지금 동작 그대로 둔다. 그때 포커스는 연 삭제 버튼이다
+- **시험 오류 2건을 구현 전에 고쳤다**: Tab 순회가 에디터와 프로젝트 편집에서 실패한 것은 제품 문제가 아니었다. 날짜 칸은 연·월·일마다 Tab을 받는데 "갇힘"으로 셌고, CodeMirror의 포커스 표시가 늦게 붙는데 먼저 읽었다. 고친 뒤 13개 화면이 모두 통과한다(회귀 방지)
+- `failRequests`의 인자가 4개라 커밋 훅이 막은 것을 옵션으로 묶어 고쳤다
+- 고친 뒤 `admin-focus` 73개 중 44개가 실패하고 이유는 모두 `toBeFocused`다
+- 본문 편집기의 `ImageLayoutPanel`도 옛 버튼이라 규약 1에 넣었다
+- 에러 수정 횟수: 선작성에서 **2회**(타입·lint 묶음 1, 커밋 훅의 lint 1). 남은 횟수는 1회다
