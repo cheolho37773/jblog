@@ -80,6 +80,9 @@ test.describe('관리자 메뉴·화면 구성', () => {
     await openMenus(page);
 
     await expect(page.getByText(TEXT.description)).toBeVisible();
+    // M4-U9a 규약 2·4: h1과 안내는 페이지가, "공개 메뉴"는 카드 제목 h2다.
+    await expect(page.getByText('바꾸면 공개 사이트에 바로 반영됩니다.')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: '공개 메뉴' })).toBeVisible();
     const rows = page.getByRole('main').getByRole('list').getByRole('listitem');
     await expect(rows).toHaveCount(5);
     const hrefs = ['/', '/blog', '/projects', '/about', '/about#contact'];

@@ -33,7 +33,7 @@ export function Switch({
       onClick={onToggle}
       className={cn(
         'relative h-7 w-12 shrink-0 rounded-full after:absolute after:-inset-2 after:content-[""] disabled:cursor-not-allowed disabled:opacity-50',
-        checked ? 'bg-primary-strong' : 'bg-toggle-track',
+        checked ? 'bg-primary-strong' : 'bg-switch-off',
       )}
     >
       <span

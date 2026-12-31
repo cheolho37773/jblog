@@ -3,6 +3,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { Notices, type Notice } from '@/components/admin/Notices';
+import { AdminCard } from '@/components/admin/ui/AdminCard';
+import { ThemeThumbnail } from './ThemeThumbnail';
 import { mergeChangedField } from '../lib/site-settings-cache';
 import {
   fetchAdminSiteSettings,
@@ -15,24 +17,17 @@ import {
 
 const GROUP_LABEL = '공개 화면 테마';
 
-const OPTIONS: ReadonlyArray<{
-  value: PublicTheme;
-  label: string;
-  changed: string;
-  help?: string;
-}> = [
+const OPTIONS: ReadonlyArray<{ value: PublicTheme; label: string; changed: string }> = [
   { value: 'LIGHT', label: '라이트', changed: '라이트로' },
   { value: 'DARK', label: '다크', changed: '다크로' },
-  {
-    value: 'SYSTEM',
-    label: '기기 설정',
-    changed: '기기 설정으로',
-    help: '방문자 기기의 라이트·다크 설정을 따릅니다.',
-  },
+  { value: 'SYSTEM', label: '기기 설정', changed: '기기 설정으로' },
 ];
+
+const SYSTEM_VALUE: PublicTheme = 'SYSTEM';
 
 const MESSAGES = {
   description: '공개 사이트에만 적용됩니다. 관리자 화면의 테마는 오른쪽 위 버튼으로 따로 바꿉니다.',
+  systemHelp: '기기 설정은 방문자 기기의 라이트·다크 설정을 따릅니다.',
   loading: '공개 화면 테마를 불러오고 있습니다…',
   loadFailed: '공개 화면 테마를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
   changeFailed: '공개 화면 테마를 바꾸지 못했습니다. 잠시 후 다시 시도해 주세요.',
@@ -44,39 +39,46 @@ function toKnownTheme(value: unknown): PublicTheme {
   return OPTIONS.find((option) => option.value === value)?.value ?? 'SYSTEM';
 }
 
+// 세 열(카드 안쪽 폭 420 이상)에서는 그림이 위, 한 열에서는 그림이 왼쪽에 온다. 기준은 화면이 아니라 카드 폭이다.
+const BOX_BASE =
+  'rounded-admin-control flex min-h-11 items-center gap-3 border p-3 @min-[420px]:flex-col @min-[420px]:items-stretch';
+// 고른 상자는 1px 테두리에 안쪽 1px 링을 더해 2px로 보인다. 두께가 같아 안의 내용이 움직이지 않는다.
+const BOX_SELECTED = 'border-primary-strong ring-primary-strong ring-1 ring-inset';
+const BOX_IDLE = 'border-border-strong';
+const BOX_ENABLED = 'cursor-pointer';
+const BOX_DISABLED = 'cursor-not-allowed opacity-50';
+
 function ThemeOption({
   option,
   checked,
   disabled,
+  describedBy,
   onSelect,
 }: {
   option: (typeof OPTIONS)[number];
   checked: boolean;
   disabled: boolean;
+  describedBy?: string;
   onSelect: () => void;
 }) {
-  const helpId = useId();
+  const state = checked ? BOX_SELECTED : BOX_IDLE;
   return (
-    <div className="flex flex-col gap-0.5">
-      <label className="text-b4 text-body flex items-center gap-2">
+    <label className={`${BOX_BASE} ${state} ${disabled ? BOX_DISABLED : BOX_ENABLED}`}>
+      <ThemeThumbnail value={option.value} />
+      <span className="text-b4 text-body flex items-center gap-2">
         <input
           type="radio"
           name="public-theme"
           value={option.value}
           checked={checked}
           disabled={disabled}
-          aria-describedby={option.help ? helpId : undefined}
+          aria-describedby={describedBy}
           onChange={onSelect}
           className="accent-primary size-4 disabled:cursor-not-allowed"
         />
         {option.label}
-      </label>
-      {option.help && (
-        <span id={helpId} className="text-b5 text-muted pl-6">
-          {option.help}
-        </span>
-      )}
-    </div>
+      </span>
+    </label>
   );
 }
 
@@ -96,6 +98,7 @@ export function PublicThemeSettings() {
   // ref는 같은 틱의 중복 선택을 막고, state는 화면 잠금을 그린다.
   const savingRef = useRef(false);
   const descriptionId = useId();
+  const systemHelpId = useId();
 
   async function select(option: (typeof OPTIONS)[number]) {
     if (savingRef.current) return;
@@ -117,36 +120,39 @@ export function PublicThemeSettings() {
   }
 
   return (
-    <section className="flex max-w-2xl flex-col gap-4">
-      <h2 className="text-h4 text-strong">{GROUP_LABEL}</h2>
-      <p id={descriptionId} className="text-b4 text-muted">
+    <AdminCard className="flex flex-col gap-4">
+      <h2 className="text-b4-medium text-strong">{GROUP_LABEL}</h2>
+      <p id={descriptionId} className="text-b5 text-muted">
         {MESSAGES.description}
       </p>
       <Notices notice={notice} />
       <Body
         settings={settings}
         descriptionId={descriptionId}
+        systemHelpId={systemHelpId}
         disabled={isSaving}
         onSelect={select}
       />
-    </section>
+    </AdminCard>
   );
 }
 
 function Body({
   settings,
   descriptionId,
+  systemHelpId,
   disabled,
   onSelect,
 }: {
   settings: ReturnType<typeof useQuery<SiteSettings>>;
   descriptionId: string;
+  systemHelpId: string;
   disabled: boolean;
   onSelect: (option: (typeof OPTIONS)[number]) => void;
 }) {
   if (settings.isPending) {
     return (
-      <p aria-live="polite" className="text-b4 text-muted">
+      <p aria-live="polite" className="text-b5 text-muted">
         {MESSAGES.loading}
       </p>
     );
@@ -154,28 +160,35 @@ function Body({
   if (settings.isError) {
     if (settings.error instanceof SiteSettingsApiError && settings.error.isSignedOut) return null;
     return (
-      <p role="alert" className="text-b4 text-danger">
+      <p role="alert" className="text-b5 text-danger">
         {MESSAGES.loadFailed}
       </p>
     );
   }
   const current = toKnownTheme(settings.data.publicTheme);
   return (
-    <div
-      role="radiogroup"
-      aria-label={GROUP_LABEL}
-      aria-describedby={descriptionId}
-      className="flex flex-col gap-3"
-    >
-      {OPTIONS.map((option) => (
-        <ThemeOption
-          key={option.value}
-          option={option}
-          checked={option.value === current}
-          disabled={disabled}
-          onSelect={() => onSelect(option)}
-        />
-      ))}
+    <div className="@container flex flex-col gap-3">
+      <div
+        role="radiogroup"
+        aria-label={GROUP_LABEL}
+        aria-describedby={descriptionId}
+        className="grid grid-cols-1 gap-3 @min-[420px]:grid-cols-3"
+      >
+        {OPTIONS.map((option) => (
+          <ThemeOption
+            key={option.value}
+            option={option}
+            checked={option.value === current}
+            disabled={disabled}
+            describedBy={option.value === SYSTEM_VALUE ? systemHelpId : undefined}
+            onSelect={() => onSelect(option)}
+          />
+        ))}
+      </div>
+      {/* 도움말은 상자 안에 넣지 않는다: 라디오 이름에 섞이지 않고 상자 크기도 같게 유지된다. */}
+      <p id={systemHelpId} className="text-b5 text-muted">
+        {MESSAGES.systemHelp}
+      </p>
     </div>
   );
 }

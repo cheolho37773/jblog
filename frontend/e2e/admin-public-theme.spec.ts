@@ -25,7 +25,7 @@ const BLOCKING_IMPACTS = ['serious', 'critical'];
 const TEXT = {
   heading: '공개 화면 테마',
   description: '공개 사이트에만 적용됩니다. 관리자 화면의 테마는 오른쪽 위 버튼으로 따로 바꿉니다.',
-  systemHelp: '방문자 기기의 라이트·다크 설정을 따릅니다.',
+  systemHelp: '기기 설정은 방문자 기기의 라이트·다크 설정을 따릅니다.',
   loadFailed: '공개 화면 테마를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
   changeFailed: '공개 화면 테마를 바꾸지 못했습니다. 잠시 후 다시 시도해 주세요.',
 } as const;
@@ -57,9 +57,11 @@ async function openThemeSettings(
 }
 
 test.describe('화면 구성 (규약 8)', () => {
-  test('메뉴 목록 아래에 h2 "공개 화면 테마"·안내 문단·라디오 3개(라이트·다크·기기 설정)가 있다', async ({
+  test('1024 미만(한 열)에서 메뉴 목록 아래에 h2 "공개 화면 테마"·안내 문단·라디오 3개(라이트·다크·기기 설정)가 있다', async ({
     page,
   }) => {
+    // M4-U9a 규약 3: 세로로 쌓이는 순서는 1024 미만에서만 본다(두 열은 admin-settings-layout.spec.ts).
+    await page.setViewportSize({ width: 768, height: 900 });
     await openThemeSettings(page);
 
     const group = page.getByRole('radiogroup', { name: TEXT.heading });
@@ -67,7 +69,10 @@ test.describe('화면 구성 (규약 8)', () => {
     await expect(page.getByText(TEXT.description)).toBeVisible();
     await expect(group.getByRole('radio')).toHaveCount(3);
     for (const { name } of OPTIONS) await expect(radio(page, name)).toBeVisible();
-    await expect(group.getByText(TEXT.systemHelp)).toBeVisible();
+    // M4-U9a 규약 6: 도움말은 상자들 아래 한 줄이고 "기기 설정" 라디오의 aria-describedby로 이어진다(라디오 이름에는 섞이지 않는다).
+    const systemHelp = page.getByText(TEXT.systemHelp, { exact: true });
+    await expect(systemHelp).toBeVisible();
+    await expect(radio(page, '기기 설정')).toHaveAccessibleDescription(TEXT.systemHelp);
     const describedBy = await group.getAttribute('aria-describedby');
     expect(describedBy).toBeTruthy();
     await expect(page.locator(`[id="${describedBy!.split(' ')[0]!}"]`)).toHaveText(

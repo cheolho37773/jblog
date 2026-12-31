@@ -214,6 +214,8 @@ test('다른 세션 폐기: 확인창(포커스 이동·Esc 닫기) → 확인 �
 
     await expect(page.getByRole('button', { name: '폐기' })).toHaveCount(0);
     await expect(page.getByText(CURRENT_SESSION_LABEL)).toBeVisible();
+    // M4-U9a 규약 13: 누른 버튼이 사라지면 포커스는 h2 "활성 세션"으로 간다.
+    await expect(page.getByRole('heading', { level: 2, name: '활성 세션' })).toBeFocused();
     const refresh = await device.post(REFRESH_PATH, { headers: CSRF_HEADERS });
     expect(refresh.status()).toBe(UNAUTHORIZED);
   } finally {
@@ -330,7 +332,7 @@ test('같은 브라우저 컨텍스트의 탭 2개가 거부된 access로 동시
   }
 });
 
-test('"모든 기기에서 로그아웃" → /admin/login 으로 가고 다른 기기의 세션도 401', async ({
+test('"모두 로그아웃" 버튼(카드 "모든 기기에서 로그아웃") → /admin/login 으로 가고 다른 기기의 세션도 401', async ({
   page,
   context,
   baseURL,
@@ -339,7 +341,7 @@ test('"모든 기기에서 로그아웃" → /admin/login 으로 가고 다른 �
 
   try {
     await page.goto(SECURITY_PAGE);
-    await page.getByRole('button', { name: '모든 기기에서 로그아웃' }).click();
+    await page.getByRole('button', { name: '모두 로그아웃' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await confirmInDialog(page);
 

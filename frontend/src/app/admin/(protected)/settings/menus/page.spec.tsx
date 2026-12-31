@@ -7,6 +7,7 @@ import {
   installFakeBroadcastChannel,
   installHttpMock,
   jsonResponse,
+  pendingForever,
   type RecordedCall,
 } from '../../../../../../test/admin/browser-mocks';
 import { politeText } from '../../../../../../test/admin/post-editor-harness';
@@ -431,5 +432,66 @@ describe('메뉴 설정 페이지: 응답이 뒤바뀌어도 값이 되돌아가
       'aria-checked',
       'true',
     );
+  });
+});
+
+const SUBTITLE = '바꾸면 공개 사이트에 바로 반영됩니다.';
+
+describe('메뉴 설정 페이지: 제목 줄과 카드 순서 (M4-U9a 규약 2·3)', () => {
+  it('h1 "메뉴 설정"(text-admin-title)과 안내 "바꾸면 공개 사이트에 바로 반영됩니다."(text-b5·muted)를 페이지가 그린다', async () => {
+    await renderPage();
+
+    const title = await screen.findByRole('heading', { level: 1, name: '메뉴 설정' });
+    expect(title.className).toContain('text-admin-title');
+    const subtitle = screen.getByText(SUBTITLE);
+    expect(subtitle.className).toContain('text-b5');
+    expect(subtitle.className).toContain('text-muted');
+    expect(isAfter(title, subtitle)).toBe(true);
+  });
+
+  it('조회가 끝나지 않아도, 실패해도 제목 줄은 늘 있다', async () => {
+    onMenus = () => pendingForever();
+    onSettings = () => errorResponse(500, 'INTERNAL_ERROR');
+    await renderPage();
+
+    expect(screen.getByRole('heading', { level: 1, name: '메뉴 설정' })).toBeInTheDocument();
+    expect(screen.getByText(SUBTITLE)).toBeInTheDocument();
+    await waitFor(() => expect(alerts().length).toBeGreaterThan(0));
+    expect(screen.getByRole('heading', { level: 1, name: '메뉴 설정' })).toBeInTheDocument();
+  });
+
+  it('DOM 순서는 공개 메뉴 → Home 포트폴리오 섹션 → 공개 화면 테마이고 h2 세 개가 각 카드의 제목이다', async () => {
+    await renderPage();
+
+    const menus = await screen.findByRole('heading', { level: 2, name: '공개 메뉴' });
+    const home = await homeHeading();
+    const theme = await themeHeading();
+    expect(isAfter(menus, home)).toBe(true);
+    expect(isAfter(home, theme)).toBe(true);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((item) => item.textContent)).toEqual([
+      '공개 메뉴',
+      'Home 포트폴리오 섹션',
+      '공개 화면 테마',
+    ]);
+  });
+
+  it('list는 공개 메뉴 하나뿐이다(Home 섹션 묶음·테마 라디오 묶음은 목록이 아니다)', async () => {
+    await renderPage();
+    await screen.findByRole('radiogroup', { name: '공개 화면 테마' });
+
+    expect(screen.getAllByRole('list')).toHaveLength(1);
+  });
+
+  it('세 카드는 서로 다른 AdminCard(1px admin-line 테두리 상자)이고 max-w-2xl은 없다', async () => {
+    await renderPage();
+    const cards = [
+      await screen.findByRole('heading', { level: 2, name: '공개 메뉴' }),
+      await homeHeading(),
+      await themeHeading(),
+    ].map((title) => title.closest('[class*="border-admin-line"]'));
+
+    expect(cards.every(Boolean)).toBe(true);
+    expect(new Set(cards).size).toBe(3);
+    expect(document.querySelector('.max-w-2xl')).toBeNull();
   });
 });

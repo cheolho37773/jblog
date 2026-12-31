@@ -226,12 +226,12 @@ describe('화면 구성 (규약 1~3)', () => {
     expect(document.querySelector('ul, li')).toBeNull();
   });
 
-  it('스위치는 메뉴 스위치와 같은 모양(공용 Switch: h-7 w-12, 꺼짐 bg-toggle-track)이다', async () => {
+  it('스위치는 메뉴 스위치와 같은 모양(공용 Switch: h-7 w-12, 꺼짐 bg-switch-off)이다', async () => {
     await openSettings();
 
     for (const { name } of SECTIONS) {
       const className = toggle(name).className;
-      for (const token of ['h-7', 'w-12', 'rounded-full', 'after:-inset-2', 'bg-toggle-track']) {
+      for (const token of ['h-7', 'w-12', 'rounded-full', 'after:-inset-2', 'bg-switch-off']) {
         expect(className).toContain(token);
       }
     }
@@ -782,5 +782,71 @@ describe('응답이 뒤바뀌어도 다른 값이 되돌아가지 않는다 (규
 
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(toggle('프로필 소개 표시')).toHaveAttribute('aria-checked', 'true');
+  });
+});
+
+const SECTION_ICON_CLASS = {
+  showHomeProfile: 'lucide-user',
+  showHomeTechStacks: 'lucide-cpu',
+  showHomeProjects: 'lucide-layout-grid',
+} as const;
+
+describe('M4-U9a 카드와 스위치 줄 (규약 4·5)', () => {
+  const cardOf = (inner: HTMLElement) =>
+    inner.closest<HTMLElement>('[class*="border-admin-line"]') as HTMLElement;
+
+  it('h2 "Home 포트폴리오 섹션"은 카드 안에 있고 설명·묶음이 h2 뒤에 온다', async () => {
+    await openSettings();
+
+    const title = screen.getByRole('heading', { level: 2, name: TEXT.heading });
+    const card = cardOf(title);
+    expect(card).not.toBeNull();
+    expect(title.className).toContain('text-b4-medium');
+    expect(title.className).toContain('text-strong');
+    expect(card).toContainElement(screen.getByText(TEXT.description));
+    expect(card).toContainElement(group());
+    const description = screen.getByText(TEXT.description);
+    expect(description.className).toContain('text-b5');
+    expect(description.className).toContain('text-muted');
+    const follows = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(title, description)).toBe(true);
+    expect(follows(description, group())).toBe(true);
+  });
+
+  it('묶음 자체의 테두리·둥근 모서리는 없고 max-w-2xl도 없다', async () => {
+    await openSettings();
+
+    const classes = group().className.split(/\s+/);
+    expect(classes).not.toContain('border');
+    expect(classes).not.toContain('rounded-lg');
+    expect(document.querySelector('.max-w-2xl')).toBeNull();
+  });
+
+  it.each(SECTIONS)(
+    '"$row" 줄: 장식 아이콘 20·이름 text-b4-medium·스위치 한 개',
+    async ({ key, name, row }) => {
+      await openSettings();
+
+      const line = toggle(name).parentElement as HTMLElement;
+      const icon = line.querySelector('svg');
+      expect(icon, `${row} 아이콘`).not.toBeNull();
+      expect(icon!.getAttribute('class')).toContain(SECTION_ICON_CLASS[key]);
+      expect(icon).toHaveAttribute('aria-hidden', 'true');
+      expect(icon).toHaveAttribute('width', '20');
+      expect(icon!.getAttribute('class')).toContain('text-muted');
+      expect(within(line).getByText(row, { exact: true }).className).toContain('text-b4-medium');
+      expect(within(line).getAllByRole('switch')).toHaveLength(1);
+    },
+  );
+
+  it('로딩 중과 실패에도 h2 카드 안에 문구가 있다 (규약 7)', async () => {
+    fake.onGet = () => errorResponse(500, 'INTERNAL_ERROR');
+    await renderSettings();
+
+    const failure = await screen.findByText(TEXT.loadFailed);
+    expect(cardOf(screen.getByRole('heading', { level: 2, name: TEXT.heading }))).toContainElement(
+      failure,
+    );
   });
 });
