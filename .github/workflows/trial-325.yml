@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         font: [dev, subset]
-        flag: [none, --disable-partial-raster, --num-raster-threads=1]
+        flag: [--disable-checker-imaging, repaint-visibility, repaint-display]
         copy: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,7 +31,17 @@ jobs:
           if [ "$FONT" = dev ]; then
             git checkout 1aa0e7ee4f217f7adcf9afeb770563f31d0317df -- frontend/src/app/fonts.ts frontend/public/fonts
           fi
-          if [ "$FLAG" != none ]; then
+          if [[ "$FLAG" == repaint-* ]]; then
+            python3 - "${FLAG#repaint-}" <<'P'
+          import sys
+          prop,off={'visibility':('visibility','hidden'),'display':('display','none')}[sys.argv[1]]
+          p='frontend/e2e/helpers/visual.ts'; t=open(p).read()
+          a="  await waitForTransitionsToSettle(page, theme);\n}"
+          assert t.count(a)==1
+          t=t.replace(a,a[:-1]+"  await page.evaluate(async () => {\n    const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));\n    const root = document.documentElement;\n    root.style.setProperty('%s', '%s', 'important');\n    await frames();\n    root.style.removeProperty('%s');\n    await frames();\n  });\n}"%(prop,off,prop))
+          open(p,'w').write(t)
+          P
+          elif [ "$FLAG" != none ]; then
             sed -i "s/^  '--disable-gpu',/  '--disable-gpu',\n  '$FLAG',/" frontend/playwright.config.ts
           fi
           sed -i 's/maxDiffPixels: 15/maxDiffPixels: 0/' frontend/playwright.config.ts
