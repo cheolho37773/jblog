@@ -1,8 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  EMOJI_TITLE_SLUG,
   EXCERPT_ONLY_QUERY,
   LONG_SLUG,
   NO_COVER_SLUG,
+  OLD_SLUG,
+  OLD_SLUG_TARGET,
   PROJECT_FULL_SLUG,
   projectDetailOf,
 } from './fixtures/server';
@@ -24,7 +27,10 @@ const PNG_WIDTH_OFFSET = 16; // PNG 시그니처 8 + IHDR 길이·이름 8 다�
 const PNG_HEIGHT_OFFSET = 20;
 const OK_STATUS = 200;
 const NOT_FOUND_STATUS = 404;
+const TEMPORARY_REDIRECT_STATUS = 307;
+const PERMANENT_REDIRECT_STATUS = 308;
 
+const shareImagePath = (slug: string) => `/blog/${slug}/share-image.png`;
 const originOf = (page: Page) => new URL(page.url()).origin;
 
 /** 한 페이지에 og:image·og:title·description·og:description은 각각 하나다 (규약 8). */
@@ -246,7 +252,7 @@ test.describe('따로 정하지 않은 페이지는 루트 기본값을 상속�
 });
 
 test.describe('글 상세 (규약 6·7)', () => {
-  test('커버 없는 글: 기본 이미지 + summary_large_image, og:title은 글 제목만, site_name jblog', async ({
+  test('커버 없는 글: 글별 공유 이미지 + summary_large_image, og:title은 글 제목만, site_name jblog', async ({
     page,
   }) => {
     await openBlog(page, `/blog/${NO_COVER_SLUG}`);
@@ -259,7 +265,14 @@ test.describe('글 상세 (규약 6·7)', () => {
     expect(meta.property['og:url']).toEqual([`${originOf(page)}/blog/${NO_COVER_SLUG}`]);
     expect(meta.canonical).toBe(`${originOf(page)}/blog/${NO_COVER_SLUG}`);
     expect(meta.title).toBe(`${post.seoTitle ?? post.title} | jblog`);
-    await expectDefaultImage(page);
+    const shareImage = meta.property['og:image']?.[0] ?? 'invalid:';
+    expect(new URL(shareImage).origin).toBe(originOf(page));
+    expect(new URL(shareImage).pathname).toBe(shareImagePath(NO_COVER_SLUG));
+    expect(meta.name['twitter:image']).toEqual([shareImage]);
+    expect(meta.name['twitter:card']).toEqual(['summary_large_image']);
+    expect(meta.property['og:image:width']).toEqual([String(IMAGE_WIDTH)]);
+    expect(meta.property['og:image:height']).toEqual([String(IMAGE_HEIGHT)]);
+    expect(meta.property['og:image:alt']).toEqual([post.title]);
     await expectSingleTags(page);
   });
 
@@ -283,6 +296,43 @@ test.describe('글 상세 (규약 6·7)', () => {
     expect(name['twitter:title']).toEqual(property['og:title']);
     expect(name['twitter:description']).toEqual(property['og:description']);
     await expectSingleTags(page);
+  });
+});
+
+test.describe('글별 공유 이미지 (M5-05)', () => {
+  test('og:image 주소가 200 image/png 1200×630이고 저장되지 않는다', async ({ page, request }) => {
+    await openBlog(page, `/blog/${NO_COVER_SLUG}`);
+    const { property } = await readMeta(page);
+
+    const response = await request.get(property['og:image']?.[0] ?? 'invalid:');
+    expect(response.status()).toBe(OK_STATUS);
+    expect(response.headers()['content-type']).toBe('image/png');
+    expect(response.headers()['cache-control']).toBe('no-store');
+    const body = await response.body();
+    expect(body.readUInt32BE(PNG_WIDTH_OFFSET)).toBe(IMAGE_WIDTH);
+    expect(body.readUInt32BE(PNG_HEIGHT_OFFSET)).toBe(IMAGE_HEIGHT);
+  });
+
+  test('없는 글(비공개 포함)과 커버 있는 글은 404다', async ({ request }) => {
+    for (const slug of ['no-such-post-m5-05', LONG_SLUG]) {
+      expect((await request.get(shareImagePath(slug))).status(), slug).toBe(NOT_FOUND_STATUS);
+    }
+  });
+
+  test('제목에 그릴 수 있는 글자가 없으면 기본 이미지로 임시 이동한다(상대 경로)', async ({
+    request,
+  }) => {
+    const response = await request.get(shareImagePath(EMOJI_TITLE_SLUG), { maxRedirects: 0 });
+
+    expect(response.status()).toBe(TEMPORARY_REDIRECT_STATUS);
+    expect(response.headers()['location']).toBe(DEFAULT_IMAGE_PATH);
+  });
+
+  test('이전 slug는 새 글의 공유 이미지로 영구 이동한다', async ({ request }) => {
+    const response = await request.get(shareImagePath(OLD_SLUG), { maxRedirects: 0 });
+
+    expect(response.status()).toBe(PERMANENT_REDIRECT_STATUS);
+    expect(response.headers()['location']).toBe(shareImagePath(OLD_SLUG_TARGET));
   });
 });
 
