@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { collectPages } from '@/lib/api/collect-pages';
 import { LIST_QUERY_KEY } from './list-query';
 import { fetchPostList, type AdminPostSummary, type PostListStatus } from './post-api';
 
@@ -6,23 +7,32 @@ import { fetchPostList, type AdminPostSummary, type PostListStatus } from './pos
 
 export const MAX_ROWS = 5;
 const COUNT_ONLY = 1;
-/** API가 허용하는 가장 큰 값. 목록 API의 순서가 우리가 쓸 순서와 달라 받은 뒤 다시 정렬해야 하는 상태에 쓴다. */
+/** API가 허용하는 가장 큰 값. */
 const API_MAX_SIZE = 50;
 
-// 편집 중: 목록은 글의 수정일 순이라 작업본을 나중에 저장한 글이 뒤에 있을 수 있다. 예약: 공개가 빠른 순서가 필요하다.
-const SIZES: Record<PostListStatus, number> = {
+/**
+ * 서버의 순서(글의 수정일)로 앞에서 몇 개만 받으면 되는 상태.
+ * 편집 중은 작업본을 저장해도 글의 수정일이 그대로이고 예약은 공개 시각 순서가 필요해, 모두 받은 뒤 다시 정렬한다.
+ */
+const LEADING_SIZES: Partial<Record<PostListStatus, number>> = {
   all: COUNT_ONLY,
   published: COUNT_ONLY,
   draft: MAX_ROWS,
-  scheduled: API_MAX_SIZE,
-  editing: API_MAX_SIZE,
 };
+
+type DashboardPosts = { items: AdminPostSummary[]; totalItems: number };
+
+function fetchDashboardPosts(status: PostListStatus): Promise<DashboardPosts> {
+  const leadingSize = LEADING_SIZES[status];
+  if (leadingSize) return fetchPostList({ status, q: '', page: 1, size: leadingSize });
+  return collectPages((page) => fetchPostList({ status, q: '', page, size: API_MAX_SIZE }));
+}
 
 /** 같은 상태를 여러 카드가 불러도 요청은 한 번이다(같은 키). */
 export function useDashboardPosts(status: PostListStatus) {
   return useQuery({
     queryKey: [...LIST_QUERY_KEY, 'dashboard', status],
-    queryFn: () => fetchPostList({ status, q: '', page: 1, size: SIZES[status] }),
+    queryFn: () => fetchDashboardPosts(status),
   });
 }
 

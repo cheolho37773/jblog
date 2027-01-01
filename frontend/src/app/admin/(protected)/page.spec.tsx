@@ -41,7 +41,7 @@ const NOW = new Date('2027-01-01T03:00:00.000Z');
 
 type Status = 'all' | 'published' | 'draft' | 'scheduled' | 'editing';
 type EventStatus = 'PENDING' | 'DONE' | 'FAILED';
-type Reply = () => Response | Promise<Response>;
+type Reply = (page: number) => Response | Promise<Response>;
 
 const draft = (id: number, updatedAt: string) =>
   summaryOf(adminPost({ id, title: `초안 ${id}`, updatedAt }));
@@ -79,6 +79,28 @@ const eventPage = (total: number, processedAt: string | null = null): Reply => {
     : [];
   return () => jsonResponse(200, { items, page: 1, size: 1, totalItems: total, totalPages: total });
 };
+/** 여러 쪽으로 나뉜 응답. pages[0]이 첫 쪽이다. */
+const paged = (pages: unknown[][]): Reply => {
+  return (page) =>
+    jsonResponse(200, {
+      items: pages[page - 1] ?? [],
+      page,
+      size: 50,
+      totalItems: pages.flat().length,
+      totalPages: pages.length,
+    });
+};
+const doneEvent = (id: string, processedAt: string) => ({
+  id,
+  tags: [],
+  reason: 'post.publish',
+  status: 'DONE',
+  attempts: 1,
+  lastError: null,
+  nextAttemptAt: processedAt,
+  createdAt: '2026-12-25T00:00:00.000Z',
+  processedAt,
+});
 const fail: Reply = () => errorResponse(500, 'INTERNAL_ERROR');
 
 const queryOf = (call: RecordedCall) => new URL(call.path, ORIGIN).searchParams;
@@ -86,8 +108,9 @@ const pathOf = (call: RecordedCall) => call.path.split('?')[0];
 
 function respond(call: RecordedCall): Response | Promise<Response> {
   const status = queryOf(call).get('status') ?? 'all';
-  if (call.method === 'GET' && pathOf(call) === POSTS) return posts[status as Status]();
-  if (call.method === 'GET' && pathOf(call) === EVENTS) return events[status as EventStatus]();
+  const page = Number(queryOf(call).get('page') ?? 1);
+  if (call.method === 'GET' && pathOf(call) === POSTS) return posts[status as Status](page);
+  if (call.method === 'GET' && pathOf(call) === EVENTS) return events[status as EventStatus](page);
   if (call.method === 'POST' && call.path.endsWith('/retry')) return emptyResponse(204);
   return errorResponse(500, 'UNPLANNED');
 }
@@ -218,6 +241,21 @@ describe('이어 쓸 글', () => {
     expect(queryOf(call).get('size')).toBe('50');
   });
 
+  it('편집 중인 글이 한 쪽을 넘어도 뒤쪽에 있는 가장 최근 글을 맨 위에 보인다', async () => {
+    const old = editing(10, '2026-12-01T00:00:00.000Z', '2026-12-02T00:00:00.000Z');
+    const latest = editing(11, '2026-09-01T00:00:00.000Z', '2026-12-31T20:00:00.000Z');
+    // 받는 사이 순서가 밀려 앞쪽의 글이 다음 쪽에 또 와도 한 번만 보인다.
+    posts.editing = paged([[old], [old, latest]]);
+    await renderDashboard();
+
+    const section = await card('이어 쓸 글');
+    await within(section).findByRole('link', { name: /편집 11/ });
+    const hrefs = within(within(section).getByRole('list'))
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href'));
+    expect(hrefs).toEqual([11, 1, 10].map(editHref));
+  });
+
   it('없으면 안내만 보이고 [초안 모두 보기]는 없다', async () => {
     posts.draft = rows([]);
     posts.editing = rows([]);
@@ -276,6 +314,22 @@ describe('예약 글', () => {
     expect(links[2]).toHaveTextContent('3일 뒤');
   });
 
+  it('예약 글이 한 쪽을 넘어도 뒤쪽에 있는 가장 빠른 글을 맨 위에 보인다', async () => {
+    posts.scheduled = paged([
+      [scheduled(21, '2027-03-01T00:00:00.000Z')],
+      [scheduled(22, '2027-01-02T00:00:00.000Z')],
+    ]);
+    await renderDashboard();
+
+    const section = await card('예약 글');
+    await within(section).findByRole('link', { name: /예약 22/ });
+    expect(
+      within(section)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href')),
+    ).toEqual([22, 21].map(editHref));
+  });
+
   it('없으면 예약하는 방법을 알려 준다', async () => {
     posts.scheduled = rows([]);
     await renderDashboard();
@@ -295,6 +349,18 @@ describe('공개 사이트 반영', () => {
 
     const section = await card('공개 사이트 반영');
     expect(await within(section).findByText('모두 반영됨')).toBeInTheDocument();
+    expect(section).toHaveTextContent('마지막 반영 2026. 12. 30. 오후 11:41');
+  });
+
+  it('먼저 만든 이벤트를 나중에 재시도해 끝냈으면 그 시각이 마지막 반영이다', async () => {
+    events.DONE = paged([
+      [doneEvent('9', '2026-12-28T00:00:00.000Z'), doneEvent('8', '2026-12-27T00:00:00.000Z')],
+      [doneEvent('2', '2026-12-30T14:41:00.000Z')],
+    ]);
+    await renderDashboard();
+
+    const section = await card('공개 사이트 반영');
+    await within(section).findByText('모두 반영됨');
     expect(section).toHaveTextContent('마지막 반영 2026. 12. 30. 오후 11:41');
   });
 
