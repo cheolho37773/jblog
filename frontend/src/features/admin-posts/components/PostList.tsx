@@ -19,7 +19,13 @@ import { AdminSearchField } from '@/components/admin/ui/AdminSearchField';
 import { AdminTabs } from '@/components/admin/ui/AdminTabs';
 import type { PostDraft } from '../lib/editor-fields';
 import { failureMessage, isBadRequestFailure, isSignedOutFailure } from '../lib/error-messages';
-import { LIST_TABS, listHref, readListQuery, type ListQuery } from '../lib/list-query';
+import {
+  LIST_QUERY_KEY,
+  LIST_TABS,
+  listHref,
+  readListQuery,
+  type ListQuery,
+} from '../lib/list-query';
 import {
   deletePost,
   fetchPostDetail,
@@ -33,8 +39,6 @@ import {
 import { unpublishBodyOf, type UnpublishChoice } from '../lib/unpublish-request';
 import { POST_MENU_ACTION, PostListTable, type RowAction } from './PostListTable';
 import { UnpublishDialog } from './UnpublishDialog';
-
-const LIST_QUERY_KEY = ['admin', 'posts', 'list'] as const;
 
 const MESSAGES = {
   loading: '글 목록을 불러오고 있습니다…',

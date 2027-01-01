@@ -137,7 +137,7 @@ test.describe('메뉴·불러오기', () => {
     await page.waitForURL((url) => url.pathname === UI_PATH);
     await expect(page.getByRole('heading', { level: 1, name: '프로필' })).toBeVisible();
     await expect(menuLink(page, 'About', '프로필')).toHaveAttribute('aria-current', 'page');
-    await expect(menu.getByRole('link', { includeHidden: true })).toHaveCount(10);
+    await expect(menu.getByRole('link', { includeHidden: true })).toHaveCount(11);
   });
 
   test('불러온 값이 폼에 채워지고 "준비 중입니다."는 없다', async ({ page }) => {

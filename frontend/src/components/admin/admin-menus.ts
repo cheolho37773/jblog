@@ -5,6 +5,7 @@ import {
   Folder,
   Image,
   Layers,
+  LayoutDashboard,
   LayoutGrid,
   ShieldCheck,
   SlidersHorizontal,
@@ -13,7 +14,7 @@ import {
 } from 'lucide-react';
 
 // 관리자 메뉴 구성. 그룹(상위 메뉴) 아래에 화면(하위 메뉴)을 둔다 (지시서 M4-09c "메뉴 구성").
-// 하위 경로(글 편집 등)에서도 현재 위치로 표시한다. /admin은 글 목록으로 리다이렉트하므로 따로 두지 않는다(M3-11 규약 1).
+// 하위 경로(글 편집 등)에서도 현재 위치로 표시한다.
 // 이름이 같은 "기술스택"은 그룹으로 구분한다(프로젝트용·About용).
 export const ADMIN_MENU_GROUPS = [
   {
@@ -50,15 +51,25 @@ export const ADMIN_MENU_GROUPS = [
 
 export type AdminMenu = { label: string; href: string; icon: LucideIcon };
 
-export const ADMIN_HOME_PATH = ADMIN_MENU_GROUPS[0].items[0].href;
+/** 관리자 첫 화면. 어느 그룹에도 속하지 않고 메뉴 맨 위에 혼자 있다 (M5-04). */
+export const ADMIN_DASHBOARD_MENU = {
+  label: '대시보드',
+  href: '/admin',
+  icon: LayoutDashboard,
+} as const satisfies AdminMenu;
+
+export const ADMIN_HOME_PATH = ADMIN_DASHBOARD_MENU.href;
 
 export function isCurrentMenu(pathname: string, menu: AdminMenu): boolean {
+  // 모든 관리자 주소가 /admin/으로 시작하므로 대시보드는 정확히 같을 때만 현재 위치다.
+  if (menu.href === ADMIN_HOME_PATH) return pathname === ADMIN_HOME_PATH;
   // 경로 단위로 비교한다. 문자열 접두어로 비교하면 /admin/settings/securityx도 잡힌다.
   return pathname === menu.href || pathname.startsWith(`${menu.href}/`);
 }
 
-/** 위쪽 줄에 보여 줄 지금 위치(그룹 이름·메뉴 이름). 하위 화면도 같은 메뉴다. 어느 메뉴에도 속하지 않으면 undefined. */
-export function findCurrentMenu(pathname: string): { group: string; menu: string } | undefined {
+/** 위쪽 줄에 보여 줄 지금 위치(그룹 이름·메뉴 이름). 하위 화면도 같은 메뉴다. 대시보드는 그룹이 없다. 어느 메뉴에도 속하지 않으면 undefined. */
+export function findCurrentMenu(pathname: string): { group?: string; menu: string } | undefined {
+  if (isCurrentMenu(pathname, ADMIN_DASHBOARD_MENU)) return { menu: ADMIN_DASHBOARD_MENU.label };
   for (const group of ADMIN_MENU_GROUPS) {
     const menu = group.items.find((item) => isCurrentMenu(pathname, item));
     if (menu) return { group: group.label, menu: menu.label };

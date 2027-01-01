@@ -100,7 +100,11 @@ const NAV_GROUPS = [
     ],
   },
 ];
-const NAV_ITEMS = NAV_GROUPS.flatMap((entry) => entry.items);
+// M5-04: 대시보드가 그룹 밖 맨 위에 있다.
+const NAV_ITEMS = [
+  { name: '대시보드', href: '/admin' },
+  ...NAV_GROUPS.flatMap((entry) => entry.items),
+];
 const SETTLE_MS = 150;
 
 type LayoutComponent = ComponentType<{ children: ReactNode }>;
@@ -227,7 +231,7 @@ describe('보호 레이아웃: 401이 아닌 me 실패 (④ 보강)', () => {
 
 describe('AdminShell: 내비게이션', () => {
   // jsdom은 CSS를 모르므로 접힌 그룹의 링크도 { hidden: true }로 찾는다(보이는지는 E2E가 본다).
-  it('nav 랜드마크 안에 그룹 5개·링크 10개가 있고 그룹 목록(list)으로 이름이 같은 "기술스택" 둘을 구분한다 (M4-09c 규약 1)', async () => {
+  it('nav 랜드마크 안에 그룹 5개·링크 11개가 있고 그룹 목록(list)으로 이름이 같은 "기술스택" 둘을 구분한다 (M4-09c 규약 1)', async () => {
     meOk();
     await renderLayout();
     await screen.findByText(CHILD_TEXT);
@@ -241,7 +245,7 @@ describe('AdminShell: 내비게이션', () => {
         entry.group,
       ).toEqual(entry.items.map((item) => [item.name, item.href]));
     }
-    expect(within(menu).getAllByRole('link', { hidden: true })).toHaveLength(10);
+    expect(within(menu).getAllByRole('link', { hidden: true })).toHaveLength(11);
     // 그룹별 접기 버튼은 없다 (UI §7.8, 2026-12-28 개발자 결정).
     expect(within(menu).queryAllByRole('button', { hidden: true })).toHaveLength(0);
   });
@@ -255,21 +259,19 @@ describe('AdminShell: 내비게이션', () => {
       .getAllByRole('link', { hidden: true })
       .map((link) => link.textContent?.trim());
     expect(labels).toEqual(NAV_ITEMS.map((item) => item.name));
-    expect(labels).toHaveLength(10);
+    expect(labels).toHaveLength(11);
   });
 
-  it('관리자 홈 링크(jblog 관리자)는 /admin/posts다 (규약 6)', async () => {
+  it('관리자 홈 링크(jblog 관리자)는 /admin이다 (M5-04)', async () => {
     meOk();
     await renderLayout();
     await screen.findByText(CHILD_TEXT);
 
-    expect(screen.getByRole('link', { name: 'jblog 관리자' })).toHaveAttribute(
-      'href',
-      '/admin/posts',
-    );
+    expect(screen.getByRole('link', { name: 'jblog 관리자' })).toHaveAttribute('href', '/admin');
   });
 
   it.each([
+    ['/admin', '/admin'],
     ['/admin/posts', '/admin/posts'],
     ['/admin/posts/new', '/admin/posts'],
     ['/admin/posts/12', '/admin/posts'],

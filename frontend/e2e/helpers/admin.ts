@@ -12,6 +12,7 @@ import {
   ADMIN_SEED_PATH,
 } from '../fixtures/server';
 import { FIXED_CATEGORIES, mockCategoryApi } from './categories-mock';
+import { mockDashboardApi } from './dashboard-mock';
 import { FIXED_EXPERIENCES, mockExperienceApi } from './experiences-mock';
 import { FIXED_PROJECTS, FIXED_PROJECT_DETAIL, mockProjectApi } from './projects-mock';
 import { FIXED_PROFILE, mockProfileApi } from './profile-mock';
@@ -23,10 +24,11 @@ import { editLinks } from './post-list-menu';
 import { waitForFonts, waitForTransitions } from './theme';
 
 // M3-13b: 관리자 화면 검수(B 규칙·axe·시각 회귀)가 같이 쓰는 화면 목록과 준비 도구.
-// 화면 13개: 로그인·글 목록·에디터·카테고리(M3-18)·프로젝트 목록·프로젝트 편집(M4-10b)·경력(M4-09)·기술스택(M4-08a, M4-09c부터 About용)·프로젝트 기술스택(M4-09c)·프로필(M4-08b)·미디어·메뉴 설정(M3-20)·보안 설정. 로그인 이외는 admin-posts.spec.ts의 signIn과 같은 방식으로 jb_at 쿠키를 넣는다.
+// 화면 14개: 로그인·대시보드(M5-04)·글 목록·에디터·카테고리(M3-18)·프로젝트 목록·프로젝트 편집(M4-10b)·경력(M4-09)·기술스택(M4-08a, M4-09c부터 About용)·프로젝트 기술스택(M4-09c)·프로필(M4-08b)·미디어·메뉴 설정(M3-20)·보안 설정. 로그인 이외는 admin-posts.spec.ts의 signIn과 같은 방식으로 jb_at 쿠키를 넣는다.
 
 export type AdminScreenKey =
   | 'login'
+  | 'dashboard'
   | 'posts'
   | 'editor'
   | 'editor-preview'
@@ -242,6 +244,21 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
         await page.goto('/admin/login');
         await expect(page.getByRole('heading', { level: 1, name: '관리자 로그인' })).toBeVisible();
         await expect(page.getByRole('link', { name: 'GitHub로 로그인' })).toBeVisible();
+        await settle(page);
+      },
+    },
+    {
+      key: 'dashboard',
+      name: '대시보드',
+      // M5-04: 글·반영 상태와 시계를 고정한다("3일 뒤"가 시험을 돌린 날짜에 따라 달라지지 않게).
+      open: async ({ page, context, baseURL }) => {
+        await signIn(context, baseURL);
+        await mockDashboardApi(page);
+        await page.goto('/admin');
+        await expect(page.getByRole('heading', { level: 1, name: '대시보드' })).toBeVisible();
+        await expect(page.getByRole('link', { name: '편집 중 1', exact: true })).toBeVisible();
+        await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(12);
+        await expect(page.getByText('모두 반영됨')).toBeVisible();
         await settle(page);
       },
     },

@@ -14,8 +14,9 @@ export const ADMIN_MENU_GROUP_NAMES: readonly AdminMenuGroup[] = [
   '설정',
 ];
 
-/** 그룹 순서대로 편 링크 이름 10개(위에서 아래, 왼쪽에서 오른쪽). */
+/** 메뉴 순서대로 편 링크 이름 11개(위에서 아래, 왼쪽에서 오른쪽). 대시보드는 그룹 없이 맨 위에 있다(M5-04). */
 export const ADMIN_MENU_LINK_LABELS = [
+  '대시보드',
   '글',
   '카테고리',
   '프로젝트',
@@ -29,6 +30,7 @@ export const ADMIN_MENU_LINK_LABELS = [
 ] as const;
 
 export const ADMIN_MENU_LINK_HREFS = [
+  '/admin',
   '/admin/posts',
   '/admin/categories',
   '/admin/projects',

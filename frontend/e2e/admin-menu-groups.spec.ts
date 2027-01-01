@@ -14,7 +14,7 @@ import { mockProjectApi } from './helpers/projects-mock';
 import { FIXED_TECH_STACKS, mockTechStackApi } from './helpers/tech-stacks-mock';
 import { freezeColorTransitions, pinTheme, THEMES } from './helpers/theme';
 
-// M4-09c 관리자 메뉴 그룹 구성(그룹 5개·링크 10개·이전 주소·가로 메뉴)과 M4-U3 새 틀의 메뉴 동작.
+// M4-09c 관리자 메뉴 그룹 구성(그룹 5개·링크 11개·이전 주소·가로 메뉴)과 M4-U3 새 틀의 메뉴 동작.
 // M4-U3: 그룹별 접기는 2026-12-28 개발자 결정으로 없어졌다. 그룹은 항상 모두 펼쳐 있고 그룹 이름은 버튼이 아닌 글자다.
 // 사이드바 폭·배치·여닫기·저장·깜빡임·경계는 admin-shell.spec.ts가 본다. 구성·상태 로직은 AdminNav.spec.tsx가 본다.
 // jsdom은 미디어 쿼리·CSS를 모르므로 "보이지 않음"·Tab 이동·폭별 모양은 여기서 본다.
@@ -38,7 +38,7 @@ async function openAtDesktop(page: Page, path: string) {
 }
 
 test.describe('구성 (규약 1)', () => {
-  test('nav "관리자 메뉴" 안에 그룹 목록 5개와 링크 10개가 지시서 순서대로 한 벌만 있고 그룹 버튼은 없다', async ({
+  test('nav "관리자 메뉴" 안에 그룹 목록 5개와 링크 11개가 지시서 순서대로 한 벌만 있고 그룹 버튼은 없다', async ({
     page,
   }) => {
     await openAtDesktop(page, '/admin/posts');
@@ -66,18 +66,18 @@ test.describe('구성 (규약 1)', () => {
     );
   });
 
-  test('관리자 홈 링크(jblog 관리자)는 /admin/posts다', async ({ page }) => {
+  test('관리자 홈 링크(jblog 관리자)는 /admin이다', async ({ page }) => {
     await openAtDesktop(page, '/admin/settings/security');
 
     await expect(page.getByRole('link', { name: 'jblog 관리자' })).toHaveAttribute(
       'href',
-      '/admin/posts',
+      '/admin',
     );
   });
 });
 
 test.describe('그룹은 항상 모두 펼쳐 있다 (규약 2, 768px 이상)', () => {
-  test('어느 화면에서도 링크 10개가 모두 보인다(지금 화면의 그룹만 펼치지 않는다)', async ({
+  test('어느 화면에서도 링크 11개가 모두 보인다(지금 화면의 그룹만 펼치지 않는다)', async ({
     page,
   }) => {
     await mockProjectApi(page);
@@ -85,7 +85,7 @@ test.describe('그룹은 항상 모두 펼쳐 있다 (규약 2, 768px 이상)', 
 
     for (const link of await adminNav(page).getByRole('link').all())
       await expect(link).toBeVisible();
-    await expect(adminNav(page).getByRole('link')).toHaveCount(10);
+    await expect(adminNav(page).getByRole('link')).toHaveCount(11);
   });
 
   test('그룹 이름은 버튼이 아닌 글자로 5개 보이고 aria-expanded가 없다', async ({ page }) => {
@@ -108,7 +108,7 @@ test.describe('그룹은 항상 모두 펼쳐 있다 (규약 2, 768px 이상)', 
     }
   });
 
-  test('사이드바 안의 Tab 이동: 링크 10개가 순서대로 모두 닿고 그룹 이름은 건너뛴다', async ({
+  test('사이드바 안의 Tab 이동: 링크 11개가 순서대로 모두 닿고 그룹 이름은 건너뛴다', async ({
     page,
   }) => {
     await openAtDesktop(page, '/admin/posts');
@@ -181,7 +181,7 @@ test.describe('좁은 화면 가로 메뉴 (규약 5, 768 미만)', () => {
     await page.setViewportSize(NARROW);
   });
 
-  test('접지 않는다: 그룹 버튼이 없고 링크 10개가 모두 있다', async ({ page }) => {
+  test('접지 않는다: 그룹 버튼이 없고 링크 11개가 모두 있다', async ({ page }) => {
     await page.goto('/admin/posts');
     await expect(adminNav(page)).toBeVisible();
 
@@ -224,7 +224,7 @@ test.describe('좁은 화면 가로 메뉴 (규약 5, 768 미만)', () => {
     }
   });
 
-  test('그룹 사이에 구분선이 있다(둘째 그룹부터 앞쪽 경계선·구분 요소)', async ({ page }) => {
+  test('맨 앞 대시보드에는 없고 그룹 다섯 개마다 앞쪽에 구분선이 있다', async ({ page }) => {
     await page.goto('/admin/posts');
     await expect(adminNav(page)).toBeVisible();
 
@@ -246,8 +246,7 @@ test.describe('좁은 화면 가로 메뉴 (규약 5, 768 미만)', () => {
           return hasBorder || hasPseudoLine || hasElement;
         }),
       );
-    expect(separators).toHaveLength(5);
-    expect(separators.slice(1)).toEqual([true, true, true, true]);
+    expect(separators).toEqual([false, true, true, true, true, true]);
   });
 });
 
