@@ -1,3 +1,4 @@
+import { isPossibleRowId } from '../../common/db/int4';
 import { Prisma } from '../../generated/prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { Tx } from '../admin-posts/admin-post-transaction';
@@ -6,7 +7,7 @@ import type {
   AdminProjectListItemDto,
   AdminProjectTechStackDto,
 } from './dto/portfolio-response.dto';
-import { isPossibleRowId, type PortfolioDb } from './portfolio-queries';
+import type { PortfolioDb } from './portfolio-queries';
 import { toAdminProject, toAdminProjectListItem } from './project-mapper';
 
 // 프로젝트 구조(생성·순서·삭제) 전용 advisory lock 번호. 5_730_001~007(글·카테고리·기술스택·경력·프로필)과 겹치지 않는다.

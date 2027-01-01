@@ -173,7 +173,7 @@ type OperationRow = [string, string, string | null, string, string | string[] | 
 const ADMIN_POST_DETAIL = 'AdminPostDetailDto';
 const OPERATIONS: OperationRow[] = [
   ['GET', '/api/auth/github', null, '302', null, ['429']],
-  ['GET', '/api/auth/github/callback', null, '302', null, []],
+  ['GET', '/api/auth/github/callback', null, '302', null, ['429']],
   ['POST', '/api/auth/refresh', null, '204', null, ['401', '409']],
   ['POST', '/api/auth/logout', null, '204', null, []],
   ['GET', '/api/auth/me', null, '200', 'MeDto', ['401']],

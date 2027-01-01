@@ -1,3 +1,4 @@
+import { isPossibleRowId } from '../../common/db/int4';
 import { ERROR_CODES } from '../../common/errors/error-codes';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { postConflict, postNotFound } from './admin-post-errors';
@@ -33,6 +34,7 @@ export async function loadDetailOrThrow(
   db: Tx | PrismaService,
   id: number,
 ): Promise<AdminPostDetailDto> {
+  if (!isPossibleRowId(id)) throw postNotFound();
   const row = await db.post.findUnique({ where: { id }, include: ADMIN_POST_INCLUDE });
   if (row === null) throw postNotFound();
   return toAdminDetail(row, new Date());

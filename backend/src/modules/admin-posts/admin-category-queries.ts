@@ -1,3 +1,4 @@
+import { isPossibleRowId } from '../../common/db/int4';
 import { Prisma } from '../../generated/prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { CategoryPostCounts } from './admin-category-errors';
@@ -63,6 +64,7 @@ export async function lockPostRowsInOrder(tx: Tx, ids: number[]): Promise<void> 
 
 // 삭제할 카테고리는 FOR UPDATE: 저장 경로의 FOR SHARE·외래 키 검사가 끝나기를 기다리고, 이후의 저장은 막는다.
 export async function lockCategoryForUpdate(tx: Tx, id: number): Promise<boolean> {
+  if (!isPossibleRowId(id)) return false;
   const rows = await tx.$queryRaw<Array<{ id: number }>>`
     SELECT id FROM categories WHERE id = ${id} FOR UPDATE`;
   return rows.length > 0;

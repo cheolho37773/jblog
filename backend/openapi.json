@@ -7633,6 +7633,16 @@
         "responses": {
           "302": {
             "description": "/admin 으로 redirect. 실패하면 /admin/login?error=not_allowed 또는 ?error=failed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "TOO_MANY_REQUESTS"
           }
         },
         "summary": "GitHub OAuth 콜백 (허용 목록 확인 후 쿠키 발급)",

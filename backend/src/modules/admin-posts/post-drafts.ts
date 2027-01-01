@@ -1,3 +1,4 @@
+import { isPossibleVersion } from '../../common/db/int4';
 import { ERROR_CODES } from '../../common/errors/error-codes';
 import type { Prisma, PostDraft } from '../../generated/prisma/client';
 import {
@@ -126,6 +127,7 @@ export async function deleteMatchedDraft(
   postId: number,
   selector: DraftSelector,
 ): Promise<void> {
+  if (!isPossibleVersion(selector.expectedVersion)) throw await draftConflict(tx, postId, selector);
   const deleted = await tx.postDraft.deleteMany({
     where: { postId, id: selector.draftId.toLowerCase(), version: selector.expectedVersion },
   });
