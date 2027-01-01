@@ -1814,6 +1814,9 @@ export const ADMIN_LIST_ROWS: AdminListRow[] = [
 
 const updatedAtOf = (row: AdminListRow) =>
   new Date(LIST_UPDATED_BASE - row.id * HOUR_MS).toISOString();
+// 작업본은 공개본을 고친 뒤에 저장한 것이라 글의 수정 시각보다 30분 늦다.
+const draftUpdatedAtOf = (row: AdminListRow) =>
+  new Date(LIST_UPDATED_BASE - row.id * HOUR_MS + HOUR_MS / 2).toISOString();
 const categoryAt = (index: number | null) => (index === null ? null : ADMIN_CATEGORIES[index]!);
 const slugOfRow = (row: AdminListRow) => `fixture-admin-post-${row.id}`;
 
@@ -1825,6 +1828,7 @@ function toAdminSummary(row: AdminListRow): AdminPostSummary {
     title: row.title,
     state: row.state,
     hasDraft: row.hasDraft,
+    draftUpdatedAt: row.hasDraft ? draftUpdatedAtOf(row) : null,
     isFeatured: false,
     publishedAt: row.publishedAt,
     updatedAt: updatedAtOf(row),

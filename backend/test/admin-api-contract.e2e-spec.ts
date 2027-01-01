@@ -400,6 +400,7 @@ const RESPONSE_DTO_FIELDS: Record<string, Record<string, FieldSpec>> = {
     title: {},
     state: {},
     hasDraft: {},
+    draftUpdatedAt: { nullable: true },
     isFeatured: {},
     publishedAt: { nullable: true },
     updatedAt: {},

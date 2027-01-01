@@ -28,7 +28,7 @@ export const ADMIN_POST_SUMMARY_SELECT = {
   updatedAt: true,
   version: true,
   category: { select: { name: true, slug: true } },
-  draft: { select: { id: true } },
+  draft: { select: { updatedAt: true } },
 } satisfies Prisma.PostSelect;
 
 export type AdminPostSummaryRow = Prisma.PostGetPayload<{
@@ -52,6 +52,7 @@ export function toAdminSummary(row: AdminPostSummaryRow, now: Date): AdminPostSu
     title: row.title,
     state: deriveState(row, now),
     hasDraft: row.draft !== null,
+    draftUpdatedAt: row.draft?.updatedAt.toISOString() ?? null,
     isFeatured: row.isFeatured,
     publishedAt: row.publishedAt?.toISOString() ?? null,
     updatedAt: row.updatedAt.toISOString(),

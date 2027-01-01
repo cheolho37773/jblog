@@ -55,6 +55,15 @@ export class AdminPostSummaryDto {
   @ApiProperty({ description: '작업본이 있는지' })
   hasDraft!: boolean;
 
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description:
+      '작업본의 마지막 저장 시각. 작업본이 없으면 null (작업본 저장은 updatedAt을 바꾸지 않는다)',
+  })
+  draftUpdatedAt!: string | null;
+
   @ApiProperty()
   isFeatured!: boolean;
 

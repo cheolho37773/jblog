@@ -49,7 +49,8 @@ MVP(M0~M5)를 끝낸다. 새 기능은 기획에 M5로 적힌 두 가지(대시�
 | **M5-01** | **한글 글꼴 나누기**(#30): Pretendard를 글자 범위별 파일로 나눠 필요한 것만 받는다. 미리 받는 글꼴 9개도 필요한 것만 남긴다 | test-engineer → frontend-dev → test-engineer | 보통 | M5-00 |
 | **M5-02** | **첫 화면 이미지·제목 단계**: 첫 줄 카드의 커버를 먼저 받기, Blog 목록 제목 단계, 남은 속도 문제. 로컬 운영 빌드에서 앞뒤를 같은 조건으로 측정 | test-engineer → frontend-dev → test-engineer | 보통 | M5-01 |
 | **M5-03** | **화면 보안 헤더**(결정 3) | test-engineer → frontend-dev → test-engineer | 보통 | M5-02 |
-| **M5-04** | **관리자 대시보드**(결정 1): 총 글 수, 최근 초안, 예약 글, 캐시 갱신 상태. 지금 있는 관리자 API를 쓴다. 시안을 먼저 보여 드리고 고른 뒤 구현한다 | test-engineer → frontend-dev → test-engineer | 보통 | M5-03 |
+| **M5-04a** | **글 목록 응답에 작업본 마지막 저장 시각**(2027-01-01 G2): 작업본을 저장해도 글의 수정일이 그대로라 "이어 쓸 글"의 순서가 맞지 않는다. 항목 하나만 더하고 DB는 바꾸지 않는다 | backend-dev, test-engineer (계약) | 낮음 | M5-03 |
+| **M5-04** | **관리자 대시보드**(결정 1): 총 글 수, 최근 초안, 예약 글, 캐시 갱신 상태. 지금 있는 관리자 API와 M5-04a의 항목을 쓴다. 시안을 먼저 보여 드리고 고른 뒤 구현한다 | test-engineer → frontend-dev → test-engineer | 보통 | M5-04a |
 | **M5-05** | **글별 공유 이미지**(결정 2)와 About `Person` 구조화 데이터 | test-engineer → frontend-dev → test-engineer | 보통 | M5-04 |
 | **M5-06a** | **백엔드 결함**: 범위를 넘는 id의 500(#239, 다른 숫자 id API 포함), 코드가 섞이는 자동 요약(#60), 로그인 콜백 429 계약(#97) | backend-dev, test-engineer (계약 포함) | 보통 | M5-05 |
 | **M5-06b** | **프론트 결함**: 카테고리 스위치가 옛 값으로 보임(#261), 느린 서버의 코드 색(#89) | test-engineer → frontend-dev → test-engineer | 보통 | M5-06a |
