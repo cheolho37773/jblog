@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleCheck, Clock, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { useEffect } from 'react';
 import { PanelCard } from '@/components/admin/ui/PanelCard';
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format-date-time';
@@ -7,6 +8,7 @@ import {
   FAILED_COUNT_QUERY_KEY,
   REFLECTION_QUERY_KEY,
   RevalidateApiError,
+  fetchFailedCount,
   fetchReflectionState,
   type ReflectionState,
 } from '@/lib/revalidate/revalidate-api';
@@ -45,12 +47,18 @@ function viewOf({ pendingCount, failedCount, lastDoneAt }: ReflectionState): Ref
 }
 
 /**
- * 재시도는 모든 화면에 있는 배너(RevalidateFailureBanner)가 한다. 카드가 먼저 실패를 알게 되면 배너의 조회값에도 넣어
- * "위의 재시도"가 실제로 위에 있게 한다.
+ * 재시도는 모든 화면에 있는 배너(RevalidateFailureBanner)가 한다. 실패 건수는 배너와 같은 조회값을 함께 쓴다.
+ * 카드가 먼저 알게 되면 그 값에 넣고, 배너의 주기 조회로 값이 바뀌면 카드도 나머지 상태까지 다시 조회한다.
  */
 function useReflectionState() {
   const queryClient = useQueryClient();
-  return useQuery({
+  // 조회는 배너가 하고 여기서는 값만 지켜본다.
+  const { data: sharedFailedCount } = useQuery({
+    queryKey: FAILED_COUNT_QUERY_KEY,
+    queryFn: fetchFailedCount,
+    enabled: false,
+  });
+  const reflectionQuery = useQuery({
     queryKey: REFLECTION_QUERY_KEY,
     queryFn: async () => {
       const state = await fetchReflectionState();
@@ -59,10 +67,20 @@ function useReflectionState() {
     },
     refetchInterval: (query) => (query.state.data?.pendingCount ? PENDING_POLL_MS : false),
   });
+  const { data: reflection, error, isError, refetch } = reflectionQuery;
+  const isOutdated =
+    reflection !== undefined &&
+    sharedFailedCount !== undefined &&
+    sharedFailedCount !== reflection.failedCount;
+  useEffect(() => {
+    // 이미 조회 중이면 그 결과가 공유 값까지 맞추므로 새로 시작하지 않는다.
+    if (isOutdated) void refetch({ cancelRefetch: false });
+  }, [isOutdated, refetch]);
+  return { reflection: isOutdated ? undefined : reflection, error, isError };
 }
 
 function ReflectionStatus() {
-  const { data: reflection, error, isError } = useReflectionState();
+  const { reflection, error, isError } = useReflectionState();
   // 마지막 조회가 실패했으면 이전 상태는 지금과 다를 수 있어 보이지 않는다.
   if (isError) {
     return <CardFailure signedOut={error instanceof RevalidateApiError && error.isSignedOut} />;

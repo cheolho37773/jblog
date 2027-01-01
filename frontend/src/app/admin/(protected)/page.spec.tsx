@@ -419,6 +419,25 @@ describe('공개 사이트 반영', () => {
     expect(await within(section).findByText('1건 반영 중')).toBeInTheDocument();
   });
 
+  it('대기가 없어도 배너의 주기 조회로 실패가 생기거나 사라지면 카드도 함께 바뀐다', async () => {
+    const BANNER_POLL_MS = 60_000;
+    events.DONE = eventPage(1, '2026-12-30T14:41:00.000Z');
+    await renderDashboard({ withBanner: true });
+    const section = await card('공개 사이트 반영');
+    await within(section).findByText('모두 반영됨');
+
+    // 다른 탭·서버에서 바뀐 경우다. 이 화면에서는 아무것도 누르지 않는다.
+    events.FAILED = eventPage(1);
+    await act(() => vi.advanceTimersByTimeAsync(BANNER_POLL_MS));
+    expect(await screen.findByText('캐시 갱신 실패 1건')).toBeInTheDocument();
+    expect(await within(section).findByText('1건 반영 실패')).toBeInTheDocument();
+
+    events.FAILED = eventPage(0);
+    await act(() => vi.advanceTimersByTimeAsync(BANNER_POLL_MS));
+    await waitFor(() => expect(screen.queryByText('캐시 갱신 실패 1건')).toBeNull());
+    expect(await within(section).findByText('모두 반영됨')).toBeInTheDocument();
+  });
+
   it('조회에 실패하면 상태를 지어내지 않고 실패를 알린다', async () => {
     events.PENDING = fail;
     await renderDashboard();
