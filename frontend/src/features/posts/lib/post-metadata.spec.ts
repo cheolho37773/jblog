@@ -3,7 +3,7 @@ import type { components } from '@/generated/api-types';
 
 /**
  * FEAT-273 ① 선작성: 글 상세 메타데이터 (지시서 규약 6·7).
- * - 커버가 없으면 기본 이미지(/og-default.png) + Twitter summary_large_image (지금은 이미지 없이 summary).
+ * - 커버가 없으면 글별 공유 이미지(M5-05) + Twitter summary_large_image.
  * - 커버가 있으면 지금 그대로: 이미지 = 커버, 기본 이미지가 섞이지 않는다.
  * - og:title은 글 제목만(템플릿 없음), og:site_name은 jblog.
  * - canonical·title·description·article 시각은 그대로다.
@@ -24,7 +24,7 @@ async function load(): Promise<BuildMetadata> {
   return mod.buildPostMetadata;
 }
 
-const DEFAULT_IMAGE_URL = '/og-default.png';
+const SHARE_IMAGE_URL = /^\/blog\/dummy-post\/share-image\.png\?v=[0-9a-f]+$/;
 
 const post: Post = {
   slug: 'dummy-post',
@@ -55,10 +55,17 @@ const urlsOf = (value: Record<string, unknown> | undefined): string[] =>
     .map((item) => (typeof item === 'string' ? item : (item as { url: string }).url));
 
 describe('buildPostMetadata (FEAT-273)', () => {
-  it('커버가 없으면 기본 이미지를 og:image로 쓴다', async () => {
-    const { openGraph } = (await load())(noCover);
+  it('커버가 없으면 글별 공유 이미지를 og:image·twitter:image로 쓴다(크기·대체 텍스트 포함)', async () => {
+    const { openGraph, twitter } = (await load())(noCover);
 
-    expect(urlsOf(openGraph)).toEqual([DEFAULT_IMAGE_URL]);
+    const image = {
+      url: expect.stringMatching(SHARE_IMAGE_URL),
+      width: 1200,
+      height: 630,
+      alt: '더미 글',
+    };
+    expect(openGraph?.images).toEqual([image]);
+    expect(twitter?.images).toEqual([image]);
   });
 
   it('커버가 없으면 Twitter 카드는 summary_large_image다(summary가 아니다)', async () => {

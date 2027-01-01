@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { serializeJsonLd } from '@/lib/metadata/JsonLdScript';
 import type { components } from '@/generated/api-types';
 import { makePost } from '../components/post-card.test-data';
 
@@ -11,7 +12,7 @@ import { makePost } from '../components/post-card.test-data';
  *     url=`{siteUrl}/blog/{slug}`, mainEntityOfPage=url(문자열) 또는 { '@id': url }. `author` 키는 없다.
  *   buildBreadcrumbJsonLd(post: InternalPostDto, options: { siteUrl: string }) -> object
  *     '@type'='BreadcrumbList', itemListElement 3개(position 1~3): Home(`{siteUrl}/`)·Blog(`{siteUrl}/blog`)·글 제목(글 주소)
- *   serializeJsonLd(value: unknown) -> string   JSON 문자열이며 `<`는 `<`로 바뀌어 `</script>`가 남지 않는다
+ *   serializeJsonLd(value: unknown) -> string   (M5-05부터 lib/metadata/JsonLdScript) JSON 문자열이며 `<`는 `<`로 바뀌어 `</script>`가 남지 않는다
  */
 
 type InternalPostDto = components['schemas']['InternalPostDto'];
@@ -19,7 +20,6 @@ type Options = { siteUrl: string };
 type Mod = {
   buildBlogPostingJsonLd: (post: InternalPostDto, options: Options) => Record<string, unknown>;
   buildBreadcrumbJsonLd: (post: InternalPostDto, options: Options) => Record<string, unknown>;
-  serializeJsonLd: (value: unknown) => string;
 };
 
 const load = async () => {
@@ -105,13 +105,12 @@ describe('buildBreadcrumbJsonLd', () => {
 
 describe('serializeJsonLd', () => {
   it('JSON으로 되돌려 파싱하면 원래 값과 같다', async () => {
-    const { serializeJsonLd } = await load();
     const value = { a: 1, b: ['한글', 'x'], c: { d: null } };
     expect(JSON.parse(serializeJsonLd(value))).toEqual(value);
   });
 
   it('제목에 </script>가 있어도 문자열에 `<`가 남지 않아 스크립트를 탈출하지 못한다', async () => {
-    const { buildBlogPostingJsonLd, serializeJsonLd } = await load();
+    const { buildBlogPostingJsonLd } = await load();
     const title = '</script><script>alert(1)</script>';
     const out = serializeJsonLd(buildBlogPostingJsonLd(post({ title }), OPTIONS));
     expect(out).not.toContain('<');
@@ -120,7 +119,6 @@ describe('serializeJsonLd', () => {
   });
 
   it('`<`는 \\u003c로 바뀐다', async () => {
-    const { serializeJsonLd } = await load();
     expect(serializeJsonLd({ t: '<b>' })).toContain('\\u003c');
   });
 });
