@@ -3,6 +3,7 @@ import type { NextConfig } from 'next';
 import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
 import { parseDevAllowedOrigins } from './src/lib/dev-allowed-origins';
 import { parseBuildEnv } from './src/lib/env.schema';
+import { SECURITY_HEADERS, SECURITY_HEADERS_SOURCE } from './src/lib/security-headers';
 
 // standalone 출력이 pnpm 워크스페이스 의존성(저장소 루트 node_modules)까지 추적하도록
 // 추적 기준을 frontend/가 아닌 저장소 루트로 둔다. 기본값(frontend/)이면 루트 밖 파일이 빠진다.
@@ -40,6 +41,9 @@ export default function createNextConfig(phase: string): NextConfig {
     poweredByHeader: false,
     output: 'standalone',
     outputFileTracingRoot: REPOSITORY_ROOT,
+    async headers() {
+      return [{ source: SECURITY_HEADERS_SOURCE, headers: SECURITY_HEADERS }];
+    },
   };
 
   // 프론트엔드 §4 경로 표: 로컬 개발에서만 Next가 /api/*와 /uploads/*를 백엔드로 넘긴다.
