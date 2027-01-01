@@ -2070,3 +2070,225 @@ describe('표 위 안내 지우기 (규약 13)', () => {
     await waitFor(() => expect(politeText()).not.toContain(TEXT.turnedOn));
   });
 });
+
+// ───────────────────────── 늦은 응답 (M5-06b, #261) ─────────────────────────
+
+/** 이 뒤의 목록 GET을 붙잡아 둔다. 놓으면 그때의 서버 값으로 응답한다. */
+function holdNextLists() {
+  const gate = deferred();
+  fake.onList = async () => {
+    await gate.gate;
+    return jsonResponse(200, fake.items);
+  };
+  return gate;
+}
+
+const activeSwitch = (name: string) =>
+  screen.getByRole('switch', { name: new RegExp(`^${name} `) });
+const lastOrderIds = () => bodyOf(orderCalls().at(-1)!).ids;
+
+describe('변경 성공 응답을 바로 반영한다: 후속 목록 GET이 늦어도 (M5-06b, #261)', () => {
+  it('켜기 성공 뒤 스위치는 곧바로 켜진 채 활성이고, 다시 누르면 같은 값이 아니라 끄기를 시작한다', async () => {
+    await openManager();
+    const gate = holdNextLists();
+
+    fireEvent.click(activeSwitch('일상'));
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+
+    await waitFor(() => expect(activeSwitch('일상')).toHaveAttribute('aria-checked', 'true'));
+    expect(activeSwitch('일상')).not.toBeDisabled();
+    fireEvent.click(activeSwitch('일상'));
+    // 글이 있는 카테고리를 끄는 것이므로 확인창을 거친다.
+    await confirmIn(TEXT.offTitle);
+    await waitFor(() => expect(updateCalls()).toHaveLength(2));
+    expect(updateCalls().map((call) => bodyOf(call))).toEqual([
+      { isActive: true },
+      { isActive: false },
+    ]);
+    gate.release();
+  });
+
+  it('끄기 성공 뒤에도 같고, 다른 행은 그대로이며, 늦게 온 목록은 서버 값으로 표를 맞춘다', async () => {
+    await openManager();
+    const gate = holdNextLists();
+
+    fireEvent.click(activeSwitch('프론트엔드'));
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+
+    await waitFor(() =>
+      expect(activeSwitch('프론트엔드')).toHaveAttribute('aria-checked', 'false'),
+    );
+    expect(activeSwitch('백엔드')).toHaveAttribute('aria-checked', 'true');
+    expect(activeSwitch('일상')).toHaveAttribute('aria-checked', 'false');
+    fake.items = fake.items.map((item) => (item.id === 4 ? { ...item, name: '새 이름' } : item));
+    gate.release();
+    await waitFor(() => expect(rowNames()).toContain('새 이름'));
+    expect(activeSwitch('프론트엔드')).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('편집 저장 뒤 표가 새 값이고, 편집 창을 다시 열면 새 값으로 채워진다', async () => {
+    await openManager();
+    const gate = holdNextLists();
+    const dialog = await openEdit('프론트엔드');
+    typeInto(nameField(dialog), '웹');
+    typeInto(slugField(dialog), 'web');
+
+    save(dialog);
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(rowNames()).toEqual(['백엔드', '웹', '일상', '빈 분류', 'DevOps']);
+    const reopened = await openEdit('웹');
+    expect(slugField(reopened)).toHaveValue('web');
+    gate.release();
+  });
+
+  it('생성 뒤 새 행이 맨 아래에 보이고, 순서를 옮기면 ids에 새 id가 들어 있다', async () => {
+    await openManager();
+    const gate = holdNextLists();
+    const dialog = await openCreate();
+    typeInto(nameField(dialog), '새 분류');
+
+    save(dialog);
+
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+    await waitFor(() => expect(rowNames()?.at(-1)).toBe('새 분류'));
+    fireEvent.click(button('새 분류 위로 이동'));
+    await waitFor(() => expect(orderCalls()).toHaveLength(1));
+    expect(lastOrderIds()).toEqual([1, 2, 3, 4, 6, 5]);
+    gate.release();
+  });
+
+  it('생성 응답보다 목록이 먼저 와서 이미 있으면 같은 행을 또 더하지 않는다', async () => {
+    await openManager();
+    const gate = deferred();
+    fake.onList = async () => {
+      if (listCalls().length > 2) await gate.gate;
+      return jsonResponse(200, fake.items);
+    };
+    fake.onCreate = async () => {
+      const created = make(6, ['새 분류', 'fresh']);
+      fake.items = [...fake.items, created];
+      await client.invalidateQueries({ queryKey: ['admin', 'categories'] });
+      return jsonResponse(201, created);
+    };
+    const dialog = await openCreate();
+    typeInto(nameField(dialog), '새 분류');
+
+    save(dialog);
+
+    await waitFor(() => expect(politeText()).toContain(TEXT.created));
+    await waitFor(() => expect(listCalls()).toHaveLength(3));
+    expect(rowNames()).toEqual(['백엔드', '프론트엔드', '일상', '빈 분류', 'DevOps', '새 분류']);
+    gate.release();
+  });
+
+  it('삭제 뒤 행이 바로 사라지고, 순서를 옮기면 ids에 지운 id가 없다', async () => {
+    await openManager();
+    const gate = holdNextLists();
+    fireEvent.click(button('프론트엔드 삭제'));
+    await confirmIn(TEXT.deleteConfirmTitle);
+
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+    await waitFor(() => expect(rowNames()).toEqual(['백엔드', '일상', '빈 분류', 'DevOps']));
+    fireEvent.click(button('일상 위로 이동'));
+    await waitFor(() => expect(orderCalls()).toHaveLength(1));
+    expect(lastOrderIds()).toEqual([3, 1, 4, 5]);
+    gate.release();
+  });
+
+  it('글 처리 선택 창으로 지워도 행이 바로 사라진다', async () => {
+    await openManager();
+    const gate = holdNextLists();
+    const dialog = await openPicker('DevOps');
+    fireEvent.click(radio(dialog, '카테고리 없음으로'));
+    fireEvent.click(pickerDelete(dialog));
+
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+    await waitFor(() => expect(rowNames()).toEqual(['백엔드', '프론트엔드', '일상', '빈 분류']));
+    gate.release();
+  });
+});
+
+describe('늦게 온 순서 응답이 그사이 끝난 변경을 되돌리지 않는다 (M5-06b, #261)', () => {
+  /** 요청을 받은 때의 서버 목록을 응답으로 고정하고 풀 때까지 붙잡는다. */
+  function holdOrderSnapshot(status: 200 | 409) {
+    const gate = deferred();
+    fake.onOrder = async (call) => {
+      const ids = bodyOf(call).ids as number[];
+      const snapshot = ids.map((id) => fake.items.find((item) => item.id === id)!);
+      fake.items = snapshot;
+      await gate.gate;
+      return status === 200
+        ? jsonResponse(200, snapshot)
+        : conflict('CATEGORY_ORDER_OUTDATED', { categories: snapshot });
+    };
+    return gate;
+  }
+
+  const flows = [
+    {
+      name: '활성 변경',
+      run: async () => {
+        fireEvent.click(activeSwitch('일상'));
+      },
+      expectKept: () => expect(activeSwitch('일상')).toHaveAttribute('aria-checked', 'true'),
+    },
+    {
+      name: '편집',
+      run: async () => {
+        const dialog = await openEdit('빈 분류');
+        typeInto(nameField(dialog), '바뀐 분류');
+        save(dialog);
+      },
+      expectKept: () => expect(rowNames()).toContain('바뀐 분류'),
+    },
+    {
+      name: '삭제',
+      run: async () => {
+        fireEvent.click(button('빈 분류 삭제'));
+        await confirmIn(TEXT.deleteConfirmTitle);
+      },
+      expectKept: () => expect(rowNames()).not.toContain('빈 분류'),
+    },
+    {
+      name: '생성',
+      run: async () => {
+        const dialog = await openCreate();
+        typeInto(nameField(dialog), '새 분류');
+        save(dialog);
+      },
+      expectKept: () => expect(rowNames()).toContain('새 분류'),
+    },
+  ];
+
+  describe.each([200, 409] as const)('순서 %s', (status) => {
+    it.each(flows)('$name 뒤에 와도 표를 되돌리지 않고 다시 불러온다', async (flow) => {
+      const gate = holdOrderSnapshot(status);
+      await openManager();
+      fireEvent.click(button('프론트엔드 위로 이동'));
+      await waitFor(() => expect(orderCalls()).toHaveLength(1));
+      await flow.run();
+      await waitFor(() => expect(listCalls()).toHaveLength(2));
+      await waitFor(flow.expectKept);
+      const listGate = holdNextLists();
+
+      gate.release();
+
+      await waitFor(() => expect(listCalls()).toHaveLength(3));
+      flow.expectKept();
+      if (status === 409) expect(screen.getByText(TEXT.orderOutdated)).toBeInTheDocument();
+      listGate.release();
+      await waitFor(() => expect(rowNames()?.slice(0, 2)).toEqual(['프론트엔드', '백엔드']));
+      flow.expectKept();
+    });
+  });
+
+  it('겹치지 않은 순서 응답은 목록 GET이 늦어도 바로 표에 반영된다', async () => {
+    await openManager();
+    const gate = holdNextLists();
+    fireEvent.click(button('프론트엔드 위로 이동'));
+    await waitFor(() => expect(rowNames()?.[0]).toBe('프론트엔드'));
+    gate.release();
+  });
+});
