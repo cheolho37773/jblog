@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  EMOJI_TITLE_SLUG,
   EXCERPT_ONLY_QUERY,
   LONG_SLUG,
   NO_COVER_SLUG,
@@ -26,6 +27,7 @@ const PNG_WIDTH_OFFSET = 16; // PNG 시그니처 8 + IHDR 길이·이름 8 다�
 const PNG_HEIGHT_OFFSET = 20;
 const OK_STATUS = 200;
 const NOT_FOUND_STATUS = 404;
+const TEMPORARY_REDIRECT_STATUS = 307;
 const PERMANENT_REDIRECT_STATUS = 308;
 
 const shareImagePath = (slug: string) => `/blog/${slug}/share-image.png`;
@@ -315,6 +317,15 @@ test.describe('글별 공유 이미지 (M5-05)', () => {
     for (const slug of ['no-such-post-m5-05', LONG_SLUG]) {
       expect((await request.get(shareImagePath(slug))).status(), slug).toBe(NOT_FOUND_STATUS);
     }
+  });
+
+  test('제목에 그릴 수 있는 글자가 없으면 기본 이미지로 임시 이동한다(상대 경로)', async ({
+    request,
+  }) => {
+    const response = await request.get(shareImagePath(EMOJI_TITLE_SLUG), { maxRedirects: 0 });
+
+    expect(response.status()).toBe(TEMPORARY_REDIRECT_STATUS);
+    expect(response.headers()['location']).toBe(DEFAULT_IMAGE_PATH);
   });
 
   test('이전 slug는 새 글의 공유 이미지로 영구 이동한다', async ({ request }) => {
