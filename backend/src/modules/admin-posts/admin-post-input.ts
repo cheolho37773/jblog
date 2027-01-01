@@ -1,3 +1,4 @@
+import { isPossibleRowId } from '../../common/db/int4';
 import { validationFailed } from './admin-post-errors';
 import type { Tx } from './admin-post-transaction';
 
@@ -35,6 +36,7 @@ export function assertNoNullFields(dto: object): void {
 // 비활성 카테고리도 고를 수 있으므로 활성 여부는 보지 않는다.
 // 호출자는 글 행 잠금을 먼저 잡아야 한다(생성은 잠글 글이 없다). 글 행 잠금 뒤에는 다른 글 행을 잠그지 않는다.
 export async function lockCategoryForShare(tx: Tx, categoryId: number): Promise<boolean> {
+  if (!isPossibleRowId(categoryId)) return false;
   const rows = await tx.$queryRaw<Array<{ id: number }>>`
     SELECT id FROM categories WHERE id = ${categoryId} FOR SHARE`;
   return rows.length > 0;

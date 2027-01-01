@@ -27,7 +27,7 @@ const NOT_FOUND = 404;
 const CONFLICT = 409;
 const SERVER_ERROR = 500;
 const BAD_ID_SAMPLES = ['abc', '1.5', '-1'];
-// int4 범위를 넘는 id 는 있을 수 없는 행이라 404 다(카테고리 API 는 이 id 에 500 을 내는 기존 결함이 있어 비교하지 않는다).
+// int4 범위를 넘는 id 는 있을 수 없는 행이라 404 다.
 const OUT_OF_RANGE_IDS = ['2147483647', '2147483648', '99999999999999999999'];
 
 const VALID = {
