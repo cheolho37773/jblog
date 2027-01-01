@@ -19,6 +19,7 @@ interface GridProps {
   initialPage: number;
   totalPages: number;
   filter: Filter;
+  isFirstView?: boolean;
 }
 
 const LIST_LABEL = '글 목록';
@@ -48,6 +49,12 @@ async function renderGrid(overrides: Partial<GridProps> = {}) {
   return render(<LoadMoreGrid {...props} />);
 }
 
+/** 카드 그림마다 [우선순위, 로딩 방식] */
+const imageLoading = (container: HTMLElement) =>
+  [...container.querySelectorAll('img')].map((img) => [
+    img.getAttribute('fetchpriority'),
+    img.getAttribute('loading'),
+  ]);
 const loadMoreButton = () => screen.queryByRole('button', { name: /Load More/ });
 const list = () => screen.getByRole('list', { name: LIST_LABEL });
 const cardLinks = () => within(list()).getAllByRole('link');
@@ -89,9 +96,30 @@ describe('LoadMoreGrid: 처음 모습', () => {
     expect(loadMoreButton()).toBeNull();
   });
 
-  it('카드 제목은 h3이다(Overlay가 h2)', async () => {
+  it('카드 제목은 h2이다(페이지 제목 h1 바로 아래 단계, M5-02)', async () => {
     await renderGrid();
-    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(2);
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(2);
+  });
+
+  it('목록이 첫 화면에 보이면 첫 줄 3장만 먼저 받고 나머지는 늦게 받는다(M5-02)', async () => {
+    const { container } = await renderGrid({
+      initialPosts: posts('a', 'b', 'c', 'd'),
+      isFirstView: true,
+    });
+    expect(imageLoading(container)).toEqual([
+      ['high', null],
+      [null, null],
+      [null, null],
+      [null, 'lazy'],
+    ]);
+  });
+
+  it('위에 대표 글이 있으면 모두 늦게 받는다(M5-02)', async () => {
+    const { container } = await renderGrid();
+    expect(imageLoading(container)).toEqual([
+      [null, 'lazy'],
+      [null, 'lazy'],
+    ]);
   });
 
   it('처음에는 오류 알림이 없다', async () => {

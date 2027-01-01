@@ -9,7 +9,7 @@ import '../assets/fonts/pretendard/subsets.css';
 // 프론트엔드 §2: 필요한 weight만 로드하고 CSS 변수로 노출한다 (Tailwind @theme가 참조).
 // 글꼴 파일은 저장소에 두고 빌드 때 받지 않는다: 같은 요청에도 Google이 가끔 다른 파일을 준다 (Issue #115, scripts/fetch-fonts.mjs).
 // 여기서는 라틴 조각만 선언하고, 나머지 글자 범위는 같은 이름(변수 이름)으로 subsets.css가 선언한다.
-// 미리 받기(preload)는 모든 화면이 쓰는 Work Sans·Plus Jakarta Sans만 켠다. 나머지는 쓰는 화면에서만 받는다.
+// 미리 받기(preload)는 모두 끈다: 첫 화면을 그리는 CSS·커버 그림과 회선을 나눠 써서 늦춘다 (M5-02). 그동안은 크기를 맞춘 대체 글꼴로 보인다.
 // next/font는 값을 빌드 때 읽으므로 unicode-range를 상수로 뽑을 수 없다.
 const workSans = localFont({
   src: [
@@ -26,6 +26,7 @@ const workSans = localFont({
     },
   ],
   variable: '--font-work-sans',
+  preload: false,
 });
 
 const sourceSerif = localFont({
@@ -63,6 +64,7 @@ const plusJakarta = localFont({
     },
   ],
   variable: '--font-plus-jakarta',
+  preload: false,
 });
 
 const poppins = localFont({

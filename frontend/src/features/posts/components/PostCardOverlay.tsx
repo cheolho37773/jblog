@@ -21,7 +21,7 @@ export function PostCardOverlay({ post, headingLevel = 2 }: PostCardOverlayProps
   // 전역 :focus-visible 규칙이 레이어 밖이라 offset만 `!`로 덮어쓴다
   return (
     <article className="bg-icon-button-bg relative h-80 overflow-hidden rounded-lg tablet:h-[450px]">
-      <CoverBackdrop src={post.coverImageUrl} />
+      <CoverBackdrop src={post.coverImageUrl} isFirstView />
       <Link
         href={`/blog/${post.slug}`}
         aria-labelledby={titleId}

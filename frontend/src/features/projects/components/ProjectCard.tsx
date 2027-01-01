@@ -3,12 +3,14 @@ import { useId } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Icon } from '@/components/ui/Icon';
 import type { components } from '@/generated/api-types';
+import { coverLoadingProps, type CoverLoading } from '@/lib/cover-loading';
 
 type ProjectSummaryDto = components['schemas']['ProjectSummaryDto'];
 
 type ProjectCardProps = {
   project: ProjectSummaryDto;
   headingLevel?: 2 | 3;
+  coverLoading?: CoverLoading;
 };
 
 const BADGE_COUNT = 3;
@@ -29,7 +31,11 @@ function buildLabel(project: ProjectSummaryDto): string | null {
 }
 
 /** 프로젝트 카드 (UI §6.3). 카드 전체가 프로젝트 링크 하나이고, 기술 배지는 링크가 아니다. */
-export function ProjectCard({ project, headingLevel = 3 }: ProjectCardProps) {
+export function ProjectCard({
+  project,
+  headingLevel = 3,
+  coverLoading = 'lazy',
+}: ProjectCardProps) {
   const Heading = `h${headingLevel}` as const;
   // 링크 안에 라벨·요약·배지도 있어, 접근 가능한 이름을 제목으로 고정한다
   const titleId = useId();
@@ -45,7 +51,7 @@ export function ProjectCard({ project, headingLevel = 3 }: ProjectCardProps) {
               src={project.thumbnailUrl}
               alt=""
               draggable={false}
-              loading="lazy"
+              {...coverLoadingProps(coverLoading)}
               decoding="async"
               className="size-full object-cover"
             />

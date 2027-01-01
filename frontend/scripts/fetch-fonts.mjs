@@ -13,6 +13,7 @@ const MAX_ATTEMPTS = 5;
 
 /**
  * - family: next/font/local을 부르는 변수 이름. Next가 이 이름으로 글꼴을 선언하므로 나머지 조각도 같은 이름이어야 한다.
+ * - weightRange: 굵기마다 같은 파일을 쓰는 가변 글꼴을 이 범위로 한 번만 선언한다. 조각이 많은 글꼴의 CSS를 줄인다(M5-02).
  * - license: google/fonts 저장소의 OFL 원문 폴더 이름.
  */
 const FONTS = [
@@ -45,6 +46,7 @@ const FONTS = [
     dir: 'noto-serif-kr',
     family: 'notoSerifKr',
     query: 'Noto+Serif+KR:wght@400;700',
+    weightRange: '400 700',
     license: 'notoserifkr',
   },
 ];
@@ -127,6 +129,14 @@ function withoutLatin(unicodeRange, latinRange) {
   return toUnicodeRange(codePointsOf(unicodeRange).filter((point) => !latin.has(point)));
 }
 
+/** 같은 파일을 쓰는 굵기들을 한 선언으로 합친다. 굵기마다 파일이 다르면 합칠 수 없으므로 멈춘다. */
+function mergeWeights(faces, weightRange) {
+  const merged = [...new Map(faces.map((face) => [face.url, face])).values()];
+  const ranges = new Set(merged.map((face) => `${face.subset} ${face.style}`));
+  if (ranges.size !== merged.length) throw new Error('굵기마다 파일이 달라 합칠 수 없다');
+  return merged.map((face) => ({ ...face, weight: weightRange }));
+}
+
 const toFontFace = ({ face, family, fileName, unicodeRange }) => `@font-face {
   font-family: ${family};
   font-style: ${face.style};
@@ -137,8 +147,9 @@ const toFontFace = ({ face, family, fileName, unicodeRange }) => `@font-face {
 }
 `;
 
-async function saveFont({ dir, family, query, license }) {
-  const faces = await fetchFaces(query);
+async function saveFont({ dir, family, query, weightRange, license }) {
+  const fetched = await fetchFaces(query);
+  const faces = weightRange ? mergeWeights(fetched, weightRange) : fetched;
   const target = path.join(OUTPUT_DIR, dir);
   await rm(target, { recursive: true, force: true });
   await mkdir(target, { recursive: true });

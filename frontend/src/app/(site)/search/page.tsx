@@ -6,6 +6,7 @@ import { PostCardGrid } from '@/features/posts/components/PostCardGrid';
 import { POST_GRID_CLASS } from '@/features/posts/components/post-grid-class';
 import { loadCategories } from '@/features/posts/lib/blog-list-api';
 import { parseSearchQuery } from '@/features/posts/lib/search-query';
+import { topListCoverLoading } from '@/lib/cover-loading';
 import { SEARCH_RESULT_LIMIT, searchPosts } from '@/features/posts/lib/search-api';
 
 type SearchPageProps = {
@@ -53,9 +54,13 @@ async function Results({ q }: { q: string }) {
       ) : (
         <>
           <ul aria-label="검색 결과" className={POST_GRID_CLASS}>
-            {items.map((post) => (
+            {items.map((post, index) => (
               <li key={post.slug}>
-                <PostCardGrid post={post} headingLevel={3} />
+                <PostCardGrid
+                  post={post}
+                  headingLevel={2}
+                  coverLoading={topListCoverLoading(index)}
+                />
               </li>
             ))}
           </ul>

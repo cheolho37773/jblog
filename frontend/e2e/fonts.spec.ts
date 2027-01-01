@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { FEATURED_SLUG } from './fixtures/server';
 
 /**
  * FIX-115: 저장소에 넣은 글꼴이 실제로 적용된다.
@@ -48,10 +49,7 @@ test.describe('저장소에 넣은 글꼴 (FIX-115)', () => {
     expect(await loadFaces(page, '--font-noto-serif-kr', KOREAN_SAMPLE)).toEqual(['loaded']);
   });
 
-  test('모든 화면이 쓰는 글꼴만 미리 받고, 글꼴은 모두 같은 출처에서 온다', async ({
-    page,
-    baseURL,
-  }) => {
+  test('글꼴을 미리 받지 않고, 글꼴은 모두 같은 출처에서 온다', async ({ page, baseURL }) => {
     const fontUrls: string[] = [];
     page.on('request', (request) => {
       if (request.resourceType() === 'font') fontUrls.push(request.url());
@@ -59,11 +57,16 @@ test.describe('저장소에 넣은 글꼴 (FIX-115)', () => {
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
 
-    // Work Sans 1 · Plus Jakarta Sans 1 (M5-01)
-    await expect(page.locator('link[rel="preload"][as="font"]')).toHaveCount(2);
+    await expect(page.locator('link[rel="preload"][as="font"]')).toHaveCount(0);
     expect(fontUrls.length).toBeGreaterThan(0);
     expect(fontUrls.filter((url) => !url.startsWith(baseURL ?? ''))).toEqual([]);
   });
+});
+
+test('글 상세도 글꼴을 미리 받지 않는다 (M5-02)', async ({ page }) => {
+  await page.goto(`/blog/${FEATURED_SLUG}`);
+  await expect(page.locator('.prose-jblog')).toBeVisible();
+  await expect(page.locator('link[rel="preload"][as="font"]')).toHaveCount(0);
 });
 
 test.describe('Pretendard 나누기 (M5-01)', () => {
