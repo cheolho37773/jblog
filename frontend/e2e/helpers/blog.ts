@@ -16,9 +16,9 @@ export const loadMoreButton = (page: Page): Locator =>
   page.getByRole('button', { name: 'Load More' });
 export const categoryNav = (page: Page): Locator =>
   page.getByRole('navigation', { name: '카테고리' });
-/** Overlay = main 안에서 h2 제목을 가진 article (그리드 카드는 h3). */
+/** Overlay = main 안에서 h2 제목을 가진, 목록(li) 밖의 article. */
 export const overlayCard = (page: Page): Locator =>
-  page.locator('main article').filter({ has: page.locator('h2') });
+  page.locator('main article:not(li *)').filter({ has: page.locator('h2') });
 
 export async function openBlog(
   page: Page,

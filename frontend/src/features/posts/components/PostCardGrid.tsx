@@ -3,12 +3,14 @@ import { useId } from 'react';
 import { AuthorMeta } from './AuthorMeta';
 import { Badge } from '@/components/ui/Badge';
 import type { components } from '@/generated/api-types';
+import { coverLoadingProps, type CoverLoading } from '@/lib/cover-loading';
 
 type PostSummaryDto = components['schemas']['PostSummaryDto'];
 
 type PostCardGridProps = {
   post: PostSummaryDto;
   headingLevel?: 2 | 3;
+  coverLoading?: CoverLoading;
 };
 
 // 호버 모션은 움직임 줄이기 설정이면 끈다. 그림자만 남는다 (UI §5.4, §8)
@@ -17,7 +19,7 @@ const CARD_LINK =
 const THUMBNAIL_BOX = 'bg-bg-subtle aspect-[3/2] overflow-hidden rounded-md';
 
 /** 글 목록 카드 (UI §5.4). 카드 전체가 글 링크 하나이고, 카테고리 배지는 링크가 아니다. */
-export function PostCardGrid({ post, headingLevel = 3 }: PostCardGridProps) {
+export function PostCardGrid({ post, headingLevel = 3, coverLoading = 'lazy' }: PostCardGridProps) {
   const Heading = `h${headingLevel}` as const;
   // 링크 안에 배지·날짜도 있어, 접근 가능한 이름을 제목으로 고정한다
   const titleId = useId();
@@ -32,7 +34,7 @@ export function PostCardGrid({ post, headingLevel = 3 }: PostCardGridProps) {
               src={post.coverImageUrl}
               alt=""
               draggable={false}
-              loading="lazy"
+              {...coverLoadingProps(coverLoading)}
               decoding="async"
               className="size-full rounded-md object-cover motion-safe:group-hover:[transform:scale(1.03)]"
             />

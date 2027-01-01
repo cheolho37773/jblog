@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { FEATURED_SLUG } from './fixtures/server';
 
 /**
  * FIX-115: 저장소에 넣은 글꼴이 실제로 적용된다.
@@ -48,7 +49,7 @@ test.describe('저장소에 넣은 글꼴 (FIX-115)', () => {
     expect(await loadFaces(page, '--font-noto-serif-kr', KOREAN_SAMPLE)).toEqual(['loaded']);
   });
 
-  test('라틴 조각만 미리 받고, 글꼴은 모두 같은 출처에서 온다', async ({ page, baseURL }) => {
+  test('글꼴을 미리 받지 않고, 글꼴은 모두 같은 출처에서 온다', async ({ page, baseURL }) => {
     const fontUrls: string[] = [];
     page.on('request', (request) => {
       if (request.resourceType() === 'font') fontUrls.push(request.url());
@@ -56,9 +57,53 @@ test.describe('저장소에 넣은 글꼴 (FIX-115)', () => {
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
 
-    // Work Sans 1 · Source Serif 4 2(기울임 포함) · Plus Jakarta Sans 1 · Poppins 4 · JetBrains Mono 1
-    await expect(page.locator('link[rel="preload"][as="font"]')).toHaveCount(9);
+    await expect(page.locator('link[rel="preload"][as="font"]')).toHaveCount(0);
     expect(fontUrls.length).toBeGreaterThan(0);
     expect(fontUrls.filter((url) => !url.startsWith(baseURL ?? ''))).toEqual([]);
   });
+});
+
+test('글 상세도 글꼴을 미리 받지 않는다 (M5-02)', async ({ page }) => {
+  await page.goto(`/blog/${FEATURED_SLUG}`);
+  await expect(page.locator('.prose-jblog')).toBeVisible();
+  await expect(page.locator('link[rel="preload"][as="font"]')).toHaveCount(0);
+});
+
+test.describe('Pretendard 나누기 (M5-01)', () => {
+  /** 전체 파일(2MB)을 받지 않는지 보는 상한. 조각 하나는 가장 큰 보충 조각도 160KB 아래다. */
+  const MAX_FONT_BYTES = 200_000;
+
+  for (const [name, sample] of [
+    ['자주 쓰는 한글', '가'],
+    ['드문 한글', '힣'],
+    ['보충 조각의 기호', '✓'],
+    ['보충 조각의 문자', 'Ж'],
+  ] as const) {
+    test(`${name}(${sample})를 조각 하나로 불러온다`, async ({ page }) => {
+      await page.goto('/');
+      expect(await loadFaces(page, '--font-pretendard', sample)).toEqual(['loaded']);
+    });
+  }
+
+  for (const path of ['/', '/blog', '/search', '/admin/login']) {
+    test(`${path}: 쓰인 글자 범위의 조각만 받는다`, async ({ page }) => {
+      const sizes: Promise<number>[] = [];
+      page.on('response', (response) => {
+        if (response.request().resourceType() === 'font')
+          sizes.push(response.body().then((body) => body.length));
+      });
+      await page.goto(path);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+      const statuses = await page.evaluate(() =>
+        [...document.fonts]
+          .filter((face) => face.family === 'pretendard')
+          .map((face) => face.status),
+      );
+      const loaded = statuses.filter((status) => status === 'loaded').length;
+      expect(loaded, '화면에 한글이 있다').toBeGreaterThan(0);
+      expect(loaded, '안 쓰인 조각은 받지 않는다').toBeLessThan(statuses.length / 2);
+      expect(Math.max(...(await Promise.all(sizes)))).toBeLessThan(MAX_FONT_BYTES);
+    });
+  }
 });

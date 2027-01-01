@@ -11,6 +11,7 @@ import { POST_GRID_CLASS } from '@/features/posts/components/post-grid-class';
 import { env } from '@/lib/env';
 import { loadHomePosts } from '@/features/posts/lib/home-api';
 import { cn } from '@/lib/cn';
+import { topListCoverLoading } from '@/lib/cover-loading';
 import { buildShareMetadata } from '@/lib/metadata/share-metadata';
 
 export const metadata: Metadata = {
@@ -27,6 +28,8 @@ export default async function HomePage() {
     loadHomePortfolio(),
   ]);
   const hasHero = portfolio.profile !== null;
+  const hasPortfolio = hasHero || portfolio.techStacks.length > 0 || portfolio.projects.length > 0;
+  const isLatestFirst = !hasPortfolio && !featured;
 
   return (
     // Hero가 있으면 Navbar 아래 96px, 없으면 지금처럼 24px (UI §6.1)
@@ -37,7 +40,7 @@ export default async function HomePage() {
       <HomePortfolio {...portfolio} />
       {featured && (
         <div className="mb-20">
-          <FeaturedHeroCard post={featured} headingLevel={2} />
+          <FeaturedHeroCard post={featured} headingLevel={2} isFirstView={!hasPortfolio} />
         </div>
       )}
       <section>
@@ -47,9 +50,13 @@ export default async function HomePage() {
         ) : (
           <>
             <ul aria-label="최신 글" className={POST_GRID_CLASS}>
-              {latest.map((post) => (
+              {latest.map((post, index) => (
                 <li key={post.slug}>
-                  <PostCardGrid post={post} headingLevel={3} />
+                  <PostCardGrid
+                    post={post}
+                    headingLevel={3}
+                    coverLoading={isLatestFirst ? topListCoverLoading(index) : 'lazy'}
+                  />
                 </li>
               ))}
             </ul>

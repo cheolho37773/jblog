@@ -118,16 +118,9 @@ async function FilterChips({ query, tagName }: { query: BlogQuery; tagName?: str
 }
 
 // Overlay는 필터 없는 1페이지 첫 요청에만 나온다. 추천(Featured) 글이 없으면 그리지 않고, 최신 글로 대신하지 않는다 (프론트 §6.2).
-async function Overlay({ query }: { query: BlogQuery }) {
+async function loadOverlayPost(query: BlogQuery) {
   const isUnfilteredFirstPage = !query.tag && !query.category && query.page === FIRST_PAGE;
-  if (!isUnfilteredFirstPage) return null;
-  const post = await loadFeaturedPost();
-  if (!post) return null;
-  return (
-    <div className={OVERLAY_SPACING}>
-      <PostCardOverlay post={post} headingLevel={2} />
-    </div>
-  );
+  return isUnfilteredFirstPage ? loadFeaturedPost() : null;
 }
 
 export default async function BlogPage({ searchParams }: BlogPageProps) {
@@ -144,7 +137,10 @@ export default async function BlogPage({ searchParams }: BlogPageProps) {
   // connection() 뒤라 요청 시 렌더되므로 캐시된 값이 아니다.
   const renderId = crypto.randomUUID();
   const filter = filterOf(query);
-  const listing = await loadBlogListing(query.page, filter);
+  const [listing, overlayPost] = await Promise.all([
+    loadBlogListing(query.page, filter),
+    loadOverlayPost(query),
+  ]);
 
   return (
     <Container className="pt-6 pb-16">
@@ -154,7 +150,11 @@ export default async function BlogPage({ searchParams }: BlogPageProps) {
           <FilterChips query={query} tagName={tagName} />
         </FilterLinks>
         <PendingListSlot>
-          <Overlay query={query} />
+          {overlayPost && (
+            <div className={OVERLAY_SPACING}>
+              <PostCardOverlay post={overlayPost} headingLevel={2} />
+            </div>
+          )}
           {listing.posts.length === 0 ? (
             <EmptyState />
           ) : (
@@ -165,6 +165,7 @@ export default async function BlogPage({ searchParams }: BlogPageProps) {
               initialPage={listing.page}
               totalPages={listing.totalPages}
               filter={filter}
+              isFirstView={!overlayPost}
             />
           )}
         </PendingListSlot>
