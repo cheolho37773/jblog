@@ -42,6 +42,7 @@ export interface AdminPost {
 export interface AdminDraft {
   draftId: string;
   baseVersion: number;
+  updatedAt: string;
   version: number;
   title: string;
   excerpt: string | null;
@@ -62,7 +63,9 @@ export interface SummaryItem {
   title: string;
   state: 'DRAFT' | 'PUBLISHED' | 'SCHEDULED';
   hasDraft: boolean;
+  draftUpdatedAt: string | null;
   isFeatured: boolean;
+  updatedAt: string;
   version: number;
 }
 export interface ListBody {
