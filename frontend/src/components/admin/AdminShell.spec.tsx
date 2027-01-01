@@ -158,16 +158,22 @@ describe('틀의 구성 (규약 1·7)', () => {
     expect(within(banner()).getAllByRole('button')[0]).toBe(toggleButton());
   });
 
-  it('"jblog 관리자" 링크(/admin/posts)는 한 곳에만 그린다(768 이상은 사이드바)', async () => {
+  it('"jblog 관리자" 링크(/admin)는 한 곳에만 그린다(768 이상은 사이드바)', async () => {
     await renderShell('/admin/settings/security');
 
     expect(brandLinks()).toHaveLength(1);
-    expect(brandLinks()[0]).toHaveAttribute('href', '/admin/posts');
+    expect(brandLinks()[0]).toHaveAttribute('href', '/admin');
     expect(within(banner()).queryByRole('link', { name: 'jblog 관리자' })).toBeNull();
   });
 });
 
 describe('현재 위치 (규약 7)', () => {
+  it('/admin 에서는 그룹 없이 "대시보드"다 (M5-04)', async () => {
+    await renderShell('/admin');
+
+    expect(screen.getByTestId('admin-location').textContent).toBe('대시보드');
+  });
+
   it.each([
     ['/admin/posts', '블로그 / 글'],
     ['/admin/posts/12', '블로그 / 글'],
@@ -182,7 +188,7 @@ describe('현재 위치 (규약 7)', () => {
     expect(screen.getByTestId('admin-location')).toHaveTextContent(expected);
   });
 
-  it.each(['/admin/unknown', '/admin/tech-stacks', '/admin'])(
+  it.each(['/admin/unknown', '/admin/tech-stacks'])(
     '메뉴에 없는 경로 %s 에서는 현재 위치를 그리지 않는다',
     async (pathname) => {
       await renderShell(pathname);
@@ -256,7 +262,7 @@ describe('여닫기 (규약 5·6)', () => {
     await userEvent.click(toggleButton());
 
     expect(brandLinks()).toHaveLength(1);
-    expect(brandLinks()[0]).toHaveAttribute('href', '/admin/posts');
+    expect(brandLinks()[0]).toHaveAttribute('href', '/admin');
   });
 
   it('고른 상태를 저장한다: 닫으면 collapsed, 다시 열면 expanded', async () => {
@@ -440,7 +446,7 @@ describe('768 미만 (규약 8, matchMedia 스텁)', () => {
     expect(brandLinks()).toHaveLength(1);
     expect(within(banner()).getByRole('link', { name: 'jblog 관리자' })).toHaveAttribute(
       'href',
-      '/admin/posts',
+      '/admin',
     );
     expect(within(banner()).getByRole('button', { name: '로그아웃' })).toBeInTheDocument();
   });

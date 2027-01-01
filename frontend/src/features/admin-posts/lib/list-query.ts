@@ -17,6 +17,9 @@ export const LIST_TABS: ReadonlyArray<{ status: PostListStatus; label: string }>
   { status: 'editing', label: '편집 중' },
 ];
 
+/** 글 목록 조회 키의 앞부분. 글을 바꾼 뒤 이 키를 무효화하면 목록과 대시보드가 함께 다시 조회한다. */
+export const LIST_QUERY_KEY = ['admin', 'posts', 'list'] as const;
+
 const STATUSES = new Set<string>(LIST_TABS.map((tab) => tab.status));
 const FIRST_PAGE = 1;
 export const LIST_PATH = '/admin/posts';

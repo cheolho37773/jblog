@@ -46,7 +46,7 @@ test('375px: 사이드바를 닫아 둔(저장) 브라우저에서도 링크 10�
   await page.goto('/admin/posts');
 
   const links = adminNav(page).getByRole('link');
-  await expect(links).toHaveCount(10);
+  await expect(links).toHaveCount(11);
   for (const link of await links.all()) await expect(link).toBeVisible();
   await menuLink(page, '블로그', '글').focus();
   await expect(menuLink(page, '블로그', '글')).toBeFocused();

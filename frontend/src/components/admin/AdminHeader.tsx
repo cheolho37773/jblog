@@ -26,11 +26,11 @@ type AdminHeaderProps = {
 
 function CurrentLocation() {
   const current = findCurrentMenu(usePathname());
-  // 메뉴에 없는 경로(예: /admin)는 위치를 만들어 내지 않는다.
+  // 메뉴에 없는 경로는 위치를 만들어 내지 않는다.
   if (!current) return null;
   return (
     <span data-testid="admin-location" className="text-b5 text-muted mr-auto">
-      {current.group} / {current.menu}
+      {current.group ? `${current.group} / ${current.menu}` : current.menu}
     </span>
   );
 }

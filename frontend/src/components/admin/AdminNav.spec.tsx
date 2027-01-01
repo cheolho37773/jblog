@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * 관리자 메뉴 AdminNav.
- * M4-09c: 구성(그룹 5개·링크 10개, 하위 목록은 그룹 이름을 접근성 이름으로 가진 list)·현재 위치·이전 주소.
+ * M4-09c: 구성(그룹 5개·링크 11개, 하위 목록은 그룹 이름을 접근성 이름으로 가진 list)·현재 위치·이전 주소.
  * M4-U3 (지시서 규약 2·4): 그룹별 접기는 2026-12-28 개발자 결정으로 없어졌다. 그룹은 항상 모두 펼쳐져 있고 그룹 이름은 버튼이 아닌 글자다.
  *   collapsed(기본 false)이면 아이콘만 보이고 링크 이름·title이 "그룹 메뉴"다(예: "About 기술스택").
  * jsdom은 Tailwind·미디어 쿼리를 모른다. 폭·색·구분선·768 미만 모양은 E2E(admin-shell.spec.ts, admin-menu-groups.spec.ts)가 본다.
@@ -53,6 +53,9 @@ const LINKS_BY_GROUP: Record<string, { name: string; href: string }[]> = {
 const ALL_LINKS = GROUPS.flatMap((group) =>
   LINKS_BY_GROUP[group]!.map((link) => ({ group, ...link })),
 );
+// M5-04: 대시보드는 그룹 이름 없이 맨 위에 혼자 있다.
+const DASHBOARD = { name: '대시보드', href: '/admin' };
+const LINKS_IN_ORDER = [DASHBOARD, ...ALL_LINKS];
 
 async function renderNav(pathname: string, props: { collapsed?: boolean } = {}) {
   nav.pathname = pathname;
@@ -81,14 +84,14 @@ beforeEach(() => {
 });
 
 describe('구성 (그대로)', () => {
-  it('nav "관리자 메뉴" 안에 링크 10개가 지시서 순서로 한 벌만 있다', async () => {
+  it('nav "관리자 메뉴" 안에 링크 11개가 지시서 순서로 한 벌만 있다', async () => {
     await renderNav('/admin/posts');
 
     expect(links().map((link) => link.textContent?.trim())).toEqual(
-      ALL_LINKS.map((link) => link.name),
+      LINKS_IN_ORDER.map((link) => link.name),
     );
     expect(links().map((link) => link.getAttribute('href'))).toEqual(
-      ALL_LINKS.map((link) => link.href),
+      LINKS_IN_ORDER.map((link) => link.href),
     );
   });
 
@@ -140,12 +143,12 @@ describe('그룹은 항상 모두 펼쳐져 있다 (규약 2)', () => {
   });
 
   it.each(['/admin/posts', '/admin/projects', '/admin/media', '/admin/settings/security'])(
-    '%s 에서도 링크 10개가 모두 숨겨지지 않고 보인다',
+    '%s 에서도 링크 11개가 모두 숨겨지지 않고 보인다',
     async (pathname) => {
       await renderNav(pathname);
 
       for (const link of screen.getAllByRole('link')) expect(link).toBeVisible();
-      expect(screen.getAllByRole('link')).toHaveLength(10);
+      expect(screen.getAllByRole('link')).toHaveLength(11);
     },
   );
 
@@ -157,7 +160,7 @@ describe('그룹은 항상 모두 펼쳐져 있다 (규약 2)', () => {
 
     const container = document.createElement('div');
     container.innerHTML = html;
-    expect(container.querySelectorAll('a')).toHaveLength(10);
+    expect(container.querySelectorAll('a')).toHaveLength(11);
     expect(container.querySelector('button')).toBeNull();
   });
 
@@ -198,10 +201,18 @@ describe('닫은 메뉴 collapsed (규약 4)', () => {
     },
   );
 
-  it('링크 10개 모두 아이콘(19, 장식)만 남기고 메뉴 이름 글자는 보이지 않는다', async () => {
+  it('대시보드는 그룹이 없어 이름·title이 메뉴 이름이다 (M5-04)', async () => {
     await renderNav('/admin/posts', { collapsed: true });
 
-    expect(links()).toHaveLength(10);
+    const link = screen.getByRole('link', { name: '대시보드' });
+    expect(link).toHaveAttribute('href', '/admin');
+    expect(link).toHaveAttribute('title', '대시보드');
+  });
+
+  it('링크 11개 모두 아이콘(19, 장식)만 남기고 메뉴 이름 글자는 보이지 않는다', async () => {
+    await renderNav('/admin/posts', { collapsed: true });
+
+    expect(links()).toHaveLength(11);
     for (const link of links()) {
       expect(link.textContent?.trim(), link.getAttribute('aria-label') ?? '').toBe('');
       const icon = link.querySelector('svg');
@@ -249,6 +260,7 @@ describe('닫은 메뉴 collapsed (규약 4)', () => {
 
 describe('현재 위치 표시', () => {
   it.each([
+    ['/admin', '대시보드', '/admin'],
     ['/admin/posts', '글', '/admin/posts'],
     ['/admin/posts/new', '글', '/admin/posts'],
     ['/admin/settings/menus/anything', '메뉴 설정', '/admin/settings/menus'],
