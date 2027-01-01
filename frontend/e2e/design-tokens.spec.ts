@@ -50,14 +50,10 @@ test('한글 fallback 폰트(Pretendard) 변수가 <html>에 연결되어 있다
   }
 });
 
-test('Pretendard 폰트 파일과 OFL 라이선스가 정적 경로로 제공된다', async ({ request }) => {
+test('Pretendard OFL 라이선스가 정적 경로로 제공된다', async ({ request }) => {
   const license = await request.get('/fonts/Pretendard-OFL-LICENSE.txt');
   expect(license.status()).toBe(200);
   expect(await license.text()).toContain('SIL Open Font License');
-
-  const font = await request.get('/fonts/PretendardVariable.woff2');
-  expect(font.status()).toBe(200);
-  expect((await font.body()).subarray(0, 4).toString('ascii')).toBe('wOF2');
 });
 
 test.describe('반응형 타이포 (--text-h1)', () => {

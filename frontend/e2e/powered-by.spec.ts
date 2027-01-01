@@ -11,7 +11,7 @@ const PATHS = [
   ['관리자 로그인', '/admin/login'],
   ['/healthz', '/healthz'],
   ['robots.txt(route handler)', '/robots.txt'],
-  ['정적 파일(폰트)', '/fonts/PretendardVariable.woff2'],
+  ['정적 파일(글꼴 라이선스)', '/fonts/Pretendard-OFL-LICENSE.txt'],
   ['없는 주소(404)', '/nope-m4-t3'],
 ] as const;
 
