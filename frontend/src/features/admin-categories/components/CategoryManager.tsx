@@ -9,6 +9,7 @@ import type { OrderDirection } from '@/components/admin/OrderButtons';
 import { useOrderFocus } from '@/components/admin/use-order-focus';
 import { useRowRemovedFocus } from '@/components/admin/use-row-removed-focus';
 import { AdminButton } from '@/components/admin/ui/AdminButton';
+import { writeOrderResponse } from '@/lib/ordering/write-order-response';
 import {
   CATEGORY_QUERY_KEY,
   CategoryApiError,
@@ -169,6 +170,18 @@ export function CategoryManager() {
     return () => startedIn !== null && openDialogId.current === startedIn;
   }
 
+  /**
+   * 변경 성공 응답을 목록 캐시에 먼저 반영한다. 뒤따르는 재조회가 늦어도 표가 낡은 값을 보이지 않아, 스위치를 다시 눌러
+   * 같은 값을 보내거나 새 행·지운 행을 모른 채 순서를 옮기는(409) 일이 없다. 캐시에 목록이 없으면 아무것도 하지 않는다.
+   */
+  const updateCachedList = (change: (list: AdminCategory[]) => AdminCategory[]) =>
+    queryClient.setQueryData<AdminCategory[] | undefined>(
+      CATEGORY_QUERY_KEY,
+      (list) => list && change(list),
+    );
+  const replaceCachedRow = (updated: AdminCategory) =>
+    updateCachedList((list) => list.map((item) => (item.id === updated.id ? updated : item)));
+
   const refreshCategories = () => queryClient.invalidateQueries({ queryKey: CATEGORY_QUERY_KEY });
   const status = (text: string) => setNotice({ kind: 'status', text });
   const alert = (text: string) => setNotice({ kind: 'alert', text });
@@ -176,8 +189,13 @@ export function CategoryManager() {
 
   const reorder = useMutation({
     mutationFn: reorderCategories,
-    onSuccess: (next) => queryClient.setQueryData(CATEGORY_QUERY_KEY, next),
-    onError: (error) => {
+    onMutate: () => queryClient.getQueryData<AdminCategory[]>(CATEGORY_QUERY_KEY),
+    onSuccess: (next, _ids, sentWith) => {
+      writeOrderResponse(queryClient, { queryKey: CATEGORY_QUERY_KEY, sentWith, next });
+      // 재조회를 기다리느라 순서 버튼을 잠그지 않도록 promise는 돌려주지 않는다.
+      void refreshCategories();
+    },
+    onError: (error, _ids, sentWith) => {
       forget();
       if (error instanceof CategoryApiError && error.isSignedOut) return;
       if (
@@ -185,7 +203,12 @@ export function CategoryManager() {
         error.code === ORDER_OUTDATED_CODE &&
         error.categories
       ) {
-        queryClient.setQueryData(CATEGORY_QUERY_KEY, error.categories);
+        const written = writeOrderResponse(queryClient, {
+          queryKey: CATEGORY_QUERY_KEY,
+          sentWith,
+          next: error.categories,
+        });
+        if (!written) void refreshCategories();
         alert(MESSAGES.orderOutdated);
         return;
       }
@@ -208,7 +231,7 @@ export function CategoryManager() {
     if (togglingRef.current.has(category.id)) return;
     markToggling(category.id, true);
     try {
-      await updateCategory(category.id, { isActive });
+      replaceCachedRow(await updateCategory(category.id, { isActive }));
       status(isActive ? MESSAGES.turnedOn : MESSAGES.turnedOff);
       void refreshCategories();
     } catch (error) {
@@ -274,7 +297,11 @@ export function CategoryManager() {
   async function create(input: { name: string; slug?: string; isActive: boolean }) {
     clearNotice();
     const isStillOpen = trackOpenDialog();
-    await createCategory(input);
+    const created = await createCategory(input);
+    // 서버도 새 카테고리를 끝 순서에 넣는다. 이미 있으면(재조회가 먼저 온 경우) 더하지 않는다.
+    updateCachedList((list) =>
+      list.some((item) => item.id === created.id) ? list : [...list, created],
+    );
     if (isStillOpen()) showDialog(null);
     status(MESSAGES.created);
     void refreshCategories();
@@ -284,7 +311,7 @@ export function CategoryManager() {
     clearNotice();
     const isStillOpen = trackOpenDialog();
     try {
-      await updateCategory(category.id, patch);
+      replaceCachedRow(await updateCategory(category.id, patch));
       status(MESSAGES.saved);
     } catch (error) {
       if (!isApiError(error, HTTP_NOT_FOUND)) throw error;
@@ -310,6 +337,7 @@ export function CategoryManager() {
       if (isApiError(error, HTTP_BAD_REQUEST)) void refreshCategories();
       throw error;
     }
+    updateCachedList((list) => list.filter((item) => item.id !== category.id));
     if (isStillOpen()) showDialog(null);
     status(MESSAGES.deleted);
     void queryClient.invalidateQueries({ queryKey: CATEGORY_QUERY_KEY });

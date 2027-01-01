@@ -25,6 +25,10 @@ import { loadCodeThemes } from './shiki-themes';
 
 const HEADING_ANCHOR_LABEL = '섹션 링크';
 
+// Shiki의 기본값(500)은 한 줄에 그 시간이 지나면 줄의 나머지를 색칠하지 않는다. 서버가 바쁘면 짧은 줄도 걸려 코드 색이
+// 틀린 채로 캐시되므로 끈다(0). 본문은 관리자만 쓰고 길이 한도가 있어, 오래 걸리는 줄도 끝은 난다.
+const NO_TOKENIZE_TIME_LIMIT = 0;
+
 async function createProcessor() {
   const themes = await loadCodeThemes();
   // 정규식 엔진은 WASM(oniguruma)이 아닌 JavaScript 엔진이다. 서버·브라우저(관리자 프리뷰)·jsdom 테스트에서
@@ -63,6 +67,7 @@ async function createProcessor() {
         defaultLanguage: 'text',
         fallbackLanguage: 'text',
         lazy: true,
+        tokenizeTimeLimit: NO_TOKENIZE_TIME_LIMIT,
         parseMetaString: parseCodeMeta,
         transformers: [codeTitleTransformer],
       }),
