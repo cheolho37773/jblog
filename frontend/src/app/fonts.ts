@@ -4,12 +4,10 @@ import '../assets/fonts/source-serif-4/subsets.css';
 import '../assets/fonts/plus-jakarta-sans/subsets.css';
 import '../assets/fonts/poppins/subsets.css';
 import '../assets/fonts/jetbrains-mono/subsets.css';
-import '../assets/fonts/pretendard/subsets.css';
 
 // 프론트엔드 §2: 필요한 weight만 로드하고 CSS 변수로 노출한다 (Tailwind @theme가 참조).
 // 글꼴 파일은 저장소에 두고 빌드 때 받지 않는다: 같은 요청에도 Google이 가끔 다른 파일을 준다 (Issue #115, scripts/fetch-fonts.mjs).
-// 여기서는 라틴 조각만 선언하고, 나머지 글자 범위는 같은 이름(변수 이름)으로 subsets.css가 선언한다.
-// 미리 받기(preload)는 모든 화면이 쓰는 Work Sans·Plus Jakarta Sans만 켠다. 나머지는 쓰는 화면에서만 받는다.
+// 여기서는 미리 받을 라틴 조각만 선언하고, 나머지 글자 범위는 같은 이름(변수 이름)으로 subsets.css가 선언한다.
 // next/font는 값을 빌드 때 읽으므로 unicode-range를 상수로 뽑을 수 없다.
 const workSans = localFont({
   src: [
@@ -45,7 +43,6 @@ const sourceSerif = localFont({
     },
   ],
   variable: '--font-source-serif',
-  preload: false,
   adjustFontFallback: 'Times New Roman',
 });
 
@@ -80,7 +77,6 @@ const poppins = localFont({
     },
   ],
   variable: '--font-poppins',
-  preload: false,
 });
 
 const jetbrainsMono = localFont({
@@ -93,20 +89,13 @@ const jetbrainsMono = localFont({
     },
   ],
   variable: '--font-jetbrains-mono',
-  preload: false,
 });
 
-// 한글 fallback (프론트엔드 §5.1-a). 글자 범위별 조각으로 나눠 실제로 쓰인 범위만 내려받는다(전체 파일은 2MB).
-// 출처: npm pretendard 1.3.9의 공식 분할본 + 거기에 없는 글자의 보충 조각(scripts/fetch-pretendard.mjs), 라이선스 OFL 1.1.
+// 한글 fallback (프론트엔드 §5.1-a). 영문 폰트에 없는 글자(한글)가 나올 때만 내려받도록 preload를 끈다.
+// 출처: github.com/orioncactus/pretendard v1.3.9 (web/variable/woff2), 라이선스 OFL 1.1: public/fonts/Pretendard-OFL-LICENSE.txt
 const pretendard = localFont({
-  src: [{ path: '../assets/fonts/pretendard/part-91.woff2', weight: '45 920', style: 'normal' }],
-  declarations: [
-    {
-      prop: 'unicode-range',
-      value:
-        'U+0020-0022, U+0027-002A, U+002C-003B, U+003F, U+0041-005D, U+0061-007B, U+007D, U+00A0-00A1, U+00AB, U+00AD-00AE, U+00B7, U+00BB, U+00BF, U+2013-2014, U+201C-201D, U+2122, U+AC00, U+ACE0, U+AE30, U+B2E4, U+B85C, U+B9AC, U+C0AC, U+C2A4, U+C2DC, U+C774, U+C778, U+C9C0, U+D558',
-    },
-  ],
+  src: '../../public/fonts/PretendardVariable.woff2',
+  weight: '45 920',
   variable: '--font-pretendard',
   display: 'swap',
   preload: false,
