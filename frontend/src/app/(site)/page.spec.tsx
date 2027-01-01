@@ -138,6 +138,43 @@ describe('Home: 모두 꺼짐이면 지금과 같다 (규약 6)', () => {
   });
 });
 
+describe('Home: 첫 화면의 그림만 먼저 받는다 (M5-02)', () => {
+  const COVERS = { featured: '/uploads/featured.png', latest: '/uploads/latest.png' };
+  const featured = { ...FEATURED, coverImageUrl: COVERS.featured };
+  const latest = [{ ...LATEST[0]!, coverImageUrl: COVERS.latest }];
+  const imageOf = (container: HTMLElement, src: string) =>
+    container.querySelector(`img[src="${src}"]`);
+
+  it('글 목록이 맨 위면 첫 카드의 그림을 먼저 받는다', async () => {
+    mocks.loadHomePosts.mockResolvedValue({ featured: null, latest });
+    const { container } = await renderHome();
+
+    expect(imageOf(container, COVERS.latest)).toHaveAttribute('fetchpriority', 'high');
+    expect(imageOf(container, COVERS.latest)).not.toHaveAttribute('loading');
+  });
+
+  it('대표 글이 맨 위면 대표 글만 먼저 받고 목록은 늦게 받는다', async () => {
+    mocks.loadHomePosts.mockResolvedValue({ featured, latest });
+    const { container } = await renderHome();
+
+    expect(imageOf(container, COVERS.featured)).toHaveAttribute('fetchpriority', 'high');
+    expect(imageOf(container, COVERS.latest)).toHaveAttribute('loading', 'lazy');
+  });
+
+  it.each([
+    ['프로필', { ...EMPTY, profile: PROFILE }],
+    ['기술 로고', { ...EMPTY, techStacks: TECH }],
+    ['대표 프로젝트', { ...EMPTY, projects: PROJECTS }],
+  ])('위에 %s 영역이 있으면 글의 그림을 앞세우지 않는다', async (_name, portfolio) => {
+    mocks.loadHomePortfolio.mockResolvedValue(portfolio);
+    mocks.loadHomePosts.mockResolvedValue({ featured, latest });
+    const { container } = await renderHome();
+
+    expect(imageOf(container, COVERS.featured)).not.toHaveAttribute('fetchpriority');
+    expect(imageOf(container, COVERS.latest)).toHaveAttribute('loading', 'lazy');
+  });
+});
+
 describe('Home: 포트폴리오 섹션 조립 (규약 4·5)', () => {
   it('프로필이 있으면 헤드라인이 유일한 h1이고 숨긴 "jblog" h1은 없다', async () => {
     mocks.loadHomePortfolio.mockResolvedValue({ ...EMPTY, profile: PROFILE });

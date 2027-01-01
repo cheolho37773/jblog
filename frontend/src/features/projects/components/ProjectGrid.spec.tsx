@@ -55,6 +55,19 @@ describe('ProjectGrid', () => {
     expect(titles).toEqual(['프로젝트 3', '프로젝트 1', '프로젝트 2']);
   });
 
+  it('첫 줄 3장의 그림만 먼저 받고 나머지는 늦게 받는다(M5-02)', async () => {
+    const { container } = await renderGrid([project(1), project(2), project(3), project(4)]);
+
+    const images = [...container.querySelectorAll('img')];
+    expect(images.map((img) => img.getAttribute('fetchpriority'))).toEqual([
+      'high',
+      null,
+      null,
+      null,
+    ]);
+    expect(images.map((img) => img.getAttribute('loading'))).toEqual([null, null, null, 'lazy']);
+  });
+
   it('카드 링크는 /projects/{slug}로 간다', async () => {
     await renderGrid([project(1), project(2)]);
 

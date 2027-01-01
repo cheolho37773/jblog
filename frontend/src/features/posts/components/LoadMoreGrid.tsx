@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import type { components } from '@/generated/api-types';
 import { browserApi } from '@/lib/api/client';
+import { topListCoverLoading } from '@/lib/cover-loading';
 import { mergePostsBySlug } from '../lib/merge-posts';
 import { POST_GRID_CLASS } from './post-grid-class';
 import { PostCardGrid } from './PostCardGrid';
@@ -15,6 +16,8 @@ type LoadMoreGridProps = {
   initialPage: number;
   totalPages: number;
   filter: { category?: string } | { tag?: string };
+  /** 위에 대표 글이 없어 목록이 첫 화면에 보이는가. 그러면 첫 줄 그림을 먼저 받는다 */
+  isFirstView?: boolean;
   /** 주소를 바꾸기 직전에 "내가 만든 쿼리 문자열"을 알린다. 바깥 경계가 내 변경과 이동을 구분하는 데 쓴다 */
   onUrlReplace?: (search: string) => void;
 };
@@ -47,6 +50,7 @@ export function LoadMoreGrid({
   initialPage,
   totalPages,
   filter,
+  isFirstView = false,
   onUrlReplace,
 }: LoadMoreGridProps) {
   const [posts, setPosts] = useState(initialPosts);
@@ -117,9 +121,13 @@ export function LoadMoreGrid({
   return (
     <>
       <ul ref={listRef} aria-label="글 목록" className={POST_GRID_CLASS}>
-        {posts.map((post) => (
+        {posts.map((post, index) => (
           <li key={post.slug} className={FILL_ROW_CLASS}>
-            <PostCardGrid post={post} headingLevel={3} />
+            <PostCardGrid
+              post={post}
+              headingLevel={2}
+              coverLoading={isFirstView ? topListCoverLoading(index) : 'lazy'}
+            />
           </li>
         ))}
       </ul>

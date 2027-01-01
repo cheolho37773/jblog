@@ -10,6 +10,8 @@ type PostSummaryDto = components['schemas']['PostSummaryDto'];
 type FeaturedHeroCardProps = {
   post: PostSummaryDto;
   headingLevel?: 1 | 2;
+  /** 위에 다른 영역이 없어 첫 화면에 보이는가 */
+  isFirstView?: boolean;
 };
 
 /**
@@ -20,7 +22,11 @@ type FeaturedHeroCardProps = {
  * 아래 padding은 두지 않는다: 짧은 제목이면 min-height가 루트 높이(664)를 정하고, 긴 제목이면 패널 하단이 곧 루트 하단이 된다.
  * min-height를 루트(article)가 아니라 링크에 두는 이유는 링크가 article 높이를 그대로 채우는 블록이라 클릭 영역과 루트가 어긋나지 않게 하려는 것이다.
  */
-export function FeaturedHeroCard({ post, headingLevel = 2 }: FeaturedHeroCardProps) {
+export function FeaturedHeroCard({
+  post,
+  headingLevel = 2,
+  isFirstView = false,
+}: FeaturedHeroCardProps) {
   const Heading = `h${headingLevel}` as const;
   // 링크 안에 배지·날짜도 있어, 접근 가능한 이름을 제목으로 고정한다
   const titleId = useId();
@@ -32,7 +38,7 @@ export function FeaturedHeroCard({ post, headingLevel = 2 }: FeaturedHeroCardPro
         className="relative block tablet:min-h-[664px]"
       >
         <div className="bg-icon-button-bg relative h-60 overflow-hidden rounded-lg tablet:h-[600px]">
-          <CoverBackdrop src={post.coverImageUrl} />
+          <CoverBackdrop src={post.coverImageUrl} isFirstView={isFirstView} />
         </div>
         <div className="border-border bg-surface relative mx-4 -mt-12 flex flex-col items-start gap-6 rounded-lg border p-6 [box-shadow:var(--shadow-md)] tablet:mt-[-240px] tablet:ml-16 tablet:w-[598px] tablet:p-10">
           {/* 배지 ↔ 제목은 20, 제목 ↔ 메타는 24다 (UI §5.5). 배지가 없으면 제목만 남아 간격이 생기지 않는다 */}

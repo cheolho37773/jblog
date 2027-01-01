@@ -69,11 +69,11 @@ test.describe('검색 결과', () => {
     expect(grid?.top).toBeGreaterThanOrEqual((count?.bottom ?? NaN) - 1);
   });
 
-  test('카드 링크는 /blog/{slug}로 가고 카드 제목은 h3다', async ({ page }) => {
+  test('카드 링크는 /blog/{slug}로 가고 카드 제목은 h2다', async ({ page }) => {
     await openBlog(page, searchPath(EXCERPT_ONLY_QUERY));
     const first = searchGridCards(page).first();
     await expect(first.getByRole('link')).toHaveAttribute('href', `/blog/${FEATURED_SLUG}`);
-    await expect(searchGridCards(page).getByRole('heading', { level: 3 })).toHaveCount(2);
+    await expect(searchGridCards(page).getByRole('heading', { level: 2 })).toHaveCount(2);
   });
 
   test('앞뒤 공백은 지우고 검색한다(?q=%20캐시%20 → Search: 캐시, 같은 결과)', async ({ page }) => {

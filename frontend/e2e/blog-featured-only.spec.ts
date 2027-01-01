@@ -90,7 +90,8 @@ test.describe('Featured 글이 없을 때 /blog (규약 2)', () => {
     await openBlog(page, `${origin}/blog`);
 
     await expect(overlayCard(page)).toHaveCount(0);
-    await expect(page.locator('main h2')).toHaveCount(0);
+    // 격자 카드의 제목도 h2라 목록 밖만 본다
+    await expect(page.locator('main h2:not(li *)')).toHaveCount(0);
   });
 
   test('목록은 그대로다: 첫 글을 포함한 9개가 격자에 한 번씩만 나오고 더 보기가 있다', async ({
@@ -112,7 +113,9 @@ test.describe('Featured 글이 없을 때 /blog (규약 2)', () => {
     // 푸터에도 h2(Quick Link·Category)가 있으므로 본문(main) 안만 본다.
     const main = /<main[\s>][\s\S]*<\/main>/.exec(html)?.[0] ?? '';
     expect(main).toContain('aria-label="글 목록"');
-    expect(main).not.toMatch(/<h2[\s>]/);
+    const outsideGrid = main.replace(/<ul aria-label="글 목록"[\s\S]*?<\/ul>/, '');
+    expect(outsideGrid).not.toContain('aria-label="글 목록"');
+    expect(outsideGrid).not.toMatch(/<h2[\s>]/);
   });
 
   test('Featured 지정이 있던 글(기본 픽스처의 Featured 글)도 상단 카드가 아니라 격자에만 나온다', async ({

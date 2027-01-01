@@ -29,7 +29,7 @@ async function measureHome(page: Page) {
       return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height };
     };
     const headings = [...document.querySelectorAll('main h2')];
-    const featured = [...document.querySelectorAll('main article')].find((a) =>
+    const featured = [...document.querySelectorAll('main article:not(li *)')].find((a) =>
       a.querySelector('h2'),
     );
     const latest = headings.find((h) => h.textContent?.trim() === 'Latest Post');

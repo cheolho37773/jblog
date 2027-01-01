@@ -47,7 +47,7 @@ async function measureStack(page: Page) {
     const main = document.querySelector('main');
     const pageInfo = main?.querySelector('h1')?.parentElement;
     const chip = document.querySelector('nav[aria-label="카테고리"] a');
-    const overlay = [...document.querySelectorAll('main article')].find((a) =>
+    const overlay = [...document.querySelectorAll('main article:not(li *)')].find((a) =>
       a.querySelector('h2'),
     );
     const grid = document.querySelector('ul[aria-label="글 목록"]');
