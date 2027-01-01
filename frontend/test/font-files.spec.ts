@@ -71,8 +71,8 @@ describe('저장소에 넣은 글꼴 파일 (FIX-115)', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('글꼴 폴더 6개를 검사한다(빈 목록이면 아래 검사가 의미 없다)', () => {
-    expect(fontDirs).toHaveLength(6);
+  it('글꼴 폴더 7개를 검사한다(빈 목록이면 아래 검사가 의미 없다)', () => {
+    expect(fontDirs).toHaveLength(7);
   });
 
   describe.each(fontDirs)('%s', (dir) => {
@@ -100,6 +100,33 @@ describe('저장소에 넣은 글꼴 파일 (FIX-115)', () => {
         .flatMap((face) => codePointsOf(face.unicodeRange))
         .filter((point) => latin.has(point));
       expect(overlap).toEqual([]);
+    });
+  });
+
+  // M5-01: 공식 분할본에는 전체 글꼴의 글자 2,307자가 없다. 보충 조각이 빠지면 그 글자만 다른 글꼴로 보인다.
+  describe('Pretendard (M5-01)', () => {
+    const covered = [
+      ...codePointsOf(declarationOf('pretendard').unicodeRange),
+      ...subsetFacesOf('pretendard').flatMap((face) => codePointsOf(face.unicodeRange)),
+    ];
+
+    it('공식 조각 92개와 보충 조각 2개를 선언한다(라틴 조각 1개는 fonts.ts)', () => {
+      const files = subsetFacesOf('pretendard').map((face) => face.file);
+      expect(files).toHaveLength(93);
+      expect(files).toEqual(expect.arrayContaining(['extra-letters.woff2', 'extra-symbols.woff2']));
+    });
+
+    it('한글 음절 11,172자가 모두 있고, 한 글자를 두 조각이 선언하지 않는다', () => {
+      const points = new Set(covered);
+      const missing = Array.from({ length: 11_172 }, (_, index) => 0xac00 + index).filter(
+        (point) => !points.has(point),
+      );
+      expect(missing).toEqual([]);
+      expect(covered).toHaveLength(points.size);
+    });
+
+    it.each(['⌘', '✓', '⚠', '₩', '→', '①', 'Ω', 'Ж', 'ě'])('%s 글자가 있다', (character) => {
+      expect(covered).toContain(character.codePointAt(0));
     });
   });
 });

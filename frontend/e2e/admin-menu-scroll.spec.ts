@@ -192,11 +192,16 @@ test.describe('웹 글꼴이 늦게 와도 처음 스크롤 위치는 글꼴이 
   const rowWidthOf = (page: Page) => menuRow(page).evaluate((element) => element.scrollWidth);
   const fontsReady = (page: Page) => page.evaluate(() => document.fonts.ready.then(() => true));
 
-  /** Pretendard(한글 웹 글꼴)가 아직 안 왔는지. 붙잡아 둔 동안은 unloaded여야 한다. */
+  /** Pretendard(한글 웹 글꼴) 조각들의 상태. 받는 중인 조각이 하나라도 있으면 loading이다. */
   const pretendardStatus = (page: Page) =>
-    page.evaluate(
-      () => [...document.fonts].find((face) => face.family === 'pretendard')?.status ?? 'none',
-    );
+    page.evaluate(() => {
+      const statuses = [...document.fonts]
+        .filter((face) => face.family === 'pretendard')
+        .map((face) => face.status);
+      return ['loading', 'loaded', 'unloaded'].find((status) =>
+        statuses.some((current) => current === status),
+      );
+    });
 
   /**
    * macOS의 한글 대체 글꼴은 웹 글꼴과 폭이 거의 같아 글꼴이 늦어도 폭이 달라지지 않는다(Linux CI는 다르다).
