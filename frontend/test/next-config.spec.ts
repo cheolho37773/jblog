@@ -1,3 +1,4 @@
+import { getPathMatch } from 'next/dist/shared/lib/router/utils/path-match';
 import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from 'next/constants';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import createNextConfig from '../next.config';
@@ -99,4 +100,32 @@ describe('createNextConfig poweredByHeader (M4-T3)', () => {
   ])('%s 단계에서 poweredByHeader가 false다', (_name, phase) => {
     expect(createNextConfig(phase).poweredByHeader).toBe(false);
   });
+});
+
+// M5-03: 화면 응답의 보안 헤더. 값이 실제로 나가는지는 e2e/security-headers.spec.ts가 본다.
+describe('createNextConfig 보안 헤더 (M5-03)', () => {
+  beforeEach(() => {
+    for (const [key, value] of Object.entries(DUMMY_ENV)) vi.stubEnv(key, value);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  // 개발 서버는 /api·/uploads를 백엔드로 넘기므로, 여기서 헤더를 붙이면 백엔드가 정한 값을 덮는다.
+  it.each([PHASE_PRODUCTION_BUILD, PHASE_DEVELOPMENT_SERVER])(
+    '%s 단계에서 화면 경로에만 적용하고 백엔드 경로는 제외한다',
+    async (phase) => {
+      const rules = (await createNextConfig(phase).headers?.()) ?? [];
+      expect(rules).toHaveLength(1);
+      const matches = (path: string) => getPathMatch(rules[0]!.source)(path) !== false;
+
+      for (const path of ['/', '/blog', '/blog/api', '/admin/posts', '/apixel', '/feed.xml']) {
+        expect(matches(path), path).toBe(true);
+      }
+      for (const path of ['/api', '/api/posts', '/uploads/2026/12/a.webp']) {
+        expect(matches(path), path).toBe(false);
+      }
+    },
+  );
 });
