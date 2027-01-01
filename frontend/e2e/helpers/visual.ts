@@ -22,6 +22,7 @@ export async function openForCapture(
   await waitForFonts(page);
   await loadAllImages(page);
   await waitForTransitionsToSettle(page, theme);
+  await repaintFromScratch(page);
 }
 
 /**
@@ -57,6 +58,25 @@ async function waitForTransitionsToSettle(page: Page, theme: Theme): Promise<voi
         .map((animation) => animation.finished.catch(() => undefined)),
     ),
   );
+}
+
+/**
+ * 화면 전체를 한 번 감췄다가 다시 그린다.
+ * 글꼴·이미지가 도착한 순서에 따라 둥근 모서리의 색이 1~2단계 달라진 채 남는다. 같은 화면도 실행마다 다르게 찍히므로,
+ * 모두 도착한 뒤 처음부터 다시 그려 결과를 하나로 만든다(#325: 480번 반복에서 모두 같음).
+ * `display: none`은 안쪽 스크롤 위치를 지우므로 `visibility`를 쓴다.
+ */
+async function repaintFromScratch(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    // 첫 프레임 콜백은 그리기 직전에 불리므로, 그 프레임이 실제로 그려진 뒤까지 기다리려면 두 번 필요하다.
+    const nextPaint = () =>
+      new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const root = document.documentElement;
+    root.style.setProperty('visibility', 'hidden', 'important');
+    await nextPaint();
+    root.style.removeProperty('visibility');
+    await nextPaint();
+  });
 }
 
 /**
