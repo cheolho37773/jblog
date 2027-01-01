@@ -1,6 +1,8 @@
+import { coverLoadingProps } from '@/lib/cover-loading';
+
 type CoverBackdropProps = {
   src: string | null;
-  /** 화면 맨 위에 오는 그림이면 다른 파일보다 먼저 받는다 */
+  /** 화면 맨 위에 오는 그림이면 먼저 받고, 아니면 화면에 가까워질 때 받는다 */
   isFirstView?: boolean;
 };
 
@@ -19,7 +21,7 @@ export function CoverBackdrop({ src, isFirstView = false }: CoverBackdropProps) 
           alt=""
           draggable={false}
           decoding="async"
-          fetchPriority={isFirstView ? 'high' : undefined}
+          {...coverLoadingProps(isFirstView ? 'first' : 'lazy')}
           className="absolute inset-0 size-full rounded-lg object-cover"
         />
       )}

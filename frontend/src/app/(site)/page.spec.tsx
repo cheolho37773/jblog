@@ -165,12 +165,13 @@ describe('Home: 첫 화면의 그림만 먼저 받는다 (M5-02)', () => {
     ['프로필', { ...EMPTY, profile: PROFILE }],
     ['기술 로고', { ...EMPTY, techStacks: TECH }],
     ['대표 프로젝트', { ...EMPTY, projects: PROJECTS }],
-  ])('위에 %s 영역이 있으면 글의 그림을 앞세우지 않는다', async (_name, portfolio) => {
+  ])('위에 %s 영역이 있으면 글의 그림을 모두 늦게 받는다', async (_name, portfolio) => {
     mocks.loadHomePortfolio.mockResolvedValue(portfolio);
     mocks.loadHomePosts.mockResolvedValue({ featured, latest });
     const { container } = await renderHome();
 
     expect(imageOf(container, COVERS.featured)).not.toHaveAttribute('fetchpriority');
+    expect(imageOf(container, COVERS.featured)).toHaveAttribute('loading', 'lazy');
     expect(imageOf(container, COVERS.latest)).toHaveAttribute('loading', 'lazy');
   });
 });
