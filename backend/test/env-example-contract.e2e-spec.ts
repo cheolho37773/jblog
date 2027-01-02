@@ -18,6 +18,8 @@ const BACKEND_NAMES = [
   'PUBLIC_UPLOAD_BASE_URL',
   'WEB_REVALIDATE_URL',
   'REVALIDATE_SECRET',
+  'FEATURE_REACTIONS',
+  'VISITOR_HASH_SALT',
 ];
 const FRONTEND_NAMES = ['JWT_ACCESS_SECRET', 'REVALIDATE_SECRET', 'JBLOG_DEV_ALLOWED_ORIGINS'];
 // 값을 적으면 안 되는 이름(이름과 설명만).
@@ -27,6 +29,7 @@ const MUST_BE_EMPTY = [
   'GITHUB_CLIENT_ID',
   'GITHUB_CLIENT_SECRET',
   'REVALIDATE_SECRET',
+  'VISITOR_HASH_SALT',
 ];
 const URL_EXAMPLES: Record<string, string> = {
   GITHUB_CALLBACK_URL: 'http://localhost:3000/api/auth/github/callback',
@@ -74,6 +77,11 @@ describe('M3-01 환경변수 계약: .env.example', () => {
       expect([example, '', undefined]).toContain(value);
     },
   );
+
+  // M6-01: 예시를 그대로 써도 비밀값 없이 기동해야 하므로 기능은 꺼 둔다.
+  it('FEATURE_REACTIONS 의 예시 값은 false 다', () => {
+    expect(backend.active.get('FEATURE_REACTIONS')).toBe('false');
+  });
 
   it('ADMIN_GITHUB_ID 는 비어 있거나 숫자 ID 형식이다', () => {
     expect(backend.active.get('ADMIN_GITHUB_ID') ?? '').toMatch(/^\d*$/);
