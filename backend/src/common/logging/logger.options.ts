@@ -6,11 +6,19 @@ import type { AppEnv } from '../../config/env.validation';
 
 export const REQUEST_ID_HEADER = 'x-request-id';
 const REDACTED = '[Redacted]';
-// 인증 정보가 로그에 남지 않게 한다(개요 §6-b).
+// 인증 정보와 방문자 IP가 로그에 남지 않게 한다(개요 §6-b).
 const REDACT_PATHS = [
   'req.headers.authorization',
   'req.headers.cookie',
   'req.headers["x-internal-key"]',
+  // 방문자 IP 원문은 남기지 않는다(백엔드 §5.2). 앞단 프록시가 IP를 적어 주는 헤더들이다.
+  'req.headers["x-forwarded-for"]',
+  'req.headers["x-real-ip"]',
+  'req.headers["x-original-forwarded-for"]',
+  'req.headers["cf-connecting-ip"]',
+  'req.headers["cf-connecting-ipv6"]',
+  'req.headers["true-client-ip"]',
+  'req.headers.forwarded',
   'res.headers["set-cookie"]',
   // 로그인 시작 응답의 Location(GitHub authorize URL)에 OAuth state가 들어 있다(M3-02 판정 2).
   'res.headers.location',

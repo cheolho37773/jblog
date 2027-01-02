@@ -768,6 +768,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/posts/{slug}/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 조회 기록 (같은 방문자는 한국 시간 기준 하루 1회)
+         * @description 이미 센 방문자, 봇, 로그인한 관리자도 204를 받지만 세지 않는다. FEATURE_REACTIONS가 꺼져 있으면 404
+         */
+        post: operations["PostViewsController_record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/profile": {
         parameters: {
             query?: never;
@@ -5220,6 +5240,57 @@ export interface operations {
             };
             /** @description 글 없음 (POST_NOT_FOUND) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    PostViewsController_record: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED */
+                "X-Requested-With": "jblog";
+            };
+            path: {
+                /** @description 글의 현재 slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 처리됨 (센 것인지는 알려 주지 않는다) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description CSRF_REQUIRED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 공개된 글이 없음 (POST_NOT_FOUND) 또는 기능이 꺼져 있음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 1분에 30회 초과 (TOO_MANY_REQUESTS) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

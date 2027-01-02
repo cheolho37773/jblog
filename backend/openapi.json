@@ -8021,6 +8021,74 @@
         ]
       }
     },
+    "/api/posts/{slug}/views": {
+      "post": {
+        "description": "이미 센 방문자, 봇, 로그인한 관리자도 204를 받지만 세지 않는다. FEATURE_REACTIONS가 꺼져 있으면 404",
+        "operationId": "PostViewsController_record",
+        "parameters": [
+          {
+            "description": "글의 현재 slug",
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "CSRF 방어용 고정 헤더. 값은 jblog. 없으면 403 CSRF_REQUIRED",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jblog"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "처리됨 (센 것인지는 알려 주지 않는다)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "CSRF_REQUIRED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "공개된 글이 없음 (POST_NOT_FOUND) 또는 기능이 꺼져 있음"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "description": "1분에 30회 초과 (TOO_MANY_REQUESTS)"
+          }
+        },
+        "summary": "조회 기록 (같은 방문자는 한국 시간 기준 하루 1회)",
+        "tags": [
+          "reactions"
+        ]
+      }
+    },
     "/api/profile": {
       "get": {
         "operationId": "PortfolioController_profile",

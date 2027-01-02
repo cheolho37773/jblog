@@ -352,3 +352,58 @@ describe('validateEnv (환경변수 검증)', () => {
     });
   });
 });
+
+// M6-01 규약 1·2: 조회수·좋아요 기능 스위치와, 켰을 때만 필요한 해시 값.
+describe('validateEnv: FEATURE_REACTIONS·VISITOR_HASH_SALT', () => {
+  const MIN_SALT_LENGTH = 32;
+  const DUMMY_SALT = 'x'.repeat(MIN_SALT_LENGTH);
+
+  it('없으면 꺼짐이고 VISITOR_HASH_SALT 없이 통과한다', () => {
+    expect(validateEnv(VALID_ENV).FEATURE_REACTIONS).toBe(false);
+  });
+
+  it('false 면 꺼짐이고 짧은 VISITOR_HASH_SALT 도 막지 않는다', () => {
+    const env = validateEnv({
+      ...VALID_ENV,
+      FEATURE_REACTIONS: 'false',
+      VISITOR_HASH_SALT: 'short',
+    });
+
+    expect(env.FEATURE_REACTIONS).toBe(false);
+  });
+
+  it('true 이고 32자 값이 있으면 켜진다', () => {
+    const env = validateEnv({
+      ...VALID_ENV,
+      FEATURE_REACTIONS: 'true',
+      VISITOR_HASH_SALT: DUMMY_SALT,
+    });
+
+    expect(env.FEATURE_REACTIONS).toBe(true);
+    expect(env.VISITOR_HASH_SALT).toBe(DUMMY_SALT);
+  });
+
+  it.each(['', 'TRUE', '1', 'yes', ' true'])('FEATURE_REACTIONS="%s" 는 거부한다', (value) => {
+    expect(errorMessageOf({ ...VALID_ENV, FEATURE_REACTIONS: value })).toContain(
+      'FEATURE_REACTIONS',
+    );
+  });
+
+  it('켰는데 VISITOR_HASH_SALT 가 없으면 이름을 알리고 거부한다', () => {
+    expect(errorMessageOf({ ...VALID_ENV, FEATURE_REACTIONS: 'true' })).toContain(
+      'VISITOR_HASH_SALT',
+    );
+  });
+
+  it('켰는데 31자면 거부하고 값은 메시지에 없다', () => {
+    const tooShort = LEAK_CHECK_VALUE.padEnd(MIN_SALT_LENGTH - 1, 'x');
+    const message = errorMessageOf({
+      ...VALID_ENV,
+      FEATURE_REACTIONS: 'true',
+      VISITOR_HASH_SALT: tooShort,
+    });
+
+    expect(message).toContain('VISITOR_HASH_SALT');
+    expect(message).not.toContain(LEAK_CHECK_VALUE);
+  });
+});

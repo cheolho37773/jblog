@@ -1,5 +1,6 @@
 import { plainToInstance, Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -29,6 +30,8 @@ const DIGITS_ONLY = /^\d+$/;
 const MIN_JWT_SIGNING_LENGTH = 32;
 // 캐시 갱신 공유 비밀값의 최소 길이(M3-04 규약 8).
 const MIN_REVALIDATE_SECRET_LENGTH = 32;
+// 방문자 해시에 섞는 값의 최소 길이(M6-01 규약 2).
+const MIN_VISITOR_HASH_SALT_LENGTH = 32;
 // GitHub 숫자 사용자 ID. 0으로 시작하거나 부호·소수점·공백이 있는 값은 받지 않는다.
 const POSITIVE_INTEGER_STRING = /^[1-9]\d*$/;
 // http(s) 주소로 받는 스킴. GitHub OAuth 콜백(로컬 개발은 http://localhost, 접근 통제 04 §1.3),
@@ -49,6 +52,14 @@ function trimTrailingSlashes({ value }: { value: unknown }): unknown {
 // '40.5'·'4e3'·''·'abc' 같은 값은 변환하지 않고 검증에서 거부한다.
 function toPortNumber({ value }: { value: unknown }): unknown {
   if (typeof value === 'string' && DIGITS_ONLY.test(value)) return Number(value);
+  return value;
+}
+
+// 'true'·'false'만 변환한다. '1'·'TRUE' 같은 값은 그대로 두어 검증에서 거부한다:
+// 조용히 꺼짐으로 보면 켰다고 생각한 기능이 동작하지 않는다.
+function toBoolean({ value }: { value: unknown }): unknown {
+  if (value === 'true') return true;
+  if (value === 'false') return false;
   return value;
 }
 
@@ -208,6 +219,17 @@ export class AppEnv {
   @IsString()
   @IsNotEmpty()
   S3_RO_SECRET_ACCESS_KEY?: string;
+
+  // 조회수·좋아요 기능 스위치(개요 D18). 생략하면 꺼짐이고, 꺼져 있으면 관련 API가 404다.
+  @Transform(toBoolean)
+  @IsBoolean()
+  FEATURE_REACTIONS: boolean = false;
+
+  // 조회수 중복 판정 해시에 섞는 비밀값. 기능을 켰을 때만 필요하다. 메시지에는 이름만 담는다(개요 §6-b).
+  @ValidateIf((env: AppEnv) => env.FEATURE_REACTIONS === true)
+  @IsString()
+  @MinLength(MIN_VISITOR_HASH_SALT_LENGTH)
+  VISITOR_HASH_SALT?: string;
 }
 
 // 기본값을 채우지 않는다: 없거나 틀리면 부팅을 실패시킨다.

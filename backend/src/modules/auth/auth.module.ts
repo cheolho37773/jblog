@@ -3,7 +3,6 @@ import { APP_GUARD, DiscoveryModule } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthMetadataValidator } from '../../common/auth/auth-metadata.validator';
 import { InternalKeyVerifier } from '../../common/auth/internal-key.verifier';
-import { AdminAuthenticator } from './admin-authenticator.service';
 import { AuthController } from './auth.controller';
 import { AuthGuard } from './auth.guard';
 import { FetchGithubOAuthClient, GithubOAuthClient } from './github-oauth.client';
@@ -37,7 +36,6 @@ export class AuthModule {
         LoginRecorder,
         RefreshSessionService,
         SecurityService,
-        AdminAuthenticator,
         InternalKeyVerifier,
         AuthMetadataValidator,
         { provide: APP_GUARD, useClass: AuthGuard },

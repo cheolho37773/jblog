@@ -11,6 +11,7 @@ import type { GithubOAuthClient } from './modules/auth/github-oauth.client';
 import { HealthModule } from './modules/health/health.module';
 import { MediaModule } from './modules/media/media.module';
 import { PostsModule } from './modules/posts/posts.module';
+import { ReactionsModule } from './modules/reactions/reactions.module';
 import { RevalidateModule } from './modules/revalidate/revalidate.module';
 import { SiteMenusModule } from './modules/site-menus/site-menus.module';
 import { PortfolioModule } from './modules/portfolio/portfolio.module';
@@ -68,6 +69,7 @@ export class AppModule {
         SiteMenusModule,
         SiteSettingsModule,
         PortfolioModule,
+        ReactionsModule,
         RevalidateModule.register({ revalidateTransport: options.revalidateTransport }),
         ...testOnlyImports(env),
         ...(options.imports ?? []),
