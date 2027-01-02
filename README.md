@@ -189,7 +189,7 @@ cp infra/.env.example infra/.env && pnpm db:up    # 로컬 PostgreSQL 17 (Docker
 pnpm verify                      # CI와 같은 자체 검사 (통합·E2E·Docker까지는 pnpm verify:full)
 ```
 
-로컬 DB와 환경 변수는 [infra/README.md](infra/README.md)에 있다. 비밀값은 `.env` 파일로만 넣고 커밋하지 않는다([개요 §6-b](docs/plan/00_overview.md)). 프론트엔드 E2E는 Next.js가 `frontend/.env.local`도 읽으므로, 그 파일의 값이 E2E 서버에 들어갈 수 있다(CI에는 파일이 없다).
+로컬 DB와 환경 변수는 [infra/README.md](infra/README.md)에 있다. 비밀값은 `.env` 파일로만 넣고 커밋하지 않는다([개요 §6-b](docs/plan/00_overview.md)). E2E와 `pnpm verify`의 빌드는 `.env` 파일을 읽지 않고 더미 값만 쓴다. 프론트엔드는 `.env*`를 뺀 복사본(`.<이름>-frontend/`)에서 빌드하며 끝나면 지운다.
 
 ## 문서
 

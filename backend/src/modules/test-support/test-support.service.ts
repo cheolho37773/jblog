@@ -4,6 +4,7 @@ import type { Prisma } from '../../generated/prisma/client';
 import { MAX_ATTEMPTS } from '../revalidate/revalidate.constants';
 import { RevalidateJobs } from '../revalidate/revalidate-jobs';
 import { FAILED_EVENT_DEFAULT_COUNT } from './test-support.dto';
+import { retryOnLockConflict, TABLE_LOCK_TIMEOUT_MS } from './test-support.lock';
 import { publishedAtFor, SEED_CATEGORIES, SEED_POSTS } from './test-support.seed';
 
 // 마이그레이션 이력 테이블은 비우면 안 된다. 그 밖의 모든 테이블이 비움 대상이다.
@@ -20,11 +21,15 @@ export class TestSupportService {
 
   // 테이블 목록을 DB에서 읽어 비운다. 모델이 늘어도 비움 대상을 따로 관리하지 않기 위해서다.
   // 비운 뒤 시드까지 한 트랜잭션이라 중간 상태가 다른 요청에 보이지 않는다.
+  // 다른 요청과 서로 기다리게 되면 초기화가 먼저 물러났다가 처음부터 다시 한다(이유는 test-support.lock.ts).
   async reset(now: Date = new Date()): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
-      await this.truncateAll(tx);
-      await this.insertSeed(tx, now);
-    });
+    await retryOnLockConflict(() =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe(`SET LOCAL lock_timeout = ${TABLE_LOCK_TIMEOUT_MS}`);
+        await this.truncateAll(tx);
+        await this.insertSeed(tx, now);
+      }),
+    );
   }
 
   // 예약 발행 감지 → outbox 처리 순서로 한 번씩 돌려, 테스트가 이벤트 처리 완료를 결정적으로 기다리게 한다.

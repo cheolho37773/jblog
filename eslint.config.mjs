@@ -20,6 +20,8 @@ export default [
       '**/dist/**',
       '**/.next/**',
       '**/.next-components/**',
+      // 검증용 프론트 빌드 복사본 (scripts/e2e/isolated-frontend.sh)
+      '.*-frontend/**',
       '**/coverage/**',
       '**/.turbo/**',
       // Playwright 실행 산출물(.gitignore 대상). 시각 회귀 컨테이너가 호스트로 되돌려 놓는다 (M1-05).
