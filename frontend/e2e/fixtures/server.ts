@@ -357,6 +357,19 @@ ${indentLines(EDGE_WIDE_TABLE_MD, '> ')}
 
 ${AFTER_TABLE_TEXT}.
 `;
+/** FIX-359: 회색 배경(표 머리글·인용문·콜아웃) 위의 인라인 코드 대비 확인용 글. 비교용으로 일반 문단·표 본문 칸에도 코드를 둔다. slug로만 열린다. */
+export const CODE_CONTRAST_SLUG = 'fixture-code-contrast';
+export const CODE_CONTRAST_MD = `문단의 \`paragraph\` 코드.
+
+| \`head\` | 설명 |
+| --- | --- |
+| \`cell\` | 값 |
+
+> 인용문의 \`quote\` 코드.
+
+> [!NOTE]
+> 콜아웃의 \`callout\` 코드.
+`;
 export const EMOJI_TITLE_SLUG = 'fixture-emoji-title'; // 제목이 글꼴에 없는 글자뿐이고 커버가 없다(공유 이미지 대체)
 export const SCRIPT_TITLE_SLUG = 'fixture-script-title'; // 제목에 `</script>`가 들어 있다(JSON-LD 탈출 방지)
 export const SCRIPT_TITLE = '</script><script>window.__pwned = 1</script> 위험한 제목';
@@ -557,6 +570,16 @@ const detailOnlyRows: Array<{ row: PostRow; patch: Partial<InternalPost> }> = [
       publishedAt: '2026-06-03T09:00:00.000Z',
     },
     patch: { contentMd: TABLE_EDGE_MD, seoTitle: null, seoDescription: null },
+  },
+  {
+    row: {
+      slug: CODE_CONTRAST_SLUG,
+      title: '회색 배경 위의 인라인 코드',
+      category: CATEGORIES.frontend,
+      tags: [],
+      publishedAt: '2026-06-02T09:00:00.000Z',
+    },
+    patch: { contentMd: CODE_CONTRAST_MD, seoTitle: null, seoDescription: null },
   },
 ];
 
