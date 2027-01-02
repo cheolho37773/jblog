@@ -23,8 +23,22 @@ export const writeClipboard = (page: Page, text: string): Promise<void> =>
 /** 클립보드에 표식을 넣어 둔다. 복사가 막히면 표식이 그대로 남는다. */
 export const primeClipboard = (page: Page) => writeClipboard(page, SENTINEL);
 
-/** window 버블 단계에서 keydown·contextmenu·dragstart의 defaultPrevented를 기록한다(CopyGuard는 document에서 먼저 처리). */
+/**
+ * CopyGuard가 이벤트를 등록할 때까지 기다린다(#338). 화면이 보인 뒤에도 React가 켜지기 전까지는 단축키가 막히지 않아,
+ * 바로 키를 누르면 느린 장비에서 가끔 실패한다. dragstart는 언제나 막히고 안내 토스트를 띄우지 않아 확인용으로 쓴다.
+ */
+export async function waitForCopyGuard(page: Page): Promise<void> {
+  await expect
+    .poll(() => dragstartPrevented(page.locator('body')), { message: '복사 방지가 켜져야 한다' })
+    .toBe(true);
+}
+
+/**
+ * window 버블 단계에서 keydown·contextmenu·dragstart의 defaultPrevented를 기록한다(CopyGuard는 document에서 먼저 처리).
+ * 보호하는 화면이면 CopyGuard가 켜진 뒤에 돌아온다. 보호하지 않는 화면(개발용·관리자)은 기다릴 것이 없다.
+ */
 export async function recordEvents(page: Page): Promise<void> {
+  if ((await page.locator('.content-protected').count()) > 0) await waitForCopyGuard(page);
   await page.evaluate(() => {
     const w = window as unknown as {
       __events: { type: string; key?: string; prevented: boolean }[];
