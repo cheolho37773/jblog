@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import * as simpleIcons from 'simple-icons';
+import { buildOutput, PROD_BUILD } from './fixtures/build-output';
 
 // M4-05c ① 선작성(prod 프로젝트): 개발용 /dev/home-portfolio가 운영 빌드에 없고(dev-pages-hidden.spec.ts와 같은 방식),
 // 브라우저 청크에는 쓰지 않는 simple-icons 경로가 들어가지 않는다(규약 12: 아이콘 대조는 서버에서만).
@@ -9,7 +10,7 @@ import * as simpleIcons from 'simple-icons';
 
 const DEV_PAGE_PATH = '/dev/home-portfolio';
 const DEV_MARKER = 'home-portfolio-preview'; // 운영 산출물에 있으면 개발용 페이지 코드가 새어 든 것이다.
-const PROD_DIST_DIR = '.next'; // frontend/에서 실행된다. components 빌드(.next-components)는 보지 않는다.
+const PROD_DIST_DIR = buildOutput(PROD_BUILD); // components 빌드는 보지 않는다.
 const BUILD_OUTPUT_DIRS = ['static', 'server'];
 const BROWSER_CHUNK_DIR = path.join('static', 'chunks');
 // 사이트가 브라우저에서 쓰는 아이콘(components/ui/Icon.tsx의 SIMPLE_ICONS). 이 밖의 아이콘 경로는 브라우저 청크에 있으면 안 된다.

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
+import { buildOutput, PROD_BUILD } from './fixtures/build-output';
 
 // 운영(prod) 빌드에서는 개발 전용 페이지가 없어야 한다 (M1-03 동작 규약 1, M1 계획 §7).
 
@@ -8,7 +9,7 @@ const DEV_PAGE_PATH = '/dev/components';
 const DEV_MARKER = 'dev-badge';
 const ADMIN_UI_DEV_MARKER = 'admin-ui-preview'; // /dev/admin-ui 바깥 래퍼의 data-testid (M4-U1)
 const MARKDOWN_DEV_MARKER = 'markdown-preview'; // /dev/markdown 본문 래퍼의 data-testid // /dev/components 섹션의 data-testid. 운영 산출물에 있으면 페이지 코드가 새어 든 것이다.
-const PROD_DIST_DIR = '.next'; // frontend/에서 실행된다. components 빌드(.next-components)는 보지 않는다.
+const PROD_DIST_DIR = buildOutput(PROD_BUILD); // components 빌드는 보지 않는다.
 const BUILD_OUTPUT_DIRS = ['static', 'server'];
 
 function filesUnder(dir: string): string[] {

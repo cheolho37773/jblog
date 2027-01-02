@@ -29,7 +29,7 @@
     "test:visual:update": "scripts/visual/run.sh update",
     "test:integration": "pnpm --filter @jblog/backend test:integration",
     "test:scripts": "python3 -m unittest discover -s scripts/tests && python3 scripts/ownership/pr_common_allow.py --self-test",
-    "build:verify": "API_INTERNAL_URL=http://localhost:4999 NEXT_PUBLIC_SITE_URL=http://localhost:3100 turbo run build",
+    "build:verify": "scripts/build-verify.sh",
     "contract:check": "pnpm gen:api-types --check && pnpm --filter @jblog/backend openapi:generate && git diff --exit-code -- backend/openapi.json",
     "docker:build": "docker build -f backend/Dockerfile -t jblog-backend:local . && docker build -f frontend/Dockerfile -t jblog-frontend:local .",
     "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm test:api-e2e && pnpm test:scripts && pnpm build:verify && pnpm contract:check",

@@ -2,13 +2,14 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
+import { PROD_BUILD, standaloneApp } from './fixtures/build-output';
 
 // 운영 서버의 필수 키 검증 (M2-E 지시서 동작 규약 4, Codex r1 #1).
-// prod 프로젝트가 빌드한 standalone 산출물(.next)을 키 유무만 달리해 별도 프로세스로 띄운다.
+// prod 프로젝트가 빌드한 standalone 산출물을 키 유무만 달리해 별도 프로세스로 띄운다.
 // 빌드는 키 없이 통과해야 하므로(build:verify가 증명) 산출물이 존재한다는 사실로 갈음한다.
 // 기동 실패(종료 코드 != 0) 또는 첫 요청 실패 중 하나면 통과이고, 키가 있으면 정상이어야 한다.
 
-const SERVER_JS = path.resolve('.next/standalone/frontend/server.js');
+const SERVER_JS = path.resolve(standaloneApp(PROD_BUILD), 'server.js');
 const GUARD_PORT_NO_KEY = 3102;
 const GUARD_PORT_WITH_KEY = 3103;
 const KEY_NAME = 'INTERNAL_API_KEY';
@@ -85,7 +86,7 @@ test.describe('운영 standalone 서버의 INTERNAL_API_KEY', () => {
   });
 
   test('키 없이 띄우면 기동 실패(종료 코드 != 0) 또는 첫 요청 실패이고, 출력에는 변수 이름만 있다', async () => {
-    // 빈 값을 명시한다: standalone에 복사된 로컬 .env가 키를 채우지 못하게 한다(dotenv는 이미 정의된 변수를 덮지 않는다).
+    // 빈 값을 명시한다: 변수가 없을 때가 아니라 비어 있을 때도 막는지 본다.
     const env = { ...baseEnv(GUARD_PORT_NO_KEY), [KEY_NAME]: '' };
     const outcome = await runServer(env, GUARD_PORT_NO_KEY);
 

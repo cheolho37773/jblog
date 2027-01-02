@@ -3,6 +3,7 @@ import { createServer as createNetServer, type AddressInfo, type Server } from '
 import type http from 'node:http';
 import { expect, test } from '@playwright/test';
 import { ADMIN_JWT_ACCESS_DUMMY_FIXTURE } from './fixtures/admin-auth';
+import { PROD_BUILD, standaloneApp } from './fixtures/build-output';
 import { REVALIDATE_DUMMY_FIXTURE } from './fixtures/revalidate';
 import {
   DEFAULT_FIXTURE_INTERNAL_KEY,
@@ -26,7 +27,7 @@ import {
 
 const FIRST_PAGE = POST_SUMMARIES.slice(0, PAGE_SIZE);
 const LOOPBACK = '127.0.0.1';
-const STANDALONE_SERVER = '.next/standalone/frontend/server.js';
+const STANDALONE_SERVER = `${standaloneApp(PROD_BUILD)}/server.js`;
 const READY_TIMEOUT_MS = 30_000;
 const READY_POLL_MS = 250;
 

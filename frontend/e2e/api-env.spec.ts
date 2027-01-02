@@ -1,6 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
+import {
+  buildOutput,
+  buildRoot,
+  COMPONENTS_BUILD,
+  PROD_BUILD,
+  standaloneApp,
+} from './fixtures/build-output';
 import { DEFAULT_FIXTURE_INTERNAL_KEY, FEATURED_SLUG } from './fixtures/server';
 
 // 데이터 실행 환경 검증 (M2-E): 운영 빌드에서 확인용 페이지·내부 경로가 닫혀 있고, 비밀값이 브라우저 번들로 새지 않는다.
@@ -10,9 +17,9 @@ const DEV_API_CHECK_PATH = '/dev/api-check';
 const INTERNAL_PATH = '/internal/posts/x';
 const INTERNAL_KEY_HEADER = 'X-Internal-Key';
 
-// frontend/에서 실행된다(next.config.ts의 distDir과 같은 값). 두 빌드 모두 본다.
-const PROD_DIST_DIR = '.next';
-const COMPONENTS_DIST_DIR = '.next-components';
+// 두 빌드 모두 본다.
+const PROD_DIST_DIR = buildOutput(PROD_BUILD);
+const COMPONENTS_DIST_DIR = buildOutput(COMPONENTS_BUILD);
 const CLIENT_OUTPUT_DIR = 'static'; // 브라우저로 나가는 청크
 const SERVER_OUTPUT_DIR = 'server';
 const TEXT_FILE = /\.(js|mjs|html|rsc|json|txt|map|css)$/;
@@ -96,3 +103,13 @@ test('서버 번들에도 테스트 키 값이 박혀 있지 않다(키는 런�
     ).toEqual([]);
   }
 });
+
+// M5-06c(#103): Next는 빌드·실행 폴더의 .env*를 스스로 읽고 standalone에도 복사한다. 개발자의 값이 E2E에 섞이지 않으려면 파일이 없어야 한다.
+for (const build of [PROD_BUILD, COMPONENTS_BUILD]) {
+  test(`${build.name} 빌드 폴더와 standalone 서버에 .env 파일이 없다`, () => {
+    const names = [buildRoot(build), standaloneApp(build)].flatMap((dir) => fs.readdirSync(dir));
+
+    expect(names).toContain('server.js');
+    expect(names.filter((name) => name.startsWith('.env'))).toEqual([]);
+  });
+}

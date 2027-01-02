@@ -6,19 +6,28 @@ import {
   ADMIN_JWT_ACCESS_DUMMY_FIXTURE,
   FULLSTACK_JWT_ACCESS_DUMMY,
 } from './e2e/fixtures/admin-auth';
+import {
+  buildOutput,
+  buildRoot,
+  COMPONENTS_BUILD,
+  FULLSTACK_BUILD,
+  PROD_BUILD,
+  standaloneApp,
+} from './e2e/fixtures/build-output';
 import { REVALIDATE_DUMMY_FIXTURE } from './e2e/fixtures/revalidate';
 
 // 서버 2종 (M1-03 동작 규약 2). 둘 다 운영 이미지(frontend/Dockerfile)와 같은 standalone 서버다.
 // - prod: 운영 빌드. 스모크·토큰·"/dev/components는 404" 검증.
 // - components: JBLOG_DEV_PAGES=1로 빌드해 개발 전용 페이지(*.dev.tsx)를 포함한 빌드. /dev/components 캡처·동작 검증.
-// 두 빌드가 서로의 산출물을 덮지 않도록 distDir을 나눈다(next.config.ts가 JBLOG_DEV_PAGES로 고른다).
+// 두 빌드 모두 개발자의 frontend/.env*를 읽지 않게 .env* 없는 복사본에서 빌드·실행한다(M5-06c #103,
+// 이유와 방법은 scripts/e2e/isolated-frontend.sh 주석). 복사본은 빌드마다 따로라 서로의 산출물을 덮지 않는다.
 // 포트는 개발 서버(3000)·backend(4000)와 겹치지 않는 e2e 전용 값이다.
 // proxyPort는 브라우저가 접속하는 주소다(아래 "E2E 프록시" 참고). port는 프록시 뒤의 Next 서버다.
-const PROD_SERVER = { port: 3100, proxyPort: 3200, distDir: '.next', devPages: '' };
+const PROD_SERVER = { port: 3100, proxyPort: 3200, build: PROD_BUILD, devPages: '' };
 const COMPONENTS_SERVER = {
   port: 3101,
   proxyPort: 3201,
-  distDir: '.next-components',
+  build: COMPONENTS_BUILD,
   devPages: '1',
 };
 
@@ -35,6 +44,7 @@ const FULLSTACK_WEB_PORT = 3300;
 const FULLSTACK_PROXY_PORT = 3400;
 const FULLSTACK_API_PORT = 4200;
 const FULLSTACK_TEST_DIR = './e2e/fullstack';
+const FULLSTACK_BACKEND_LOG = 'test-results/fullstack-backend.log';
 // 프론트·백엔드가 같아야 하는 테스트용 더미 값이다. 비밀이 아니다(32자 이상 규칙만 맞춘다).
 const FULLSTACK_REVALIDATE_SHARED = 'fullstack-dummy-revalidate-0123456789';
 // 테스트가 풀스택 서버와 같은 값으로 토큰을 서명해야 하므로 e2e/fixtures/admin-auth.ts의 상수를 import해 한 곳에서 관리한다.
@@ -56,10 +66,17 @@ const DESIGN_REVIEW_MODE = process.env.JBLOG_DESIGN_REVIEW === '1';
 
 type E2eServer = typeof PROD_SERVER;
 
+const FULLSTACK_SERVER: E2eServer = {
+  port: FULLSTACK_WEB_PORT,
+  proxyPort: FULLSTACK_PROXY_PORT,
+  build: FULLSTACK_BUILD,
+  devPages: '',
+};
+
 // 브라우저가 보는 주소 = 프록시 주소. 운영에서 사용자가 Nginx 주소로 접속하는 것과 같다.
 const originOf = (server: E2eServer) => `http://localhost:${server.proxyPort}`;
 
-// frontend/.env*는 읽지 않는다. 아래는 명백한 더미 URL이며 비밀값이 아니다.
+// 아래는 명백한 더미 URL이며 비밀값이 아니다.
 // API_INTERNAL_URL은 서버 컴포넌트가 API를 부르는 주소로, 픽스처 서버를 가리킨다.
 // PORT·HOSTNAME은 standalone server.js가 읽는 값이다.
 // JBLOG_DEV_PAGES는 빌드 시점 스위치라 빈 문자열로 덮어, 셸에 남은 값이 prod 빌드에 새지 않게 한다.
@@ -79,14 +96,14 @@ const envOf = (server: E2eServer) => ({
   JBLOG_DEV_PAGES: server.devPages,
 });
 
-// outputFileTracingRoot가 저장소 루트라 server.js는 <distDir>/standalone/frontend/ 아래에 생긴다.
 // server.js는 정적 파일(<distDir>/static, public)을 복사하지 않으므로 Dockerfile처럼 직접 넣는다.
-function standaloneServerCommand({ distDir }: E2eServer): string {
-  const appDir = `${distDir}/standalone/frontend`;
+function standaloneServerCommand({ build }: E2eServer): string {
+  const appDir = standaloneApp(build);
+  const publicDir = path.join(buildRoot(build), 'public');
   return [
-    'pnpm build',
-    `cp -R ${distDir}/static ${appDir}/${distDir}/`,
-    `{ [ ! -d public ] || cp -R public ${appDir}/; }`,
+    `bash ../scripts/e2e/isolated-frontend.sh build ${build.name}`,
+    `cp -R ${buildOutput(build)}/static ${appDir}/${build.distDir}/`,
+    `{ [ ! -d ${publicDir} ] || cp -R ${publicDir} ${appDir}/; }`,
     `node ${appDir}/server.js`,
   ].join(' && ');
 }
@@ -251,25 +268,11 @@ function fullstackBackendEnv(): Record<string, string> {
   };
 }
 
-// 프론트는 개발자의 frontend/.env*를 읽지 않게 .env* 없는 복사본(.fullstack-frontend/)에서 빌드·실행한다.
-// 이유와 방법은 scripts/e2e/isolated-frontend.sh 주석. 복사본은 frontend/와 같은 깊이라 추적 루트가 같고,
-// server.js는 추적 루트 기준 상대 위치인 standalone/.fullstack-frontend/ 아래에 생긴다.
-function isolatedStandaloneServerCommand(): string {
-  const appDir = '.next/standalone/.fullstack-frontend';
-  return [
-    'bash ../scripts/e2e/isolated-frontend.sh prepare',
-    'cd ../.fullstack-frontend',
-    'node node_modules/next/dist/bin/next build',
-    `cp -R .next/static ${appDir}/.next/`,
-    `{ [ ! -d public ] || cp -R public ${appDir}/; }`,
-    `node ${appDir}/server.js`,
-  ].join(' && ');
-}
-
 // 서버 순서: 백엔드 → 프론트(빌드 중에도 API가 응답) → 프록시. 백엔드는 미리 빌드된 dist를 쓴다(scripts/e2e/fullstack.sh).
 function fullstackWebServers() {
   const backend = {
-    command: 'node ../backend/dist/main.js',
+    // 초기화 500처럼 가끔 나는 실패의 원인을 나중에 볼 수 있게 서버 로그를 파일로 남긴다(CI는 실패 시 test-results를 보관한다).
+    command: `mkdir -p ${path.dirname(FULLSTACK_BACKEND_LOG)} && node ../backend/dist/main.js > ${FULLSTACK_BACKEND_LOG} 2>&1`,
     // 헬스 엔드포인트가 아니라 404여도 "응답한다"만 확인하면 되므로 상태 코드를 가리지 않는 포트 확인을 쓴다.
     port: FULLSTACK_API_PORT,
     env: fullstackBackendEnv(),
@@ -277,11 +280,11 @@ function fullstackWebServers() {
     timeout: 60_000,
   };
   const web = {
-    command: isolatedStandaloneServerCommand(),
+    command: standaloneServerCommand(FULLSTACK_SERVER),
     url: `http://localhost:${FULLSTACK_WEB_PORT}`,
     // 프론트 env(env.schema.ts·env.public-schema.ts)의 모든 변수(API_INTERNAL_URL·INTERNAL_API_KEY·NEXT_PUBLIC_SITE_URL)를 envOf와 아래에서 명시한다.
     env: {
-      ...envOf({ ...PROD_SERVER, port: FULLSTACK_WEB_PORT, proxyPort: FULLSTACK_PROXY_PORT }),
+      ...envOf(FULLSTACK_SERVER),
       API_INTERNAL_URL: `http://127.0.0.1:${FULLSTACK_API_PORT}`,
       INTERNAL_API_KEY: FULLSTACK_INTERNAL_KEY,
       REVALIDATE_SECRET: FULLSTACK_REVALIDATE_SHARED,
@@ -333,5 +336,7 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: { trace: 'on-first-retry' },
   projects: selectProjects(),
+  // 풀스택의 복사본은 scripts/e2e/fullstack.sh가 지운다.
+  ...(!FULLSTACK_MODE && { globalTeardown: './e2e/fixtures/clean-builds.ts' }),
   webServer: selectWebServers(),
 });
