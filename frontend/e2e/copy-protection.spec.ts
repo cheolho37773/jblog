@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { DESKTOP, openBlog } from './helpers/blog';
 import { FULL_SLUG, postBody, postBySlug, readJsonLd, readMeta, articleRoot } from './helpers/post';
 import { THEMES } from './helpers/theme';
+import { PROJECT_FULL_SLUG } from './fixtures/server';
 import {
   MOD,
   SENTINEL,
@@ -18,6 +19,7 @@ import {
   recordEvents,
   selectionText,
   toast,
+  waitForCopyGuard,
   writeClipboard,
 } from './helpers/protection';
 
@@ -26,6 +28,8 @@ const post = postBySlug(FULL_SLUG);
 const GREET_CODE = 'export function greet(name: string): string {\n  return `Hello, ${name}`;\n}';
 const copyButton = (page: Page) => page.getByRole('button', { name: '코드 복사' }).first();
 const searchBox = (page: Page) => page.getByRole('banner').getByRole('searchbox').first();
+
+const LATE_GUARD_MS = 1500;
 
 async function openDetail(page: Page, theme?: 'light' | 'dark') {
   await grantClipboard(page);
@@ -241,6 +245,7 @@ test.describe('코드 복사·링크 복사', () => {
   test('클립보드 쓰기가 거부되면 두 버튼 모두 "복사하지 못했습니다"를 보인다', async ({ page }) => {
     await denyClipboardWrites(page);
     await openBlog(page, `/blog/${FULL_SLUG}`, { size: DESKTOP });
+    await waitForCopyGuard(page);
     await copyButton(page).click();
     await expect(page.getByRole('status').filter({ hasText: '복사하지 못했습니다' })).toHaveCount(
       1,
@@ -294,6 +299,57 @@ test.describe('인쇄·이미지', () => {
       await expect(page.locator('.content-protected'), path).toHaveCount(1);
     }
   });
+});
+
+// M5-07: 04 §2.1의 적용 범위(Home, 글·프로젝트 목록과 상세, About, 검색)를 빠짐없이 본다.
+const PROTECTED_PAGES = [
+  ['Home', '/'],
+  ['글 목록', '/blog'],
+  ['글 상세', `/blog/${FULL_SLUG}`],
+  ['프로젝트 목록', '/projects'],
+  ['프로젝트 상세', `/projects/${PROJECT_FULL_SLUG}`],
+  ['About', '/about'],
+  ['검색', `/search?q=${encodeURIComponent('캐시')}`],
+] as const;
+
+// #338 재현: CopyGuard의 등록을 늦춰 느린 장비를 흉내 낸다. 도우미가 기다리지 않으면 첫 단축키가 막히지 않는다.
+test('보호 기능이 늦게 켜져도 시험 도우미는 켜진 뒤에 키를 누르게 한다', async ({ page }) => {
+  await page.addInitScript((delayMs) => {
+    const GUARDED = ['copy', 'cut', 'contextmenu', 'selectstart', 'dragstart', 'keydown'];
+    const addNow = document.addEventListener.bind(document);
+    document.addEventListener = (
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) => {
+      if (GUARDED.includes(type)) setTimeout(() => addNow(type, listener, options), delayMs);
+      else addNow(type, listener, options);
+    };
+  }, LATE_GUARD_MS);
+  await openDetail(page);
+
+  await page.keyboard.press(`${MOD}+a`);
+
+  expect((await lastEvent(page, 'keydown'))?.prevented).toBe(true);
+});
+
+test.describe('모든 공개 화면의 보호', () => {
+  for (const [name, path] of PROTECTED_PAGES) {
+    test(`${name}: 제목을 끌어도 선택되지 않고 단축키 복사·인쇄가 막힌다`, async ({ page }) => {
+      await openBlog(page, path, { size: DESKTOP });
+      await recordEvents(page);
+
+      const heading = page.locator('main').getByRole('heading').first();
+      await heading.scrollIntoViewIfNeeded();
+      await dragAcross(page, heading);
+      expect(await selectionText(page)).toBe('');
+
+      await page.keyboard.press(`${MOD}+c`);
+      expect((await lastEvent(page, 'keydown'))?.prevented).toBe(true);
+
+      expectPrintBlocked(await printState(page));
+    });
+  }
 });
 
 test.describe('원문 노출 회귀', () => {

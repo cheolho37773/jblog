@@ -14,6 +14,7 @@ import {
   accessClaims,
   signAccessJwt,
 } from './fixtures/admin-auth';
+import { buildOutput, PROD_BUILD } from './fixtures/build-output';
 import { ADMIN_SEED_PATH, EXCERPT_ONLY_QUERY, FEATURED_SLUG } from './fixtures/server';
 import { FIXTURE_API_ORIGIN } from './helpers/post';
 import { chooseEditorAction } from './helpers/post-editor';
@@ -204,8 +205,11 @@ test.describe('저장 413 안내 (④ 추가 확인 c)', () => {
 
 // 공개 화면 번들에 미리보기 서버 액션 참조가 없는지를 이름('renderPreview', admin-public-bundle.spec.ts)이 아니라
 // 빌드가 정한 action id로도 본다. id는 압축·이름 제거와 무관하게 클라이언트 참조에 그대로 남는다(대조군으로 확인).
-// prod 서버의 빌드 산출물(distDir .next, playwright.config.ts PROD_SERVER)에서 id를 읽는다.
-const SERVER_REFERENCE_MANIFEST = path.resolve('.next/server/server-reference-manifest.json');
+// prod 서버의 빌드 산출물(playwright.config.ts PROD_SERVER)에서 id를 읽는다.
+const SERVER_REFERENCE_MANIFEST = path.resolve(
+  buildOutput(PROD_BUILD),
+  'server/server-reference-manifest.json',
+);
 const PUBLIC_PATHS = [
   '/',
   '/blog',

@@ -2,7 +2,7 @@ import { Controller, Get, type INestApplication, Module, Post } from '@nestjs/co
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import request from 'supertest';
-import { createApp } from '../src/bootstrap';
+import { createApiDocument, createApp } from '../src/bootstrap';
 import {
   ADMIN_JWT_ROUTES,
   pathOf,
@@ -195,6 +195,25 @@ describe('M3-02 인증 경계 (DB 없음, NODE_ENV=test)', () => {
         expectUnauthorized(await send(app, call), call[1]);
       },
     );
+
+    // M5-07: 위 목록은 손으로 적는다. 관리자 API를 새로 만들고 목록에 빠뜨리면 401 시험 없이 지나가므로 계약과 대조한다.
+    it('API 문서의 모든 /api/admin 경로가 401 시험 목록에 있다', () => {
+      const operations = Object.entries(createApiDocument(app).paths)
+        .filter(([path]) => path.startsWith('/api/admin/'))
+        .flatMap(([path, item]) => Object.keys(item).map((method) => `${method} ${path}`));
+      // 경로 변수({id})는 한 칸의 아무 값과 맞춘다. /order 같은 고정 경로가 /{id}의 시험으로 세어지지 않게 정확히 같은 경로를 먼저 찾는다.
+      const operationOf = (route: string) =>
+        operations.find((operation) => operation === route) ??
+        operations.find((operation) =>
+          new RegExp(`^${operation.replace(/\{[^}]+\}/g, '[^/]+')}$`).test(route),
+        );
+      const tested = new Set(
+        ADMIN_JWT_ROUTES.map(([method, url]) => operationOf(`${method} ${pathOf(url)}`)),
+      );
+
+      expect(operations.length).toBeGreaterThan(0);
+      expect(operations.filter((operation) => !tested.has(operation))).toEqual([]);
+    });
 
     it('POST /api/admin/media (multipart) 도 쿠키 없이 401 이다', async () => {
       const response = await request(app.getHttpServer())

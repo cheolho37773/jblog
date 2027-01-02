@@ -84,6 +84,7 @@ export const ADMIN_JWT_ROUTES: RouteCall[] = [
   ...PORTFOLIO_ADMIN_ROUTES,
   ['post', '/api/admin/media', undefined],
   ['get', '/api/admin/media', undefined],
+  ['get', `/api/admin/media/${SAMPLE_UUID}/usages`, undefined],
   ['delete', `/api/admin/media/${SAMPLE_UUID}`, undefined],
   ['get', '/api/admin/revalidate/events', undefined],
   ['post', '/api/admin/revalidate/events/1/retry', undefined],
@@ -103,6 +104,8 @@ const NOT_IMPLEMENTED_STATUS = 501;
 const IMPLEMENTED_STATUS_AFTER_GUARD: Record<string, number> = {
   'get /api/auth/me': 200,
   'get /api/admin/security': 200,
+  // M4-U8e: 사용처 조회. 빈 DB 라 없는 미디어다(404 MEDIA_NOT_FOUND).
+  [`get /api/admin/media/${SAMPLE_UUID}/usages`]: 404,
   [`delete /api/admin/security/sessions/${SAMPLE_UUID}`]: 404,
   // M3-04: 캐시 갱신 관리. 없는 이벤트 1번의 재시도는 404 EVENT_NOT_FOUND, 전체 갱신은 202 다.
   'get /api/admin/revalidate/events': 200,

@@ -184,6 +184,7 @@ const summaryOf = (row: MockPostRow) => ({
   title: row.title,
   state: row.state,
   hasDraft: row.hasDraft,
+  draftUpdatedAt: row.hasDraft ? '2026-11-30T16:30:00.000Z' : null,
   isFeatured: false,
   publishedAt: row.state === 'DRAFT' ? null : '2026-11-30T16:30:00.000Z',
   updatedAt: '2026-11-30T16:30:00.000Z',

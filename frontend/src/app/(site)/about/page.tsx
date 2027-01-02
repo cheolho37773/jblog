@@ -11,7 +11,9 @@ import {
   loadExperiences,
   loadProfile,
 } from '@/features/profile/lib/profile-api';
+import { buildPersonJsonLd } from '@/features/profile/lib/person-json-ld';
 import { env } from '@/lib/env';
+import { JsonLdScript } from '@/lib/metadata/JsonLdScript';
 import { buildShareMetadata } from '@/lib/metadata/share-metadata';
 
 const TITLE = 'About';
@@ -56,8 +58,14 @@ export default async function AboutPage() {
     loadExperiences(),
   ]);
 
+  const person = buildPersonJsonLd(profile, {
+    siteUrl: env.public.NEXT_PUBLIC_SITE_URL,
+    description: toDescription(profile.bio),
+  });
+
   return (
     <>
+      <JsonLdScript value={person} />
       <Container className="flex flex-col gap-10 pt-8 pb-10 tablet:gap-20 tablet:pb-20">
         <AuthorInfoBox profile={profile} nameAs="h1" />
         <TechLogoRow items={techStacks} />

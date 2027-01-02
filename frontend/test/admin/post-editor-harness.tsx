@@ -127,6 +127,7 @@ export function summaryOf(post: AdminPost, overrides: Partial<AdminPostSummary> 
     title: post.title,
     state: post.state,
     hasDraft: false,
+    draftUpdatedAt: null,
     isFeatured: post.isFeatured,
     publishedAt: post.publishedAt,
     updatedAt: post.updatedAt,

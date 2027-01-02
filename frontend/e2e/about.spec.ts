@@ -10,7 +10,14 @@ import {
   PROFILE_RESUME_URL,
 } from './fixtures/server';
 import { DESKTOP, MOBILE, WIDTHS, openBlog } from './helpers/blog';
-import { TOLERANCE, boxOf, expectNoHorizontalScroll, readMeta } from './helpers/post';
+import {
+  TOLERANCE,
+  boxOf,
+  expectNoHorizontalScroll,
+  jsonLdOfType,
+  readJsonLd,
+  readMeta,
+} from './helpers/post';
 import {
   MOD,
   SENTINEL,
@@ -97,6 +104,19 @@ const styleOf = (locator: Locator) =>
       textTransform: s.textTransform,
     };
   });
+
+test('구조화 데이터 Person: 이름·직함·주소·소셜이 있고 이메일은 없다 (M5-05)', async ({ page }) => {
+  await openAbout(page);
+
+  const person = jsonLdOfType(await readJsonLd(page), 'Person');
+  expect(person).toMatchObject({
+    name: profile.name,
+    jobTitle: profile.title,
+    url: `${new URL(page.url()).origin}/about`,
+    sameAs: profile.socialLinks.map((link) => link.url),
+  });
+  expect(JSON.stringify(person)).not.toContain(profile.email);
+});
 
 test.describe('구성: 순서·값·제목 단계 (UI §7.5, 규약 5·7)', () => {
   test('작성자 소개 → 기술 로고 → 경력 → 연락처 → Footer 순서로 이어진다', async ({ page }) => {

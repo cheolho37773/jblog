@@ -156,8 +156,10 @@ describe('proxy: 무효한 jb_at도 로그인으로 보낸다', () => {
 });
 
 describe('proxy: 유효한 jb_at은 통과시킨다', () => {
-  // M3-11 판정 4: 정확히 /admin 은 통과가 아니라 글 목록으로 보낸다(아래 describe). 하위 경로는 통과다.
+  // M5-04: /admin은 대시보드라 다른 경로처럼 통과한다(전에는 글 목록으로 보냈다).
   it.each([
+    '/admin',
+    '/admin?from=oauth&x=1',
     '/admin/posts',
     '/admin/posts?status=draft&q=x',
     '/admin/posts/new',
@@ -180,36 +182,7 @@ describe('proxy: 유효한 jb_at은 통과시킨다', () => {
   });
 });
 
-describe('proxy: 유효한 jb_at으로 정확히 /admin 이면 글 목록으로 보낸다 (M3-11 판정 4)', () => {
-  const POSTS_PATH = '/admin/posts';
-
-  it.each([
-    ['/admin', ''],
-    ['/admin?from=oauth&x=1', '?from=oauth&x=1'],
-  ])('%s → 307 같은 오리진 /admin/posts(쿼리 유지)', async (path, expectedSearch) => {
-    const response = await callProxy(path, validToken());
-
-    expect(response.status).toBe(TEMPORARY_REDIRECT);
-    const target = redirectTarget(response);
-    expect(target.origin).toBe(ORIGIN);
-    expect(target.pathname).toBe(POSTS_PATH);
-    expect(target.search).toBe(expectedSearch);
-  });
-
-  it('리다이렉트 응답에도 noindex·no-store 헤더가 붙고 location에 토큰이 없다', async () => {
-    const token = validToken();
-    const response = await callProxy('/admin', token);
-
-    expectAdminHeaders(response);
-    expect(response.headers.get('location') ?? '').not.toContain(token);
-  });
-
-  it('API·DB를 부르지 않는다', async () => {
-    await callProxy('/admin', validToken());
-
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-
+describe('proxy: 무효한 jb_at으로 /admin 이면 로그인으로 보낸다', () => {
   it.each([
     ['쿠키 없음', () => undefined],
     ['형식 오류', () => 'not-a-jwt'],

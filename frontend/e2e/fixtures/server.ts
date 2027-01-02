@@ -357,6 +357,7 @@ ${indentLines(EDGE_WIDE_TABLE_MD, '> ')}
 
 ${AFTER_TABLE_TEXT}.
 `;
+export const EMOJI_TITLE_SLUG = 'fixture-emoji-title'; // 제목이 글꼴에 없는 글자뿐이고 커버가 없다(공유 이미지 대체)
 export const SCRIPT_TITLE_SLUG = 'fixture-script-title'; // 제목에 `</script>`가 들어 있다(JSON-LD 탈출 방지)
 export const SCRIPT_TITLE = '</script><script>window.__pwned = 1</script> 위험한 제목';
 /** 이 접두사로 시작하는 slug는 어떤 값이든 같은 글(첫 글 복제)로 열린다. 호출 수를 세는 테스트가 재시도마다 새 slug를 쓰려는 용도다. */
@@ -466,6 +467,16 @@ ${layoutImage('fu-b', 'cover-emerald.png')}
 `;
 
 const detailOnlyRows: Array<{ row: PostRow; patch: Partial<InternalPost> }> = [
+  {
+    row: {
+      slug: EMOJI_TITLE_SLUG,
+      title: '🚀🎉',
+      category: null,
+      tags: [],
+      publishedAt: '2026-07-25T09:00:00.000Z',
+    },
+    patch: { coverImageUrl: null, seoTitle: null, seoDescription: null },
+  },
   {
     row: {
       slug: NO_COVER_SLUG,
@@ -1814,6 +1825,9 @@ export const ADMIN_LIST_ROWS: AdminListRow[] = [
 
 const updatedAtOf = (row: AdminListRow) =>
   new Date(LIST_UPDATED_BASE - row.id * HOUR_MS).toISOString();
+// 작업본은 공개본을 고친 뒤에 저장한 것이라 글의 수정 시각보다 30분 늦다.
+const draftUpdatedAtOf = (row: AdminListRow) =>
+  new Date(LIST_UPDATED_BASE - row.id * HOUR_MS + HOUR_MS / 2).toISOString();
 const categoryAt = (index: number | null) => (index === null ? null : ADMIN_CATEGORIES[index]!);
 const slugOfRow = (row: AdminListRow) => `fixture-admin-post-${row.id}`;
 
@@ -1825,6 +1839,7 @@ function toAdminSummary(row: AdminListRow): AdminPostSummary {
     title: row.title,
     state: row.state,
     hasDraft: row.hasDraft,
+    draftUpdatedAt: row.hasDraft ? draftUpdatedAtOf(row) : null,
     isFeatured: false,
     publishedAt: row.publishedAt,
     updatedAt: updatedAtOf(row),

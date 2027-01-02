@@ -5,6 +5,7 @@ import {
   Folder,
   Image,
   Layers,
+  LayoutDashboard,
   LayoutGrid,
   ShieldCheck,
   SlidersHorizontal,
@@ -21,9 +22,10 @@ import { describe, expect, it } from 'vitest';
 
 type Menu = { label: string; href: string };
 type MenusModule = {
+  ADMIN_DASHBOARD_MENU: Menu & { icon?: unknown };
   ADMIN_MENU_GROUPS: { label: string; items: (Menu & { icon?: unknown })[] }[];
   ADMIN_HOME_PATH: string;
-  findCurrentMenu(pathname: string): { group: string; menu: string } | undefined;
+  findCurrentMenu(pathname: string): { group?: string; menu: string } | undefined;
   findCurrentGroup?: unknown;
   isCurrentMenu(pathname: string, menu: Menu): boolean;
 };
@@ -99,10 +101,15 @@ describe('ADMIN_MENU_GROUPS (구성은 그대로)', () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
   });
 
-  it('ADMIN_HOME_PATH는 글 목록 /admin/posts다', async () => {
-    const { ADMIN_HOME_PATH } = await loadMenus();
+  it('대시보드는 그룹 밖의 메뉴이고 ADMIN_HOME_PATH는 대시보드 /admin이다 (M5-04)', async () => {
+    const { ADMIN_DASHBOARD_MENU, ADMIN_HOME_PATH } = await loadMenus();
 
-    expect(ADMIN_HOME_PATH).toBe('/admin/posts');
+    expect(ADMIN_DASHBOARD_MENU).toEqual({
+      label: '대시보드',
+      href: '/admin',
+      icon: LayoutDashboard,
+    });
+    expect(ADMIN_HOME_PATH).toBe('/admin');
   });
 });
 
@@ -136,6 +143,10 @@ describe('isCurrentMenu (경로 단위 비교)', () => {
     ['/admin/tech-stacks/about', '/admin/tech-stacks/project', false],
     ['/admin/tech-stacks/project', '/admin/tech-stacks/about', false],
     ['/admin/tech-stacks', '/admin/tech-stacks/about', false],
+    // 모든 관리자 주소가 /admin/으로 시작하므로 대시보드는 정확히 같을 때만이다 (M5-04)
+    ['/admin', '/admin', true],
+    ['/admin/posts', '/admin', false],
+    ['/admin/unknown', '/admin', false],
   ])('%s 에서 %s 는 현재 메뉴가 %s다', async (pathname, href, expected) => {
     const { isCurrentMenu } = await loadMenus();
 
@@ -171,7 +182,13 @@ describe('findCurrentMenu (규약 7: 위쪽 줄의 현재 위치)', () => {
     expect(findCurrentMenu('/admin/tech-stacks/project')?.group).toBe('프로젝트');
   });
 
-  it.each(['/admin', '/admin/login', '/admin/unknown', '/admin/tech-stacks', '/admin/postsx'])(
+  it('/admin 은 그룹 없이 { menu: "대시보드" }다 (M5-04)', async () => {
+    const { findCurrentMenu } = await loadMenus();
+
+    expect(findCurrentMenu('/admin')).toEqual({ menu: '대시보드' });
+  });
+
+  it.each(['/admin/login', '/admin/unknown', '/admin/tech-stacks', '/admin/postsx'])(
     '어느 메뉴에도 속하지 않는 %s 는 undefined다(이전 주소 /admin/tech-stacks는 리다이렉트되므로 위치가 없다)',
     async (pathname) => {
       const { findCurrentMenu } = await loadMenus();

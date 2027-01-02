@@ -1,3 +1,4 @@
+import { isPossibleRowId } from '../../common/db/int4';
 import type { RevalidateRecord } from '../revalidate/revalidate-outbox.service';
 import {
   categoryHasPosts,
@@ -161,6 +162,8 @@ export async function deleteCategoryOnce(
   id: number,
   plan: CategoryDeletionPlan,
 ): Promise<void> {
+  // 대상 글을 카테고리 행보다 먼저 조회하므로, 있을 수 없는 id는 여기서 거른다.
+  if (!isPossibleRowId(id)) throw categoryNotFound();
   await lockFeaturedSlot(tx);
   await lockCategoryStructure(tx);
   const targets = await findCategoryPostIds(tx, id);

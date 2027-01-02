@@ -2327,3 +2327,86 @@ describe('표 위 안내 지우기 (규약 17)', () => {
     await waitFor(() => expect(politeText()).not.toContain(TEXT.hidden));
   });
 });
+
+// ───────────────────────── 늦은 순서 응답 (M5-06b, #261) ─────────────────────────
+
+describe('늦게 온 순서 응답이 그사이 끝난 변경을 되돌리지 않는다 (M5-06b, #261)', () => {
+  const homeSwitch = (name: string) => screen.getByRole('switch', { name: `${name} Home 노출` });
+
+  /** 요청을 받은 때의 서버 목록을 응답으로 고정하고 풀 때까지 붙잡는다. */
+  function holdOrderSnapshot(status: 200 | 409) {
+    const gate = deferred();
+    fake.onOrder = async (call) => {
+      const ids = bodyOf(call).ids as number[];
+      const snapshot = ids.map((id) => fake.items.find((item) => item.id === id)!);
+      fake.items = snapshot;
+      await gate.gate;
+      return status === 200
+        ? jsonResponse(200, snapshot)
+        : conflict('TECH_STACK_ORDER_OUTDATED', { items: snapshot });
+    };
+    return gate;
+  }
+
+  const flows = [
+    {
+      name: 'Home 노출 변경',
+      run: async () => {
+        fireEvent.click(homeSwitch('Java'));
+      },
+      expectKept: () => expect(homeSwitch('Java')).toHaveAttribute('aria-checked', 'true'),
+    },
+    {
+      name: '편집',
+      run: async () => {
+        const dialog = await openEdit('Java');
+        typeInto(nameField(dialog), 'Java 25');
+        save(dialog);
+      },
+      expectKept: () => expect(rowNames()).toContain('Java 25'),
+    },
+    {
+      name: '삭제',
+      run: async () => {
+        fireEvent.click(button('Java 삭제'));
+        await confirmIn(TEXT.deleteTitle);
+      },
+      expectKept: () => expect(rowNames()).not.toContain('Java'),
+    },
+    {
+      name: '생성',
+      run: async () => {
+        const dialog = await openCreate();
+        await fillCreate(dialog, { name: 'Rust', iconKey: 'rust' });
+        save(dialog);
+      },
+      expectKept: () => expect(rowNames()).toContain('Rust'),
+    },
+  ];
+
+  describe.each([200, 409] as const)('순서 %s', (status) => {
+    it.each(flows)('$name 뒤에 와도 표를 되돌리지 않고 다시 불러온다', async (flow) => {
+      const gate = holdOrderSnapshot(status);
+      await openManager();
+      fireEvent.click(button('React 위로 이동'));
+      await waitFor(() => expect(orderCalls()).toHaveLength(1));
+      await flow.run();
+      await waitFor(() => expect(listCalls()).toHaveLength(2));
+      await waitFor(flow.expectKept);
+      const listGate = deferred();
+      fake.onList = async () => {
+        await listGate.gate;
+        return jsonResponse(200, fake.items);
+      };
+
+      gate.release();
+
+      await waitFor(() => expect(listCalls()).toHaveLength(3));
+      flow.expectKept();
+      if (status === 409) expect(screen.getByText(TEXT.orderOutdated)).toBeInTheDocument();
+      listGate.release();
+      await waitFor(() => expect(rowNames()?.slice(0, 2)).toEqual(['React', 'TypeScript']));
+      flow.expectKept();
+    });
+  });
+});

@@ -1,3 +1,4 @@
+import { isPossibleRowId } from '../../common/db/int4';
 import type { Tx } from './admin-post-transaction';
 import { postNotFound } from './admin-post-errors';
 
@@ -14,6 +15,7 @@ export interface LockedPost {
 // advisory 잠금(Featured·태그)보다 뒤에 잡는다: 잠금 순서는 advisory → 글 행 → 작업본(featured-lock.ts 참고).
 // 잠금을 얻은 뒤 읽은 값은 커밋 전까지 바뀌지 않으므로, 이 값으로 상태·버전을 판정해도 된다.
 export async function lockPostRow(tx: Tx, id: number): Promise<LockedPost> {
+  if (!isPossibleRowId(id)) throw postNotFound();
   const rows = await tx.$queryRaw<LockedPost[]>`
     SELECT id, slug, status::text AS status, published_at AS "publishedAt", version
     FROM posts WHERE id = ${id}

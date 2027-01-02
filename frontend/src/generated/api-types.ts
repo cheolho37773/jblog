@@ -1032,6 +1032,11 @@ export interface components {
         AdminPostState: "DRAFT" | "PUBLISHED" | "SCHEDULED";
         AdminPostSummaryDto: {
             category: components["schemas"]["CategoryRefDto"] | null;
+            /**
+             * Format: date-time
+             * @description 작업본의 마지막 저장 시각. 작업본이 없으면 null (작업본 저장은 updatedAt을 바꾸지 않는다)
+             */
+            draftUpdatedAt: string | null;
             /** @description 작업본이 있는지 */
             hasDraft: boolean;
             id: number;
@@ -4942,6 +4947,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description TOO_MANY_REQUESTS */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
             };
         };
     };

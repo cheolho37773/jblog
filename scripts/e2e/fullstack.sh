@@ -15,7 +15,7 @@ lock_acquired=0
 
 cleanup() {
   if [ "$lock_acquired" = "1" ]; then
-    "$REPO_ROOT/scripts/e2e/isolated-frontend.sh" clean || true
+    "$REPO_ROOT/scripts/e2e/isolated-frontend.sh" clean fullstack || true
     node "$TEST_DB_CLI" release --owner-pid "$$" || true
   fi
 }

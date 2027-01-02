@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ADMIN_DEFAULT_PAGE_SIZE } from '../../common/dto/admin-page-query.dto';
+import { isPossibleRowId, isPossibleVersion } from '../../common/db/int4';
 import { ERROR_CODES } from '../../common/errors/error-codes';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -226,6 +227,7 @@ export class AdminPostsService {
       if (requested !== null && requested <= now) {
         throw validationFailed('publishedAt must be in the future');
       }
+      if (!isPossibleVersion(dto.expectedVersion)) throw await this.versionConflict(tx, id);
       const publishedAt = resolvePublishedAt(requested, current.publishedAt, now);
       const changed = await tx.post.updateMany({
         where: { id, version: dto.expectedVersion, status: 'DRAFT' },
@@ -401,6 +403,7 @@ export class AdminPostsService {
     target: { id: number; expectedVersion: number },
     changes: Prisma.PostUncheckedUpdateManyInput,
   ): Promise<void> {
+    if (!isPossibleVersion(target.expectedVersion)) throw await this.versionConflict(tx, target.id);
     const changed = await tx.post.updateMany({
       where: { id: target.id, version: target.expectedVersion, status: 'DRAFT' },
       data: { ...changes, version: { increment: 1 } },
@@ -428,6 +431,7 @@ export class AdminPostsService {
   // ---------- 조회·오류 ----------
 
   private async findOrThrow(tx: Tx, id: number) {
+    if (!isPossibleRowId(id)) throw postNotFound();
     const post = await tx.post.findUnique({
       where: { id },
       select: {

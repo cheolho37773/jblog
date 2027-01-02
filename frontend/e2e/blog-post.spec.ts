@@ -590,15 +590,14 @@ test.describe('메타데이터·구조화 데이터', () => {
     expect(await content('name="twitter:image"')).toEqual([`${origin}${post.coverImageUrl}`]);
   });
 
-  test('커버가 없으면 기본 이미지 하나와 Twitter 카드 summary_large_image다 (FEAT-273 규약 6)', async ({
+  test('커버가 없으면 글별 공유 이미지 하나와 Twitter 카드 summary_large_image다 (M5-05)', async ({
     page,
   }) => {
     await openPost(page, NO_COVER_SLUG);
-    const defaultImage = `${originOf(page)}/og-default.png`;
     await expect(page.locator('head meta[property="og:image"]')).toHaveCount(1);
     await expect(page.locator('head meta[property="og:image"]')).toHaveAttribute(
       'content',
-      defaultImage,
+      new RegExp(`^${originOf(page)}/blog/${NO_COVER_SLUG}/share-image\\.png\\?v=[0-9a-f]+$`),
     );
     await expect(page.locator('head meta[name="twitter:card"]')).toHaveAttribute(
       'content',

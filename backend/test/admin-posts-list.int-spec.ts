@@ -87,6 +87,47 @@ describe('관리자 글 목록·상세 (실제 PostgreSQL)', () => {
       expect(byTitle['수정중글']).toMatchObject({ state: 'PUBLISHED', hasDraft: true });
     });
 
+    it('draftUpdatedAt 은 작업본의 마지막 저장 시각이고, 작업본이 없으면 null 이다 (M5-04a)', async () => {
+      const { editing } = await seedOneOfEach();
+      const draft = await h.prisma.postDraft.findUniqueOrThrow({ where: { postId: editing.id } });
+
+      const body = await list('?status=all');
+      const byTitle = Object.fromEntries(body.items.map((item) => [item.title, item]));
+
+      expect(byTitle['수정중글']?.draftUpdatedAt).toBe(draft.updatedAt.toISOString());
+      for (const title of ['초안글', '발행글', '예약글']) {
+        expect(byTitle[title]?.draftUpdatedAt).toBeNull();
+      }
+    });
+
+    it('작업본을 다시 저장하면 draftUpdatedAt 만 바뀌고 글의 updatedAt 과 목록 순서는 그대로다 (M5-04a)', async () => {
+      const editing = await seedPublished(h.prisma, {
+        title: '수정중글',
+        updatedAt: daysFromNow(-90),
+      });
+      await seedPublished(h.prisma, { title: '최근글', updatedAt: daysFromNow(-1) });
+      const draft = await seedDraftOf(h.prisma, editing.id, editing.version);
+      const before = (await list()).items.find((item) => item.id === editing.id);
+
+      const saved = await h.put(`${postPath(editing.id)}/draft`, {
+        draftId: draft.id,
+        expectedVersion: draft.version,
+        title: '다시 저장',
+        contentMd: '본문',
+        tags: [],
+      });
+      expect(saved.status).toBe(OK);
+
+      const body = await list();
+      const after = body.items.find((item) => item.id === editing.id);
+      expect(titles(body)).toEqual(['최근글', '수정중글']);
+      expect(after?.draftUpdatedAt).toBe((saved.body as AdminDetail).draft?.updatedAt);
+      expect(Date.parse(after?.draftUpdatedAt ?? '')).toBeGreaterThan(
+        Date.parse(before?.draftUpdatedAt ?? ''),
+      );
+      expect(after?.updatedAt).toBe(before?.updatedAt);
+    });
+
     it('status=published 는 PUBLISHED 이고 발행일이 지난 글만 준다(예약 제외, 작업본 있는 글 포함)', async () => {
       await seedOneOfEach();
 

@@ -7,6 +7,7 @@ node_modules/
 dist/
 .next/
 .next-components/
+/.*-frontend/
 .turbo/
 coverage/
 # Prisma 생성 클라이언트 (생성물, 커밋하지 않음)

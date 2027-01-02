@@ -1,3 +1,4 @@
+import { POSTGRES_INT_MAX } from '../../common/db/int4';
 import type { Prisma } from '../../generated/prisma/client';
 import {
   MEDIA_OWNER_TYPES,
@@ -11,7 +12,6 @@ type Usage = { ownerType: string; ownerId: string };
 
 // 사용처 보기의 종류 순서(백엔드 §5.5). 삭제 거부 목록의 정렬과는 다르다.
 const OWNER_TYPE_ORDER: readonly MediaOwnerType[] = MEDIA_OWNER_TYPES;
-const POSTGRES_INT_MAX = 2_147_483_647;
 const INT_ID = /^(0|[1-9]\d*)$/;
 const UUID_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const korean = new Intl.Collator('ko');

@@ -7,6 +7,7 @@ import { isFocusLost } from '@/components/admin/use-refocus-after-pending';
 import { cn } from '@/lib/cn';
 import {
   FAILED_COUNT_QUERY_KEY,
+  REVALIDATE_QUERY_KEY,
   RevalidateApiError,
   fetchFailedCount,
   listFailedEventIds,
@@ -126,7 +127,7 @@ export function RevalidateFailureBanner() {
     setOutcome(null);
     try {
       setOutcome(await retryAllFailed(() => mounted.current));
-      await queryClient.invalidateQueries({ queryKey: FAILED_COUNT_QUERY_KEY });
+      await queryClient.invalidateQueries({ queryKey: REVALIDATE_QUERY_KEY });
     } finally {
       retryInFlight.current = false;
       setRetrying(false);

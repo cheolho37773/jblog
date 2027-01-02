@@ -1,3 +1,4 @@
+import { isPossibleVersion } from '../../common/db/int4';
 import { clearMediaUsages, draftOwner, postOwner } from '../media/media-usage.service';
 import type { Tx } from './admin-post-transaction';
 import { findDraftOf } from './post-drafts';
@@ -15,6 +16,7 @@ export interface PostDeletion {
 // 호출자는 글 행 잠금을 쥐고 있어야 한다. 그래야 지울 작업본의 ID가 이 사이에 바뀌지 않는다.
 // 지웠으면 true, 조건(글 없음·버전 불일치)에 맞지 않아 지우지 않았으면 false.
 export async function deletePost(tx: Tx, { id, expectedVersion }: PostDeletion): Promise<boolean> {
+  if (expectedVersion !== undefined && !isPossibleVersion(expectedVersion)) return false;
   const draft = await findDraftOf(tx, id);
   const deleted = await tx.post.deleteMany({
     where: { id, ...(expectedVersion !== undefined && { version: expectedVersion }) },

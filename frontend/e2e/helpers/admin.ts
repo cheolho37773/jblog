@@ -12,6 +12,7 @@ import {
   ADMIN_SEED_PATH,
 } from '../fixtures/server';
 import { FIXED_CATEGORIES, mockCategoryApi } from './categories-mock';
+import { mockDashboardApi } from './dashboard-mock';
 import { FIXED_EXPERIENCES, mockExperienceApi } from './experiences-mock';
 import { FIXED_PROJECTS, FIXED_PROJECT_DETAIL, mockProjectApi } from './projects-mock';
 import { FIXED_PROFILE, mockProfileApi } from './profile-mock';
@@ -23,16 +24,20 @@ import { editLinks } from './post-list-menu';
 import { waitForFonts, waitForTransitions } from './theme';
 
 // M3-13b: 관리자 화면 검수(B 규칙·axe·시각 회귀)가 같이 쓰는 화면 목록과 준비 도구.
-// 화면 13개: 로그인·글 목록·에디터·카테고리(M3-18)·프로젝트 목록·프로젝트 편집(M4-10b)·경력(M4-09)·기술스택(M4-08a, M4-09c부터 About용)·프로젝트 기술스택(M4-09c)·프로필(M4-08b)·미디어·메뉴 설정(M3-20)·보안 설정. 로그인 이외는 admin-posts.spec.ts의 signIn과 같은 방식으로 jb_at 쿠키를 넣는다.
+// 화면 15개: 로그인·대시보드(M5-04)·글 목록·에디터·카테고리(M3-18)·프로젝트 목록·프로젝트 편집(M4-10b)·경력(M4-09)·기술스택(M4-08a, M4-09c부터 About용)·프로젝트 기술스택(M4-09c)·프로필(M4-08b)·미디어·메뉴 설정(M3-20)·보안 설정. M5-08에서 미리보기 페이지를 더했고, 규칙 검사에만 새 글·새 프로젝트를 더했다(배치는 편집 화면과 같다). 로그인 이외는 admin-posts.spec.ts의 signIn과 같은 방식으로 jb_at 쿠키를 넣는다.
 
 export type AdminScreenKey =
   | 'login'
+  | 'dashboard'
   | 'posts'
   | 'editor'
   | 'editor-preview'
+  | 'post-new'
+  | 'post-preview'
   | 'categories'
   | 'projects'
   | 'project-editor'
+  | 'project-new'
   | 'experiences'
   | 'tech-stacks'
   | 'project-tech-stacks'
@@ -136,6 +141,31 @@ async function openEditor(
   // 저장·작업본 문구는 시계에 따라 달라지므로, 처음 상태에서는 없어야 한다(고정 근거).
   await expect(page.getByText(/저장됨 · \d{2}:\d{2}/)).toHaveCount(0);
   await expect(page.getByText(/마지막 저장/)).toHaveCount(0);
+  await settle(page);
+}
+
+/** 새 글·새 프로젝트처럼 빈 본문 편집기로 시작하는 화면을 연다. */
+async function openBlankEditor(
+  { page, context, baseURL }: AdminScreenContext,
+  path: string,
+): Promise<void> {
+  await signIn(context, baseURL);
+  await page.goto(path);
+  await expect(page.locator('.cm-content')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: '제목', exact: true })).toHaveValue('');
+  await settle(page);
+}
+
+/** 미리보기 페이지. 본문은 서버 액션으로 늦게 붙으므로 코드 블록까지 기다린다. */
+async function openPostPreview({ page, context, request, baseURL }: AdminScreenContext) {
+  await signIn(context, baseURL);
+  const id = await seedPublishedPost(request, EDITOR_BODY_WITH_CODE);
+  await page.goto(`/admin/preview/${id}`);
+  await expect(page.getByRole('heading', { level: 1, name: EDITOR_TITLE })).toBeVisible();
+  const prose = page.locator('.prose-jblog');
+  await expect(prose.getByText('둘째 항목')).toBeVisible();
+  await expect(prose.getByRole('button', { name: '코드 복사' })).toBeVisible();
   await settle(page);
 }
 
@@ -246,6 +276,21 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
       },
     },
     {
+      key: 'dashboard',
+      name: '대시보드',
+      // M5-04: 글·반영 상태와 시계를 고정한다("3일 뒤"가 시험을 돌린 날짜에 따라 달라지지 않게).
+      open: async ({ page, context, baseURL }) => {
+        await signIn(context, baseURL);
+        await mockDashboardApi(page);
+        await page.goto('/admin');
+        await expect(page.getByRole('heading', { level: 1, name: '대시보드' })).toBeVisible();
+        await expect(page.getByRole('link', { name: '편집 중 1', exact: true })).toBeVisible();
+        await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(12);
+        await expect(page.getByText('모두 반영됨')).toBeVisible();
+        await settle(page);
+      },
+    },
+    {
       key: 'posts',
       name: '글 목록',
       open: async ({ page, context, baseURL }) => {
@@ -272,8 +317,18 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
             name: '에디터 미리보기 탭',
             open: (screen: AdminScreenContext) => openEditor(screen, true),
           },
+          {
+            key: 'post-new' as const,
+            name: '새 글',
+            open: (screen: AdminScreenContext) => openBlankEditor(screen, '/admin/posts/new'),
+          },
         ]
       : []),
+    {
+      key: 'post-preview',
+      name: '미리보기 페이지',
+      open: openPostPreview,
+    },
     {
       key: 'categories',
       name: '카테고리',
@@ -351,6 +406,19 @@ export function adminScreens(purpose: 'rules' | 'visual'): readonly AdminScreen[
         await settle(page);
       },
     },
+    ...(rules
+      ? [
+          {
+            key: 'project-new' as const,
+            name: '새 프로젝트',
+            open: async (screen: AdminScreenContext) => {
+              await mockProjectApi(screen.page, FIXED_PROJECTS);
+              await mockTechStackApi(screen.page, { PROJECT: FIXED_PROJECT_TECH_STACKS });
+              await openBlankEditor(screen, '/admin/projects/new');
+            },
+          },
+        ]
+      : []),
     {
       key: 'experiences',
       name: '경력',

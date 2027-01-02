@@ -245,7 +245,7 @@ test.describe('색 (규약 1·2, 두 테마)', () => {
 });
 
 test.describe('사이드바 위와 메뉴 모양 (규약 2~4)', () => {
-  test('열림: 위에 로고 마크 32 + "jblog 관리자" 링크(/admin/posts), 메뉴는 아이콘 17 + 이름이고 높이 44 이상이다', async ({
+  test('열림: 위에 로고 마크 32 + "jblog 관리자" 링크(/admin), 메뉴는 아이콘 17 + 이름이고 높이 44 이상이다', async ({
     page,
   }) => {
     await openShell(page, { width: 1280, height: 900 }, { saved: 'expanded' });
@@ -253,7 +253,7 @@ test.describe('사이드바 위와 메뉴 모양 (규약 2~4)', () => {
     const brand = brandLink(page);
     await expect(adminSidebar(page).getByRole('link', { name: 'jblog 관리자' })).toHaveAttribute(
       'href',
-      '/admin/posts',
+      '/admin',
     );
     await expect(brand).toHaveCount(1);
     await expect(brand).toContainText('jblog 관리자');
@@ -271,13 +271,13 @@ test.describe('사이드바 위와 메뉴 모양 (규약 2~4)', () => {
     }
   });
 
-  test('닫힘: 로고 마크만 남고 링크 이름은 "jblog 관리자"를 유지하며, 메뉴는 44×44 아이콘(19)이고 이름·title이 "그룹 메뉴" 10개다', async ({
+  test('닫힘: 로고 마크만 남고 링크 이름은 "jblog 관리자"를 유지하며, 메뉴는 44×44 아이콘(19)이고 이름·title이 "대시보드"와 "그룹 메뉴" 10개다', async ({
     page,
   }) => {
     await openShell(page, { width: 1280, height: 900 }, { saved: 'collapsed' });
 
     const brand = adminSidebar(page).getByRole('link', { name: 'jblog 관리자', exact: true });
-    await expect(brand).toHaveAttribute('href', '/admin/posts');
+    await expect(brand).toHaveAttribute('href', '/admin');
     expect(((await brand.innerText()) ?? '').trim(), '닫힌 로고 링크의 보이는 글자').toBe('');
     const sidebar = await boxOf(adminSidebar(page));
     const mark = await boxOf(brand.locator('svg, img').first());
@@ -296,6 +296,9 @@ test.describe('사이드바 위와 메뉴 모양 (규약 2~4)', () => {
       ['설정', '보안 설정'],
     ];
     expect(expectedNames).toHaveLength(10);
+    const dashboard = adminNav(page).getByRole('link', { name: '대시보드', exact: true });
+    await expect(dashboard).toHaveAttribute('title', '대시보드');
+    await expect(adminNav(page).getByRole('link')).toHaveCount(11);
     for (const [group, name] of expectedNames) {
       const link = collapsedMenuLink(page, group, name);
       await expect(link, `${group} ${name}`).toHaveCount(1);

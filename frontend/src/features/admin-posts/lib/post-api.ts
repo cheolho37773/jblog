@@ -123,6 +123,8 @@ export async function fetchPostList(query: {
   status: PostListStatus;
   q: string;
   page: number;
+  /** 한 쪽의 개수(최대 50). 없으면 서버 기본값(20)이다. */
+  size?: number;
 }): Promise<AdminPostList> {
   const result = await adminApi.GET('/api/admin/posts', {
     params: {
@@ -130,6 +132,7 @@ export async function fetchPostList(query: {
         status: query.status,
         page: query.page,
         ...(query.q ? { q: query.q } : {}),
+        ...(query.size ? { size: query.size } : {}),
       },
     },
   });

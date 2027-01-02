@@ -120,6 +120,10 @@ export class AuthController {
     status: HttpStatus.FOUND,
     description: '/admin 으로 redirect. 실패하면 /admin/login?error=not_allowed 또는 ?error=failed',
   })
+  @ApiTooManyRequestsResponse({
+    description: ERROR_CODES.TOO_MANY_REQUESTS,
+    type: ErrorResponseDto,
+  })
   // 문서의 쿼리 파라미터는 RawQuery가 드러내지 않으므로 직접 적는다(계약 M3-01과 같은 모양).
   // 데코레이터는 아래에서 위로 적용되므로 문서 순서(code, state)의 역순으로 적는다.
   @ApiQuery({ name: 'state', required: true, type: String })
