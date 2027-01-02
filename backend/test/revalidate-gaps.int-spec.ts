@@ -28,6 +28,9 @@ const SEND_MS = 500;
 const SIGNAL_WAIT_MS = 3000;
 const POLL_MS = 25;
 const PERIODIC_MS = [5 * MS_PER_SECOND, MS_PER_MINUTE, 60 * MS_PER_MINUTE];
+// 조회 기록 정리(M6-01)도 1시간마다 돈다. 캐시 갱신 정리와 간격이 같아 함께 잡힌다.
+const VIEW_LOG_CLEANUP_MS = 60 * MS_PER_MINUTE;
+const ALL_PERIODIC_MS = [...PERIODIC_MS, VIEW_LOG_CLEANUP_MS];
 
 describe('캐시 갱신 outbox 빈틈 보강 (실제 PostgreSQL)', () => {
   let db: IntegrationDatabase;
@@ -199,7 +202,7 @@ describe('캐시 갱신 outbox 빈틈 보강 (실제 PostgreSQL)', () => {
   });
 
   describe('개발 환경(NODE_ENV=development)의 타이머와 신호', () => {
-    it('주기 타이머 3개를 unref 로 만들고, 신호가 오면 주기를 기다리지 않고 처리하며, 종료 때 타이머를 지운다', async () => {
+    it('주기 타이머 4개(캐시 갱신 3개, 조회 기록 정리 1개)를 unref 로 만들고, 신호가 오면 주기를 기다리지 않고 처리하며, 종료 때 타이머를 지운다', async () => {
       const devTransport = new FakeRevalidateTransport();
       const intervals = jest.spyOn(global, 'setInterval');
       const clears = jest.spyOn(global, 'clearInterval');
@@ -214,7 +217,7 @@ describe('캐시 갱신 outbox 빈틈 보강 (실제 PostgreSQL)', () => {
           }))
           .filter(({ delay }) => PERIODIC_MS.includes(delay as number));
         expect(periodic.map(({ delay }) => delay).sort((a, b) => Number(a) - Number(b))).toEqual(
-          [...PERIODIC_MS].sort((a, b) => a - b),
+          [...ALL_PERIODIC_MS].sort((a, b) => a - b),
         );
         expect(periodic.every(({ timer }) => timer.hasRef() === false)).toBe(true);
 
