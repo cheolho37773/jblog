@@ -1,6 +1,6 @@
 # jblog 개발 기획 – 개요 & 공통 결정사항
 
-> 버전 v0.17 · 작성일 2026-11-20 · 개정 2026-12-31: §7·§8 조회수·좋아요 기능 스위치는 M6에서 기능과 함께 만든다(M4-12 G2, 개발자 결정) · 개정 2026-12-11: 배포 결정 — D6·D7·D18, §2·§3·§6·§6-a·§7·§8 (M-Deploy 1차 MD1-00 G2, 개발자 결정·인프라 온보딩 계획 docs/06 v0.3) · 개정 2026-11-21 ([1차](./feedback/2026-11-20_plan_review.md)·[2차](./feedback/2026-11-20_plan_review_02.md) 기획 검토 피드백 반영)
+> 버전 v0.18 · 작성일 2026-11-20 · 개정 2027-01-02: §6 `VISITOR_HASH_SALT`의 필수 조건, D18 켜는 순서(M6-00 G1, 개발자 결정) · 개정 2026-12-31: §7·§8 조회수·좋아요 기능 스위치는 M6에서 기능과 함께 만든다(M4-12 G2, 개발자 결정) · 개정 2026-12-11: 배포 결정 — D6·D7·D18, §2·§3·§6·§6-a·§7·§8 (M-Deploy 1차 MD1-00 G2, 개발자 결정·인프라 온보딩 계획 docs/06 v0.3) · 개정 2026-11-21 ([1차](./feedback/2026-11-20_plan_review.md)·[2차](./feedback/2026-11-20_plan_review_02.md) 기획 검토 피드백 반영)
 > 관련 문서: [UI 디자인 기획서](../ui_design/ui_design_spec.md) · [백엔드 기획서](./01_backend_plan.md) · [프론트엔드 기획서](./02_frontend_plan.md) · [AI 자동 작성](./03_ai_authoring_mcp_plan.md) · [접근 통제 & 복사 방지](./04_access_control_and_content_protection.md) · [협업 아키텍처](./05_collaboration_architecture.md)
 
 ---
@@ -38,7 +38,7 @@
 | D15 | 공개본/작업본 분리 | 발행 글 편집은 작업본(`PostDraft`)에 저장, **"수정사항 발행"** 을 눌러야 공개. 모든 저장은 `version` 기반 충돌 검사 | 피드백 반영 |
 | D16 | 캐시 정책 | 응답 유형별 `Cache-Control` 분리, 원문은 `/internal/*` 별도 엔드포인트, 공개 페이지는 태그 무효화 중심, 예약 발행은 1분 주기 작업 | 피드백 반영 |
 | D17 | 마일스톤 순서 | 품질·릴리스 준비(M5)를 통계(M6)보다 먼저 | 피드백 반영 |
-| D18 | MVP 정의 | **MVP = M0~M5 (릴리스 준비 완료)**. 다만 **블로그 기능만으로 1차 배포(M-Deploy 1차)를 M4보다 먼저 한다**(2026-12-09 개발자 결정, 글을 먼저 올리기 위해). 아직 없는 메뉴(Projects·About·Contact)는 메인메뉴 설정(M3-20)으로 숨긴다. 실데이터 반입·외부 공개는 관리자 백업(단계 11) 뒤. 조회수·좋아요는 `FEATURE_REACTIONS=false` 상태로 개발 완료 → M6에서 켬. 스위치가 꺼져 있으면 관련 API 404, UI·대시보드 위젯 미노출 | 추천 (사용자 승인) |
+| D18 | MVP 정의 | **MVP = M0~M5 (릴리스 준비 완료)**. 다만 **블로그 기능만으로 1차 배포(M-Deploy 1차)를 M4보다 먼저 한다**(2026-12-09 개발자 결정, 글을 먼저 올리기 위해). 아직 없는 메뉴(Projects·About·Contact)는 메인메뉴 설정(M3-20)으로 숨긴다. 실데이터 반입·외부 공개는 관리자 백업(단계 11) 뒤. 조회수·좋아요는 `FEATURE_REACTIONS=false` 상태로 개발 완료 → M6에서 켬(운영에는 끈 채로 `v0.4.0`을 배포해 확인한 뒤 설정만 바꿔 켠다, 2027-01-02 개발자 결정). 스위치가 꺼져 있으면 관련 API 404, UI·대시보드 위젯 미노출 | 추천 (사용자 승인) |
 | D19 | 캐시 갱신 신뢰성 | 콘텐츠 변경과 같은 트랜잭션에 캐시 갱신 이벤트 저장(outbox), 작업자가 처리·재시도 | 2차 피드백 반영 |
 | D20 | slug 정책 | 한 번 쓴 slug는 영구 예약(재사용 금지), **같은 글의 이전 slug 복귀도 금지**(301 순환 방지, 2026-11-21 사용자 확정), 이전 주소는 현재 slug로 직접 301, 비공개·삭제 글 404 | 추천 (사용자 승인) |
 | D21 | 공개 철회 정의 | 미디어 공개 철회 = 앞으로의 원본 접근 차단. 이미 퍼진 사본은 회수 보장하지 않고, 유출 시 긴급 교체 절차로 대응 | 추천 (사용자 승인) |
@@ -235,7 +235,7 @@ UPLOAD_DIR=/data/uploads         # MEDIA_STORAGE=local일 때만
 PUBLIC_UPLOAD_BASE_URL=/uploads
 WEB_REVALIDATE_URL=http://web:3000/internal/revalidate   # 로컬: http://localhost:3000/internal/revalidate
 REVALIDATE_SECRET=
-VISITOR_HASH_SALT=               # 조회수 중복판정용 (일 단위 회전)
+VISITOR_HASH_SALT=               # 조회수 중복판정용. FEATURE_REACTIONS=true일 때만 필수. 값은 그대로 두고 해시에 날짜를 넣어 매일 달라지게 한다
 # JBLOG_SKIP_ENV_FILE=1         # 테스트 실행 전용(풀스택 E2E). backend/.env 파일을 읽지 않고 셸 값만 쓴다. 운영·개발에는 넣지 않는다 (M3-E)
 TEST_DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost:5432/jblog_test?schema=public   # 실제 값으로 바꿔 쓴다. 테스트 전용(통합·풀스택 E2E). 로컬 DB 컨테이너 안의 별도 DB, 이름은 _test로 끝나야 한다. 테스트가 매번 비운다 (M3-F)
 
@@ -410,3 +410,4 @@ INTERNAL_API_KEY=
 | v0.15 | 2026-12-01 | §6 api 환경변수에 테스트 전용 `TEST_DATABASE_URL` 추가. 통합 테스트·풀스택 E2E가 임시 컨테이너 대신 로컬 DB 컨테이너 안의 테스트 전용 DB를 쓴다 (M3-F, 개발자 지시 — 임시 DB 컨테이너·이미지·볼륨 금지) |
 | v0.16 | 2026-12-11 | 배포 결정(M-Deploy 1차 MD1-00, G2): D6 u-server k3s·방식 2, D7 운영 미디어 S3(Garage)·`/uploads` backend 응답·`MEDIA_STORAGE`, D18 블로그 1차 배포를 M4 전에, §2 스택(프록시·CI/CD·운영 보조·DB 18), §3 운영 구성도, §6 prod·`MEDIA_STORAGE`, §6-a를 "운영 배포 구성"으로 재작성(실행 조건·호환 규칙·프록시 요구사항 충족 방식·운영 값 이름), §7 M-Deploy 1차 행, §8 Q0·Q1 확정 |
 | v0.17 | 2026-12-31 | §7·§8: 조회수·좋아요 기능 스위치 `FEATURE_REACTIONS`를 M5 전이 아니라 M6에서 기능과 함께 만든다. M5는 조회수·좋아요가 화면에 없는 것만 시험한다 (M4-12, G2 개발자 결정) |
+| v0.18 | 2027-01-02 | D18: 조회수·좋아요는 끈 채로 `v0.4.0`을 배포해 확인한 뒤 켠다. §6: `VISITOR_HASH_SALT`는 스위치를 켰을 때만 필수 (M6-00, G1 개발자 결정) |
